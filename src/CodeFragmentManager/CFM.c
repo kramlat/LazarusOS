@@ -48,6 +48,10 @@ typedef struct {
     uint32_t      libCount, libOff;
     void*         mainAddr;
     Boolean       libResolved[MAX_LIBS];
+    uint32_t      impSymOff, impSymCount, relocHdrOff, relocSectionCount, relocInstrOff;
+    void*         initAddr;                  /* the init and term routines: plain function pointers (LO64) */
+    void*         termAddr;
+    Boolean       initialized;
 } Connection;
 static Connection gConn[MAX_CONN];
 
@@ -89,6 +93,209 @@ static void FreeConn(Connection* c) {
 #define LIB_ENTRY 24
 #define EXPORT_ENTRY 10
 
+
+/* ---- packed (pattern-initialized) data ------------------------------------------------ */
+
+static int PkCount(const uint8_t** p, const uint8_t* end, uint32_t* out) {   /* the variable-length count: 7 bits a byte, high bit = more */
+    uint32_t v = 0;
+    for (int i = 0; i < 5; i++) {
+        if (*p >= end) return 0;
+        uint8_t b = *(*p)++;
+        v = (v << 7) | (b & 0x7F);
+        if (!(b & 0x80)) { *out = v; return 1; }
+    }
+    return 0;
+}
+
+/* Unpack into out[outSize] (already zeroed). Returns 1 on success. The first count is the 5 bits of the opcode
+ * byte, or, when those are zero, a variable-length count that follows. */
+static int Unpack(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t outSize) {
+    const uint8_t* p = in; const uint8_t* end = in + inSize; uint32_t o = 0;
+    while (p < end) {
+        uint8_t b = *p++;
+        unsigned op = b >> 5; uint32_t c1 = b & 0x1F;
+        if (c1 == 0 && !PkCount(&p, end, &c1)) return 0;
+        uint32_t c2 = 0, c3 = 0;
+        if (op == 2 || op == 3 || op == 4) { if (!PkCount(&p, end, &c2)) return 0; }
+        if (op == 3 || op == 4) { if (!PkCount(&p, end, &c3)) return 0; }
+        switch (op) {
+            case 0: if (o + c1 > outSize) return 0; o += c1; break;                              /* zero fill */
+            case 1: if (o + c1 > outSize || p + c1 > end) return 0; memcpy(out + o, p, c1); p += c1; o += c1; break;   /* block copy */
+            case 2: {                                                                            /* c1 bytes repeated c2+1 times */
+                if (p + c1 > end || (uint64_t)o + (uint64_t)c1 * (c2 + 1) > outSize) return 0;
+                for (uint32_t i = 0; i <= c2; i++) { memcpy(out + o, p, c1); o += c1; }
+                p += c1; break;
+            }
+            case 3: case 4: {   /* common (c1 bytes, data or zeros), then c3 times {custom (c2 bytes), common} */
+                const uint8_t* common = NULL;
+                if (op == 3) { if (p + c1 > end) return 0; common = p; p += c1; }
+                if ((uint64_t)o + c1 + (uint64_t)c3 * ((uint64_t)c2 + c1) > outSize) return 0;
+                if (common) memcpy(out + o, common, c1);
+                o += c1;
+                for (uint32_t i = 0; i < c3; i++) {
+                    if (p + c2 > end) return 0;
+                    memcpy(out + o, p, c2); p += c2; o += c2;
+                    if (common) memcpy(out + o, common, c1);
+                    o += c1;
+                }
+                break;
+            }
+            default: return 0;
+        }
+    }
+    return 1;
+}
+
+/* ---- relocation ------------------------------------------------------------------------
+ * The PEF relocation instructions, with one change for LO64: a relocation "word" is 8 bytes (a
+ * pointer), where the 32-bit format's is 4. Every instruction keeps its encoding and meaning; counts
+ * of words, and the item sizes of the vector forms (TVector12 = 3 words, TVector8 and VTable8 = 2),
+ * are in 8-byte words, and offsets (IncrPosition, SetPosition) stay in bytes. */
+#define W 8u
+
+static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
+    if (index >= c->impSymCount) return cfragFragmentCorruptErr;
+    const uint8_t* L = c->loader;
+    uint32_t sym = be32(L + c->impSymOff + index * 4);
+    uint8_t flags = (uint8_t)(sym >> 24); uint32_t nameOff = sym & 0x00FFFFFFu;
+    int weak = (flags & 0x80) != 0;
+    if (c->stringsOff + nameOff >= c->loaderSize) return cfragFragmentCorruptErr;
+    const char* name = (const char*)(L + c->stringsOff + nameOff);
+    /* the owning library: the one whose symbol range holds this index */
+    for (uint32_t i = 0; i < c->libCount; i++) {
+        const uint8_t* e = L + c->libOff + LIB_ENTRY * i;
+        uint32_t count = be32(e + 12), first = be32(e + 16);
+        if (index < first || index >= first + count) continue;
+        const char* lib = (const char*)(L + c->stringsOff + be32(e));
+        void* addr = NULL; int found = 0;
+        int r = FindRegistered(lib);
+        if (r >= 0) {
+            for (SInt32 k = 0; k < gRegistry[r].count; k++) if (strcmp(gRegistry[r].syms[k].name, name) == 0) { addr = gRegistry[r].syms[k].addr; found = 1; break; }
+        } else {                                                        /* another loaded fragment of that name */
+            for (int k = 0; k < MAX_CONN && !found; k++)
+                if (gConn[k].used && !gConn[k].builtin && &gConn[k] != c && strcmp(gConn[k].name, lib) == 0 && FindSymbol(k + 1, name, &addr, NULL) == 0) found = 1;
+        }
+        if (found) { *out = (uint64_t)(uintptr_t)addr; return 0; }
+        if (weak) { *out = 0; return 0; }
+        return cfragUnresolvedErr;
+    }
+    return cfragFragmentCorruptErr;
+}
+
+typedef struct {
+    Connection* c; uint8_t* base; uint32_t size;       /* the section being relocated */
+    uint32_t addr;                                      /* relocAddress, as an offset into it */
+    uint32_t importIndex; uint64_t sectC, sectD;
+    const uint8_t* ins; uint32_t count;                 /* the instruction chunks (16-bit), as bytes */
+    OSErr err;
+} Rel;
+
+static uint16_t Chunk(const Rel* r, uint32_t i) { return be16(r->ins + 2 * i); }
+
+static void AddWord(Rel* r, uint64_t delta) {
+    if (r->err) return;
+    if ((uint64_t)r->addr + W > r->size) { r->err = cfragFragmentCorruptErr; return; }
+    uint64_t v; memcpy(&v, r->base + r->addr, W); v += delta; memcpy(r->base + r->addr, &v, W);
+    r->addr += W;
+}
+static void SkipWords(Rel* r, uint64_t n) { r->addr = (uint32_t)(r->addr + n * W); if (r->addr > r->size) r->err = cfragFragmentCorruptErr; }
+static void ByImport(Rel* r, uint32_t index) {
+    uint64_t a;
+    if ((r->err = ImportAddr(r->c, index, &a))) return;
+    AddWord(r, a); r->importIndex = index + 1;
+}
+static uint64_t SectionBase(Rel* r, uint32_t index) {
+    if (index >= (uint32_t)r->c->sectionCount || !r->c->sections[index].base) { r->err = cfragNoSectionErr; return 0; }
+    return (uint64_t)(uintptr_t)r->c->sections[index].base;
+}
+
+static void RunRel(Rel* r, uint32_t from, uint32_t to, int nested);
+
+static void RunRel(Rel* r, uint32_t i, uint32_t to, int nested) {
+    while (i < to && !r->err) {
+        uint16_t w = Chunk(r, i);
+        uint16_t w2 = (i + 1 < r->count) ? Chunk(r, i + 1) : 0;
+        if ((w >> 14) == 0) {                                                    /* 00: RelocBySectDWithSkip */
+            SkipWords(r, (w >> 6) & 0xFF);
+            for (unsigned k = 0; k < (w & 0x3Fu); k++) AddWord(r, r->sectD);
+            i++; continue;
+        }
+        unsigned op7 = w >> 9;
+        if ((w >> 13) == 2) {                                                    /* 010: the run group */
+            unsigned sub = (w >> 9) & 0xF; uint32_t run = (w & 0x1FFu) + 1;
+            for (uint32_t k = 0; k < run && !r->err; k++) {
+                switch (sub) {
+                    case 0: AddWord(r, r->sectC); break;
+                    case 1: AddWord(r, r->sectD); break;
+                    case 2: { uint32_t at = r->addr; AddWord(r, r->sectC); AddWord(r, r->sectD); r->addr = at + 3 * W; if (r->addr > r->size) r->err = cfragFragmentCorruptErr; break; }
+                    case 3: AddWord(r, r->sectC); AddWord(r, r->sectD); break;
+                    case 4: AddWord(r, r->sectD); SkipWords(r, 1); break;
+                    case 5: { uint64_t a; if ((r->err = ImportAddr(r->c, r->importIndex, &a))) break; AddWord(r, a); r->importIndex++; break; }
+                    default: r->err = cfragFragmentCorruptErr; break;
+                }
+            }
+            i++; continue;
+        }
+        if ((w >> 13) == 3) {                                                    /* 011: the small-index group */
+            unsigned sub = (w >> 9) & 0xF; uint32_t idx = w & 0x1FFu;
+            switch (sub) {
+                case 0: ByImport(r, idx); break;
+                case 1: r->sectC = SectionBase(r, idx); break;
+                case 2: r->sectD = SectionBase(r, idx); break;
+                case 3: AddWord(r, SectionBase(r, idx)); break;
+                default: r->err = cfragFragmentCorruptErr; break;
+            }
+            i++; continue;
+        }
+        if ((w >> 12) == 8) { r->addr += (uint32_t)(w & 0xFFFu) + 1; if (r->addr > r->size) r->err = cfragFragmentCorruptErr; i++; continue; }   /* 1000: IncrPosition */
+        if ((w >> 12) == 9) {                                                    /* 1001: SmRepeat (blocks back, repeats more) */
+            uint32_t blocks = ((w >> 8) & 0xF) + 1, times = (w & 0xFFu) + 1;
+            if (nested || blocks > i) { r->err = cfragFragmentCorruptErr; break; }
+            for (uint32_t k = 0; k < times && !r->err; k++) RunRel(r, i - blocks, i, 1);
+            i++; continue;
+        }
+        if ((w >> 10) == 0x28) { r->addr = ((uint32_t)(w & 0x3FFu) << 16) | w2; if (r->addr > r->size) r->err = cfragFragmentCorruptErr; i += 2; continue; }   /* 101000: SetPosition */
+        if ((w >> 10) == 0x29) { ByImport(r, ((uint32_t)(w & 0x3FFu) << 16) | w2); i += 2; continue; }                                                   /* 101001: LgByImport */
+        if ((w >> 10) == 0x2C) {                                                 /* 101100: LgRepeat */
+            uint32_t blocks = ((w >> 6) & 0xF) + 1, times = ((uint32_t)(w & 0x3Fu) << 16) | w2;
+            if (nested || blocks > i) { r->err = cfragFragmentCorruptErr; break; }
+            for (uint32_t k = 0; k < times && !r->err; k++) RunRel(r, i - blocks, i, 1);
+            i += 2; continue;
+        }
+        if ((w >> 10) == 0x2D) {                                                 /* 101101: LgSetOrBySection */
+            unsigned sub = (w >> 6) & 0xF; uint32_t idx = ((uint32_t)(w & 0x3Fu) << 16) | w2;
+            switch (sub) {
+                case 0: AddWord(r, SectionBase(r, idx)); break;
+                case 1: r->sectC = SectionBase(r, idx); break;
+                case 2: r->sectD = SectionBase(r, idx); break;
+                default: r->err = cfragFragmentCorruptErr; break;
+            }
+            i += 2; continue;
+        }
+        (void)op7;
+        r->err = cfragFragmentCorruptErr;                                         /* undefined or third-party opcode */
+    }
+}
+
+static OSErr Relocate(Connection* c) {
+    const uint8_t* L = c->loader;
+    for (uint32_t h = 0; h < c->relocSectionCount; h++) {
+        const uint8_t* hd = L + c->relocHdrOff + h * 12;
+        if ((uint64_t)c->relocHdrOff + (h + 1) * 12 > c->loaderSize) return cfragFragmentCorruptErr;
+        uint32_t sec = be16(hd), chunks = be32(hd + 4), first = be32(hd + 8);
+        if (sec >= (uint32_t)c->sectionCount || !c->sections[sec].base) return cfragNoSectionErr;
+        if ((uint64_t)c->relocInstrOff + first + (uint64_t)chunks * 2 > c->loaderSize) return cfragFragmentCorruptErr;
+        Rel r; memset(&r, 0, sizeof r);
+        r.c = c; r.base = c->sections[sec].base; r.size = c->sections[sec].size;
+        r.ins = L + c->relocInstrOff + first; r.count = chunks;
+        r.sectC = (c->sectionCount > 0 && c->sections[0].base) ? (uint64_t)(uintptr_t)c->sections[0].base : 0;
+        r.sectD = (c->sectionCount > 1 && c->sections[1].base) ? (uint64_t)(uintptr_t)c->sections[1].base : 0;
+        RunRel(&r, 0, chunks, 0);
+        if (r.err) return r.err;
+    }
+    return 0;
+}
+
 static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     if (n < PEF_HEADER || memcmp(d, "Joy!peff", 8) != 0) { SetMsg(msg, "not a PEF container"); return cfragFragmentFormatErr; }
     uint32_t arch = be32(d + 8);
@@ -108,14 +315,17 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         if ((uint64_t)off + packedSize > n) { SetMsg(msg, "section beyond container"); return cfragFragmentCorruptErr; }
         if (kind == 4) { loaderSection = (int)i; c->loader = d + off; c->loaderSize = packedSize; continue; }
         if (kind == 5 || kind == 7 || kind == 8) continue;           /* debug, exception, traceback: not instantiated */
-        if (kind == 2) { SetMsg(msg, "pattern-initialized data is not supported yet"); return cfragFragmentUsageErr; }
-        if (kind != 0 && kind != 1 && kind != 3 && kind != 6) continue;
+        if (kind != 0 && kind != 1 && kind != 2 && kind != 3 && kind != 6) continue;
         if (totalSize == 0) continue;
         uint8_t* mem = CFM_ALLOC(totalSize);
         if (!mem) { SetMsg(msg, "out of memory"); return cfragNoClientMemErr; }
-        uint32_t copy = unpackedSize < totalSize ? unpackedSize : totalSize;
-        if (copy > packedSize) copy = packedSize;
-        memcpy(mem, d + off, copy);
+        if (kind == 2) {                                              /* packed data: unpack into the zeroed section */
+            if (!Unpack(d + off, packedSize, mem, totalSize)) { CFM_FREE(mem); SetMsg(msg, "bad packed data"); return cfragFragmentCorruptErr; }
+        } else {
+            uint32_t copy = unpackedSize < totalSize ? unpackedSize : totalSize;
+            if (copy > packedSize) copy = packedSize;
+            memcpy(mem, d + off, copy);
+        }
         c->sections[i].base = mem; c->sections[i].size = totalSize;
     }
     if (loaderSection < 0 || c->loaderSize < LOADER_HEADER) { SetMsg(msg, "no loader section"); return cfragFragmentCorruptErr; }
@@ -127,7 +337,6 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     const uint8_t* L = c->loader;
     uint32_t libCount = be32(L + 24), relocSections = be32(L + 32), stringsOff = be32(L + 40);
     uint32_t hashOff = be32(L + 44), hashTablePower = be32(L + 48), exportCount = be32(L + 52);
-    if (relocSections != 0) { SetMsg(msg, "relocation is not supported yet"); return cfragFragmentUsageErr; }
     if (libCount > MAX_LIBS || hashTablePower > 16) { SetMsg(msg, "bad loader header"); return cfragFragmentCorruptErr; }
     uint32_t keyOff = hashOff + (1u << hashTablePower) * 4;
     uint32_t symOff = keyOff + exportCount * 4;
@@ -137,11 +346,19 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     }
     c->exportCount = exportCount; c->exportKeyOff = keyOff; c->exportSymOff = symOff; c->stringsOff = stringsOff;
     c->libCount = libCount; c->libOff = LOADER_HEADER;
+    uint32_t impCount = be32(L + 28);
+    c->impSymOff = LOADER_HEADER + libCount * LIB_ENTRY; c->impSymCount = impCount;
+    c->relocHdrOff = c->impSymOff + impCount * 4; c->relocSectionCount = relocSections; c->relocInstrOff = be32(L + 36);
+    if ((uint64_t)c->relocHdrOff + (uint64_t)relocSections * 12 > c->loaderSize) { SetMsg(msg, "loader tables beyond the section"); return cfragFragmentCorruptErr; }
 
     /* the main symbol */
     int32_t mainSection = (int32_t)be32(L);
     if (mainSection >= 0 && mainSection < c->sectionCount && c->sections[mainSection].base)
         c->mainAddr = c->sections[mainSection].base + be32(L + 4);
+
+    int32_t initSection = (int32_t)be32(L + 8), termSection = (int32_t)be32(L + 16);
+    if (initSection >= 0 && initSection < c->sectionCount && c->sections[initSection].base) c->initAddr = c->sections[initSection].base + be32(L + 12);
+    if (termSection >= 0 && termSection < c->sectionCount && c->sections[termSection].base) c->termAddr = c->sections[termSection].base + be32(L + 20);
 
     /* resolve the imports against the registered libraries: a library that is not there is unresolved */
     for (uint32_t i = 0; i < libCount; i++) {
@@ -150,6 +367,8 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         if (stringsOff + nameOff >= c->loaderSize) continue;
         c->libResolved[i] = FindRegistered((const char*)(L + stringsOff + nameOff)) >= 0;
     }
+    OSErr rerr = Relocate(c);
+    if (rerr) { SetMsg(msg, rerr == cfragUnresolvedErr ? "unresolved import" : "relocation failed"); return rerr; }
     return 0;
 }
 
@@ -191,6 +410,14 @@ OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, C
     if (fragName) { strncpy(c->name, fragName, sizeof c->name - 1); }
     *connID = id;
     if (mainAddr) *mainAddr = c->mainAddr;
+#ifndef CFM_HOST
+    if (c->initAddr) {                                                   /* the init routine: OSErr init(const CFragInitBlock*) */
+        CFragInitBlock blk; blk.connectionID = id; blk.libName = c->name;
+        OSErr ierr = ((OSErr (*)(const CFragInitBlock*))c->initAddr)(&blk);
+        if (ierr) { FreeConn(c); *connID = 0; SetMsg(errMessage, "init routine failed"); return cfragInitFunctionErr; }
+        c->initialized = true;
+    }
+#endif
     return 0;
 }
 
@@ -216,6 +443,9 @@ OSErr CloseConnection(CFragConnectionID* connID) {
     if (!connID) return cfragConnectionIDErr;
     Connection* c = Conn(*connID);
     if (!c) return cfragConnectionIDErr;
+#ifndef CFM_HOST
+    if (c->initialized && c->termAddr) ((void (*)(void))c->termAddr)();
+#endif
     FreeConn(c);
     *connID = kNoConnectionID;
     return 0;

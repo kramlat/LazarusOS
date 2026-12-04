@@ -8,9 +8,14 @@
  * CountSymbols, GetIndSymbol, CloseConnection. Libraries the toolkit itself provides are
  * registered with CFM_RegisterLibrary, so a fragment's imports resolve against them.
  *
- * Not yet: relocation (a fragment whose loader section carries relocation instructions is
- * refused with cfragFragmentUsageErr), initialization/termination routines, GetDiskFragment
- * (needs the file side of the Resource Manager's path handling) and the 64-bit widths of relocation targets.
+ * Relocation: the PEF relocation instructions with one change for LO64 - a relocation word is 8
+ * bytes (a pointer), where the 32-bit format's is 4. Encodings and meanings are otherwise Apple's;
+ * counts of words and the vector items (TVector12 = 3 words, TVector8 and VTable8 = 2) are in
+ * 8-byte words, offsets stay in bytes. Entry points are plain function pointers. Pattern-initialized
+ * (packed) data is unpacked, and a fragment's init routine runs when it is connected and its term
+ * routine when it is closed.
+ *
+ * Not yet: GetDiskFragment (needs the file side of the Resource Manager's path handling).
  */
 #ifndef CODEFRAGMENTS_H
 #define CODEFRAGMENTS_H
@@ -78,6 +83,9 @@ enum {
     cfragClosureIDErr        = -2829,
     cfragAbortClosureErr     = -2830
 };
+
+/* what a fragment's init routine receives (a plain function pointer: OSErr init(const CFragInitBlock*)) */
+typedef struct { CFragConnectionID connectionID; const char* libName; } CFragInitBlock;
 
 OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
                      CFragConnectionID* connID, void** mainAddr, char* errMessage);

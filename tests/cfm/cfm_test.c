@@ -51,8 +51,8 @@ int main(int argc, char** argv) {
     memcpy(bad, buf, n); memcpy(bad + 8, "pwpc", 4);
     CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragArchitectureErr);   /* a PowerPC container is refused */
     CHECK(GetMemFragment(buf, 30, "bad", 0, &x, NULL, msg) == cfragFragmentFormatErr);
-    memcpy(bad, buf, n); bad[96 + 16 + 32 + 3] = 1;                     /* loader: relocation section count = 1 */
-    CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragFragmentUsageErr);
+    memcpy(bad, buf, n); bad[96 + 16 + 32 + 3] = 1;                     /* loader: relocation section count = 1, but no header room */
+    CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) != 0);   /* a relocation header that is not there fails the load */
 
     /* a 'cfrg' resource with a 'pwpc' member and an 'LO64' one */
     {
@@ -72,6 +72,39 @@ int main(int argc, char** argv) {
         CHECK(CFM_FindCfrgMember(r, off, kLO64CFragArch, &m) == 0 && strcmp(m.name, "Lazarus") == 0 && m.offset == 0x2000 && m.length == 0x40 && m.where == kOnDiskFlat);
         CHECK(CFM_FindCfrgMember(r, off, kMotorola68KCFragArch, &m) == cfragArchitectureErr);
         CHECK(CFM_CountCfrgMembers(r, off - 4) == -1);                  /* truncated */
+    }
+
+    /* relocation, packed data and imports (tests/cfm/mkpef2.pl) */
+    if (argc >= 4) {
+        static uint8_t b2[4096]; FILE* g = fopen(argv[2], "rb"); size_t n2 = g ? fread(b2, 1, sizeof b2, g) : 0; if (g) fclose(g);
+        static uint8_t b3[4096]; g = fopen(argv[3], "rb"); size_t n3 = g ? fread(b3, 1, sizeof b3, g) : 0; if (g) fclose(g);
+        static int alphaV, betaV;
+        static const CFMSymbol tl[] = { { "alpha", &alphaV, kCodeCFragSymbol }, { "beta", &betaV, kCodeCFragSymbol } };
+        CHECK(CFM_RegisterLibrary("TestLib", tl, 2) == 0);
+
+        CFragConnectionID c2 = 0;
+        CHECK(GetMemFragment(b2, (UInt32)n2, "reloc", 0, &c2, NULL, msg) == 0);
+        void *code = NULL, *data = NULL, *pk = NULL;
+        CHECK(FindSymbol(c2, "code", &code, NULL) == 0 && FindSymbol(c2, "data", &data, NULL) == 0 && FindSymbol(c2, "packed", &pk, NULL) == 0);
+        uint64_t* w = (uint64_t*)data; uint64_t C = (uint64_t)(uintptr_t)code, D = (uint64_t)(uintptr_t)data;
+        CHECK(w[0] == 8 + C);                      /* BySectC */
+        CHECK(w[1] == 0x10 + D);                   /* BySectD */
+        CHECK(w[2] == (uint64_t)(uintptr_t)&alphaV);   /* SmByImport */
+        CHECK(w[3] == (uint64_t)(uintptr_t)&betaV);    /* ImportRun, first */
+        CHECK(w[4] == 0);                          /* ImportRun, a weak import that is not there */
+        CHECK(w[5] == 0x20 + C && w[6] == 0x30 + D);   /* TVector8 */
+        CHECK(w[7] == 0);                          /* IncrPosition skipped it */
+        CHECK(w[8] == (uint64_t)(uintptr_t)pk);    /* SmBySection */
+        CHECK(w[9] == D && w[10] == D && w[11] == D);  /* BySectD, then SmRepeat twice more */
+        CHECK(w[12] == 0 && w[13] == D && w[14] == D && w[15] == 0);   /* SetPosition, then BySectDWithSkip */
+        static const uint8_t want[25] = { 0,0,0, 'A','B','C','D', 'x','y','x','y','x','y', 'Z','a','b','Z','c','d','Z', 0,'p',0,'q',0 };
+        CHECK(memcmp(pk, want, 25) == 0);          /* zero, block, repeat, repeat-block, repeat-zero */
+        CHECK(((uint8_t*)pk)[25] == 0 && ((uint8_t*)pk)[31] == 0);   /* the rest of the section stays zero */
+        CFM_ImportedLibraryCount(c2);
+        CHECK(CloseConnection(&c2) == 0);
+
+        CFragConnectionID c3 = 0;                  /* a strong import that is not there fails the load */
+        CHECK(GetMemFragment(b3, (UInt32)n3, "strong", 0, &c3, NULL, msg) == cfragUnresolvedErr && c3 == 0);
     }
 
     printf(fails ? "%d FAILED\n" : "cfm: all checks passed\n", fails);
