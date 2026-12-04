@@ -185,6 +185,7 @@ C_SOURCES_FINDER = \
     src/Finder/trash_folder.c \
     src/Finder/font_suitcase.c \
     src/Finder/finder_labels.c \
+    src/Finder/finder_confirm.c \
     src/Finder/AboutThisMac.c \
     src/Finder/GetInfo.c \
     src/Finder/Find.c

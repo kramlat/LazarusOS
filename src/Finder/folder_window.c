@@ -6,6 +6,7 @@
  */
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
+#include "Finder/finder_confirm.h"
 #include "Finder/FinderLabels.h"
 #include "ControlPanels/CdevRegistry.h"
 #include <stdio.h>
@@ -1159,6 +1160,89 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
 /* Track folder item drag - detects drag threshold and sets drag state
  * Returns true if drag was started, false if click (button released before threshold)
  */
+/* A directory a drop can land in: a real folder, not one of the Finder's virtual listings
+ * (Control Panels, Applications, the Trash, a font suitcase). */
+/* Reloads every open folder window from the volume (a move changed two directories, and a control panel
+ * put into Control Panels may change a third). */
+static void FW_ReloadAllWindows(void) {
+    for (int i = 0; i < MAX_FOLDER_WINDOWS; i++)
+        if (gFolderWindows[i].window) FolderWindow_ContentsChanged(gFolderWindows[i].window);
+}
+
+static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
+    if (!w || !s || w->refCon == 'TRSH') return false;
+    if ((uint32_t)s->currentDir >= 0x40000000u || (int32_t)s->currentDir <= 0 || s->currentDir == 18) return false;
+    return true;
+}
+
+/* True if `dir` is `ancestor` or lies inside it - a folder must not be moved into itself. */
+static Boolean FW_DirIsInside(VRefNum vref, DirID dir, FileID ancestor) {
+    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
+    for (int depth = 0; depth < 64 && dir > 1; depth++) {
+        if ((FileID)dir == ancestor) return true;
+        CatEntry e;
+        if (!VFS_GetByID(vref, (FileID)dir, &e)) return false;
+        dir = e.parent;
+    }
+    return false;
+}
+
+/*
+ * FW_MoveSelectionTo - drag and drop between folders: move what was dragged (the whole selection when
+ * the dragged icon is part of it) into targetDir. A name already there is made unique, as the Finder
+ * does for a drop on the desktop; a folder is never moved into itself. Returns how many items moved.
+ */
+/* The System Folder's own directory? (the "System Folder" directly under the volume root) */
+static Boolean FW_IsSystemFolderDir(VRefNum vref, DirID dir) {
+    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
+    CatEntry e;
+    return VFS_GetByID(vref, (FileID)dir, &e) && e.parent == 2 && strcmp(e.name, "System Folder") == 0;
+}
+
+static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirID targetDir) {
+    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
+    extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName);
+    extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
+    if (!state || !state->items || targetDir == state->currentDir) return 0;
+    Boolean dragSelected = state->items[draggedIndex].selected;
+    int moved = 0;
+
+    /* Control panels (cdev, or APPC) dropped on the System Folder belong in its Control Panels folder:
+     * ask, once for the whole drop, whether to put them there. Cancel leaves them where they were. */
+    DirID controlPanelsDir = 0; Boolean askedCP = false, putInCP = false;
+    if (FW_IsSystemFolderDir(state->vref, targetDir)) {
+        CatEntry cp;
+        if (VFS_Lookup(state->vref, targetDir, "Control Panels", &cp) && cp.kind == kNodeDir) controlPanelsDir = (DirID)cp.id;
+    }
+
+    for (short i = 0; i < state->itemCount; i++) {
+        FolderItem* it = &state->items[i];
+        if (!(i == draggedIndex || (dragSelected && it->selected))) continue;
+        DirID dest = targetDir;
+        if (controlPanelsDir && (it->type == 'cdev' || it->type == 'APPC')) {
+            if (!askedCP) {
+                askedCP = true;
+                char msg[200];
+                snprintf(msg, sizeof msg, "\"%s\" is a control panel, and control panels belong in the Control Panels folder. "
+                                          "Would you like me to put it there for you?", it->name);
+                putInCP = Finder_Confirm(msg, "OK", "Cancel");
+            }
+            if (!putInCP) continue;
+            dest = controlPanelsDir;
+        }
+
+        if (it->isFolder && FW_DirIsInside(state->vref, dest, it->fileID)) continue;   /* into itself */
+        char unique[64]; const char* newName = NULL;
+        CatEntry clash;
+        if (VFS_Lookup(state->vref, dest, it->name, &clash)) {
+            if (!VFS_GenerateUniqueName(state->vref, dest, it->name, unique)) continue;
+            newName = unique;
+        }
+        if (VFS_Move(state->vref, state->currentDir, it->fileID, dest, newName)) moved++;
+    }
+    return moved;
+}
+
 static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short itemIndex, Point startGlobal) {
     if (!w || !state || itemIndex < 0 || itemIndex >= state->itemCount) {
         return false;
@@ -1350,6 +1434,25 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                         FolderWindow_ContentsChanged(w);   /* the item is gone from this folder */
                     } else {
                         FINDER_LOG_DEBUG("FW: ERROR: moving to the desktop failed with error %d\n", err);
+                    }
+                } else if (partCode == inContent && hitWindow && IsFolderWindow(hitWindow) &&
+                           (hitWindow != w || (state->viewMode <= kViewByIcon &&
+                                               ({ Point lp = cur; extern void GlobalToLocalWindow(WindowPtr, Point*); GlobalToLocalWindow(w, &lp);
+                                                  short h = FW_IconAtPoint(w, lp); h >= 0 && h != itemIndex && state->items[h].isFolder; })))) {
+                    /* Dropped on another folder window (into that folder), or on a folder icon: move the items there */
+                    FolderWindowState* ts = GetFolderState(hitWindow);
+                    DirID targetDir = 0;
+                    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+                    Point lp = cur; GlobalToLocalWindow(hitWindow, &lp);
+                    short over = (ts && ts->items && ts->viewMode <= kViewByIcon) ? FW_IconAtPoint(hitWindow, lp) : -1;
+                    if (over >= 0 && ts->items[over].isFolder && !(hitWindow == w && ts->items[over].selected))
+                        targetDir = (DirID)ts->items[over].fileID;                 /* onto a folder icon */
+                    else if (hitWindow != w && FW_IsRealDir(hitWindow, ts))
+                        targetDir = ts->currentDir;                                /* into the folder that window shows */
+                    if (targetDir && ts->vref == state->vref && targetDir != state->currentDir) {
+                        int n = FW_MoveSelectionTo(state, itemIndex, targetDir);
+                        FINDER_LOG_DEBUG("FW: DROP INTO folder %d: moved %d item(s)\n", (int)targetDir, n);
+                        if (n) FW_ReloadAllWindows();             /* every window showing a folder that changed */
                     }
                 } else if (hitWindow == w && state->viewMode <= kViewByIcon) {
                     /* Dropped within the same folder window in icon view —
