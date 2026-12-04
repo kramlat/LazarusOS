@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 static int fails;
+int test_host_twice(int x) { return x * 2; }
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 int main(int argc, char** argv) {
@@ -105,6 +106,29 @@ int main(int argc, char** argv) {
 
         CFragConnectionID c3 = 0;                  /* a strong import that is not there fails the load */
         CHECK(GetMemFragment(b3, (UInt32)n3, "strong", 0, &c3, NULL, msg) == cfragUnresolvedErr && c3 == 0);
+    }
+
+    /* a real library: C compiled to a shared object, converted by elf2pef.pl, loaded and run (argv[4]) */
+    if (argc >= 5) {
+        static uint8_t b4[65536]; FILE* g = fopen(argv[4], "rb"); size_t n4 = g ? fread(b4, 1, sizeof b4, g) : 0; if (g) fclose(g);
+        static int hostValue = 4242;
+        static int (*const hostTwice)(int) = NULL; (void)hostTwice;
+        extern int test_host_twice(int);
+        static const CFMSymbol hl[] = { { "host_twice", (void*)test_host_twice, kCodeCFragSymbol }, { "host_value", &hostValue, kDataCFragSymbol } };
+        CHECK(CFM_RegisterLibrary("HostLib", hl, 2) == 0);
+        CFragConnectionID sl = 0;
+        CHECK(GetMemFragment(b4, (UInt32)n4, "SampleLib", 0, &sl, NULL, msg) == 0);
+        int (*add)(int, int) = NULL; int (*call)(int, int) = NULL; int (*cnt)(void) = NULL; int (*hv)(void) = NULL;
+        CHECK(FindSymbol(sl, "sample_add", (void**)&add, NULL) == 0 && FindSymbol(sl, "sample_call", (void**)&call, NULL) == 0);
+        CHECK(FindSymbol(sl, "sample_count", (void**)&cnt, NULL) == 0 && FindSymbol(sl, "sample_host_value", (void**)&hv, NULL) == 0);
+        if (add && call && cnt && hv) {
+            CHECK(add(2, 40) == 42);
+            CHECK(call(0, 5) == 6);                 /* through a RELATIVE-relocated pointer in the data */
+            CHECK(call(1, 5) == 10);                /* through an imported function */
+            CHECK(cnt() == 1 && cnt() == 2);        /* .bss */
+            CHECK(hv() == 4242);                    /* an imported data symbol */
+        }
+        CHECK(CloseConnection(&sl) == 0);
     }
 
     printf(fails ? "%d FAILED\n" : "cfm: all checks passed\n", fails);
