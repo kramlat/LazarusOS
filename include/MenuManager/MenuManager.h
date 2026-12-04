@@ -857,4 +857,7 @@ void Platform_HiliteMenuItem(void* theMenu, short item, Boolean hilite);
 }
 #endif
 
+/* Paint the part of r on the menu bar with the (zinc) bar background (MenuBarSkin.c). */
+void MenuBar_PaintBackground(const Rect* r);
+
 #endif /* __MENU_MANAGER_H__ */

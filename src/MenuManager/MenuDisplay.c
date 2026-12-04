@@ -133,7 +133,8 @@ void EraseMenuBar(const Rect* menuBarRect)
     /* MENU_LOG_TRACE("Erasing menu bar rect (%d,%d,%d,%d)\n",
            eraseRect.left, eraseRect.top, eraseRect.right, eraseRect.bottom); */
 
-    FillRect(&eraseRect, &qd.white);
+    extern void MenuBar_PaintBackground(const Rect* r);
+    MenuBar_PaintBackground(&eraseRect);
 }
 
 /*
@@ -255,7 +256,8 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
      * coordinate system and respects the port's clipping region. */
     extern void serial_puts(const char* str);
     serial_puts("[DRAW-TITLE] About to call FillRect\n");
-    FillRect(titleRect, &qd.white);
+    extern void MenuBar_PaintBackground(const Rect* r);
+    MenuBar_PaintBackground(titleRect);
     serial_puts("[DRAW-TITLE] FillRect returned\n");
 
     /* Set drawing colors based on hilite state */

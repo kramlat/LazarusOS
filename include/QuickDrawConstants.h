@@ -45,6 +45,19 @@ enum QuickDrawPatterns {
 
 /* Text styles - defined in SystemTypes.h */
 
+/*
+ * Direct RGB port colors (no alpha yet).
+ *
+ * A port's fgColor/bkColor normally holds one of the QuickDraw color codes below.
+ * A value with QD_DIRECT_RGB_FLAG set instead carries a 24-bit RGB in its low
+ * three bytes, so RGBForeColor/RGBBackColor work on any port, not only on a
+ * color port. The byte above the flag is kept clear for alpha when that arrives.
+ */
+#define QD_DIRECT_RGB_FLAG      0x01000000
+#define QD_DIRECT_RGB(r8, g8, b8) \
+    ((SInt32)(QD_DIRECT_RGB_FLAG | ((UInt32)((r8) & 0xFF) << 16) | ((UInt32)((g8) & 0xFF) << 8) | (UInt32)((b8) & 0xFF)))
+#define QD_IS_DIRECT_RGB(c)     (((UInt32)(c) & 0xFF000000u) == QD_DIRECT_RGB_FLAG)
+
 /* Standard colors */
 #ifndef blackColor
 #define blackColor 33

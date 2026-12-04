@@ -52,6 +52,10 @@ static inline Boolean QDPointInEllipse(SInt32 x, SInt32 y, const Rect* rect) {
 }
 
 UInt32 QDPlatform_MapQDColor(SInt32 qdColor) {
+    if (QD_IS_DIRECT_RGB(qdColor)) {
+        UInt32 c = (UInt32)qdColor;
+        return pack_color((uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c);
+    }
     switch (qdColor) {
         case whiteColor:
             return pack_color(255, 255, 255);

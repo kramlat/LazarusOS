@@ -33,6 +33,7 @@ extern QDGlobals qd;
 /* Color QuickDraw globals */
 static Boolean g_colorQDAvailable = false;
 CGrafPtr g_currentCPort = NULL;  /* Exported for QDPlatform_DrawGlyph */
+extern GrafPtr g_currentPort;     /* the current port, plain or colour (QuickDrawCore.c) */
 static GDHandle g_currentDevice = NULL;
 static GDHandle g_deviceList = NULL;
 static GDHandle g_mainDevice = NULL;
@@ -437,9 +438,23 @@ void BackPixPat(PixPatHandle pp) {
  * RGB COLOR MANAGEMENT
  * ================================================================ */
 
+/* 16-bit-per-channel RGB to the 8-bit direct value stored in a plain port. */
+static SInt32 DirectRGBFromRGBColor(const RGBColor *c) {
+    return QD_DIRECT_RGB(c->red >> 8, c->green >> 8, c->blue >> 8);
+}
+
+/* Is the current port one that carries its own RGB state (a color port)? */
+static Boolean CurrentPortIsColorPort(void) {
+    return g_currentCPort != NULL && (GrafPtr)g_currentCPort == g_currentPort;
+}
+
 void RGBForeColor(const RGBColor *color) {
     if (!color) return;
-    if (!g_currentCPort) return;  /* No color port set yet */
+    if (!CurrentPortIsColorPort()) {
+        /* A plain GrafPort has no RGB fields: carry the colour in fgColor itself. */
+        if (g_currentPort) g_currentPort->fgColor = DirectRGBFromRGBColor(color);
+        return;
+    }
 
     g_currentCPort->rgbFgColor = *color;
     g_currentCPort->fgColor = RGBToIndex(color);
@@ -447,7 +462,10 @@ void RGBForeColor(const RGBColor *color) {
 
 void RGBBackColor(const RGBColor *color) {
     if (!color) return;
-    if (!g_currentCPort) return;  /* No color port set yet */
+    if (!CurrentPortIsColorPort()) {
+        if (g_currentPort) g_currentPort->bkColor = DirectRGBFromRGBColor(color);
+        return;
+    }
 
     g_currentCPort->rgbBkColor = *color;
     g_currentCPort->bkColor = RGBToIndex(color);
@@ -455,8 +473,15 @@ void RGBBackColor(const RGBColor *color) {
 
 void GetForeColor(RGBColor *color) {
     if (!color) return;
-    if (!g_currentCPort) {
-        *color = kRGBBlack;  /* Default to black */
+    if (!CurrentPortIsColorPort()) {
+        SInt32 c = g_currentPort ? g_currentPort->fgColor : blackColor;
+        if (QD_IS_DIRECT_RGB(c)) {
+            color->red = (UInt16)(((c >> 16) & 0xFF) * 257);
+            color->green = (UInt16)(((c >> 8) & 0xFF) * 257);
+            color->blue = (UInt16)((c & 0xFF) * 257);
+        } else {
+            *color = (c == whiteColor) ? kRGBWhite : kRGBBlack;
+        }
         return;
     }
 
@@ -465,8 +490,15 @@ void GetForeColor(RGBColor *color) {
 
 void GetBackColor(RGBColor *color) {
     if (!color) return;
-    if (!g_currentCPort) {
-        *color = kRGBWhite;  /* Default to white */
+    if (!CurrentPortIsColorPort()) {
+        SInt32 c = g_currentPort ? g_currentPort->bkColor : whiteColor;
+        if (QD_IS_DIRECT_RGB(c)) {
+            color->red = (UInt16)(((c >> 16) & 0xFF) * 257);
+            color->green = (UInt16)(((c >> 8) & 0xFF) * 257);
+            color->blue = (UInt16)((c & 0xFF) * 257);
+        } else {
+            *color = (c == blackColor) ? kRGBBlack : kRGBWhite;
+        }
         return;
     }
 

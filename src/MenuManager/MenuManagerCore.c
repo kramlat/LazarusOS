@@ -521,7 +521,7 @@ static void MenuBar_DrawClock(void) {
     /* Clear the clock area first to avoid overwriting */
     Rect clockRect;
     SetRect(&clockRect, clockX - 4, 0, qd.screenBits.bounds.right, 19);
-    FillRect(&clockRect, &qd.white);
+    MenuBar_PaintBackground(&clockRect);   /* the bar's skin, not white */
 
     ForeColor(blackColor);
     TextFont(0);
@@ -597,21 +597,18 @@ void DrawMenuBar(void)
     Rect menuBarRect;
     SetRect(&menuBarRect, 0, 0, qd.screenBits.bounds.right, 20);
 
-    /* Clear menu bar area with white */
+    /* The bar's background: the zinc skin (its dark bottom edge replaces the black line) */
     BackColor(whiteColor);
     ForeColor(blackColor);
     PenNormal();
     ClipRect(&menuBarRect);
-    FillRect(&menuBarRect, &qd.white);  /* White background */
+    extern void MenuBar_PaintBackground(const Rect* r);
+    MenuBar_PaintBackground(&menuBarRect);
 
     /* Set proper font for menu bar text */
     TextFont(0);   /* System font (Chicago) */
     TextSize(12);  /* Standard menu bar size */
     TextFace(0);   /* Plain text */
-
-    /* Draw bottom line */
-    MoveTo(0, 19);
-    LineTo(qd.screenBits.bounds.right - 1, 19);
 
     /* Initialize menu title tracking */
     extern void InitMenuTitleTracking(void);
