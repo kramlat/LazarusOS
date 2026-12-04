@@ -37,7 +37,7 @@ static short LabelWidth(void) {
     c2pstrcpy(p, gAppName);
     TextFont(chicagoFont);
     TextSize(12);
-    TextFace(0);
+    TextFace(bold);
     return StringWidth(p);
 }
 
@@ -70,7 +70,7 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
         c2pstrcpy(p, gAppName);
         TextFont(chicagoFont);
         TextSize(12);
-        TextFace(0);
+        TextFace(bold);
         ForeColor(highlighted ? whiteColor : blackColor);
         MoveTo(left + kAppMenuPad + kAppIconSize + kAppMenuGap, top + 14);
         DrawString(p);

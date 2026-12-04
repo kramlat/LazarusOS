@@ -527,6 +527,7 @@ static void MenuBar_DrawClock(void) {
     ForeColor(blackColor);
     TextFont(0);
     TextSize(12);
+    TextFace(bold);
     MoveTo(clockX, 14);
     DrawText(clockBuf, 0, clockLen);
 
@@ -609,7 +610,7 @@ void DrawMenuBar(void)
     /* Set proper font for menu bar text */
     TextFont(0);   /* System font (Chicago) */
     TextSize(12);  /* Standard menu bar size */
-    TextFace(0);   /* Plain text */
+    TextFace(bold);   /* Menu text is Unifont bold */
 
     /* Initialize menu title tracking */
     extern void InitMenuTitleTracking(void);

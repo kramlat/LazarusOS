@@ -214,7 +214,13 @@ static void DrawMenuItemText(const char* text, short x, short y) {
     MoveTo(x, y);
     short len = 0;
     while (text[len] != 0) len++;
-    if (len > 0) DrawText(text, 0, len);
+    if (len > 0) {
+        GrafPtr keep; GetPort(&keep);
+        Style oldFace = keep ? keep->txFace : 0;
+        TextFace(bold);   /* menu items are Unifont bold */
+        DrawText(text, 0, len);
+        TextFace(oldFace);
+    }
 
     MENU_LOG_TRACE("Drawing menu item: %s at (%d,%d)\n", text, x, y);
 }
@@ -249,6 +255,9 @@ static void GetItemText(MenuHandle theMenu, short index, char* text) {
  */
 static short CalcMenuWidth(MenuHandle theMenu, short itemCount) {
     short widest = 0;
+    GrafPtr keepPort; GetPort(&keepPort);
+    Style keepFace = keepPort ? keepPort->txFace : 0;
+    TextFace(bold);   /* measured in the face they are drawn in */
 
     for (short i = 1; i <= itemCount; i++) {
         char itemText[64];
@@ -274,6 +283,7 @@ static short CalcMenuWidth(MenuHandle theMenu, short itemCount) {
         if (w > widest) widest = w;
     }
 
+    TextFace(keepFace);
     widest += kMenuMarkColumn + 12;   /* mark column, plus right margin */
     if (widest < 100) widest = 100;
     return widest;
@@ -526,13 +536,15 @@ static void DrawInvertedText(const char* text, short x, short y, Boolean inverte
 
     Str255 p;
     c2pstrcpy(p, text);
+    Style oldFace = qd.thePort ? qd.thePort->txFace : 0;
     TextFont(chicagoFont);
     TextSize(12);
-    TextFace(0);
+    TextFace(bold);
     ForeColor(inverted ? whiteColor : blackColor);
     MoveTo(x, y);
     DrawString(p);
     ForeColor(blackColor);
+    TextFace(oldFace);
 
     SetPort(keep);
 }
