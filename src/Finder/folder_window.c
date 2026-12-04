@@ -26,6 +26,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/finder.h"
 #include "FS/vfs.h"
+#include "QuickDraw/ColorQuickDraw.h"
 #include "FS/vfs_ops.h"
 #include "FS/hfs_types.h"
 #include "System71StdLib.h"
@@ -2284,11 +2285,21 @@ void FolderWindow_Draw(WindowPtr w) {
         /* The info header across the top, as the classic Finder has it: item count
          * at the left, disk use in the middle, space available at the right, a rule
          * beneath. Painted after the icons so anything scrolled under it is hidden. */
-        Rect band;
-        SetRect(&band, left, top, right, (short)(top + kFWInfoH));
-        FillRect(&band, &whitePat);
-        MoveTo(left, (short)(top + kFWInfoH - 1));
-        LineTo(right, (short)(top + kFWInfoH - 1));
+        /* Zinc: a lighter shade of the menu bar's grey (#B3B3B3 halfway to white),
+         * edged below in the menu bar's dark edge colour. */
+        {
+            RGBColor face = { 0xD9D9, 0xD9D9, 0xD9D9 };
+            RGBColor edge = { 0x4D4D, 0x4A4A, 0x4A4A };
+            Rect band, rule;
+            SetRect(&band, left, top, right, (short)(top + kFWInfoH - 1));
+            SetRect(&rule, left, (short)(top + kFWInfoH - 1), right, (short)(top + kFWInfoH));
+            PenNormal();
+            RGBForeColor(&face);
+            PaintRect(&band);
+            RGBForeColor(&edge);
+            PaintRect(&rule);
+            ForeColor(blackColor);
+        }
 
         uint64_t diskUsed = 0, diskFree = 0;
         {
