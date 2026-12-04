@@ -72,6 +72,14 @@ extern void SetRect(Rect* rect, short left, short top, short right, short bottom
 extern void InvalRect(const Rect* rect);
 
 /* Draw filled rectangle */
+/* The zinc look of a pull-down menu (from the supplied mock-up): a light grey face,
+ * a two-tone divider, and a dark shadow down the right and bottom edges. */
+#define MENU_FACE        0xFFD6D6D6u
+#define MENU_RULE_DARK   0xFF9A9A9Au
+#define MENU_RULE_LIGHT  0xFFF2F2F2u
+#define MENU_SHADOW      0xFF434343u
+#define kMenuShadow      3
+
 static void DrawMenuRect(short left, short top, short right, short bottom, uint32_t color) {
     if (!framebuffer) return;
 
@@ -285,9 +293,12 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
      * renderer with dividers, marks and icons, but nothing calls it; this is
      * the live path. */
     if (CheckMenuItemSeparator(theMenu, i)) {
+        DrawMenuRect(left + 1, itemTop + lineHeight / 2 - 1,
+                     left + menuWidth - 1, itemTop + lineHeight / 2,
+                     MENU_RULE_DARK);
         DrawMenuRect(left + 1, itemTop + lineHeight / 2,
                      left + menuWidth - 1, itemTop + lineHeight / 2 + 1,
-                     0xFF808080);
+                     MENU_RULE_LIGHT);
         return;
     }
 
@@ -353,7 +364,7 @@ static void DrawMenuItemRow(MenuHandle theMenu, short i, short left, short itemT
 
     if (!CheckMenuItemSeparator(theMenu, i) && !CheckMenuItemEnabled(theMenu, i)) {
         DimMenuRow(left + 1, itemTop, left + menuWidth - 1, itemTop + lineHeight,
-                   highlighted ? 0xFF000000 : 0xFFFFFFFF);
+                   highlighted ? 0xFF000000 : MENU_FACE);
     }
 }
 
@@ -366,8 +377,15 @@ static void DrawMenuOld(MenuHandle theMenu, short left, short top, short itemCou
         QD_SetScreenPort();  /* menus use global coordinates */
     }
 
-    /* Draw white background */
-    DrawMenuRect(left, top, left + menuWidth, top + itemCount * lineHeight + 4, 0xFFFFFFFF);
+    /* Drop shadow first (right and bottom edges), then the face over it */
+    {
+        short bottom = top + itemCount * lineHeight + 4;
+        DrawMenuRect(left + menuWidth, top + kMenuShadow, left + menuWidth + kMenuShadow, bottom + kMenuShadow, MENU_SHADOW);
+        DrawMenuRect(left + kMenuShadow, bottom, left + menuWidth, bottom + kMenuShadow, MENU_SHADOW);
+    }
+
+    /* Face */
+    DrawMenuRect(left, top, left + menuWidth, top + itemCount * lineHeight + 4, MENU_FACE);
     volatile int stack_align = 0;  /* Fix stack alignment issue */
     stack_align++;  /* Prevent compiler optimization */
 
@@ -539,7 +557,7 @@ static void DrawHighlightRect(short left, short top, short right, short bottom, 
     if (!framebuffer) return;
 
     uint32_t* fb = (uint32_t*)framebuffer;
-    uint32_t color = highlight ? 0xFF000000 : 0xFFFFFFFF; /* Black for highlight, white for clear */
+    uint32_t color = highlight ? 0xFF000000 : MENU_FACE; /* Black for highlight, the menu face to clear */
 
     /* Fill rectangle */
     for (int y = top; y < bottom && y < fb_height; y++) {
@@ -787,8 +805,8 @@ long TrackMenu(short menuID, Point *startPt) {
     /* Calculate menu rectangle */
     menuRect.left = left;
     menuRect.top = top;
-    menuRect.right = left + menuWidth;
-    menuRect.bottom = top + menuHeight;
+    menuRect.right = left + menuWidth + kMenuShadow;     /* the saved area includes the shadow, */
+    menuRect.bottom = top + menuHeight + kMenuShadow;    /* so closing the menu restores it too */
 
     /* Clip to screen bounds to prevent out-of-bounds save/restore */
     #define SCREEN_WIDTH 640

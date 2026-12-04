@@ -859,5 +859,7 @@ void Platform_HiliteMenuItem(void* theMenu, short item, Boolean hilite);
 
 /* Paint the part of r on the menu bar with the (zinc) bar background (MenuBarSkin.c). */
 void MenuBar_PaintBackground(const Rect* r);
+void MenuBar_PaintMenuFace(const Rect* r);        /* a pull-down menu's face */
+void MenuBar_PaintSeparator(const Rect* lineRect); /* a menu separator, 2 rows high */
 
 #endif /* __MENU_MANAGER_H__ */

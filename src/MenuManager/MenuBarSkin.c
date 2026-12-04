@@ -40,3 +40,33 @@ void MenuBar_PaintBackground(const Rect* r) {
     }
     ForeColor(blackColor);
 }
+
+/* ---- pull-down menus ---------------------------------------------------
+ * Zinc menus: a light grey face (the bar's dark edge is not repeated), black
+ * frame and text, and a two-tone separator. Colours are from the supplied
+ * zinc menu mock-up. */
+static void MenuSkin_Fill(const Rect* r, unsigned rgb) {
+    RGBColor c;
+    c.red   = (UInt16)(((rgb >> 16) & 0xFF) * 257);
+    c.green = (UInt16)(((rgb >> 8) & 0xFF) * 257);
+    c.blue  = (UInt16)((rgb & 0xFF) * 257);
+    PenNormal();
+    RGBForeColor(&c);
+    PaintRect(r);
+    ForeColor(blackColor);
+}
+
+void MenuBar_PaintMenuFace(const Rect* r) {
+    if (r) MenuSkin_Fill(r, 0xD6D6D6);
+}
+
+/* A separator: a darker line over a lighter one, spanning `lineRect` (2 rows high). */
+void MenuBar_PaintSeparator(const Rect* lineRect) {
+    if (!lineRect) return;
+    Rect top = *lineRect, bottom = *lineRect;
+    top.bottom = (short)(top.top + 1);
+    bottom.top = top.bottom;
+    bottom.bottom = (short)(bottom.top + 1);
+    MenuSkin_Fill(&top, 0x9A9A9A);
+    MenuSkin_Fill(&bottom, 0xF2F2F2);
+}

@@ -703,16 +703,13 @@ void DrawMenuSeparator(const Rect* itemRect, short menuID)
     lineRect.left += 8;
     lineRect.right -= 8;
     lineRect.top += (RectHeight(itemRect) / 2) - 1;
-    lineRect.bottom = lineRect.top + 1;
+    lineRect.bottom = lineRect.top + 2;
 
     /* MENU_LOG_TRACE("Drawing separator line in menu %d\n", menuID); */
 
     (void)menuID;
 
-    PenNormal();
-    PenPat(&qd.gray);
-    PaintRect(&lineRect);
-    PenNormal();
+    MenuBar_PaintSeparator(&lineRect);
 }
 
 /*
@@ -1214,7 +1211,7 @@ static void DrawMenuBackgroundInternal(const Rect* menuRect, short menuID)
 
     (void)menuID;
 
-    FillRect(menuRect, &qd.white);
+    MenuBar_PaintMenuFace(menuRect);
 }
 
 /*
