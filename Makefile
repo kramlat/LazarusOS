@@ -542,7 +542,6 @@ C_SOURCES = \
     $(C_SOURCES_CPU) \
     $(C_SOURCES_SEGMENT_LOADER) \
     $(C_SOURCES_TEXTEDIT) \
-    $(C_SOURCES_WINDOW_MANAGER) \
     $(C_SOURCES_APPS) \
     $(C_SOURCES_STARTUP) \
     $(C_SOURCES_PLATFORM)
@@ -567,7 +566,7 @@ ifneq ($(PLATFORM),x86_64)
 endif
 # On x86_64 the Color Manager and Sound Manager are in the Toolbox ROM.
 ifneq ($(PLATFORM),x86_64)
-    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT)
+    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) $(C_SOURCES_WINDOW_MANAGER)
 endif
 
 C_SOURCES_INTEGRATION = \
@@ -794,11 +793,11 @@ $(shell mkdir -p $(BUILD_DIR); \
         printf '%s' '$(CFLAGS)' | cmp -s - $(CFLAGS_STAMP) 2>/dev/null || \
         printf '%s' '$(CFLAGS)' > $(CFLAGS_STAMP))
 
-$(KERNEL): $(OBJECTS) $(LINKER_SCRIPT) $(if $(filter x86_64,$(PLATFORM)),build/rom_exports.elf) | $(BUILD_DIR)
+$(KERNEL): $(OBJECTS) $(LINKER_SCRIPT) $(if $(filter x86_64,$(PLATFORM)),build/rom_exports.elf build/rom_imports_kernel.o) | $(BUILD_DIR)
 	@echo "LD $(KERNEL)"
 
 ifeq ($(PLATFORM),x86_64)
-	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -Wl,--just-symbols=build/rom_exports.elf -nostdlib -static -o $(KERNEL) $(OBJECTS)
+	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -Wl,--just-symbols=build/rom_exports.elf -nostdlib -static -o $(KERNEL) $(OBJECTS) $(ROM_IMPORTS_OBJ)
 endif
 
 ifeq ($(PLATFORM),arm64)
@@ -1185,31 +1184,50 @@ build-configurations:
 # ---- Toolbox ROM (x86_64): managers built as a flat image embedded in the EFI loader ----
 # patterns_rsrc.c is the shipped pattern resources: resource data belongs in the ROM.
 # (The kernel keeps its own copy for simple_resource_manager.c.)
-ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
+ROM_SOURCES = $(C_SOURCES_WINDOW_MANAGER) $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
               $(C_SOURCES_TIME_MANAGER) $(C_SOURCES_EXTENSIONS) \
               $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) \
               $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
+ROM_IMPORTS_OBJ = build/rom_imports_kernel.o
+
+$(ROM_IMPORTS_OBJ): build/rom_imports_kernel.c
+	@$(CC) $(CFLAGS) -c $< -o $@
 
 build/rom/%.o: %.c $(CFLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	@echo "ROM CC $<"
 	@$(CC) $(CFLAGS) -DTOOLBOX_ROM=1 -c $< -o $@
 
-build/toolbox.rom.elf: $(ROM_OBJECTS) rom/linker.ld
+# Kernel services the ROM calls that are not in the host table: every symbol the ROM
+# objects leave undefined becomes a stub jumping through a slot the kernel fills at boot.
+build/rom_imports.txt: $(ROM_OBJECTS)
+	@nm -g --defined-only $(ROM_OBJECTS) | awk 'NF==3 {print $$3}' | sort -u > build/rom_defined.tmp
+	@nm -u $(ROM_OBJECTS) | awk 'NF==2 {print $$2}' | sort -u | comm -23 - build/rom_defined.tmp | grep -v "^__rom_" > $@
+	@rm -f build/rom_defined.tmp
+
+build/rom_imports.S build/rom_imports_kernel.c: build/rom_imports.txt scripts/gen_rom_imports.pl
+	@perl scripts/gen_rom_imports.pl build/rom_imports.txt build/rom_imports.S build/rom_imports_kernel.c
+
+build/rom_imports.o: build/rom_imports.S
+	@$(CC) -c $< -o $@
+
+build/toolbox.rom.elf: $(ROM_OBJECTS) build/rom_imports.o rom/linker.ld
 	@echo "ROM LD $@"
-	@$(CC) -nostdlib -static -no-pie -Wl,-T,rom/linker.ld -o $@ $(ROM_OBJECTS)
+	@$(CC) -nostdlib -static -no-pie -Wl,-T,rom/linker.ld -o $@ $(ROM_OBJECTS) build/rom_imports.o
 
 # QuickDraw is large and shares data with the kernel, so it is not called through the
 # function table: the kernel links against the ROM's own symbols (the ROM sits at a
 # fixed address, as a classic ROM did). QuickDraw's, the Font Manager's and `qd` are exported.
-ROM_QD_OBJECTS = $(patsubst %.c,build/rom/%.o,$(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT))
+ROM_QD_OBJECTS = $(patsubst %.c,build/rom/%.o,$(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) $(C_SOURCES_WINDOW_MANAGER))
 
 build/rom_exports.txt: $(ROM_QD_OBJECTS) build/rom/rom/rom_main.o
 	@nm -g --defined-only $(ROM_QD_OBJECTS) | awk 'NF==3 && $$2 ~ /[TDBRVWC]/ {print $$3}' > $@
 	@echo qd >> $@
+	@echo rom_import_slots >> $@
+	@echo rom_import_count >> $@
 	@sort -u -o $@ $@
 
 build/rom_exports.elf: build/toolbox.rom.elf build/rom_exports.txt

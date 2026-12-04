@@ -25,7 +25,6 @@ extern void hal_outb(uint16_t port, uint8_t value);
 extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 extern void GetMouse(Point* mouseLoc);
 extern void InvalidateCursor(void);
-extern void InvalRect(const Rect* r);
 extern Boolean IsMenuTrackingNew(void);
 extern Boolean Appearance_IsMonochrome(void);
 extern double atan2(double y, double x);
@@ -53,7 +52,7 @@ static const RomHost g_host = {
     .hal_inb = hal_inb, .hal_outb = hal_outb,
     .pack_color = pack_color,
     .vsnprintf = vsnprintf,
-    .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .InvalRect = InvalRect, .IsMenuTrackingNew = IsMenuTrackingNew, .IsMonochrome = Appearance_IsMonochrome,
+    .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .IsMenuTrackingNew = IsMenuTrackingNew, .IsMonochrome = Appearance_IsMonochrome,
     .atan2 = atan2, .cos = cos, .sin = sin,
 };
 
@@ -67,6 +66,8 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
             if (h->magic != TOOLBOX_ROM_MAGIC || h->version != TOOLBOX_ROM_VERSION) rom_panic("bad ROM header");
             g_rom = h->table;
             if (g_rom->magic != TOOLBOX_ROM_MAGIC || g_rom->table_size != sizeof(ToolboxROM)) rom_panic("ROM table mismatch");
+            extern void rom_imports_install(void);
+            rom_imports_install();   /* the ROM's calls back into kernel services */
             g_rom->rom_init(&g_host);
             serial_puts("ROM: Toolbox ROM v1 attached\n");
             return;

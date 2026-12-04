@@ -79,7 +79,6 @@ typedef struct RomHost {
     uint32_t (*pack_color)(uint8_t r, uint8_t g, uint8_t b);
     void    (*GetMouse)(Point* mouseLoc);                                          /* Event Manager */
     void    (*InvalidateCursor)(void);                                             /* cursor repaint */
-    void    (*InvalRect)(const Rect* r);                                           /* Window Manager */
     Boolean (*IsMenuTrackingNew)(void);                                            /* Menu Manager */
     Boolean (*IsMonochrome)(void);                                                 /* Appearance */
     double  (*atan2)(double y, double x);                                          /* math */

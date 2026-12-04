@@ -50,7 +50,6 @@ uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b) { return g_host->pack_color
 /* Kernel services QuickDraw reaches for. */
 void GetMouse(Point* p)                 { g_host->GetMouse(p); }
 void InvalidateCursor(void)             { g_host->InvalidateCursor(); }
-void InvalRect(const Rect* r)           { g_host->InvalRect(r); }
 Boolean IsMenuTrackingNew(void)         { return g_host->IsMenuTrackingNew(); }
 Boolean Appearance_IsMonochrome(void)   { return g_host && g_host->IsMonochrome ? g_host->IsMonochrome() : false; }
 double atan2(double y, double x)        { return g_host->atan2(y, x); }
