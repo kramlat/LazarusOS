@@ -154,7 +154,7 @@ typedef struct EvQEl {
     QElemPtr    qLink;         /* Next element in queue */
     SInt16      qType;         /* Queue type */
     SInt16      evtQWhat;      /* Event type */
-    SInt32      evtQMessage;   /* Event message */
+    long        evtQMessage;   /* Event message (pointer-sized) */
     UInt32      evtQWhen;      /* Event time */
     Point       evtQWhere;     /* Event location */
     SInt16      evtQModifiers; /* Event modifiers */

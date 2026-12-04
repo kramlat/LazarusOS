@@ -1498,14 +1498,14 @@ void WM_SetActiveWindow(WindowPtr window)
         /* The message is the window. Whether this is an activate or a
          * deactivate lives in the modifiers - activeFlag is a modifiers bit,
          * and ORing it into the message only corrupts the pointer. */
-        PostEventWithModifiers(activateEvt, (UInt32)(uintptr_t)previous, 0);
+        PostEventWithModifiers(activateEvt, (unsigned long)(uintptr_t)previous, 0);
     }
 
     if (window) {
         wmState->activeWindow = window;
         WM_OnActivate(window);
         HiliteWindow(window, true);
-        PostEventWithModifiers(activateEvt, (UInt32)(uintptr_t)window, activeFlag);
+        PostEventWithModifiers(activateEvt, (unsigned long)(uintptr_t)window, activeFlag);
     }
 }
 

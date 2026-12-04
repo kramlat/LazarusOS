@@ -396,7 +396,7 @@ void FolderWindow_ContentsChanged(WindowPtr w) {
         }
     }
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /* ============================================================================
@@ -1814,7 +1814,7 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
         if (FW_AnchorIndex(state) >= 0) {
             FINDER_LOG_DEBUG("FW: deselect (empty click)\n");
             FW_DeselectAll(state);
-            PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+            PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
         }
         FINDER_LOG_DEBUG("FW: empty click - clearing lastClickIndex (was %d)\n", state->lastClickIndex);
         state->lastClickIndex = -1;
@@ -1879,7 +1879,7 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
         }
 
         if (oldSel != hitIndex) {
-            PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+            PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
         }
     } else {
         /* SINGLE-CLICK: Track for potential drag, or select if just a click */
@@ -1924,7 +1924,7 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
                 extern void FolderWindow_RenameItem(WindowPtr w, short itemIndex);
                 FolderWindow_RenameItem(w, hitIndex);
             } else {
-                PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+                PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
             }
         } else {
             /* Drag occurred - selection/timing was handled by drag tracking */
@@ -2557,7 +2557,7 @@ void FolderWindow_SelectAll(WindowPtr w) {
     }
 
     /* Trigger redraw */
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /*
@@ -2722,7 +2722,7 @@ void FolderWindow_ArrowKey(WindowPtr w, Boolean isDown, Boolean extendSel) {
         }
     }
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /*
@@ -2766,7 +2766,7 @@ void FolderWindow_ArrowKeyLR(WindowPtr w, Boolean isRight) {
     }
     FW_SetAnchor(state, newIndex);
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /*
@@ -2813,7 +2813,7 @@ void FolderWindow_TabKey(WindowPtr w, Boolean reverse) {
         }
     }
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /*
@@ -2878,7 +2878,7 @@ void FolderWindow_TypeAhead(WindowPtr w, char ch) {
                 }
             }
 
-            PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+            PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
             return;
         }
     }
@@ -2913,7 +2913,7 @@ void FolderWindow_ScrollWheel(int8_t delta) {
     if (state->scrollOffset > maxScroll) state->scrollOffset = maxScroll;
     if (state->scrollOffset < 0) state->scrollOffset = 0;
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)front);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)front);
 }
 
 /* Get selected item info from folder window */
@@ -2997,7 +2997,7 @@ void FolderWindow_RenameItem(WindowPtr w, short itemIndex) {
                                    state->items[itemIndex].fileID, newName)) {
                         strncpy(state->items[itemIndex].name, newName, 255);
                         state->items[itemIndex].name[255] = '\0';
-                        PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+                        PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
                     }
                 }
             }
@@ -3171,7 +3171,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             size_t len = strlen(name); if (len > 255) len = 255;
             pTitle[0] = (unsigned char)len; memcpy(&pTitle[1], name, len);
             WindowPtr sw = FolderWindow_OpenFolder(state->vref, (DirID)(0x40000000u + (uint16_t)fontID), pTitle);
-            if (sw) PostEvent(updateEvt, (UInt32)(uintptr_t)sw);
+            if (sw) PostEvent(updateEvt, (unsigned long)(uintptr_t)sw);
         }
     } else if (itemType == 'tfil') {
         /* One font inside a suitcase: show it */
@@ -3307,8 +3307,8 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
         WindowPtr newWin = FolderWindow_OpenFolder(state->vref, (DirID)itemID, pTitle);
         if (newWin) {
             FINDER_LOG_DEBUG("FW: opened subfolder window (dirID=%d)\n", (int)itemID);
-            PostEvent(updateEvt, (UInt32)(uintptr_t)newWin);
-            PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+            PostEvent(updateEvt, (unsigned long)(uintptr_t)newWin);
+            PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
         }
         return;
     }
@@ -3438,7 +3438,7 @@ void FolderWindow_DuplicateSelected(WindowPtr w) {
                 break;
             }
         }
-        PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+        PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
     }
     #undef kMaxDuplicated
 }
@@ -3745,14 +3745,14 @@ void FolderWindow_SortAndArrange(WindowPtr w, short sortType) {
     } else {
         /* List view: just trigger a redraw, no icon grid needed */
         if (state->viewMode <= kViewByIcon) FW_SaveAllPositions(w, state);   /* Clean Up changes the places, so they are kept */
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
     }
 }
 
 /* Redraws every folder window (a label's name or colour changed). */
 void FolderWindow_RefreshAll(void) {
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++)
-        if (gFolderWindows[i].window) PostEvent(updateEvt, (UInt32)(uintptr_t)gFolderWindows[i].window);
+        if (gFolderWindows[i].window) PostEvent(updateEvt, (unsigned long)(uintptr_t)gFolderWindows[i].window);
 }
 
 /*
@@ -3797,7 +3797,7 @@ void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex) {
     FINDER_LOG_DEBUG("FolderWindow_SetLabelOnSelected: Labeled %d items\n", labeledCount);
 
     /* Trigger redraw */
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 }
 
 /*
@@ -3851,7 +3851,7 @@ void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly) {
     }
 
     /* Trigger redraw */
-    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
 
     FINDER_LOG_DEBUG("FolderWindow_CleanUp: Complete\n");
 }

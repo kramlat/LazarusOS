@@ -589,7 +589,7 @@ static void HandleFileMenu(short item)
                         FolderWindow_RenameItem(front, newIdx);
                     }
 
-                    PostEvent(updateEvt, (UInt32)(uintptr_t)front);
+                    PostEvent(updateEvt, (unsigned long)(uintptr_t)front);
                 } else {
                     DrawDesktop();
                 }
@@ -1673,7 +1673,7 @@ void Finder_Paste(void) {
     }
     #undef kMaxPastedTracked
 
-    PostEvent(updateEvt, (UInt32)(uintptr_t)frontWin);
+    PostEvent(updateEvt, (unsigned long)(uintptr_t)frontWin);
 
     MENU_LOG_DEBUG("Finder_Paste: Paste operation complete\n");
 }

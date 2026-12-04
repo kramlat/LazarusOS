@@ -395,7 +395,7 @@ void InvalRgn(RgnHandle badRgn) {
 
     /* Post update event to Event Manager so application can redraw */
     /* PostEvent declared in EventManager.h */
-    PostEvent(6 /* updateEvt */, (SInt32)(uintptr_t)window);
+    PostEvent(6 /* updateEvt */, (unsigned long)(uintptr_t)window);
     WM_LOG_DEBUG("WindowManager: InvalRgn - Posted updateEvt for window=%p\n", (void*)window);
 }
 

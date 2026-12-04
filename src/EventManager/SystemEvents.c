@@ -377,7 +377,7 @@ SInt16 ProcessUpdateEvents(void)
         UpdateRegion* next = region->next;
 
         /* Generate update event for this region */
-        PostEvent(updateEvt, (SInt32)(uintptr_t)region->window);
+        PostEvent(updateEvt, (unsigned long)(uintptr_t)region->window);
         updatesProcessed++;
 
         /* Remove processed region */
