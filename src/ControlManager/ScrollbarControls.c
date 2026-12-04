@@ -17,6 +17,7 @@
 #include "ControlManager/ControlTypes.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
+#include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -92,18 +93,40 @@ static short CalcThumbValue(ControlHandle c, Point pt);
     SetPort(savePort); \
 } while(0)
 
+/* Zinc scroll bar (from the supplied art: a dark frame, white arrow boxes with line
+ * arrows, a white track). The thumb is a purple box; the colour is a fixed choice
+ * for now and the Appearance Manager will make it configurable. */
+#define ZSB_FRAME        0xFF6D6D6Du
+#define ZSB_FACE         0xFFFFFFFFu
+#define ZSB_FACE_PRESSED 0xFFB5B5B5u
+#define ZSB_ARROW        0xFF000000u
+#define ZSB_ARROW_OFF    0xFFA7A7A7u   /* arrows of a bar with nothing to scroll */
+#define ZSB_THUMB        0xFF7E43FFu
+#define ZSB_THUMB_DOWN   0xFF5B2DCCu
+#define ZSB_MARGIN       2             /* dark frame around each part, in pixels */
+
 static inline UInt32 ScrollGray(UInt8 level) {
     return QDPlatform_RGBToPixel(level, level, level);
 }
 
+/* Fill a rect (port-local) with a solid colour, through QuickDraw so it lands in
+ * whatever the port draws into. Writing the framebuffer directly was undone the
+ * moment the window's update was copied to the screen. */
 static inline void FillSolidRectInPort(GrafPtr port, const Rect* r, UInt32 color) {
     if (!port || !r) return;
-    Rect global = *r;
-    global.left   += port->portBits.bounds.left;
-    global.right  += port->portBits.bounds.left;
-    global.top    += port->portBits.bounds.top;
-    global.bottom += port->portBits.bounds.top;
-    QDPlatform_FillRectAccelerated(global.left, global.top, global.right, global.bottom, color);
+    GrafPtr save;
+    GetPort(&save);
+    SetPort(port);
+    SInt32 savedFG = port->fgColor;
+    RGBColor c;
+    c.red   = (UInt16)(((color >> 16) & 0xFF) * 257);
+    c.green = (UInt16)(((color >> 8) & 0xFF) * 257);
+    c.blue  = (UInt16)((color & 0xFF) * 257);
+    PenNormal();
+    RGBForeColor(&c);
+    PaintRect(r);
+    port->fgColor = savedFG;
+    SetPort(save);
 }
 
 /**
@@ -243,6 +266,8 @@ SInt32 ScrollBarCDEF(SInt16 varCode, ControlHandle theControl, SInt16 message, S
 /**
  * DrawScrollBar - Draw complete scrollbar
  */
+Boolean gZincScrollbarDisabled = false;   /* set by DrawScrollBar for the arrow painter */
+
 void DrawScrollBar(ControlHandle scrollBar)
 {
     GrafPtr savePort;
@@ -280,6 +305,8 @@ void DrawScrollBar(ControlHandle scrollBar)
     hiliteDown = (data->pressedPart == inDownButton);
     hiliteThumb = (data->pressedPart == inThumb);
 
+    gZincScrollbarDisabled = disabled;
+
     /* Draw track */
     DrawScrollbarTrack(ownerPort, &data->trackRect);
 
@@ -287,16 +314,9 @@ void DrawScrollBar(ControlHandle scrollBar)
     DrawScrollbarArrow(ownerPort, &data->upArrow, data->vertical ? 0 : 3, hiliteUp);
     DrawScrollbarArrow(ownerPort, &data->downArrow, data->vertical ? 1 : 2, hiliteDown);
 
-    /* Draw thumb even when disabled so control remains visible */
-    DrawScrollbarThumb(ownerPort, scrollBar, hiliteThumb && !disabled);
-
-    /* Gray out if inactive */
-    if ((*scrollBar)->contrlHilite == (UInt8)inactiveHilite) {
-        PenMode(patBic);
-        PenPat(&qd.gray);
-        PaintRect(&(*scrollBar)->contrlRect);
-        PenMode(patCopy);
-        PenPat(&qd.black);
+    /* A bar with nothing to scroll shows no thumb and light arrows (set above). */
+    if (!disabled) {
+        DrawScrollbarThumb(ownerPort, scrollBar, hiliteThumb);
     }
 
     ForeColor(savedFG);
@@ -657,154 +677,94 @@ static void CalcThumbRectForValue(ControlHandle c, short value, Rect* thumbRect)
  * DrawScrollbarArrow - Draw arrow button
  * direction: 0=up, 1=down, 2=right, 3=left
  */
+/* A 9x9 line arrow pointing up: a shaft with an open chevron head. The other
+ * three directions are the same bitmap flipped or transposed. */
+static const char kZincArrowUp[9][10] = {
+    "....#....",
+    "...###...",
+    "..#.#.#..",
+    ".#..#..#.",
+    "....#....",
+    "....#....",
+    "....#....",
+    "....#....",
+    "....#....",
+};
+
 static void DrawScrollbarArrow(GrafPtr port, const Rect* r, short direction, Boolean hilite)
 {
-    Rect arrowFrame;
-    short cx = 0, cy = 0;
-    short x1, y1, x2, y2, x3, y3;
+    /* Disabled bars (nothing to scroll) draw their arrows light. */
+    extern Boolean gZincScrollbarDisabled;
+    UInt32 ink = gZincScrollbarDisabled ? ZSB_ARROW_OFF : ZSB_ARROW;
 
-    arrowFrame = *r;
+    /* Dark frame fills the whole button; the white box sits inside it. */
+    FillSolidRectInPort(port, r, ZSB_FRAME);
+    Rect box = *r;
+    box.left += ZSB_MARGIN; box.top += ZSB_MARGIN; box.right -= ZSB_MARGIN; box.bottom -= ZSB_MARGIN;
+    FillSolidRectInPort(port, &box, hilite ? ZSB_FACE_PRESSED : ZSB_FACE);
 
-    UInt32 baseColor = hilite ? ScrollGray(0xB8) : ScrollGray(0xD0);
-    FillSolidRectInPort(port, &arrowFrame, baseColor);
-
-    /* 3D highlight */
-    PenPat(&qd.white);
-    MoveTo(arrowFrame.left, arrowFrame.bottom - 1);
-    LineTo(arrowFrame.left, arrowFrame.top);
-    LineTo(arrowFrame.right - 1, arrowFrame.top);
-    PenPat(&qd.dkGray);
-    LineTo(arrowFrame.right - 1, arrowFrame.bottom - 1);
-    LineTo(arrowFrame.left, arrowFrame.bottom - 1);
-    PenPat(&qd.black);
-    FrameRect(&arrowFrame);
-
-    /* Draw arrow triangle */
-    cx = (arrowFrame.left + arrowFrame.right) / 2;
-    cy = (arrowFrame.top + arrowFrame.bottom) / 2;
-
-    PenPat(&qd.black);
-
-    switch (direction) {
-    case 0: /* Up */
-        x1 = cx; y1 = cy - 3;
-        x2 = cx - 3; y2 = cy + 3;
-        x3 = cx + 3; y3 = cy + 3;
-        break;
-    case 1: /* Down */
-        x1 = cx; y1 = cy + 3;
-        x2 = cx - 3; y2 = cy - 3;
-        x3 = cx + 3; y3 = cy - 3;
-        break;
-    case 2: /* Right */
-        x1 = cx + 3; y1 = cy;
-        x2 = cx - 3; y2 = cy - 3;
-        x3 = cx - 3; y3 = cy + 3;
-        break;
-    default: /* Left */
-        x1 = cx - 3; y1 = cy;
-        x2 = cx + 3; y2 = cy - 3;
-        x3 = cx + 3; y3 = cy + 3;
-        break;
-    }
-
-    /* Paint triangle */
-    {
-        PolyHandle arrowPoly = OpenPoly();
-        if (arrowPoly) {
-            MoveTo(x1, y1);
-            LineTo(x2, y2);
-            LineTo(x3, y3);
-            LineTo(x1, y1);
-            ClosePoly();
-            PaintPoly(arrowPoly);
-            KillPoly(arrowPoly);
-        } else {
-            MoveTo(x1, y1);
-            LineTo(x2, y2);
-            LineTo(x3, y3);
-            LineTo(x1, y1);
+    /* The arrow, centred in the box. direction: 0 up, 1 down, 2 right, 3 left. */
+    short ox = (short)(box.left + ((box.right - box.left) - 9) / 2);
+    short oy = (short)(box.top + ((box.bottom - box.top) - 9) / 2);
+    for (short row = 0; row < 9; row++) {
+        for (short col = 0; col < 9; col++) {
+            short sr, sc;                       /* source pixel in the upward bitmap */
+            switch (direction) {
+                case 0:  sr = row;       sc = col;       break;   /* up */
+                case 1:  sr = 8 - row;   sc = col;       break;   /* down */
+                case 2:  sr = 8 - col;   sc = row;       break;   /* right: up rotated clockwise */
+                default: sr = col;       sc = 8 - row;   break;   /* left: up rotated counter-clockwise */
+            }
+            if (kZincArrowUp[sr][sc] == '#') {
+                Rect px;
+                SetRect(&px, ox + col, oy + row, ox + col + 1, oy + row + 1);
+                FillSolidRectInPort(port, &px, ink);
+            }
         }
     }
 }
 
 /**
- * DrawScrollbarThumb - Draw thumb indicator
+ * DrawScrollbarThumb - the purple thumb box (not drawn on a disabled bar)
  */
-static void DrawScrollbarThumb(GrafPtr port, ControlHandle c, Boolean hilite)
+static void DrawZincThumb(GrafPtr port, Rect thumb, Boolean vertical, Boolean pressed)
 {
-    ScrollBarData* data;
-    Rect thumb;
-    short cx = 0;
-    short cy = 0;
+    /* Keep the thumb inside the track's white face, not over its dark frame. */
+    if (vertical) { thumb.left += ZSB_MARGIN; thumb.right -= ZSB_MARGIN; }
+    else          { thumb.top += ZSB_MARGIN;  thumb.bottom -= ZSB_MARGIN; }
 
-    if (!c || !(*c)->contrlData) return;
-
-    data = (ScrollBarData*)(*(*c)->contrlData);
-    thumb = data->thumbRect;
-
-    /* Don't draw if too small */
     if (thumb.right <= thumb.left + 2 || thumb.bottom <= thumb.top + 2) {
         return;
     }
 
-    UInt32 baseColor = hilite ? ScrollGray(0x90) : ScrollGray(0xBC);
-    FillSolidRectInPort(port, &thumb, baseColor);
+    FillSolidRectInPort(port, &thumb, ZSB_FRAME);                  /* 1-pixel outline */
+    Rect face = thumb;
+    face.left += 1; face.top += 1; face.right -= 1; face.bottom -= 1;
+    FillSolidRectInPort(port, &face, pressed ? ZSB_THUMB_DOWN : ZSB_THUMB);
+}
 
-    if (!hilite) {
-        PenPat(&qd.white);
-        MoveTo(thumb.left, thumb.bottom - 1);
-        LineTo(thumb.left, thumb.top);
-        LineTo(thumb.right - 1, thumb.top);
+static void DrawScrollbarThumb(GrafPtr port, ControlHandle c, Boolean hilite)
+{
+    ScrollBarData* data;
 
-        PenPat(&qd.dkGray);
-        LineTo(thumb.right - 1, thumb.bottom - 1);
-        LineTo(thumb.left, thumb.bottom - 1);
+    if (!c || !(*c)->contrlData) return;
 
-        /* Draw grip */
-        cx = (thumb.left + thumb.right) / 2;
-        cy = (thumb.top + thumb.bottom) / 2;
-
-        PenPat(&qd.dkGray);
-        if (data->vertical && (thumb.bottom - thumb.top) >= 12) {
-            MoveTo(cx - 3, cy - 1);
-            LineTo(cx + 4, cy - 1);
-            MoveTo(cx - 3, cy + 1);
-            LineTo(cx + 4, cy + 1);
-        } else if (!data->vertical && (thumb.right - thumb.left) >= 12) {
-            MoveTo(cx - 1, cy - 3);
-            LineTo(cx - 1, cy + 4);
-            MoveTo(cx + 1, cy - 3);
-            LineTo(cx + 1, cy + 4);
-        }
-    } else {
-        cx = (thumb.left + thumb.right) / 2;
-        cy = (thumb.top + thumb.bottom) / 2;
-    }
-
-    PenPat(&qd.black);
-    FrameRect(&thumb);
+    data = (ScrollBarData*)(*(*c)->contrlData);
+    DrawZincThumb(port, data->thumbRect, data->vertical, hilite);
 }
 
 /**
- * DrawScrollbarTrack - Draw track background
+ * DrawScrollbarTrack - the track: a dark frame with a white face
  */
 static void DrawScrollbarTrack(GrafPtr port, const Rect* r)
 {
-    FillSolidRectInPort(port, r, ScrollGray(0xE0));
-
-    /* Draw simple bevel */
-    PenPat(&qd.white);
-    MoveTo(r->left, r->bottom - 1);
-    LineTo(r->left, r->top);
-    LineTo(r->right - 1, r->top);
-
-    PenPat(&qd.dkGray);
-    LineTo(r->right - 1, r->bottom - 1);
-    LineTo(r->left, r->bottom - 1);
-
-    PenPat(&qd.black);
-    FrameRect(r);
+    FillSolidRectInPort(port, r, ZSB_FRAME);
+    /* The frame between a button and the track is the button's own margin, so the
+     * face only needs insetting across the bar's width. */
+    Rect face = *r;
+    if ((r->bottom - r->top) >= (r->right - r->left)) { face.left += ZSB_MARGIN; face.right -= ZSB_MARGIN; }   /* vertical */
+    else                                              { face.top += ZSB_MARGIN;  face.bottom -= ZSB_MARGIN; }  /* horizontal */
+    FillSolidRectInPort(port, &face, ZSB_FACE);
 }
 
 /**
@@ -960,3 +920,99 @@ Boolean GetScrollBarLiveTracking(ControlHandle c)
  *     }
  * }
  */
+
+
+/* ---- Zinc scroll bars for windows that scroll themselves (the Finder) ----------
+ * No control record: the caller owns the scroll position and passes it in. Rects
+ * are in the port's local coordinates. A bar is: arrow button, track, arrow button.
+ *   scroll   0 .. maxScroll        where the view is now
+ *   viewSpan / contentSpan         visible length and total length, for the thumb size
+ */
+static void ZincBarParts(const Rect* r, Boolean vertical, Rect* a1, Rect* a2, Rect* track)
+{
+    *a1 = *r; *a2 = *r; *track = *r;
+    if (vertical) {
+        a1->bottom = a1->top + SCROLLBAR_WIDTH;
+        a2->top = a2->bottom - SCROLLBAR_WIDTH;
+        track->top = a1->bottom; track->bottom = a2->top;
+    } else {
+        a1->right = a1->left + SCROLLBAR_WIDTH;
+        a2->left = a2->right - SCROLLBAR_WIDTH;
+        track->left = a1->right; track->right = a2->left;
+    }
+}
+
+/* The thumb's rectangle within the bar; empty if there is nothing to scroll. */
+void ZincScrollBar_GetThumb(const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                            long viewSpan, long contentSpan, Rect* thumb)
+{
+    Rect a1, a2, track;
+    ZincBarParts(r, vertical, &a1, &a2, &track);
+    SetRect(thumb, 0, 0, 0, 0);
+    if (maxScroll <= 0 || contentSpan <= 0) return;
+
+    long trackLen = vertical ? (track.bottom - track.top) : (track.right - track.left);
+    if (trackLen <= 0) return;
+    long thumbLen = trackLen * viewSpan / contentSpan;
+    if (thumbLen < 16) thumbLen = 16;
+    if (thumbLen > trackLen) thumbLen = trackLen;
+    if (scroll < 0) scroll = 0;
+    if (scroll > maxScroll) scroll = maxScroll;
+    long pos = (trackLen - thumbLen) * scroll / maxScroll;
+
+    *thumb = track;
+    if (vertical) { thumb->top = (short)(track.top + pos); thumb->bottom = (short)(thumb->top + thumbLen); }
+    else          { thumb->left = (short)(track.left + pos); thumb->right = (short)(thumb->left + thumbLen); }
+}
+
+/* pressedPart: 0 none, 1 first arrow, 2 second arrow, 5 thumb (as ZincScrollBar_HitTest). */
+void ZincScrollBar_Draw(GrafPtr port, const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                        long viewSpan, long contentSpan, short pressedPart)
+{
+    Rect a1, a2, track, thumb;
+    ZincBarParts(r, vertical, &a1, &a2, &track);
+    Boolean enabled = (maxScroll > 0 && contentSpan > 0);
+
+    gZincScrollbarDisabled = !enabled;
+    DrawScrollbarTrack(port, &track);
+    DrawScrollbarArrow(port, &a1, vertical ? 0 : 3, enabled && pressedPart == 1);
+    DrawScrollbarArrow(port, &a2, vertical ? 1 : 2, enabled && pressedPart == 2);
+    gZincScrollbarDisabled = false;
+
+    if (enabled) {
+        ZincScrollBar_GetThumb(r, vertical, scroll, maxScroll, viewSpan, contentSpan, &thumb);
+        if (thumb.right > thumb.left && thumb.bottom > thumb.top)
+            DrawZincThumb(port, thumb, vertical, pressedPart == 5);
+    }
+}
+
+/* 0 none, 1 first arrow (up/left), 2 second arrow (down/right), 3 page before the
+ * thumb, 4 page after it, 5 the thumb. A disabled bar answers 0. */
+short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                            long viewSpan, long contentSpan, Point pt)
+{
+    if (pt.h < r->left || pt.h >= r->right || pt.v < r->top || pt.v >= r->bottom) return 0;
+    if (maxScroll <= 0 || contentSpan <= 0) return 0;
+
+    Rect a1, a2, track, thumb;
+    ZincBarParts(r, vertical, &a1, &a2, &track);
+    if (PtInRect(pt, &a1)) return 1;
+    if (PtInRect(pt, &a2)) return 2;
+    ZincScrollBar_GetThumb(r, vertical, scroll, maxScroll, viewSpan, contentSpan, &thumb);
+    if (PtInRect(pt, &thumb)) return 5;
+    long coord = vertical ? pt.v : pt.h;
+    long thumbStart = vertical ? thumb.top : thumb.left;
+    return coord < thumbStart ? 3 : 4;
+}
+
+/* How far one pixel of thumb travel moves the view, for dragging: scroll units per pixel x 1024. */
+long ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan)
+{
+    Rect a1, a2, track, thumb;
+    ZincBarParts(r, vertical, &a1, &a2, &track);
+    ZincScrollBar_GetThumb(r, vertical, 0, maxScroll, viewSpan, contentSpan, &thumb);
+    long trackLen = vertical ? (track.bottom - track.top) : (track.right - track.left);
+    long thumbLen = vertical ? (thumb.bottom - thumb.top) : (thumb.right - thumb.left);
+    long travel = trackLen - thumbLen;
+    return travel > 0 ? (maxScroll * 1024L / travel) : 0;
+}

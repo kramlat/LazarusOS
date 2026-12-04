@@ -130,6 +130,11 @@ typedef struct FolderWindowState {
     short draggingIndex;   /* Index of item being dragged (-1 = none) */
     short viewMode;        /* Current view mode (kViewByIcon..kViewByDate) */
     short scrollOffset;    /* Scroll offset in items for list view */
+    short scrollX, scrollY; /* icon view: how far the icons have been scrolled, in pixels.
+                             * Scrolling shifts every item's position, so drawing, hit
+                             * testing and dragging need no knowledge of it. */
+    short barPressed;      /* 0 none, 1 vertical bar, 2 horizontal bar (for the pressed look) */
+    short barPart;         /* the part of that bar held down */
     char typeAheadBuf[16]; /* Type-ahead search buffer */
     short typeAheadLen;    /* Characters in type-ahead buffer */
     UInt32 typeAheadTime;  /* Tick count of last type-ahead keystroke */
@@ -204,11 +209,12 @@ static Boolean FW_IsSystemFolder(const FolderItem* item) {
 #define kFWSpacingV     10
 #define kFWGridPitchH   (kFWIconWidth + kFWSpacingH)
 #define kFWGridPitchV   (kFWIconHeight + kFWSpacingV)
+#define kFWBarW         16   /* width of the icon view's scroll bars */
 
 /* How many icons fit across this window. Never less than one. */
 static short FW_GridColumns(WindowPtr w) {
     short width = w ? (w->port.portRect.right - w->port.portRect.left) : 0;
-    short cols = (short)((width - kFWLeftMargin) / kFWGridPitchH);
+    short cols = (short)((width - kFWBarW - kFWLeftMargin) / kFWGridPitchH);
     return (cols < 1) ? 1 : cols;
 }
 
@@ -448,8 +454,8 @@ static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted
     short cw, ch;
 
     if (state->viewMode <= kViewByIcon) {
-        short maxCols = (short)((availW - kFWLeftMargin - kFWRightMargin) / kFWGridPitchH);
-        short maxRows = (short)((availH - kFWTopMargin - kFWInfoBarHeight) / kFWGridPitchV);
+        short maxCols = (short)((availW - kFWBarW - kFWLeftMargin - kFWRightMargin) / kFWGridPitchH);
+        short maxRows = (short)((availH - kFWBarW - kFWTopMargin - kFWInfoBarHeight) / kFWGridPitchV);
         if (maxCols < 1) maxCols = 1;
         if (maxRows < 1) maxRows = 1;
 
@@ -458,8 +464,8 @@ static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted
         for (short cols = 1; cols <= maxCols; cols++) {
             short rows = (short)((items + cols - 1) / cols);
             if (rows > maxRows) continue;
-            long wpx = kFWLeftMargin + (long)cols * kFWGridPitchH + kFWRightMargin;
-            long hpx = kFWTopMargin + (long)rows * kFWGridPitchV + kFWInfoBarHeight;
+            long wpx = kFWLeftMargin + (long)cols * kFWGridPitchH + kFWRightMargin + kFWBarW;
+            long hpx = kFWTopMargin + (long)rows * kFWGridPitchV + kFWInfoBarHeight + kFWBarW;
             long score = wpx * 3 - hpx * 4;
             if (score < 0) score = -score;
             if (!bestCols || score < bestScore) { bestCols = cols; bestScore = score; }
@@ -470,8 +476,8 @@ static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted
             ch = availH;
         } else {
             short rows = (short)((items + bestCols - 1) / bestCols);
-            cw = (short)(kFWLeftMargin + bestCols * kFWGridPitchH + kFWRightMargin);
-            ch = (short)(kFWTopMargin + rows * kFWGridPitchV + kFWInfoBarHeight);
+            cw = (short)(kFWLeftMargin + bestCols * kFWGridPitchH + kFWRightMargin + kFWBarW);
+            ch = (short)(kFWTopMargin + rows * kFWGridPitchV + kFWInfoBarHeight + kFWBarW);
         }
     } else {
         cw = (short)(kListLeftMargin + kListIconSize + kListNameColWidth + kListSizeColWidth +
@@ -521,6 +527,8 @@ FolderWindowState* GetFolderState(WindowPtr w) {
             gFolderWindows[i].state.draggingIndex = -1;
             gFolderWindows[i].state.viewMode = kViewByIcon;
             gFolderWindows[i].state.scrollOffset = 0;
+            gFolderWindows[i].state.scrollX = gFolderWindows[i].state.scrollY = 0;
+            gFolderWindows[i].state.barPressed = gFolderWindows[i].state.barPart = 0;
             gFolderWindows[i].state.typeAheadLen = 0;
             gFolderWindows[i].state.typeAheadTime = 0;
 
@@ -715,6 +723,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         macPaint->creator = 'MAPP';
 
         /* Lay the icons out on the shared grid. */
+        state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
         for (int i = 0; i < state->itemCount; i++) {
             Point p_ = FW_GridPosition(w, (short)i);
             state->items[i].position.h = p_.h;
@@ -805,6 +814,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         strip->creator = 'cdev';
 
         /* Lay the icons out on the shared grid. */
+        state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
         for (int i = 0; i < state->itemCount; i++) {
             Point p_ = FW_GridPosition(w, (short)i);
             state->items[i].position.h = p_.h;
@@ -875,6 +885,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         }
 
         /* Lay the icons out on the shared grid. */
+        state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
         for (int i = 0; i < state->itemCount; i++) {
             Point p_ = FW_GridPosition(w, (short)i);
             state->items[i].position.h = p_.h;
@@ -1347,6 +1358,152 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
 /* Handle click in folder window - called from EventDispatcher
  * Point is in GLOBAL coordinates, isDoubleClick from event system
  */
+
+/* ============================================================================
+ * Scroll bars (icon view)
+ *
+ * The zinc scroll bars (ScrollbarControls.c) are drawn and hit-tested without
+ * control records: the window owns the scroll position. Scrolling moves every
+ * item's stored position, which is why nothing else here needed to learn about it.
+ * A bar with nothing to scroll is drawn disabled.
+ * ============================================================================ */
+extern void ZincScrollBar_Draw(GrafPtr port, const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                               long viewSpan, long contentSpan, short pressedPart);
+extern short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                                   long viewSpan, long contentSpan, Point pt);
+extern long ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan);
+
+#define kFWStatusH 16   /* the status line (items / disk) above the horizontal bar */
+
+static Boolean FW_HasBars(const FolderWindowState* s) { return s && s->viewMode <= kViewByIcon; }
+
+typedef struct {
+    Rect vbar, hbar;
+    long viewW, viewH;          /* the visible icon area: from the window origin to the bars/status */
+    long contentW, contentH;    /* the whole icon area, from the same origin */
+    long maxX, maxY;            /* how far each way it can scroll */
+} FWScrollInfo;
+
+static void FW_ScrollInfo(WindowPtr w, const FolderWindowState* s, FWScrollInfo* in) {
+    short W = w->port.portRect.right, H = w->port.portRect.bottom;
+    SetRect(&in->vbar, (short)(W - kFWBarW), 0, W, (short)(H - kFWBarW));
+    SetRect(&in->hbar, 0, (short)(H - kFWBarW), (short)(W - kFWBarW), H);
+    in->viewW = W - kFWBarW;
+    in->viewH = H - kFWBarW - kFWStatusH;
+
+    long mw = 0, mh = 0;
+    for (short i = 0; i < s->itemCount; i++) {
+        long r = (long)s->items[i].position.h + s->scrollX + kFWIconWidth;
+        long b = (long)s->items[i].position.v + s->scrollY + kFWIconHeight;
+        if (r > mw) mw = r;
+        if (b > mh) mh = b;
+    }
+    in->contentW = s->itemCount ? mw + kFWSpacingH : 0;
+    in->contentH = s->itemCount ? mh + kFWSpacingV : 0;
+    in->maxX = in->contentW > in->viewW ? in->contentW - in->viewW : 0;
+    in->maxY = in->contentH > in->viewH ? in->contentH - in->viewH : 0;
+}
+
+static void FW_RedrawNow(WindowPtr w) {
+    extern void FolderWindow_Draw(WindowPtr w);
+    FolderWindow_Draw(w);
+}
+
+/* Scroll to (x, y), clamped to the range, by shifting the items. */
+static void FW_ScrollTo(WindowPtr w, FolderWindowState* s, long x, long y) {
+    FWScrollInfo in;
+    FW_ScrollInfo(w, s, &in);
+    if (x < 0) x = 0; if (x > in.maxX) x = in.maxX;
+    if (y < 0) y = 0; if (y > in.maxY) y = in.maxY;
+    long dx = x - s->scrollX, dy = y - s->scrollY;
+    if (!dx && !dy) return;
+    for (short i = 0; i < s->itemCount; i++) {
+        s->items[i].position.h = (short)(s->items[i].position.h - dx);
+        s->items[i].position.v = (short)(s->items[i].position.v - dy);
+    }
+    s->scrollX = (short)x;
+    s->scrollY = (short)y;
+    FW_RedrawNow(w);
+}
+
+static void FW_DrawBars(WindowPtr w, FolderWindowState* s) {
+    FWScrollInfo in;
+    FW_ScrollInfo(w, s, &in);
+    short pv = s->barPressed == 1 ? s->barPart : 0, ph = s->barPressed == 2 ? s->barPart : 0;
+    ZincScrollBar_Draw((GrafPtr)w, &in.vbar, true,  s->scrollY, in.maxY, in.viewH, in.contentH, pv);
+    ZincScrollBar_Draw((GrafPtr)w, &in.hbar, false, s->scrollX, in.maxX, in.viewW, in.contentW, ph);
+}
+
+/* A click in a scroll bar: arrows step, the track pages, the thumb drags; the
+ * action repeats while the button stays down. Returns true if the click was in a bar. */
+static Boolean FW_HandleBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
+    if (!FW_HasBars(s)) return false;
+
+    FWScrollInfo in;
+    FW_ScrollInfo(w, s, &in);
+    Boolean vertical;
+    if (PtInRect(pt, &in.vbar)) vertical = true;
+    else if (PtInRect(pt, &in.hbar)) vertical = false;
+    else return false;
+
+    const Rect* bar = vertical ? &in.vbar : &in.hbar;
+    long maxScroll = vertical ? in.maxY : in.maxX;
+    long view = vertical ? in.viewH : in.viewW;
+    long content = vertical ? in.contentH : in.contentW;
+    long scroll = vertical ? s->scrollY : s->scrollX;
+
+    short part = ZincScrollBar_HitTest(bar, vertical, scroll, maxScroll, view, content, pt);
+    if (part == 0) return true;                       /* nothing to scroll: the click is still the bar's */
+
+    extern void ProcessModernInput(void);
+    long startScroll = scroll;
+    long ratio = ZincScrollBar_DragRatio(bar, vertical, maxScroll, view, content);
+    Point startPt = pt;
+    UInt32 nextAction = 0;
+    Boolean first = true;
+
+    s->barPressed = vertical ? 1 : 2;
+    s->barPart = part;
+
+    while ((gCurrentButtons & 1) != 0) {
+        ProcessModernInput();
+        Point cur;
+        GetMouse(&cur);
+        extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+        GlobalToLocalWindow(w, &cur);
+
+        FW_ScrollInfo(w, s, &in);
+        maxScroll = vertical ? in.maxY : in.maxX;
+        scroll = vertical ? s->scrollY : s->scrollX;
+        long target = scroll;
+
+        if (part == 5) {                               /* dragging the thumb */
+            long travel = vertical ? (cur.v - startPt.v) : (cur.h - startPt.h);
+            target = startScroll + travel * ratio / 1024;
+        } else {
+            UInt32 now = TickCount();
+            short under = ZincScrollBar_HitTest(bar, vertical, scroll, maxScroll, view, content, cur);
+            s->barPart = (under == part) ? part : 0;
+            if (under == part && (first || now >= nextAction)) {
+                long step = (part == 1 || part == 2) ? 16 : (view > 32 ? view - 16 : view);
+                target = scroll + ((part == 1 || part == 3) ? -step : step);
+                nextAction = now + (first ? 15 : 3);   /* a pause, then a steady repeat */
+                first = false;
+            }
+        }
+        if (target != scroll) {
+            if (vertical) FW_ScrollTo(w, s, s->scrollX, target); else FW_ScrollTo(w, s, target, s->scrollY);
+        } else if (part != 5) {
+            FW_DrawBars(w, s);
+        }
+    }
+
+    s->barPressed = 0;
+    s->barPart = 0;
+    FW_RedrawNow(w);
+    return true;
+}
+
 Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleClick) {
     if (!w || !ev) return false;
 
@@ -1369,8 +1526,15 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
     FINDER_LOG_DEBUG("FW: down at (global %d,%d) local (%d,%d) dbl=%d\n",
                  ev->where.h, ev->where.v, localPt.h, localPt.v, isDoubleClick);
 
-    /* Hit test against icons */
-    short hitIndex = FW_IconAtPoint(w, localPt);
+    /* The scroll bars come first */
+    if (FW_HandleBarClick(w, state, localPt)) {
+        SetPort(savePort);
+        return true;
+    }
+
+    /* Hit test against icons - but not through the status line beneath the icons */
+    short hitIndex = (FW_HasBars(state) && localPt.v >= w->port.portRect.bottom - kFWBarW - kFWStatusH)
+                         ? -1 : FW_IconAtPoint(w, localPt);
 
     if (hitIndex == -1) {
         /* Clicked empty space - deselect all */
@@ -2093,9 +2257,16 @@ void FolderWindow_Draw(WindowPtr w) {
      * "0 items" for an empty folder. The size loop below runs itemCount times,
      * so it is naturally a no-op when there is nothing to total. */
     if (state) {
-        short bottom = w->port.portRect.bottom;
+        Boolean bars = FW_HasBars(state);
+        short bottom = (short)(w->port.portRect.bottom - (bars ? kFWBarW : 0));   /* the bar sits beneath the status line */
         short left = w->port.portRect.left;
-        short right = w->port.portRect.right;
+        short right = (short)(w->port.portRect.right - (bars ? kFWBarW : 0));
+
+        if (bars) {   /* icons scrolled past the bottom would otherwise show through the status line */
+            Rect mask;
+            SetRect(&mask, left, (short)(bottom - 16), right, bottom);
+            FillRect(&mask, &whitePat);
+        }
 
         /* Draw separator line above status bar */
         short statusY = bottom - 16;
@@ -2194,6 +2365,8 @@ void FolderWindow_Draw(WindowPtr w) {
 
         MoveTo(left + 8, bottom - 4);
         DrawText(statusBuf, 0, pos);
+
+        if (bars) FW_DrawBars(w, state);
     }
 
     SetPort(savePort);

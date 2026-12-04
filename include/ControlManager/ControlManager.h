@@ -219,4 +219,13 @@ Boolean HandleControlSmokeKey(WindowPtr window, EventRecord* evt);
 }
 #endif
 
+/* Zinc scroll bars for windows that scroll themselves (ScrollbarControls.c). */
+void  ZincScrollBar_GetThumb(const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                             long viewSpan, long contentSpan, Rect* thumb);
+void  ZincScrollBar_Draw(GrafPtr port, const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                         long viewSpan, long contentSpan, short pressedPart);
+short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll, long maxScroll,
+                            long viewSpan, long contentSpan, Point pt);
+long  ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan);
+
 #endif /* CONTROLMANAGER_H */
