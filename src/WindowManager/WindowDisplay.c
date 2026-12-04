@@ -213,8 +213,15 @@ static void WM_EndChromeClip(AutoRgnHandle* holder) {
 }
 
 /* Paint one pixel of window chrome, if this window owns it. */
+static uint32_t* gChromeBuf;                 /* when set, chrome pixels go to this off-screen image instead of the screen */
+static int gChromeBufW, gChromeBufH;
+
 static void WM_ChromePixel(int x, int y, uint32_t colour) {
     if (Appearance_IsMonochrome()) colour = Appearance_MonoPixel(colour, x, y);
+    if (gChromeBuf) {                        /* off-screen: x, y are relative to the image, and nothing is in front of it */
+        if (x >= 0 && y >= 0 && x < gChromeBufW && y < gChromeBufH) gChromeBuf[y * gChromeBufW + x] = colour;
+        return;
+    }
     extern void* framebuffer;
     extern uint32_t fb_width, fb_height, fb_pitch;
 
@@ -326,6 +333,56 @@ static void ZF_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR) {
         for (int x = ZF_LEFT; x < W - ZF_RIGHT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BM[y]));
     }
     ZF_DrawCorner(f, active, grow);
+}
+
+/* The window's image at a different size, composed off-screen from its image at the old size (LiveDrag.c): the zinc frame is
+ * drawn fresh at the new size into `out`, the title's pixels are carried over to its new centre, and the content is the old
+ * content cropped to the new size (white where the window has grown), without the old scroll bars' place. */
+void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uint32_t* out, int nw, int nh) {
+    if (!w || !old || !out || nw < ZF_TL_W + ZF_TR_W + 8 || nh < ZF_TOP + ZF_BOTTOM + 1) return;
+    for (int i = 0; i < nw * nh; i++) out[i] = 0xFFFFFFFFu;
+
+    /* where the title is, in each size (as DrawWindowFrame_Unclipped lays it out) */
+    int tw = 0, oldL = 0, newL = 0, gapL = 0, gapR = 0;
+    if (w->titleHandle && *w->titleHandle) {
+        extern short StringWidth(ConstStr255Param str);
+        extern void TextFace(short face);
+        GrafPtr save, wm; extern void GetWMgrPort(GrafPtr* port); GetPort(&save); GetWMgrPort(&wm); SetPort(wm);
+        HLock((Handle)w->titleHandle);
+        unsigned char* t = (unsigned char*)*w->titleHandle;
+        if (t[0] > 0 && t[0] < 128) {
+            TextFace(w->hilited ? 1 : 0);
+            tw = StringWidth(t);
+            oldL = (ZF_TL_W + (ow - ZF_TR_W)) / 2 - tw / 2; if (oldL < ZF_TL_W + 5) oldL = ZF_TL_W + 5;
+            newL = (ZF_TL_W + (nw - ZF_TR_W)) / 2 - tw / 2; if (newL < ZF_TL_W + 5) newL = ZF_TL_W + 5;
+            gapL = newL - 4; gapR = newL + tw + 3;
+            if (gapR > nw - ZF_TR_W) gapR = nw - ZF_TR_W;
+            if (gapL < ZF_TL_W) gapL = ZF_TL_W;
+        }
+        HUnlock((Handle)w->titleHandle);
+        SetPort(save);
+    }
+
+    /* the frame, drawn off-screen */
+    gChromeBuf = out; gChromeBufW = nw; gChromeBufH = nh;
+    Rect f = { 0, 0, (short)nh, (short)nw };
+    ZF_DrawFrame(w, &f, gapL, gapR);
+    gChromeBuf = NULL;
+
+    /* the title's pixels, from the old image to the new place */
+    for (int y = 3; y <= 16; y++)
+        for (int x = 0; x < tw + 8; x++) {
+            int ox = oldL - 4 + x, nx = newL - 4 + x;
+            if (ox >= 0 && ox < ow && nx >= 0 && nx < nw && y < oh && y < nh && tw) out[y * nw + nx] = old[y * ow + ox];
+        }
+
+    /* the content: the old content's top-left, minus the strip scroll bars and the resize box used */
+    int oc_w = ow - ZF_LEFT - ZF_RIGHT, oc_h = oh - ZF_TOP - ZF_BOTTOM;
+    int nc_w = nw - ZF_LEFT - ZF_RIGHT, nc_h = nh - ZF_TOP - ZF_BOTTOM;
+    int cw = (oc_w < nc_w ? oc_w : nc_w) - 21, ch = (oc_h < nc_h ? oc_h : nc_h) - 19;
+    for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++)
+            out[(ZF_TOP + y) * nw + ZF_LEFT + x] = old[(ZF_TOP + y) * ow + ZF_LEFT + x];
 }
 
 static void DrawWindowFrame(WindowPtr window);

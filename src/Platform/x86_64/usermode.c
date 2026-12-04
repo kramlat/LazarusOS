@@ -188,6 +188,9 @@ void UserMode_Init(void) {
 }
 
 /* the user pages: 64 MiB at 256 MiB, above the kernel and the ROM. Decided on first use - the RAM size is not known when the CPU is set up. */
+static void pm_setup(void);
+void MemoryPool_Ensure(void) { pm_setup(); }       /* the page pool, for whoever needs it first (live window drags, processes) */
+
 static void pm_setup(void) {
     if (PhysPages_IsReady()) return;
     uint64_t have = (uint64_t)g_total_memory_kb * 1024;

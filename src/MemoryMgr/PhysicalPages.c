@@ -26,7 +26,7 @@ void PhysPages_Init(uint64_t base, uint64_t bytes) {
 int PhysPages_IsReady(void) { return gPages != 0; }
 size_t PhysPages_FreeCount(void) { return gFree; }
 
-uint64_t PhysPages_Alloc(size_t pages) {
+static uint64_t Alloc(size_t pages, int zero) {
     if (!pages || pages > gFree) return 0;
     size_t run = 0;
     for (size_t i = 0; i < gPages; i++) {
@@ -36,12 +36,15 @@ uint64_t PhysPages_Alloc(size_t pages) {
             for (size_t k = first; k <= i; k++) set(k, 1);
             gFree -= pages;
             uint64_t pa = gBase + (uint64_t)first * PHYS_PAGE_SIZE;
-            memset((void*)(uintptr_t)pa, 0, pages * PHYS_PAGE_SIZE);
+            if (zero) memset((void*)(uintptr_t)pa, 0, pages * PHYS_PAGE_SIZE);
             return pa;
         }
     }
     return 0;
 }
+
+uint64_t PhysPages_Alloc(size_t pages)    { return Alloc(pages, 1); }
+uint64_t PhysPages_AllocRaw(size_t pages) { return Alloc(pages, 0); }      /* not cleared: for memory about to be overwritten whole */
 
 void PhysPages_Free(uint64_t addr, size_t pages) {
     if (addr < gBase) return;

@@ -493,6 +493,7 @@ C_SOURCES_WINDOW_MANAGER = \
     src/WindowManager/WindowManagerCore.c \
     src/WindowManager/WindowManagerHelpers.c \
     src/WindowManager/WindowDragging.c \
+    src/WindowManager/LiveDrag.c \
     src/WindowManager/WindowResizing.c \
     src/WindowManager/WindowLayering.c \
     src/WindowManager/WindowParts.c \

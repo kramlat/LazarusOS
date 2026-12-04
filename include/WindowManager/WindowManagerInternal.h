@@ -158,7 +158,13 @@ static inline void WM_FrameInsets(short procID, short* l, short* t, short* r, sh
     else { *l = ZF_LEFT; *t = ZF_TOP; *r = ZF_RIGHT; *b = ZF_BOTTOM; }
 }
 void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* shadeRect);   /* 12x12, 4 px left of the zoom box */
-void WM_XorOutline(const Rect* global);                                      /* the grey XOR outline drawn while a window is dragged or resized */
+void WM_XorOutline(const Rect* global);
+/* Live drag (LiveDrag.c): the window follows the mouse, drawn from an off-screen image over an off-screen backdrop. */
+Boolean LiveDrag_Begin(WindowPtr w);
+void LiveDrag_Move(short left, short top);
+void LiveDrag_End(WindowPtr w, short left, short top);
+void LiveDrag_Resize(short newFrameW, short newFrameH);     /* a resize step: the window composed at the new size */
+void LiveDrag_EndResize(WindowPtr w);                                      /* the grey XOR outline drawn while a window is dragged or resized */
 void WindowShade_Toggle(WindowPtr window);                                  /* collapse to the title bar / restore */
 Boolean WindowShade_IsShaded(WindowPtr window);
 void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* growRect);

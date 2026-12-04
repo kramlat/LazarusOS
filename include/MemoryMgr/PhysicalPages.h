@@ -14,6 +14,7 @@
 
 void     PhysPages_Init(uint64_t base, uint64_t bytes);        /* the pool covers [base, base + bytes); both page-aligned */
 uint64_t PhysPages_Alloc(size_t pages);                         /* `pages` contiguous zeroed pages: the physical address, 0 if none */
+uint64_t PhysPages_AllocRaw(size_t pages);                      /* the same, but not cleared */
 void     PhysPages_Free(uint64_t addr, size_t pages);
 size_t   PhysPages_FreeCount(void);
 int      PhysPages_IsReady(void);

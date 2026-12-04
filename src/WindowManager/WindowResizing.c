@@ -468,6 +468,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     /* Track outline for XOR visual feedback */
     Rect outlineRect = originalBounds;
     Boolean outlineDrawn = false;
+    Boolean live = false, liveTried = false;          /* live resize: the window itself, composed at each size (LiveDrag.c) */
 
     int loopCount = 0;
     /* The tracking loop runs for as long as the button is held. It was capped at a million iterations - a second or so - after
@@ -526,26 +527,20 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
 
         /* Update visual feedback if size changed */
         if (newOutline.right != outlineRect.right || newOutline.bottom != outlineRect.bottom) {
-            /* trace removed: blocking UART write on every resize frame */
-
-            /* Erase old outline (XOR twice = erase) */
-            if (outlineDrawn) {
-                extern void InvertRect(const Rect* rect);
+            if (!liveTried) { liveTried = true; live = LiveDrag_Begin(theWindow); }
+            if (live) {
+                LiveDrag_Resize((short)newWidth, (short)newHeight);
+                extern void InvalidateCursor(void);
+                InvalidateCursor();                         /* the cursor was drawn over by the window's pixels */
+            } else {
                 extern void QDPlatform_FlushScreen(void);
-                WM_XorOutline(&outlineRect);
+                if (outlineDrawn) { WM_XorOutline(&outlineRect); QDPlatform_FlushScreen(); }
+                WM_XorOutline(&newOutline);
                 QDPlatform_FlushScreen();
-                /* trace removed: blocking UART write on every resize frame */
+                outlineDrawn = true;
             }
-
-            /* Draw new outline */
-            extern void InvertRect(const Rect* rect);
-            extern void QDPlatform_FlushScreen(void);
-            WM_XorOutline(&newOutline);
-            QDPlatform_FlushScreen();
-            /* trace removed: blocking UART write on every resize frame */
-
             outlineRect = newOutline;
-            outlineDrawn = true;
+            outlineDrawn = outlineDrawn || live;
             g_resizeState.hasMoved = true;
         }
 
@@ -553,6 +548,9 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
            doesn't advance while we're blocking in event handling. Instead, let the loop
            iterate freely. The system responsiveness is maintained through the event loop. */
     }
+
+    /* a live resize ends first: the window is real again, and the resize that follows repaints it at its final size */
+    if (live) { LiveDrag_EndResize(theWindow); outlineDrawn = false; }
 
     /* Erase the outline by XOR-ing one more time */
     if (outlineDrawn) {

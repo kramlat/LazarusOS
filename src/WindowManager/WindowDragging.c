@@ -423,6 +423,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
     /* XOR outline state */
     Rect dragOutline = frameG;
     Boolean outlineDrawn = false;
+    Boolean live = false, liveTried = false;      /* live drag: the window itself follows the mouse (LiveDrag.c) */
 
     /* QuickDraw functions for XOR outline */
     extern void QDPlatform_FlushScreen(void);
@@ -564,31 +565,23 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
             /* Apply snap to other windows */
             Local_ApplyWindowSnap(theWindow, &newLeft, &newTop, windowWidth, windowHeight);
 
-            /* XOR outline feedback (authentic Mac OS behavior) */
+            /* Feedback: the window itself, moved live over an off-screen backdrop (LiveDrag.c); if there is no memory
+             * for that, the grey XOR outline of the classic Mac. */
             if (newLeft != dragOutline.left || newTop != dragOutline.top) {
-                /* Erase old outline if it exists (XOR erases by redrawing) */
-                if (outlineDrawn) {
-                    extern void InvertRect(const Rect* rect);
-                    WM_LOG_TRACE("DragWindow: Erasing old outline at (%d,%d,%d,%d)\n",
-                                 dragOutline.left, dragOutline.top, dragOutline.right, dragOutline.bottom);
-                    WM_XorOutline(&dragOutline);   /* a grey XOR outline */
-                    QDPlatform_FlushScreen();  /* Force screen update */
+                if (!liveTried) { liveTried = true; live = LiveDrag_Begin(theWindow); }
+                if (live) {
+                    LiveDrag_Move(newLeft, newTop);
+                    dragOutline.left = newLeft; dragOutline.top = newTop;
+                    dragOutline.right = newLeft + windowWidth; dragOutline.bottom = newTop + windowHeight;
+                    InvalidateCursor();                               /* the cursor was drawn over by the window's pixels */
+                } else {
+                    if (outlineDrawn) { WM_XorOutline(&dragOutline); QDPlatform_FlushScreen(); }
+                    dragOutline.left = newLeft; dragOutline.top = newTop;
+                    dragOutline.right = newLeft + windowWidth; dragOutline.bottom = newTop + windowHeight;
+                    WM_XorOutline(&dragOutline);
+                    QDPlatform_FlushScreen();
+                    outlineDrawn = true;
                 }
-
-                /* Calculate new outline position */
-                dragOutline.left = newLeft;
-                dragOutline.top = newTop;
-                dragOutline.right = newLeft + windowWidth;
-                dragOutline.bottom = newTop + windowHeight;
-
-                /* Draw new outline */
-                extern void InvertRect(const Rect* rect);
-                WM_LOG_TRACE("DragWindow: Drawing new outline at (%d,%d,%d,%d)\n",
-                             dragOutline.left, dragOutline.top, dragOutline.right, dragOutline.bottom);
-                WM_XorOutline(&dragOutline);   /* a grey XOR outline */
-                QDPlatform_FlushScreen();  /* Force screen update */
-                outlineDrawn = true;
-
                 moved = true;
             }
 
@@ -604,6 +597,13 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
     } else {
         WM_LOG_DEBUG("DragWindow: Exited drag loop normally after %u ticks (%u iterations)\n",
                      (unsigned)(TickCount() - dragStartTick), loopCount);
+    }
+
+    /* A live drag ends here: the pixels are already where they belong. */
+    if (live) {
+        LiveDrag_End(theWindow, dragOutline.left, dragOutline.top);
+        InvalidateCursor();
+        return;
     }
 
     /* Erase final outline before moving window (XOR erases by redrawing) */
