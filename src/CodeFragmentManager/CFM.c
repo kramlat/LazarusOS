@@ -42,7 +42,7 @@ typedef struct { const char* name; const CFMSymbol* syms; SInt32 count; } Regist
 static Registered gRegistry[MAX_REGISTRY];
 static int gRegistryCount;
 
-typedef struct { uint8_t* base; uint32_t size; int kind; } Section;
+typedef struct { uint8_t* base; uint64_t addr; uint32_t size; int kind; } Section;   /* base: where the loader writes; addr: the address the fragment sees (they differ when loading into another address space) */
 
 typedef struct {
     Boolean       used;
@@ -61,6 +61,8 @@ typedef struct {
     void*         initAddr;                  /* the init and term routines: plain function pointers (LO64) */
     void*         termAddr;
     Boolean       initialized;
+    Boolean       hasTarget;                 /* loaded into another address space through a CFMLoadTarget */
+    CFMLoadTarget target;
 } Connection;
 static Connection gConn[MAX_CONN];
 
@@ -90,7 +92,7 @@ static void SetMsg(char* msg, const char* text) {
 }
 
 static void FreeConn(Connection* c) {
-    for (int i = 0; i < c->sectionCount; i++) if (c->sections[i].base) CFM_FREE(c->sections[i].base);
+    for (int i = 0; i < c->sectionCount; i++) if (c->sections[i].base && !c->hasTarget) CFM_FREE(c->sections[i].base);
     if (c->loader) CFM_FREE(c->loader);
     memset(c, 0, sizeof *c);
 }
@@ -180,7 +182,10 @@ static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
         const char* lib = (const char*)(L + c->stringsOff + be32(e));
         void* addr = NULL; int found = 0;
         int r = FindRegistered(lib);
-        if (r >= 0) {
+        if (c->hasTarget && c->target.syms && strcmp(lib, "InterfaceLib") == 0) {   /* a user fragment: its own system-call stubs */
+            const CFMSymbol* ts = (const CFMSymbol*)c->target.syms;
+            for (SInt32 k = 0; k < c->target.symCount; k++) if (strcmp(ts[k].name, name) == 0) { addr = ts[k].addr; found = 1; break; }
+        } else if (r >= 0) {
             for (SInt32 k = 0; k < gRegistry[r].count; k++) if (strcmp(gRegistry[r].syms[k].name, name) == 0) { addr = gRegistry[r].syms[k].addr; found = 1; break; }
         } else {                                                        /* another loaded fragment of that name */
             for (int k = 0; k < MAX_CONN && !found; k++)
@@ -218,7 +223,7 @@ static void ByImport(Rel* r, uint32_t index) {
 }
 static uint64_t SectionBase(Rel* r, uint32_t index) {
     if (index >= (uint32_t)r->c->sectionCount || !r->c->sections[index].base) { r->err = cfragNoSectionErr; return 0; }
-    return (uint64_t)(uintptr_t)r->c->sections[index].base;
+    return r->c->sections[index].addr;
 }
 
 static void RunRel(Rel* r, uint32_t from, uint32_t to, int nested);
@@ -300,8 +305,8 @@ static OSErr Relocate(Connection* c) {
         Rel r; memset(&r, 0, sizeof r);
         r.c = c; r.base = c->sections[sec].base; r.size = c->sections[sec].size;
         r.ins = L + c->relocInstrOff + first; r.count = chunks;
-        r.sectC = (c->sectionCount > 0 && c->sections[0].base) ? (uint64_t)(uintptr_t)c->sections[0].base : 0;
-        r.sectD = (c->sectionCount > 1 && c->sections[1].base) ? (uint64_t)(uintptr_t)c->sections[1].base : 0;
+        r.sectC = (c->sectionCount > 0 && c->sections[0].base) ? c->sections[0].addr : 0;
+        r.sectD = (c->sectionCount > 1 && c->sections[1].base) ? c->sections[1].addr : 0;
         RunRel(&r, 0, chunks, 0);
         if (r.err) return r.err;
     }
@@ -335,16 +340,18 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         if (kind == 5 || kind == 7 || kind == 8) continue;           /* debug, exception, traceback: not instantiated */
         if (kind != 0 && kind != 1 && kind != 2 && kind != 3 && kind != 6) continue;
         if (totalSize == 0) continue;
-        uint8_t* mem = CFM_ALLOC(totalSize);
+        uint64_t loadAddr = 0;
+        uint8_t* mem = c->hasTarget ? (uint8_t*)c->target.alloc(c->target.ctx, totalSize, &loadAddr) : (uint8_t*)CFM_ALLOC(totalSize);
+        if (mem && !c->hasTarget) loadAddr = (uint64_t)(uintptr_t)mem;
         if (!mem) { SetMsg(msg, "out of memory"); return cfragNoClientMemErr; }
         if (kind == 2) {                                              /* packed data: unpack into the zeroed section */
-            if (!Unpack(d + off, packedSize, mem, totalSize)) { CFM_FREE(mem); SetMsg(msg, "bad packed data"); return cfragFragmentCorruptErr; }
+            if (!Unpack(d + off, packedSize, mem, totalSize)) { if (!c->hasTarget) CFM_FREE(mem); SetMsg(msg, "bad packed data"); return cfragFragmentCorruptErr; }
         } else {
             uint32_t copy = unpackedSize < totalSize ? unpackedSize : totalSize;
             if (copy > packedSize) copy = packedSize;
             memcpy(mem, d + off, copy);
         }
-        c->sections[i].base = mem; c->sections[i].size = totalSize;
+        c->sections[i].base = mem; c->sections[i].addr = loadAddr; c->sections[i].size = totalSize;
     }
     if (loaderSection < 0 || c->loaderSize < LOADER_HEADER) { SetMsg(msg, "no loader section"); return cfragFragmentCorruptErr; }
 
@@ -372,11 +379,11 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     /* the main symbol */
     int32_t mainSection = (int32_t)be32(L);
     if (mainSection >= 0 && mainSection < c->sectionCount && c->sections[mainSection].base)
-        c->mainAddr = c->sections[mainSection].base + be32(L + 4);
+        c->mainAddr = (void*)(uintptr_t)(c->sections[mainSection].addr + be32(L + 4));
 
     int32_t initSection = (int32_t)be32(L + 8), termSection = (int32_t)be32(L + 16);
-    if (initSection >= 0 && initSection < c->sectionCount && c->sections[initSection].base) c->initAddr = c->sections[initSection].base + be32(L + 12);
-    if (termSection >= 0 && termSection < c->sectionCount && c->sections[termSection].base) c->termAddr = c->sections[termSection].base + be32(L + 20);
+    if (initSection >= 0 && initSection < c->sectionCount && c->sections[initSection].base) c->initAddr = (void*)(uintptr_t)(c->sections[initSection].addr + be32(L + 12));
+    if (termSection >= 0 && termSection < c->sectionCount && c->sections[termSection].base) c->termAddr = (void*)(uintptr_t)(c->sections[termSection].addr + be32(L + 20));
 
     /* resolve the imports against the registered libraries: a library that is not there is unresolved */
     for (uint32_t i = 0; i < libCount; i++) {
@@ -404,32 +411,40 @@ static Boolean ExportAddr(const Connection* c, uint32_t i, void** addr, CFragSym
     uint32_t value = be32(e + 4);
     int16_t section = (int16_t)be16(e + 8);
     if (section < 0 || section >= c->sectionCount || !c->sections[section].base) return false;
-    if (addr) *addr = c->sections[section].base + value;
+    if (addr) *addr = (void*)(uintptr_t)(c->sections[section].addr + value);
     if (cls) *cls = (CFragSymbolClass)((be32(e) >> 24) & 0x0F);
     return true;
 }
 
 /* ---- the API ------------------------------------------------------------------------- */
 
+OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
+                       CFragConnectionID* connID, void** mainAddr, char* errMessage);
+OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
+                     CFragConnectionID* connID, void** mainAddr, char* errMessage) {
+    return GetMemFragmentEx(memAddr, length, fragName, options, NULL, connID, mainAddr, errMessage);
+}
+
 static Connection* NewConn(CFragConnectionID* id) {
     for (int i = 0; i < MAX_CONN; i++) if (!gConn[i].used) { gConn[i].used = true; *id = i + 1; return &gConn[i]; }
     return NULL;
 }
 
-OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
-                     CFragConnectionID* connID, void** mainAddr, char* errMessage) {
+OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
+                       CFragConnectionID* connID, void** mainAddr, char* errMessage) {
     (void)options;
     if (!memAddr || !connID) return cfragFragmentUsageErr;
     CFragConnectionID id = 0;
     Connection* c = NewConn(&id);
     if (!c) { SetMsg(errMessage, "too many connections"); return cfragNoIDsErr; }
+    if (target) { c->hasTarget = true; c->target = *target; }
     OSErr err = ParsePEF(c, (const uint8_t*)memAddr, length, errMessage);
     if (err) { FreeConn(c); return err; }
     if (fragName) { strncpy(c->name, fragName, sizeof c->name - 1); }
     *connID = id;
     if (mainAddr) *mainAddr = c->mainAddr;
 #ifndef CFM_HOST
-    if (c->initAddr) {                                                   /* the init routine: OSErr init(const CFragInitBlock*) */
+    if (c->initAddr && !c->hasTarget) {                                  /* the init routine: OSErr init(const CFragInitBlock*) */
         CFragInitBlock blk; blk.connectionID = id; blk.libName = c->name;
         OSErr ierr = ((OSErr (*)(const CFragInitBlock*))c->initAddr)(&blk);
         if (ierr) { FreeConn(c); *connID = 0; SetMsg(errMessage, "init routine failed"); return cfragInitFunctionErr; }

@@ -240,6 +240,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/e1000.c \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
+    src/Platform/x86_64/usermode.c \
     src/Platform/x86_64/idt.c \
     src/Platform/x86_64/crash.c \
     src/Platform/x86_64/pic.c \
@@ -715,7 +716,7 @@ endif
 ASM_SOURCES = $(HAL_DIR)/platform_boot.S
 
 ifeq ($(PLATFORM),x86_64)
-    ASM_SOURCES += $(HAL_DIR)/idt.S
+    ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S
 endif
 
 ifeq ($(PLATFORM),arm64)
@@ -1301,6 +1302,16 @@ $(BUILD_DIR)/lib/AppearanceLib.so: $(BUILD_DIR)/lib/AppearanceLib.o
 	@$(CC) -shared -nostdlib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
 $(BUILD_DIR)/lib/AppearanceLib.pef: $(BUILD_DIR)/lib/AppearanceLib.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name AppearanceLib --cfrg $(BUILD_DIR)/lib/AppearanceLib.cfrg $< $@
+
+# UserHello: the first ring-3 program (tests/user/userhello.c), an LO64 PEF embedded in the kernel for the user-mode self-test
+$(BUILD_DIR)/lib/UserHello.o: tests/user/userhello.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/UserHello.so: $(BUILD_DIR)/lib/UserHello.o
+	@$(CC) -shared -nostdlib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/UserHello.pef: $(BUILD_DIR)/lib/UserHello.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name UserHello $< $@
+$(OBJ_DIR)/userhello_blob.o: $(BUILD_DIR)/lib/UserHello.pef
 
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl

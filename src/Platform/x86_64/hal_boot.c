@@ -73,6 +73,7 @@ void hal_boot_init(void *boot_arg) {
      * whatever GDT is live when an interrupt fires, and GRUB's temporary one
      * does not survive kernel memory allocation. */
     gdt_init();
+    { extern void UserMode_Init(void); UserMode_Init(); }
     pic_init();
     pit_init_hz(1000);
     rtc_init();

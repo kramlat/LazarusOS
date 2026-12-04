@@ -113,6 +113,7 @@ exc_common:
     movq 0(%rsp), %rdi              /* vector */
     movq 8(%rsp), %rsi              /* error code */
     movq 16(%rsp), %rdx             /* faulting rip */
+    movq 24(%rsp), %rcx             /* cs: its low two bits are the privilege level the fault came from */
     andq $-16, %rsp
     call exception_dispatch
     cli

@@ -962,6 +962,18 @@ static void init_system71(void) {
                 int v = -1; int rc = ((int (*)(unsigned, int*))fn)(21 /* kThemeMetricTabHeight */, &v);
                 { char b[96]; snprintf(b, sizeof b, "CFM: AppearanceLib GetThemeMetric(tab height) = %d (rc %d)\n", v, rc); serial_puts(b); }
             }
+
+            /* Ring 3: the self-test runs one small fragment in its own address space - once to speak, and three
+             * times to touch what it must not (a fault ends that process, never the system). */
+            {
+                extern int UserMode_RunFragment(const void*, uint32_t, long);
+                extern const char userhello_pef[], userhello_pef_end[];
+                static const char* const what[] = { "hello", "read kernel (high)", "read kernel (low)", "write read-only page", "bad pointer to DebugStr" };
+                for (long mode = 0; mode < 5; mode++) {
+                    int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), mode);
+                    char b[96]; snprintf(b, sizeof b, "USER: test %ld (%s) -> status %d\n", mode, what[mode], st); serial_puts(b);
+                }
+            }
         }
 
         /* Initial file system contents are now created during volume creation in HFS_CreateBlankVolume() */

@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 #ifdef CFM_HOST            /* the host test builds the manager without the rest of the system's types */
 typedef int16_t OSErr; typedef int32_t SInt32; typedef uint32_t UInt32; typedef uint8_t UInt8; typedef unsigned char Boolean;
 typedef char* Ptr; typedef long Size;
@@ -89,6 +90,16 @@ typedef struct { CFragConnectionID connectionID; const char* libName; } CFragIni
 
 OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
                      CFragConnectionID* connID, void** mainAddr, char* errMessage);
+/* Loading into another address space (a user process): sections come from alloc, which returns a pointer the
+ * loader can write through and sets *loadAddr to the address the fragment will see. Init routines are not run
+ * and main/exports are reported as loadAddr-based addresses. */
+typedef struct CFMSymbol CFMSymbol_fwd;
+typedef struct CFMLoadTarget {
+    void* (*alloc)(void* ctx, size_t bytes, uint64_t* loadAddr); void* ctx;
+    const void* syms; SInt32 symCount;        /* the CFMSymbol table "InterfaceLib" means for this fragment (its system-call stubs) */
+} CFMLoadTarget;
+OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
+                       CFragConnectionID* connID, void** mainAddr, char* errMessage);
 OSErr GetSharedLibrary(const char* libName, CFragArchitecture archType, CFragLoadOptions options,
                        CFragConnectionID* connID, void** mainAddr, char* errMessage);
 OSErr CloseConnection(CFragConnectionID* connID);

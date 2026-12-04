@@ -134,7 +134,10 @@ static void emit_hex32(uint64_t value) {
     serial_puts(buf);
 }
 
-void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip) {
+extern void user_fault(uint64_t vector, uint64_t err, uint64_t rip);
+
+void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint64_t cs) {
+    if ((cs & 3) == 3) user_fault(vector, error_code, eip);          /* a user process faulted: end it, keep the system */
     serial_puts("\n*** CPU EXCEPTION: ");
     serial_puts((vector < 20) ? g_exception_names[(int)vector] : "unknown");
     serial_puts(" (vector ");

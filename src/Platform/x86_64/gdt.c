@@ -13,6 +13,9 @@
  *   0x00  null
  *   0x08  ring-0 code, 64-bit (L=1)
  *   0x10  ring-0 data
+ *   0x18  ring-3 data   (SYSRET loads SS = STAR[63:48] + 8)
+ *   0x20  ring-3 code, 64-bit (SYSRET loads CS = STAR[63:48] + 16)
+ *   0x28  TSS (a 16-byte system descriptor): the kernel stack a ring-3 interrupt or fault lands on
  */
 
 #include "gdt.h"
@@ -33,7 +36,19 @@ typedef struct __attribute__((packed)) {
     uint64_t base;
 } gdt_ptr_t;
 
-static gdt_entry_t g_gdt[3];
+typedef struct __attribute__((packed)) {
+    uint32_t reserved0;
+    uint64_t rsp[3];            /* RSP0..RSP2 */
+    uint64_t reserved1;
+    uint64_t ist[7];
+    uint64_t reserved2;
+    uint16_t reserved3;
+    uint16_t iomap_base;
+} tss_t;
+
+static gdt_entry_t g_gdt[7];     /* null, kcode, kdata, udata, ucode, TSS (two slots) */
+static tss_t g_tss;
+static uint8_t g_rsp0_stack[16384] __attribute__((aligned(16)));    /* ring-3 interrupts and faults land here */
 static gdt_ptr_t g_gdt_ptr;
 
 static void gdt_set_gate(int index, uint32_t base, uint32_t limit,
@@ -53,6 +68,18 @@ void gdt_init(void) {
     gdt_set_gate(0, 0, 0x00000, 0x00, 0x00);
     gdt_set_gate(1, 0, 0xFFFFF, 0x9A, 0xA0);
     gdt_set_gate(2, 0, 0xFFFFF, 0x92, 0xC0);
+    gdt_set_gate(3, 0, 0xFFFFF, 0xF2, 0xC0);     /* ring-3 data: present, DPL 3, writable */
+    gdt_set_gate(4, 0, 0xFFFFF, 0xFA, 0xA0);     /* ring-3 code, 64-bit: present, DPL 3, executable, readable, L=1 */
+
+    /* the TSS descriptor: type 0x9 (available 64-bit TSS), present, DPL 0; base spans 64 bits */
+    g_tss.rsp[0] = (uint64_t)(uintptr_t)&g_rsp0_stack[sizeof g_rsp0_stack];
+    g_tss.iomap_base = sizeof(tss_t);            /* no I/O permission bitmap: ring 3 gets no ports */
+    {
+        uint64_t base = (uint64_t)(uintptr_t)&g_tss; uint32_t limit = sizeof(tss_t) - 1;
+        gdt_set_gate(5, (uint32_t)base, limit, 0x89, 0x00);
+        uint32_t* hi = (uint32_t*)&g_gdt[6];
+        hi[0] = (uint32_t)(base >> 32); hi[1] = 0;
+    }
 
     g_gdt_ptr.limit = (uint16_t)(sizeof(g_gdt) - 1);
     g_gdt_ptr.base  = (uint64_t)(uintptr_t)&g_gdt[0];
@@ -75,4 +102,8 @@ void gdt_init(void) {
         :
         : "m"(g_gdt_ptr)
         : "rax", "memory");
+
+    __asm__ volatile("ltr %%ax" : : "a"((uint16_t)0x28));
 }
+
+uint64_t tss_rsp0_top(void) { return g_tss.rsp[0]; }
