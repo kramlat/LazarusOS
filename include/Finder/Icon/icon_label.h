@@ -19,3 +19,6 @@ IconRect Icon_DrawWithLabel(const IconHandle* h, const char* name, int centerX, 
 
 /* Draw icon with label at custom offset - for special icons like Trash */
 IconRect Icon_DrawWithLabelOffset(const IconHandle* h, const char* name, int centerX, int iconTopY, int labelOffset, bool selected);
+
+/* Background for unselected labels (0xAARRGGBB); white unless the caller says otherwise. */
+void IconLabel_SetBackground(uint32_t argb);

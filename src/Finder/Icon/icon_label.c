@@ -127,6 +127,11 @@ static const ChicagoCharInfo chicago_ascii[] = {
     {  543,  6,   1,   8 },  /* '~' */
 };
 
+/* The background behind an unselected label. White in folder windows; the desktop
+ * sets its own (pastel purple) while it draws its icons. */
+static uint32_t gLabelBackground = 0xFFFFFFFFu;
+void IconLabel_SetBackground(uint32_t argb) { gLabelBackground = argb; }
+
 /* Draw rectangle */
 static void FillRectLocal(int left, int top, int right, int bottom, uint32_t color) {
     for (int y = top; y < bottom; y++) {
@@ -263,7 +268,9 @@ static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selecte
     }
 
     /* Draw background rectangle behind text */
-    uint32_t bgColor = selected ? 0xFF000000 : 0xFFFFFFFF;  /* Black if selected, white otherwise */
+    extern Boolean Appearance_IsMonochrome(void);
+    uint32_t bgColor = selected ? 0xFF000000
+                     : (Appearance_IsMonochrome() ? 0xFFFFFFFFu : gLabelBackground);
     uint32_t fgColor = selected ? 0xFFFFFFFF : 0xFF000000;  /* White text if selected, black otherwise */
 
     /* Adjusted background rectangle (perfected from HD icon) */

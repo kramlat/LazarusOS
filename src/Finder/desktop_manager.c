@@ -418,6 +418,9 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
 
     (void)clip;  /* Clipping handled by QuickDraw port */
 
+    /* Desktop labels sit on pastel purple (folder windows keep white). */
+    IconLabel_SetBackground(0xFFE1D8F8u);
+
     for (int i = 0; i < gDesktopIconCount; i++) {
         if (i == gDraggingIconIndex) {
             continue;
@@ -496,6 +499,8 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
         FrameRect(&outline);
 #endif
     }
+
+    IconLabel_SetBackground(0xFFFFFFFFu);
 
     if (iconSaveClip) {
         SetClip(iconSaveClip);
