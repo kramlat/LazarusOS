@@ -230,6 +230,15 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
 
 
 /* Internal helper to draw window frame */
+/* Zinc window frame palette (sampled from the supplied frame art). The geometry is
+ * still the System 7 window's; the zinc look is its colours and bevel for now. */
+#define ZINC_OUTLINE    0xFF6D6D6Du   /* frame outline, box borders, grow lines */
+#define ZINC_BODY       0xFFD9D9D9u   /* title bar body, box faces */
+#define ZINC_BAR        0xFF828282u   /* the bars either side of the title */
+#define ZINC_BAR_TOP    0xFF9A9A9Au   /* lighter edge above the bar */
+#define ZINC_BAR_BOTTOM 0xFFA4A4A4u   /* lighter edge below the bar */
+#define ZINC_EDGE       0xFF7A7A7Au   /* inner bevel line */
+
 static void DrawWindowFrame(WindowPtr window);
 
 /* Internal helper to draw window controls */
@@ -719,7 +728,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
      * directly, so the outline obeyed one set of rules and the title bar and
      * highlights obeyed another - and neither obeyed the windows in front. */
     {
-        uint32_t frameBlack = 0xFF000000;
+        uint32_t frameBlack = ZINC_OUTLINE;
         for (int x = frame.left; x < frame.right; x++) {
             WM_ChromePixel(x, frame.top, frameBlack);
             WM_ChromePixel(x, frame.bottom - 1, frameBlack);
@@ -738,7 +747,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     extern void* framebuffer;
     extern uint32_t fb_width, fb_height, fb_pitch;
     if (framebuffer) {
-        uint32_t black = 0xFF000000;
+        uint32_t black = ZINC_EDGE;   /* the bevel lines, zinc not black */
 
         /* Right side highlight: 2px wide, starting 1px down from top and extending to bottom */
         int highlightStartY = frame.top + 1;
@@ -787,8 +796,8 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         if (window->hilited) {
             /* Active window: solid light grey background with darker horizontal stripes */
             if (framebuffer) {
-                uint32_t lightGrey = 0xFFE8E8E8;  /* Solid lighter grey RGB(232,232,232) */
-                uint32_t darkGrey = 0xFF808080;   /* Solid darker grey RGB(128,128,128) for stripes */
+                uint32_t lightGrey = ZINC_BODY;
+                uint32_t darkGrey = ZINC_BAR;
 
                 /* Fill entire title bar with light grey */
                 for (int y = titleBar.top; y < titleBar.bottom && y < (int)fb_height; y++) {
@@ -801,24 +810,21 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                     }
                 }
 
-                /* Draw 6 evenly spaced darker horizontal stripes (every 3 pixels starting at offset 3) */
-                int stripePositions[6] = {3, 6, 9, 12, 15, 18};
-                for (int i = 0; i < 6; i++) {
-                    int y = titleBar.top + stripePositions[i];
-                    if (y >= 0 && y < (int)fb_height) {
+                /* One solid bar with a lighter edge above and below (the zinc title bar):
+                 * rows 5..14 of the bar, the bar itself 8 rows. */
+                {
+                    for (int row = 5; row <= 14; row++) {
+                        uint32_t c = (row == 5) ? ZINC_BAR_TOP : (row == 14) ? ZINC_BAR_BOTTOM : darkGrey;
+                        int y = titleBar.top + row;
+                        if (y < 0 || y >= (int)fb_height) continue;
                         for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                            if (x >= 0) {
-                                WM_ChromePixel(x, y, darkGrey);
-                            }
+                            if (x >= 0) WM_ChromePixel(x, y, c);
                         }
                     }
                 }
 
                 /* Draw 1px themed highlight border inside title bar */
-                SystemTheme* theme = GetSystemTheme();
-                RGBColor highlight = theme->highlightColor;
-                /* Convert 16-bit Mac OS color to 8-bit framebuffer RGB */
-                uint32_t highlightColor = 0xFF000000 | ((highlight.red >> 8) << 16) | ((highlight.green >> 8) << 8) | (highlight.blue >> 8);
+                uint32_t highlightColor = ZINC_EDGE;
 
                 /* Top border - 1px inside */
                 int y = titleBar.top;
@@ -868,16 +874,11 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
             int boxTop = closeBoxRect.top;
             int boxSize = closeBoxRect.right - closeBoxRect.left;
 
-            uint32_t black = 0xFF000000;
-            uint32_t grey = 0xFF808080;  /* Same grey as title bar stripes */
+            uint32_t black = ZINC_OUTLINE;
+            uint32_t grey = ZINC_BODY;   /* the box face */
 
-            /* Get theme highlight color if window is active */
-            uint32_t highlightColor = grey;
-            if (window->hilited) {
-                SystemTheme* theme = GetSystemTheme();
-                RGBColor highlight = theme->highlightColor;
-                highlightColor = 0xFF000000 | ((highlight.red >> 8) << 16) | ((highlight.green >> 8) << 8) | (highlight.blue >> 8);
-            }
+            /* The box border is a neutral zinc line, active or not. */
+            uint32_t highlightColor = window->hilited ? ZINC_EDGE : ZINC_BAR;
 
             /* Draw black outline on LEFT and TOP only (3D effect) */
             /* Top edge */
@@ -950,7 +951,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
 
             /* Draw light grey separator columns on either side of close box
              * This separates the teal highlight from the dark grey horizontal stripes */
-            uint32_t lightGrey = 0xFFE0E0E0;  /* Match title bar background */
+            uint32_t lightGrey = ZINC_BODY;  /* Match title bar background */
 
             /* Left separator column - same height as black outline */
             int sepX = boxLeft - 1;
@@ -1025,7 +1026,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
 
                     /* Fill rectangular lozenge with grey at framebuffer level */
                     if (framebuffer) {
-                        uint32_t lightGrey = 0xFFE8E8E8;  /* Same as title bar background */
+                        uint32_t lightGrey = ZINC_BODY;  /* Same as title bar background */
 
                         /* Simple rectangular fill to cleanly cover stripes */
                         for (int y = loz.top; y < loz.bottom; y++) {
@@ -1044,7 +1045,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                     WM_LOG_TRACE("TITLE: About to draw title, titleStr=%p\n", titleStr);
                     PenPat(&qd.black);
                     ForeColor(blackColor);  /* Ensure black text */
-                    TextFace(0);  /* normal */
+                    TextFace(1);  /* bold: the zinc title */
                     MoveTo(textLeft, textBaseline);
                     WM_LOG_TRACE("TITLE: Calling DrawString now\n");
                     DrawString(titleStr);
@@ -1176,7 +1177,7 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
         extern uint32_t fb_width, fb_height, fb_pitch;
 
         if (framebuffer) {
-            uint32_t black = 0xFF000000;
+            uint32_t black = ZINC_OUTLINE;
 
             /* Draw three diagonal lines from bottom-left to top-right */
             /* Line 1: Full diagonal */
