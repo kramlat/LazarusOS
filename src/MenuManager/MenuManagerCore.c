@@ -452,7 +452,7 @@ void SetupDefaultMenus(void)
     /* Help Menu (ID 0xBF96 = -16490) — System 7 "?" balloon help */
     menuBar->menus[6].menuID = (short)kHelpMenuID;
     menuBar->menus[6].menuLeft = 280;
-    menuBar->menus[6].menuWidth = 20;  /* Width for "?" */
+    menuBar->menus[6].menuWidth = 40;  /* Width for "Help" */
 
     /* Application Menu (Finder icon) */
     menuBar->menus[7].menuID = (short)kApplicationMenuID;
@@ -1366,8 +1366,10 @@ static void UpdateMenuBarLayout(void)
             continue;
         }
 
-        /* Treat classic system menu IDs as right-aligned, from the clock leftwards */
-        if (id >= (short)0xB000 && id <= (short)0xBFFF) {
+        /* Help flows with the other titles, right after Special (as in Mac OS 8), so
+         * it is never repositioned when other menus come and go. Any other classic
+         * system menu IDs stay right-aligned, from the clock leftwards. */
+        if (id >= (short)0xB000 && id <= (short)0xBFFF && id != (short)0xBF96) {
             systemRight -= menuWidth;
             menuBar->menus[i].menuLeft = systemRight;
             menuBar->menus[i].menuWidth = menuWidth;

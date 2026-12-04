@@ -7,6 +7,9 @@
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"
 #include "Appearance/Appearance.h"
+#include "QuickDrawConstants.h"
+#include "System71StdLib.h"
+#include "FontManager/FontTypes.h"
 #include "MenuManager/MenuLogging.h"
 #include "MenuManager/MenuTypes.h"
 #include "QuickDraw/QuickDraw.h"
@@ -504,53 +507,34 @@ long BeginTrackMenu(short menuID, Point *startPt) {
 }
 
 /* Draw inverted text directly to framebuffer */
+/*
+ * Draw menu-bar title text, white on the selection or black off it.
+ *
+ * This used to blit Chicago glyphs itself and advance by each glyph's `advance`
+ * field. That table is wrong (an "e" advances 5 pixels, an "l" 8), so a selected
+ * "Help" drew its "l" over its "e" and "File" came out letter-spaced - while the
+ * same title unselected, drawn through the Font Manager, was fine. Drawing both
+ * the same way also keeps the selected title exactly as wide as the unselected one.
+ */
 static void DrawInvertedText(const char* text, short x, short y, Boolean inverted) {
-    extern void* framebuffer;
-    extern uint32_t fb_width;
-    extern uint32_t fb_height;
-    extern uint32_t fb_pitch;
-    extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+    extern void QD_SetScreenPort(void);
+    if (!text) return;
 
-    if (!text || !framebuffer) return;
+    GrafPtr keep;
+    GetPort(&keep);
+    QD_SetScreenPort();
 
-    #include "chicago_font.h"
+    Str255 p;
+    c2pstrcpy(p, text);
+    TextFont(chicagoFont);
+    TextSize(12);
+    TextFace(0);
+    ForeColor(inverted ? whiteColor : blackColor);
+    MoveTo(x, y);
+    DrawString(p);
+    ForeColor(blackColor);
 
-    uint32_t* fb = (uint32_t*)framebuffer;
-    uint32_t textColor = inverted ? 0xFFFFFFFF : 0xFF000000;  /* White if inverted, black if normal */
-
-    int len = 0;
-    int currentX = x;
-
-    /* Direct rendering using Chicago font bitmap */
-    while (text[len] && len < 255) {
-        char ch = text[len];
-        if (ch >= 32 && ch <= 126) {
-            ChicagoCharInfo info = chicago_ascii[ch - 32];
-
-            /* Draw character */
-            for (int row = 0; row < CHICAGO_HEIGHT; row++) {
-                if (y - 12 + row < 0 || y - 12 + row >= fb_height) continue;
-
-                const uint8_t *strike_row = chicago_bitmap + (row * CHICAGO_ROW_BYTES);
-
-                for (int col = 0; col < info.bit_width; col++) {
-                    int px = currentX + info.left_offset + col;
-                    if (px < 0 || px >= fb_width) continue;
-
-                    int bit_position = info.bit_start + col;
-                    uint8_t bit = (strike_row[bit_position >> 3] >> (7 - (bit_position & 7))) & 1;
-
-                    if (bit) {
-                        int fb_offset = (y - 12 + row) * (fb_pitch / 4) + px;
-                        fb[fb_offset] = textColor;
-                    }
-                }
-            }
-
-            currentX += info.advance;
-        }
-        len++;
-    }
+    SetPort(keep);
 }
 
 /* Draw rectangle with specified color */

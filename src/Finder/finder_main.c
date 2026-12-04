@@ -479,10 +479,10 @@ static OSErr SetupMenus(void)
      * reinstalled with the rest of the bar. */
     {
         static Str255 helpTitle;
-        c2pstrcpy(helpTitle, "?");
+        c2pstrcpy(helpTitle, "Help");
         gHelpMenu = NewMenu((short)0xBF96, (ConstStr255Param)helpTitle);
         if (gHelpMenu) {
-            AppendMenu(gHelpMenu, "\020About Balloon Help\311");
+            AppendMenu(gHelpMenu, "\023About Balloon Help\311");   /* length byte: 18 characters plus the ellipsis */
             AppendMenu(gHelpMenu, PSTR("Show Balloons"));
         }
     }
