@@ -165,7 +165,6 @@ PATTERN_RESOURCE ?= resources/patterns_authentic_color.json
 
 C_SOURCES_CORE = \
     src/main.c \
-    src/Appearance/Appearance.c \
     src/boot.c \
     src/SystemInit.c \
     src/ExpandMem.c
@@ -193,6 +192,7 @@ C_SOURCES_FINDER = \
     src/Finder/Find.c
 
 C_SOURCES_QUICKDRAW = \
+    src/Appearance/Appearance.c \
     src/QuickDraw/QuickDrawCore.c \
     src/QuickDraw/Bitmaps.c \
     src/QuickDraw/QuickDrawPlatform.c \

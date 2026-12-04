@@ -34,7 +34,7 @@ void Cdev_Register(const char* name, CdevOpenProc open) {
 
 static void register_builtins(void) {
     if (g_count) return;
-    Cdev_Register("Desktop Patterns", OpenDesktopCdev);
+    Cdev_Register("Appearance", OpenDesktopCdev);
     Cdev_Register("Date & Time", DateTimePanel_Open);
     Cdev_Register("Sound", SoundPanel_Open);
     Cdev_Register("Mouse", MousePanel_Open);

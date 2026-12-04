@@ -298,7 +298,7 @@ static int32_t mod_patterns(int32_t msg, intptr_t params, Rect* r, GrafPtr port)
         case sdevMouseClick: {
             PopItem items[] = { { "Marble Purple", true, false }, { "Gray", true, false }, { "Desktop Patterns...", true, false } };
             int c = popup_menu((int)(params & 0xFFFF), items, 3);
-            if (c == 2) Cdev_Open("Desktop Patterns");
+            if (c == 2) Cdev_Open("Appearance");
             else if (c == 0 || c == 1) {
                 DesktopPref p = PM_GetSavedDesktopPref();
                 p.usePixPat = (c == 0); p.patID = 16; p.ppatID = 16;
@@ -318,7 +318,7 @@ static int32_t mod_controlpanels(int32_t msg, intptr_t params, Rect* r, GrafPtr 
         case sdevFeatures: return sdevWantMouseClicks;
         case sdevDrawStatus: icon_folder(r); return 0;
         case sdevMouseClick: {
-            static const char* names[] = { "Control Strip", "Date & Time", "Desktop Patterns", "Keyboard", "Labels", "Mouse", "Sound" };
+            static const char* names[] = { "Appearance", "Control Strip", "Date & Time", "Keyboard", "Labels", "Mouse", "Sound" };
             PopItem items[7]; for (int i = 0; i < 7; i++) { items[i].text = names[i]; items[i].enabled = true; items[i].checked = false; }
             int c = popup_menu((int)(params & 0xFFFF), items, 7);
             if (c >= 0) Cdev_Open(names[c]);

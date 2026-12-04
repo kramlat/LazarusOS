@@ -793,7 +793,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         /* Desktop Patterns */
         FolderItem *desktop = &state->items[0];
         memset(desktop, 0, sizeof(FolderItem));
-        strncpy(desktop->name, "Desktop Patterns", sizeof(desktop->name) - 1);
+        strncpy(desktop->name, "Appearance", sizeof(desktop->name) - 1);
         desktop->isFolder = false;
         desktop->fileID = kControlPanelDesktopID;
         desktop->parentID = dirID;
@@ -3161,7 +3161,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             FINDER_LOG_DEBUG("FW: Launching MacPaint application\n");
             extern void MacPaint_Launch(void);
             MacPaint_Launch();
-        } else if (strcmp(name, "Desktop Patterns") == 0) {
+        } else if (strcmp(name, "Appearance") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Desktop Patterns control panel\n");
             extern void OpenDesktopCdev(void);
             OpenDesktopCdev();

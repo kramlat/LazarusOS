@@ -31,7 +31,7 @@ static const AppListEntry kFinder = { "Finder", 0x464E4452u /* 'FNDR' */, 0, fin
 static Boolean dp_open(void) { return DesktopPatterns_GetWindow() != NULL; }
 static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow(); }
 static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kDesktopPatterns = { "Desktop Patterns", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate };
+static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate };
 
 extern WindowPtr ControlStripPanel_GetWindow(void);
 static Boolean cs_open(void) { return ControlStripPanel_GetWindow() != NULL; }

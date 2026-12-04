@@ -752,7 +752,6 @@ bool VFS_PopulateSystemFolder(void) {
         "Apple Menu Items",
         "Control Panels",
         "Control Strip Modules",
-        "Desktop Pictures",           /* pictures for the Appearance Manager: PICT, PNG, ... files */
         "Extensions",
         "Fonts",
         "Preferences",
@@ -773,21 +772,28 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
         if (i == 2) stripModulesID = madeID;    /* "Control Strip Modules" */
-        if (i == 5) fontsID = madeID;           /* "Fonts" */
+        if (i == 4) fontsID = madeID;           /* "Fonts" */
     }
 
-    /* "Appearance" (for the Appearance Manager) holds Themes and Sound Sets */
+    /* "Appearance" (the Appearance Manager's folder): theme files, wallpaper pictures, sound sets */
     {
         CatEntry existing;
-        DirID appID = 0;
+        DirID appID = 0, prefsID = 0;
         if (VFS_Lookup(vref, systemID, "Appearance", &existing)) appID = existing.id;
         else VFS_CreateFolder(vref, systemID, "Appearance", &appID);
         if (appID) {
-            static const char* kSub[] = { "Themes", "Sound Sets" };
-            for (unsigned i = 0; i < 2; i++) {
+            static const char* kSub[] = { "Theme Files", "Desktop Pictures", "Sound Sets" };
+            for (unsigned i = 0; i < 3; i++) {
                 DirID subID = 0;
                 if (!VFS_Lookup(vref, appID, kSub[i], &existing)) VFS_CreateFolder(vref, appID, kSub[i], &subID);
             }
+        }
+        /* the Appearance Manager's preferences: 'pref' / 'appr' */
+        if (VFS_Lookup(vref, systemID, "Preferences", &existing)) {
+            prefsID = existing.id;
+            FileID madeID = 0;
+            if (!VFS_Lookup(vref, prefsID, "Appearance Preferences", &existing))
+                VFS_CreateFile(vref, prefsID, "Appearance Preferences", 'pref', 'appr', &madeID);
         }
     }
 
@@ -839,7 +845,7 @@ bool VFS_PopulateSystemFolder(void) {
     if (controlPanelsID) {
         static const char* kControlPanels[] = {
             "Date & Time",
-            "Desktop Patterns",
+            "Appearance",
             "Keyboard",
             "Labels",
             "Mouse",
@@ -850,10 +856,11 @@ bool VFS_PopulateSystemFolder(void) {
             FileID madeID = 0;
             /* Desktop Patterns is an APPC: an application carrying CDEV resources that
              * the system treats as a control panel at boot (see CdevRegistry.h). */
-            uint32_t panelType = (strcmp(kControlPanels[i], "Desktop Patterns") == 0) ? 'APPC' : 'cdev';
+            uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0) ? 'APPC' : 'cdev';
+            uint32_t panelCreator = (panelType == 'APPC') ? 'appr' : 'MACS';
             if (!VFS_Lookup(vref, controlPanelsID, kControlPanels[i], &existing)) {
                 VFS_CreateFile(vref, controlPanelsID, kControlPanels[i],
-                               panelType, 'MACS', &madeID);
+                               panelType, panelCreator, &madeID);
             } else if (existing.type != panelType) {
                 VFS_SetCatEntryInfo(vref, existing.id, panelType, existing.creator, existing.flags);
             }
