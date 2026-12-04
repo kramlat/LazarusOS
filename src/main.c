@@ -936,6 +936,8 @@ static void init_system71(void) {
             /* APPC and cdev files in Control Panels are picked up as control panels */
             extern int Cdev_ScanControlPanels(void);
             Cdev_ScanControlPanels();
+            extern int ControlStrip_ScanModulesFolder(void);
+            ControlStrip_ScanModulesFolder();       /* the Control Strip's modules: 'sdev' files in Control Strip Modules */
         }
 
         {
@@ -1798,6 +1800,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     while (1) {
+        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); }   /* module tickles; keeps the strip drawn on top */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */
 

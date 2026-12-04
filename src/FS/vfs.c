@@ -751,6 +751,7 @@ bool VFS_PopulateSystemFolder(void) {
     static const char* kSystemFolders[] = {
         "Apple Menu Items",
         "Control Panels",
+        "Control Strip Modules",
         "Extensions",
         "Fonts",
         "Preferences",
@@ -758,7 +759,7 @@ bool VFS_PopulateSystemFolder(void) {
         "Shutdown Items",
         "Startup Items",
     };
-    DirID controlPanelsID = 0, fontsID = 0;
+    DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0;
 
     for (unsigned i = 0; i < sizeof(kSystemFolders) / sizeof(kSystemFolders[0]); i++) {
         CatEntry existing;
@@ -770,7 +771,8 @@ bool VFS_PopulateSystemFolder(void) {
             madeID = 0;
         }
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
-        if (i == 3) fontsID = madeID;           /* "Fonts" */
+        if (i == 2) stripModulesID = madeID;    /* "Control Strip Modules" */
+        if (i == 4) fontsID = madeID;           /* "Fonts" */
     }
 
     /* 'zsys'/'MACS' and 'FNDR'/'MACS' are the real type and creator pairs. */
@@ -785,6 +787,16 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (!VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) {
             VFS_CreateFile(vref, systemID, "Scrapbook File", 'scrp', 'MACS', &madeID);
+        }
+    }
+
+    /* The Control Strip's modules: 'sdev' files, one per built-in module (bound to their code by name). */
+    if (stripModulesID) {
+        static const char* kModules[] = { "Control Panels", "Desktop Patterns", "Display", "Sound Volume" };
+        for (unsigned i = 0; i < sizeof kModules / sizeof kModules[0]; i++) {
+            CatEntry existing; FileID madeID = 0;
+            if (!VFS_Lookup(vref, stripModulesID, kModules[i], &existing))
+                VFS_CreateFile(vref, stripModulesID, kModules[i], 'sdev', 'LZRS', &madeID);
         }
     }
 

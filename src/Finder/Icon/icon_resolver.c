@@ -212,7 +212,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
      * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
      * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */
     if ((fk->type == 'cdev' || fk->type == 'APPC' || fk->creator == 'cdev') &&
-        (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS' || fk->creator == 'cdev')) {
+        (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev')) {
         out->fam = IconSys_ControlPanel();
         out->selected = false;
         return true;

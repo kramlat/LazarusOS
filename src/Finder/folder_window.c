@@ -845,8 +845,8 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         strip->isFolder = false;
         strip->fileID = kControlStripID;
         strip->parentID = dirID;
-        strip->type = 'APPL';
-        strip->creator = 'cdev';
+        strip->type = 'APPC';           /* the Control Strip control panel: an application carrying CDEV resources */
+        strip->creator = 'sdev';
 
         /* Labels: names and colours of the Finder's labels */
         FolderItem *labels = &state->items[6];
