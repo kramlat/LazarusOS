@@ -12,6 +12,8 @@
 #include "EventManager/EventManager.h"
 #include "Appearance/Appearance.h"
 #include "Finder/finder_confirm.h"
+#include "Finder/Icon/icon_system.h"
+#include "Finder/Icon/icon_types.h"
 
 extern QDGlobals qd;
 extern void SystemTask(void);
@@ -29,7 +31,7 @@ extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 /* Draws the message wrapped to the dialog's width. */
 static void draw_message(const char* msg) {
-    short y = 28, x = 16, maxw = W - 32;
+    short y = 28, x = 68, maxw = W - 68 - 16;                /* beside the note icon */
     const char* p = msg;
     while (*p) {
         const char* line = p; const char* lastBreak = NULL; short width = 0;
@@ -51,6 +53,11 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
     Rect all = w->port.portRect; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0); ForeColor(blackColor);
     draw_message(msg);
+    {   /* the Note alert icon: this dialog informs and offers, it does not warn */
+        extern const IconFamily* IconSys_AlertNote(void);
+        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = IconSys_AlertNote();
+        Icon_Draw32(&ih, 18, 18, false);
+    }
     Rect r;
     SetRect(&r, W - 90, H - 40, W - 14, H - 14); FrameRect(&r); InsetRect(&r, -3, -3); FrameRect(&r);   /* OK is the default button */
     MoveTo((short)(W - 52 - TextWidth(okLabel, 0, (short)strlen(okLabel)) / 2), H - 22); DrawText(okLabel, 0, (short)strlen(okLabel));

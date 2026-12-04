@@ -147,6 +147,24 @@ static IconFamily gControlPanelsFolderIF = {
     .hasSmall = true
 };
 
+static IconFamily gAlertStopIF = {
+    .large = {32, 32, kIconColor32, gAlertStop32_ARGB_mask1, gAlertStop32_ARGB_img1, gAlertStop32_ARGB},
+    .small = {16, 16, kIconColor32, gAlertStop16_ARGB_mask1, gAlertStop16_ARGB_img1, gAlertStop16_ARGB},
+    .hasSmall = true
+};
+
+static IconFamily gAlertNoteIF = {
+    .large = {32, 32, kIconColor32, gAlertNote32_ARGB_mask1, gAlertNote32_ARGB_img1, gAlertNote32_ARGB},
+    .small = {16, 16, kIconColor32, gAlertNote16_ARGB_mask1, gAlertNote16_ARGB_img1, gAlertNote16_ARGB},
+    .hasSmall = true
+};
+
+static IconFamily gAlertCautionIF = {
+    .large = {32, 32, kIconColor32, gAlertCaution32_ARGB_mask1, gAlertCaution32_ARGB_img1, gAlertCaution32_ARGB},
+    .small = {16, 16, kIconColor32, gAlertCaution16_ARGB_mask1, gAlertCaution16_ARGB_img1, gAlertCaution16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gFolderIF = {
     .large = {32, 32, kIconColor32, gFolder32_ARGB_mask1, gFolder32_ARGB_img1, gFolder32_ARGB},
     .small = {16, 16, kIconColor32, gFolder16_ARGB_mask1, gFolder16_ARGB_img1, gFolder16_ARGB},
@@ -306,6 +324,9 @@ const IconFamily* IconSys_FontSuitcase(void)  { return &gFontSuitcaseIF; }
 const IconFamily* IconSys_FontsFolder(void)   { return &gFontsFolderIF; }
 const IconFamily* IconSys_FontFile(void)      { return &gFontFileIF; }
 const IconFamily* IconSys_ControlPanel(void)  { return &gControlPanelIF; }
+const IconFamily* IconSys_AlertStop(void)     { return &gAlertStopIF; }
+const IconFamily* IconSys_AlertNote(void)     { return &gAlertNoteIF; }
+const IconFamily* IconSys_AlertCaution(void)  { return &gAlertCautionIF; }
 const IconFamily* IconSys_ControlPanelsFolder(void) { return &gControlPanelsFolderIF; }
 const IconFamily* IconSys_AppleMenuFolder(void) { return &gAppleMenuFolderIF; }
 const IconFamily* IconSys_FontLwfn(void)      { return &gFontLwfnIF; }

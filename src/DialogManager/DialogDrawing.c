@@ -6,6 +6,8 @@
  * Uses classic Mac look with proper beveling, focus rings, and state rendering.
  */
 
+#include "Finder/Icon/icon_system.h"
+#include "Finder/Icon/icon_types.h"
 #include <stdlib.h>
 #include <string.h>
 #include "SystemTypes.h"
@@ -396,8 +398,20 @@ void DrawDialogIcon(const Rect* bounds, SInt16 iconID, Boolean isEnabled) {
 
     // DIALOG_LOG_DEBUG("Dialog: DrawIcon id=%d at (%d,%d,%d,%d)\n", iconID, bounds->top, bounds->left, bounds->bottom, bounds->right);
 
-    /* For now, just draw a placeholder frame */
-    /* In full implementation, would load and draw actual icon resource */
+    /* The standard alert icons are ICON 0 (stop), 1 (note) and 2 (caution): the red octagon with the
+     * hand, the speaking face, the yellow triangle. Anything else is not drawn yet. */
+    if (iconID >= 0 && iconID <= 2) {
+        extern const IconFamily* IconSys_AlertStop(void);
+        extern const IconFamily* IconSys_AlertNote(void);
+        extern const IconFamily* IconSys_AlertCaution(void);
+        IconHandle ih; memset(&ih, 0, sizeof ih);
+        ih.fam = iconID == 0 ? IconSys_AlertStop() : iconID == 1 ? IconSys_AlertNote() : IconSys_AlertCaution();
+        EraseRect(bounds);
+        Icon_Draw32(&ih, bounds->left, bounds->top, false);
+        if (!isEnabled) FillRect(bounds, &qd.ltGray);
+        SetPort(savePort);
+        return;
+    }
     EraseRect(bounds);
     FrameRect(bounds);
 
@@ -427,8 +441,11 @@ void DrawDialogUserItem(DialogPtr theDialog, SInt16 itemNo, const Rect* bounds,
         /* Call user's drawing procedure */
         userProc(theDialog, itemNo);
     } else {
-        /* No procedure - draw placeholder */
-        FrameRect(bounds);
+        /* No procedure: an alert's icon well shows its alert icon (the kind rides in the window's refCon:
+         * 1 stop, 2 note, 3 caution); anything else gets a placeholder frame. */
+        SInt16 kind = theDialog ? (SInt16)((WindowPtr)theDialog)->refCon : 0;
+        if (kind >= 1 && kind <= 3) DrawDialogIcon(bounds, (SInt16)(kind - 1), true);
+        else FrameRect(bounds);
     }
 
     SetPort(savePort);

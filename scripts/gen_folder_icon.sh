@@ -154,6 +154,18 @@ emit_mono() {
   echo
   emit_svg gControlPanelsFolder16_ARGB 16 resources/icons/control_panels_folder.svg 30
   echo
+  emit_svg gAlertStop32_ARGB 32 resources/icons/alert_stop.svg 3
+  echo
+  emit_svg gAlertStop16_ARGB 16 resources/icons/alert_stop.svg 4
+  echo
+  emit_svg gAlertNote32_ARGB 32 resources/icons/alert_note.svg 3
+  echo
+  emit_svg gAlertNote16_ARGB 16 resources/icons/alert_note.svg 4
+  echo
+  emit_svg gAlertCaution32_ARGB 32 resources/icons/alert_caution.svg 3
+  echo
+  emit_svg gAlertCaution16_ARGB 16 resources/icons/alert_caution.svg 4
+  echo
   emit_svg gFontSuitcase32_ARGB 32 resources/icons/font_suitcase.svg 3
   echo
   emit_svg gFontSuitcase16_ARGB 16 resources/icons/font_suitcase.svg 4

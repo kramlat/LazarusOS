@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+  <!-- Note alert (noteIcon, ICON 1): a face in profile with a speech bubble at its mouth. -->
+  <g transform="translate(0,10) scale(0.78)">
+    <path d="M10 60 C0 48 2 22 18 13 C30 7 42 11 44 21 L46 26 L52 35 L45 37 L46 41 L44 44 L46 48 C44 52 41 53 38 53 L38 60 Z"
+          fill="#F4F4F4" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="35" cy="26" r="2.2" fill="#000"/>
+  </g>
+  <path d="M36 4 H54 Q58 4 58 8 V20 Q58 24 54 24 H44 L36 32 L38 24 H36 Q32 24 32 20 V8 Q32 4 36 4 Z" fill="#FFFFFF" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M37 11 H53 M37 16 H49" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+</svg>
