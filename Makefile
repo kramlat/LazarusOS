@@ -529,7 +529,8 @@ C_SOURCES_APPS = \
 
 C_SOURCES_STARTUP = \
     src/StartupScreen/StartupScreen.c \
-    src/StartupScreen/BootScreen.c
+    src/StartupScreen/BootScreen.c \
+    src/StartupScreen/BootKeys.c
 
 # Source files
 C_SOURCES = \

@@ -3097,6 +3097,10 @@ static void FolderWindow_OpenFileNamed(FolderWindowState* state, const char* ite
 {
     static const char* kPanelNames[] = { "Date & Time", "Sound", "Mouse", "Keyboard" };
     Boolean process = (itemType == 'APPC' || itemType == 'APPL');
+    { extern bool BootKeys_ExtensionsOff(void);              /* Extensions Off (Shift at startup): control panels do not open */
+      Boolean panel = (itemType == 'APPC' || itemType == 'cdev');
+      if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) panel = true;
+      if (panel && BootKeys_ExtensionsOff()) return; }
     if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) process = false;
     if (process) LaunchAnim_Begin(LaunchAnim_LastIconRect(), itemName);
     FolderWindow_OpenFileNamedInner(state, itemName, itemType);

@@ -19,6 +19,7 @@ extern void hal_framebuffer_present(void);
 extern const LoaderServices* g_loader_services;
 
 static int g_active;
+extern void BootKeys_Poll(void);
 
 static void card_fb(BootCardFB* f) {
     f->fb = (uint8_t*)framebuffer; f->pitch = fb_pitch; f->w = fb_width; f->h = fb_height; f->pack = pack_color;
@@ -40,7 +41,17 @@ void BootScreen_Show(void) {
 /* percent 0..100: moves the progress bar. */
 void BootScreen_Progress(int percent) {
     if (!g_active) return;
+    BootKeys_Poll();                                   /* keep track of the held keys while stage 2 runs */
     BootCardFB f; card_fb(&f);
     bc_progress(&f, percent);
+    hal_framebuffer_present();
+}
+
+/* "Extensions Off" between the caption and the progress bar. */
+void BootScreen_ExtensionsOff(void) {
+    if (!g_active) return;
+    BootCardFB f; card_fb(&f);
+    int x0, y0; bc_origin(&f, &x0, &y0);
+    bc_text(&f, x0 + 14, y0 + 229, "Extensions Off", f.pack(0, 0, 0));
     hal_framebuffer_present();
 }

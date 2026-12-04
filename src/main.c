@@ -699,9 +699,16 @@ static void init_system71(void) {
     Gestalt_SetInitBit(2);  /* kGestaltInitBit_ResourceMgr */
 #endif
 
+    /* Shift held through stage 2 = Extensions Off (the emergency boot): none of the extension types below load */
+    { extern void BootKeys_LatchExtensions(void); extern bool BootKeys_ExtensionsOff(void); extern void BootScreen_ExtensionsOff(void);
+      BootKeys_LatchExtensions();
+      if (BootKeys_ExtensionsOff()) { BootScreen_ExtensionsOff(); serial_puts("  Shift held: Extensions Off\n"); } }
+
     /* Extension Manager - loads INIT resources and system extensions */
 #ifdef ENABLE_EXTENSIONS
     {
+        extern bool BootKeys_ExtensionsOff(void);
+        const bool extsOff = BootKeys_ExtensionsOff();
         extern OSErr ExtensionManager_Initialize(void);
         extern SInt16 ExtensionManager_ScanForExtensions(Boolean rescan);
         extern OSErr ExtensionManager_LoadAllExtensions(void);
@@ -710,8 +717,9 @@ static void init_system71(void) {
         extern OSErr ControlPanelManager_Initialize(void);
         extern SInt16 ControlPanelManager_ScanForControlPanels(Boolean rescan);
 
-        OSErr extErr = ExtensionManager_Initialize();
-        if (extErr == noErr) {
+        OSErr extErr = extsOff ? -1 : ExtensionManager_Initialize();     /* Extensions Off: no INIT, GBLY or appe */
+        if (extsOff) serial_puts("  Extensions Off: INIT/GBLY/appe not loaded\n");
+        else if (extErr == noErr) {
             serial_puts("  Extension Manager initialized\n");
 
             /* Scan for INIT resources */
@@ -752,8 +760,9 @@ static void init_system71(void) {
         }
 
         /* Control Panel Manager - discovers and manages control panels */
-        extErr = ControlPanelManager_Initialize();
-        if (extErr == noErr) {
+        extErr = extsOff ? -1 : ControlPanelManager_Initialize();        /* Extensions Off: no cdev or APPC */
+        if (extsOff) serial_puts("  Extensions Off: control panels not loaded\n");
+        else if (extErr == noErr) {
             serial_puts("  Control Panel Manager initialized\n");
 
             /* Scan for control panel resources */
