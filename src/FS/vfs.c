@@ -813,6 +813,7 @@ bool VFS_PopulateSystemFolder(void) {
             "Date & Time",
             "Desktop Patterns",
             "Keyboard",
+            "Labels",
             "Mouse",
             "Sound",
         };

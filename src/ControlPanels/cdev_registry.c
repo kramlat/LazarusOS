@@ -10,6 +10,7 @@ extern void DateTimePanel_Open(void);
 extern void SoundPanel_Open(void);
 extern void MousePanel_Open(void);
 extern void KeyboardPanel_Open(void);
+extern void LabelsPanel_Open(void);
 
 #define MAX_PANELS 32
 typedef struct { char name[32]; CdevOpenProc open; bool onDisk; } Panel;
@@ -37,6 +38,7 @@ static void register_builtins(void) {
     Cdev_Register("Sound", SoundPanel_Open);
     Cdev_Register("Mouse", MousePanel_Open);
     Cdev_Register("Keyboard", KeyboardPanel_Open);
+    Cdev_Register("Labels", LabelsPanel_Open);
 }
 
 bool Cdev_Open(const char* name) {

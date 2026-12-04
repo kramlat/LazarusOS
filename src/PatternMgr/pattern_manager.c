@@ -36,7 +36,7 @@ static struct {
     Pattern backPat;
     Handle  backPixPat;    /* Opaque PixPat; format handled inside QuickDraw */
     RGBColor backColor;
-    uint32_t colorPattern[128 * 128];  /* decoded tile, row by row (up to 128x128) */
+    uint32_t colorPattern[512 * 512];  /* decoded tile, row by row (up to 512x512, as in 7.6 and later) */
     uint16_t patW, patH;               /* the tile's real size */
     bool hasColorPattern;
 } gPM;
@@ -224,7 +224,7 @@ Handle PM_LoadPPAT(int16_t id) {
     return LoadPPATResource(id);
 }
 
-/* The tile and its real size (a power of two, 8..128 on each side). */
+/* The tile and its real size (a power of two, 8..512 on each side). */
 bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h) {
     if (gPM.hasColorPattern && patternData && w && h) {
         *patternData = gPM.colorPattern; *w = gPM.patW; *h = gPM.patH;

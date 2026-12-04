@@ -333,9 +333,10 @@ void Finder_AdjustMenus(void) {
             activeLabel = FolderWindow_GetSelectedLabel(front);
         }
 
-        /* Update checkmarks (items 1-8 correspond to labels 0-7) */
-        for (short i = 1; i <= 8; i++) {
-            CheckItem(labelMenu, i, (i - 1 == activeLabel));
+        /* Update checkmarks: item 1 is None (label 0), item 2 the rule, items 3..9 are labels 1..7 */
+        CheckItem(labelMenu, 1, activeLabel == 0);
+        for (short i = 3; i <= 9; i++) {
+            CheckItem(labelMenu, i, (i - 2 == activeLabel));
         }
     }
 
@@ -868,12 +869,16 @@ static void HandleLabelMenu(short item)
 
     WindowPtr front = FrontWindow();
 
-    if (item >= 1 && item <= 8) {
-        MENU_LOG_INFO("Label > %s\n", labelNames[item - 1]);
+    /* Items: 1 = None, 2 = rule, 3..9 = labels 1..7 */
+    if (item == 1 || (item >= 3 && item <= 9)) {
+        short label = (item == 1) ? 0 : (short)(item - 2);
+        MENU_LOG_INFO("Label > %s\n", labelNames[label]);
         /* Apply label to selection */
         if (front) {
-            ApplyLabelToSelection(front, item - 1);
+            ApplyLabelToSelection(front, label);
         }
+    } else if (item == 2) {
+        /* the rule */
     } else {
         MENU_LOG_WARN("Unknown Label menu item: %d\n", item);
     }

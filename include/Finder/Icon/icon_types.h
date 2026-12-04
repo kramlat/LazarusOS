@@ -56,6 +56,7 @@ typedef struct {
     const IconFamily* fam;  /* icon to draw (resource-backed or compiled default) */
     bool selected;          /* for selection state */
     bool italicLabel;       /* an alias's name is italic, as in System 7 */
+    uint8_t label;          /* Finder label 0..7; the icon is tinted with its colour (not in monochrome) */
 } IconHandle;
 
 /* Rectangle type for hit testing */

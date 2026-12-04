@@ -154,6 +154,11 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
+    extern Boolean LabelsPanel_HandleEvent(EventRecord* event);
+    if (LabelsPanel_HandleEvent(event)) {
+        return true;
+    }
+
     extern Boolean FontSuitcase_HandleEvent(EventRecord* event);
     if (FontSuitcase_HandleEvent(event)) {
         return true;

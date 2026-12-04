@@ -4,6 +4,7 @@
 
 #include "Finder/Icon/icon_types.h"
 #include "Appearance/Appearance.h"
+#include "Finder/FinderLabels.h"
 #include <stdint.h>
 #include <stddef.h>
 #include "System71StdLib.h"
@@ -80,7 +81,7 @@ static void DrawICN32(const IconBitmap* ib, int dx, int dy, bool selected) {
 }
 
 /* Draw color cicn icon */
-static void DrawCICN32(const IconBitmap* ib, int dx, int dy, bool selected) {
+static void DrawCICN32(const IconBitmap* ib, int dx, int dy, bool selected, int label) {
     for (int y = 0; y < 32; ++y) {
         const uint32_t* src = ib->argb32 + y * 32;
 
@@ -89,6 +90,7 @@ static void DrawCICN32(const IconBitmap* ib, int dx, int dy, bool selected) {
             uint8_t alpha = (pixel >> 24) & 0xFF;
 
             if (alpha > 0) {
+                if (label) pixel = FinderLabel_Tint(pixel, label);
                 /* If selected, blend with dark blue */
                 if (selected) {
                     uint8_t r = (pixel >> 16) & 0xFF;
@@ -113,7 +115,7 @@ void Icon_Draw32(const IconHandle* h, int x, int y, bool selected) {
     const IconBitmap* b = &h->fam->large;
 
     if (b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
-        DrawCICN32(b, x, y, selected);
+        DrawCICN32(b, x, y, selected, h->label);
     } else if (b->img1b && b->mask1b) {
         DrawICN32(b, x, y, selected);
     }
@@ -156,7 +158,7 @@ void Icon_Draw16(const IconHandle* h, int x, int y) {
                     uint32_t pixel = src[px];
                     uint8_t alpha = (pixel >> 24) & 0xFF;
                     if (alpha > 0) {
-                        IconPort_WritePixel(x + px, y + py, pixel);
+                        IconPort_WritePixel(x + px, y + py, h->label ? FinderLabel_Tint(pixel, h->label) : pixel);
                     }
                 }
             }
@@ -173,7 +175,7 @@ void Icon_Draw16(const IconHandle* h, int x, int y) {
                     uint32_t pixel = src[px * 2];
                     uint8_t alpha = (pixel >> 24) & 0xFF;
                     if (alpha > 0) {
-                        IconPort_WritePixel(x + px, y + py, pixel);
+                        IconPort_WritePixel(x + px, y + py, h->label ? FinderLabel_Tint(pixel, h->label) : pixel);
                     }
                 }
             }

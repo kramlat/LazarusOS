@@ -1409,19 +1409,28 @@ void RemoveResource(Handle theResource) {
     gResMgr.resError = rmvResFailed;
 }
 
+/* A changed resource lives on in memory (the handle is the cached copy GetResource returns).
+ * Writing the fork back needs a writable volume: the System file's fork is read from the
+ * boot volume, and the kernel cannot write HFS+ yet, so WriteResource/UpdateResFile report a
+ * write-protected volume (wPrErr) for now. */
+#define kResChangedAttr 0x02
+
+void ChangedResource(Handle theResource) {
+    HandleInfo* info = theResource ? FindHandleInfo(theResource) : NULL;
+    if (!info) { gResMgr.resError = resNotFound; return; }
+    info->attributes |= kResChangedAttr;
+    gResMgr.resError = noErr;
+}
+
 void WriteResource(Handle theResource) {
-    (void)theResource;
-    gResMgr.resError = mapReadErr;
+    HandleInfo* info = theResource ? FindHandleInfo(theResource) : NULL;
+    if (!info) { gResMgr.resError = resNotFound; return; }
+    gResMgr.resError = -44;      /* wPrErr: no writable volume for the resource fork yet */
 }
 
 void UpdateResFile(SInt16 refNum) {
     (void)refNum;
-    gResMgr.resError = mapReadErr;
-}
-
-void ChangedResource(Handle theResource) {
-    (void)theResource;
-    gResMgr.resError = mapReadErr;
+    gResMgr.resError = -44;
 }
 
 /* Get/set resource attributes */

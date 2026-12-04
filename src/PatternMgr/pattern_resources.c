@@ -184,10 +184,10 @@ static bool DecodeNativePPAT(const uint8_t* data, size_t size, uint32_t outRGBA[
 }
 
 /* Decodes a classic 'ppat' resource (PixPat header, PixMap, pixel data, color table) of any
- * power-of-two tile size up to 128x128 and depth 1/2/4/8 (indexed, via the color table), 16 or
+ * power-of-two tile size up to 512x512 and depth 1/2/4/8 (indexed, via the color table), 16 or
  * 32 (direct color). Pixels come out as pack_color() values in out[w*h]. Returns false if the
  * resource is not that layout, so the caller can try the older decoders. */
-#define PIXPAT_MAX 128
+#define PIXPAT_MAX 512
 bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH) {
     if (n < 28) return false;
     uint16_t patType = ReadBE16(d);

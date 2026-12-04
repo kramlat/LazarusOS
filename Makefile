@@ -184,6 +184,7 @@ C_SOURCES_FINDER = \
     src/Finder/alias_manager.c \
     src/Finder/trash_folder.c \
     src/Finder/font_suitcase.c \
+    src/Finder/finder_labels.c \
     src/Finder/AboutThisMac.c \
     src/Finder/GetInfo.c \
     src/Finder/Find.c
@@ -347,6 +348,8 @@ C_SOURCES_CONTROL_PANELS = \
 C_SOURCES_CONTROL_PANELS = \
     src/ControlPanels/cdev_desktop.c \
     src/ControlPanels/cdev_registry.c \
+    src/ControlPanels/labels_cdev.c \
+    src/ColorPicker/GetColor.c \
     src/ControlPanels/sound_cdev.c \
     src/ControlPanels/mouse_cdev.c \
     src/ControlPanels/keyboard_cdev.c \
@@ -1270,7 +1273,8 @@ $(BUILD_DIR)/marble_purple.ppat: resources/patterns/marble_purple.png scripts/mk
 
 $(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" 
+	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

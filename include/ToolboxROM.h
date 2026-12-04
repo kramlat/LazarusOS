@@ -136,6 +136,8 @@ typedef struct RomHost {
     X(void,   RemoveResource,      (Handle h),                               (h)) \
     X(void,   WriteResource,       (Handle h),                               (h)) \
     X(void,   AddResource,         (Handle h, ResType t, ResID id, ConstStr255Param name), (h, t, id, name)) \
+    X(void,   ChangedResource,     (Handle h),                                                   (h)) \
+    X(void,   UpdateResFile,       (SInt16 refNum),                                              (refNum)) \
     X(void,   GetResInfo,          (Handle h, ResID* id, ResType* t, char* name), (h, id, t, name)) \
     X(Size,   GetResourceSizeOnDisk, (Handle h),                             (h)) \
     X(void,   GetIndString,        (StringPtr s, SInt16 listID, SInt16 index), (s, listID, index)) \

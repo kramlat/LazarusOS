@@ -7,6 +7,7 @@
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"
 #include "Appearance/Appearance.h"
+#include "Finder/FinderLabels.h"
 #include "QuickDrawConstants.h"
 #include "System71StdLib.h"
 #include "FontManager/FontTypes.h"
@@ -171,6 +172,13 @@ static const uint16_t kCommandGlyph[kCmdGlyphHeight] = {
 /* System 7 reserves a column on the left of every menu for the item mark, so
  * text starts clear of it and a check does not collide with the name. */
 #define kMenuMarkColumn 16
+#define kLabelSwatchW   18         /* the Label menu's colour swatches */
+#define kLabelSwatchGap  6
+
+/* Items 3..9 of the Label menu (ID 132) are labels 1..7, each with a colour swatch before its name. */
+static short LabelMenuIndent(MenuHandle m, short item) {
+    return (m && m == GetMenuHandle(132) && item >= 3 && item <= 9) ? (short)(kLabelSwatchW + kLabelSwatchGap) : 0;
+}
 
 #define kCheckGlyphWidth  9
 #define kCheckGlyphHeight 9
@@ -271,6 +279,7 @@ static short CalcMenuWidth(MenuHandle theMenu, short itemCount) {
         for (short c = 0; itemText[c]; c++) {
             w += CharWidth((short)(unsigned char)itemText[c]);
         }
+        w += LabelMenuIndent(theMenu, i);
 
         GetItemSubmenu(theMenu, i, &subID);
         GetItemCmd(theMenu, i, &cmdChar);
@@ -323,10 +332,16 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
     GetItemText(theMenu, i, itemText);
     if (itemText[0] == 0) return;
 
+    short indent = LabelMenuIndent(theMenu, i);
+    if (indent) {                                    /* the label's colour, framed, before its name */
+        short sx = left + kMenuMarkColumn, sy = itemTop + 3;
+        DrawMenuRect(sx - 1, sy - 1, sx + kLabelSwatchW + 1, sy + 10, 0xFF000000);
+        DrawMenuRect(sx, sy, sx + kLabelSwatchW, sy + 9, FinderLabel_Color(i - 2));
+    }
     if (highlighted) {
-        DrawInvertedText(itemText, left + kMenuMarkColumn, itemTop + 12, true);
+        DrawInvertedText(itemText, left + kMenuMarkColumn + indent, itemTop + 12, true);
     } else {
-        DrawMenuItemText(itemText, left + kMenuMarkColumn, itemTop + 12);
+        DrawMenuItemText(itemText, left + kMenuMarkColumn + indent, itemTop + 12);
     }
 
     /* Item mark - the View menu checks its current view. CheckItem has always

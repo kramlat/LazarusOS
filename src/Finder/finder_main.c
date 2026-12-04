@@ -14,6 +14,7 @@
  * This is the main entry point and initialization code for the Finder.
  */
 
+#include "Finder/FinderLabels.h"
 // #include "CompatibilityFix.h" // Removed
 #include "SystemTypes.h"
 
@@ -49,6 +50,25 @@ static Boolean gFinderInitialized = false;
  * Toolbox call returns. Nothing writes through it. */
 static unsigned char gFinderVersion[] = "\x1cMacintosh Finder Version 7.1";
 static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpecialMenu, gControlPanelsMenu;
+
+extern void FolderWindow_RefreshAll(void);
+
+/* A label's name or colour changed (Labels control panel): the Label menu's items follow, and every
+ * folder window redraws its tints and names. Items 3..9 of the menu are labels 1..7. */
+static void Finder_LabelsChanged(void)
+{
+    if (gLabelMenu) {
+        extern void SetMenuItemText(MenuHandle theMenu, short item, ConstStr255Param itemString);
+        for (int i = 1; i < kFinderLabelCount; i++) {
+            Str255 ps; const char* nm = FinderLabel_Name(i);
+            size_t n = strlen(nm); if (n > 255) n = 255;
+            ps[0] = (unsigned char)n; memcpy(&ps[1], nm, n);
+            SetMenuItemText(gLabelMenu, (short)(i + 2), ps);
+        }
+    }
+    FolderWindow_RefreshAll();
+}
+
 static MenuHandle gHelpMenu;
 
 /*
@@ -442,6 +462,7 @@ static OSErr SetupMenus(void)
     gLabelMenu = NewMenu(132, menuStr);
     GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelNone);
     AppendMenu(gLabelMenu, menuStr);
+    AppendMenu(gLabelMenu, PSTR("(-"));      /* None, rule, then the seven labels (items 3..9) */
     GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelEssential);
     AppendMenu(gLabelMenu, menuStr);
     GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelHot);
@@ -456,6 +477,24 @@ static OSErr SetupMenus(void)
     AppendMenu(gLabelMenu, menuStr);
     GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelProject2);
     AppendMenu(gLabelMenu, menuStr);
+
+    /* What the menu lists are the defaults: they seed the label model, which the Labels control
+     * panel can rename and recolour. Menu, icon tint and list column all read it from there. */
+    {
+        static char defNames[kFinderLabelCount][kFinderLabelNameMax + 1];
+        const char* names[kFinderLabelCount];
+        for (int i = 0; i < kFinderLabelCount; i++) {
+            Str255 ps; ps[0] = 0;
+            GetLocalizedString(ps, kSTRListFinderLabelMenu, (SInt16)(i + 1));
+            int n = ps[0] > kFinderLabelNameMax ? kFinderLabelNameMax : ps[0];
+            memcpy(defNames[i], &ps[1], (size_t)n); defNames[i][n] = 0;
+            names[i] = defNames[i];
+        }
+        FinderLabel_InitDefaults(names);
+        FinderLabel_LoadFromResources();       /* the System file's names and colours win over the defaults */
+        FinderLabel_SetChangedHook(Finder_LabelsChanged);
+        Finder_LabelsChanged();
+    }
 
     /* Special Menu */
     GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuSpecial);

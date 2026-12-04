@@ -6,6 +6,7 @@
  */
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
+#include "Finder/FinderLabels.h"
 #include "ControlPanels/CdevRegistry.h"
 #include <stdio.h>
 #include <string.h>
@@ -72,6 +73,7 @@ extern bool VFS_Delete(VRefNum vref, FileID id);
 #define kControlPanelMouseID   (-104)
 #define kControlPanelKeyboardID (-105)
 #define kControlStripID         (-106)
+#define kControlPanelLabelsID   (-107)
 
 /* Folder item representation with file system integration */
 typedef struct FolderItem {
@@ -663,7 +665,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
             state->items[i].isFolder = (entries[i].kind == kNodeDir);
             state->items[i].size = entries[i].size;
             state->items[i].modTime = entries[i].modTime;
-            state->items[i].label = (entries[i].flags >> 1) & 0x07;  /* HFS label bits */
+            state->items[i].label = FinderLabel_FromFlagsBits((entries[i].flags >> 1) & 0x07);  /* Finder flags bits 1-3: 0x0E = first label */
             state->items[i].fileID = entries[i].id;
             state->items[i].parentID = entries[i].parent;
             state->items[i].type = entries[i].type;
@@ -779,7 +781,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
      * the real folder now, found the same way everything else finds it.
      */
     if (dirID == kControlPanelsDirID || dirID == FW_ControlPanelsDir()) {
-        state->itemCount = 6;
+        state->itemCount = 7;
         state->items = FW_AllocItems(state->itemCount);
         if (!state->items) {
             state->itemCount = 0;
@@ -845,6 +847,16 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         strip->type = 'APPL';
         strip->creator = 'cdev';
 
+        /* Labels: names and colours of the Finder's labels */
+        FolderItem *labels = &state->items[6];
+        memset(labels, 0, sizeof(FolderItem));
+        strncpy(labels->name, "Labels", sizeof(labels->name) - 1);
+        labels->isFolder = false;
+        labels->fileID = kControlPanelLabelsID;
+        labels->parentID = dirID;
+        labels->type = 'cdev';          /* treated as a control panel: opened through the registry */
+        labels->creator = 'MACS';
+
         /* Lay the icons out on the shared grid. */
         state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
         for (int i = 0; i < state->itemCount; i++) {
@@ -908,7 +920,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
             state->items[i].isFolder = (entries[i].kind == kNodeDir);
             state->items[i].size = entries[i].size;
             state->items[i].modTime = entries[i].modTime;
-            state->items[i].label = (entries[i].flags >> 1) & 0x07;  /* HFS label bits */
+            state->items[i].label = FinderLabel_FromFlagsBits((entries[i].flags >> 1) & 0x07);  /* Finder flags bits 1-3: 0x0E = first label */
             state->items[i].fileID = entries[i].id;
             state->items[i].parentID = entries[i].parent;
             state->items[i].type = entries[i].type;
@@ -1773,29 +1785,7 @@ static void FormatFileSize(uint32_t size, char* buf, int bufLen) {
  * These match the default labels in the Labels control panel.
  */
 static const char* GetLabelName(short label) {
-    /*
-     * The names come from the same string list the Label menu is built from.
-     *
-     * There was a hardcoded English copy here, so the menu and the column
-     * disagreed the moment either was localised: a French build offered
-     * "Essentiel" in the menu and wrote "Essential" in the list. The labels
-     * are one set of names and belong in one place.
-     */
-    static char nameBuf[64];
-    Str255 pstr;
-
-    if (label < 0 || label > 7) return "";
-
-    pstr[0] = 0;
-    GetLocalizedString(pstr, kSTRListFinderLabelMenu, (SInt16)(label + 1));
-
-    if (pstr[0] == 0) return "";
-
-    int n = pstr[0];
-    if (n > (int)sizeof(nameBuf) - 1) n = (int)sizeof(nameBuf) - 1;
-    for (int i = 0; i < n; i++) nameBuf[i] = (char)pstr[1 + i];
-    nameBuf[n] = '\0';
-    return nameBuf;
+    return FinderLabel_Name(label);   /* the Labels control panel can rename them */
 }
 
 /*
@@ -2293,6 +2283,7 @@ void FolderWindow_Draw(WindowPtr w) {
 
             iconHandle.selected = selected;
             iconHandle.italicLabel = state->items[i].isAlias;
+            iconHandle.label = (uint8_t)state->items[i].label;   /* tint the icon with its label colour */
 
             int localX = state->items[i].position.h;
             int localY = state->items[i].position.v;
@@ -3575,6 +3566,12 @@ void FolderWindow_SortAndArrange(WindowPtr w, short sortType) {
     }
 }
 
+/* Redraws every folder window (a label's name or colour changed). */
+void FolderWindow_RefreshAll(void) {
+    for (int i = 0; i < MAX_FOLDER_WINDOWS; i++)
+        if (gFolderWindows[i].window) PostEvent(updateEvt, (UInt32)(uintptr_t)gFolderWindows[i].window);
+}
+
 /*
  * FolderWindow_SetLabelOnSelected - Apply label to selected items
  */
@@ -3603,7 +3600,7 @@ void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex) {
                                                  uint32_t type, uint32_t creator, uint16_t flags);
                 CatEntry ce;
                 if (VFS_GetByID(state->vref, state->items[i].fileID, &ce)) {
-                    uint16_t newFlags = (ce.flags & ~0x000E) | ((labelIndex & 0x07) << 1);
+                    uint16_t newFlags = (ce.flags & ~0x000E) | ((FinderLabel_ToFlagsBits(labelIndex) & 0x07) << 1);
                     VFS_SetCatEntryInfo(state->vref, state->items[i].fileID,
                                         ce.type, ce.creator, newFlags);
                 }
