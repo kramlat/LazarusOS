@@ -1423,6 +1423,8 @@ void UpdateCursorDisplay(void) {
     }
 
     /* Save and draw new cursor */
+    extern const uint32_t* CursorManager_GetCurrentColorImage(void);
+    const uint32_t* colorImage = CursorManager_GetCurrentColorImage();   /* NULL: use the 1-bit cursor */
     Point hotSpot = CursorManager_GetCursorHotspot();
     int drawX = mousePoint.h - hotSpot.h;
     int drawY = mousePoint.v - hotSpot.v;
@@ -1443,7 +1445,9 @@ void UpdateCursorDisplay(void) {
 
                     /* Draw cursor */
                     if (mask_row & (0x8000 >> col)) {
-                        if (cursor_row & (0x8000 >> col)) {
+                        if (colorImage) {
+                            fb[idx] = colorImage[row * 16 + col];
+                        } else if (cursor_row & (0x8000 >> col)) {
                             fb[idx] = 0xFF000000;  /* Black */
                         } else {
                             fb[idx] = 0xFFFFFFFF;  /* White */

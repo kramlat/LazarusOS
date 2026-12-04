@@ -27,6 +27,7 @@ static const Cursor* gWatchCursor = NULL;
 
 #define CURSOR_DIM 16
 #include "watch_cursors.h"          /* the watch's spin frames: WATCH_FRAME_COUNT, kWatchFrameData */
+#include "watch_crsr.h"             /* the same frames as colour crsr resources */
 #define WATCH_SPIN_STEPS WATCH_FRAME_COUNT
 
 static const Cursor kArrowCursorResource = {
@@ -101,6 +102,10 @@ typedef struct {
     short watchPhase;
     Boolean watchFramesReady;
     Cursor watchFrames[WATCH_SPIN_STEPS];
+    /* Colour version of the current cursor (a crsr), if it has one. The 1-bit
+     * Cursor in currentImage is always valid and is what draws when it does not. */
+    Boolean hasColor;
+    uint32_t colorImage[CURSOR_DIM * CURSOR_DIM];
     Point lastMouse;
     Boolean lastMouseValid;
     Point obscurePoint;
@@ -164,11 +169,80 @@ static void CursorManager_SetCursorInternal(const Cursor* crsr, Boolean watchAct
     gCursorState.hotSpot.h = crsr->hotSpot.h;
     gCursorState.hotSpot.v = crsr->hotSpot.v;
     gCursorState.watchActive = watchActive;
+    gCursorState.hasColor = false;
     if (!watchActive) {
         gCursorState.watchPhase = 0;
     }
 
     InvalidateCursor();
+}
+
+const uint32_t* CursorManager_GetCurrentColorImage(void);
+
+/* ---- 'crsr' (colour cursor) resources ----------------------------------
+ * A crsr is a big-endian CCrsr (96 bytes: type, offsets to the PixMap and the
+ * pixels, a 1-bit fallback bitmap and mask, hot spot) followed by a PixMap, its
+ * pixel data and a ColorTable, all addressed by byte offsets from the start of
+ * the resource. Parsed here without trusting any offset. */
+static uint16_t crsr_be16(const uint8_t* p) { return (uint16_t)((p[0] << 8) | p[1]); }
+static uint32_t crsr_be32(const uint8_t* p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+/* Returns false if this is not a usable 16x16 colour cursor, and then the caller
+ * keeps using the 1-bit CURS. On success argb[] holds the 16x16 colour image. */
+static Boolean CursorManager_ParseCrsr(const uint8_t* r, uint32_t len, uint32_t argb[CURSOR_DIM * CURSOR_DIM]) {
+    if (len < 96 || crsr_be16(r) != 0x8001) return false;
+    uint32_t mapOff = crsr_be32(r + 2), dataOff = crsr_be32(r + 6);
+    if (mapOff > len || len - mapOff < 50) return false;
+
+    const uint8_t* pm = r + mapOff;
+    uint16_t rowBytes = crsr_be16(pm + 4);
+    if (!(rowBytes & 0x8000)) return false;                  /* a PixMap, not a BitMap */
+    rowBytes &= 0x3FFF;
+    if (crsr_be16(pm + 10) - crsr_be16(pm + 6) != CURSOR_DIM ||
+        crsr_be16(pm + 12) - crsr_be16(pm + 8) != CURSOR_DIM) return false;
+    uint16_t depth = crsr_be16(pm + 0x20);
+    if (depth != 1 && depth != 2 && depth != 4 && depth != 8) return false;
+    if (rowBytes < (CURSOR_DIM * depth + 7) / 8) return false;
+
+    uint32_t clutOff = crsr_be32(pm + 0x2A);
+    if (dataOff > len || len - dataOff < (uint32_t)rowBytes * CURSOR_DIM) return false;
+    if (clutOff > len || len - clutOff < 8) return false;
+    uint32_t entries = (uint32_t)crsr_be16(r + clutOff + 6) + 1;   /* ctSize is count - 1 */
+    if (len - clutOff - 8 < entries * 8) return false;
+    const uint8_t* table = r + clutOff + 8;
+
+    for (int y = 0; y < CURSOR_DIM; ++y) {
+        const uint8_t* row = r + dataOff + (uint32_t)y * rowBytes;
+        for (int x = 0; x < CURSOR_DIM; ++x) {
+            int bit = x * depth;
+            unsigned idx = (row[bit / 8] >> (8 - depth - (bit % 8))) & ((1u << depth) - 1);
+            const uint8_t* e = NULL;                          /* by value, else by position */
+            for (uint32_t k = 0; k < entries && !e; ++k) {
+                if (crsr_be16(table + k * 8) == idx) e = table + k * 8;
+            }
+            if (!e && idx < entries) e = table + idx * 8;
+            if (!e) return false;
+            argb[y * CURSOR_DIM + x] = 0xFF000000u | ((uint32_t)e[2] << 16) | ((uint32_t)e[4] << 8) | e[6];
+        }
+    }
+    return true;
+}
+
+/* Use watch frame `frame`'s crsr as the colour image of the current cursor.
+ * Anything wrong with it leaves the 1-bit CURS to draw. */
+static void CursorManager_UseWatchColor(int frame) {
+    if (frame < 0 || frame >= WATCH_CRSR_FRAMES) {
+        return;
+    }
+    gCursorState.hasColor =
+        CursorManager_ParseCrsr(kWatchCrsr[frame], kWatchCrsrSize[frame], gCursorState.colorImage);
+}
+
+/* The colour image of the current cursor, or NULL to draw the 1-bit cursor. */
+const uint32_t* CursorManager_GetCurrentColorImage(void) {
+    return gCursorState.hasColor ? gCursorState.colorImage : NULL;
 }
 
 /* The spin animation is the authentic watch frames, in order. */
@@ -236,6 +310,7 @@ const Cursor* CursorManager_GetIBeamCursor(void);
 void SetWatchCursor(void) {
     if (gWatchCursor) {
         CursorManager_SetCursorInternal(gWatchCursor, true);
+        CursorManager_UseWatchColor(0);
     }
 }
 
@@ -368,4 +443,5 @@ void SpinCursor(short increment) {
         (short)((gCursorState.watchPhase + increment) % WATCH_SPIN_STEPS);
     CursorManager_SetCursorInternal(
         &gCursorState.watchFrames[gCursorState.watchPhase], true);
+    CursorManager_UseWatchColor(gCursorState.watchPhase);
 }
