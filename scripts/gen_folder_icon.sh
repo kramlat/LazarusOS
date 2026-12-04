@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate include/folder32.h (32x32 + 16x16 colour folder and System Folder icons, AARRGGBB)
+# Regenerate include/folder32.h (32x32 + 16x16 colour folder, System Folder, System file and generic document icons, AARRGGBB)
 # from resources/icons/folder.svg. Needs ImageMagick 7 and od.
 # Alpha is hard-thresholded: the icon port writes pixels without blending, so a
 # partly transparent edge would show as a fringe of the wrong colour.
@@ -34,17 +34,19 @@ emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
 # outline is thickened first (DILATE = radius in source pixels) and then scaled.
 emit_png() {
   echo "static const uint32_t $1[$2*$2] = {"
-  base=$(mktemp --suffix=.png)
-  dims=$(magick identify -format '%wx%h' "$3")
-  magick "$3" \( -size "$dims" xc:black \) \
-         \( "$3" -background white -alpha remove -colorspace Gray -threshold 25% -negate -morphology Dilate "Disk:$4" \) \
+  base=$(mktemp --suffix=.png); pad=$(mktemp --suffix=.png)
+  # Pad first: art whose outline touches the canvas edge needs room for the thickening.
+  magick "$3" -bordercolor none -border 24 "$pad"
+  dims=$(magick identify -format '%wx%h' "$pad")
+  magick "$pad" \( -size "$dims" xc:black \) \
+         \( "$pad" -background white -alpha remove -colorspace Gray -threshold 25% -negate -morphology Dilate "Disk:$4" \) \
          -composite -trim +repage -filter Lanczos -resize "$(($2-2))x$(($2-2))" \
          -gravity center -background none -extent "$2x$2" -channel A -threshold 50% +channel "$base"
   magick "$base" -depth 8 rgba:- \
     | od -An -v -tu1 -w4 \
     | awk '{ a=($4>0)?255:0; if (a==0) {r=0;g=0;b=0} else {r=$1;g=$2;b=$3}
              printf "0x%02X%02X%02X%02X,%s", a, r, g, b, (NR%8==0)?"\n":" " }'
-  rm -f "$base"
+  rm -f "$base" "$pad"
   echo "};"
 }
 
@@ -64,5 +66,9 @@ emit_png() {
   emit_png gSysFile32_ARGB 32 resources/icons/system_file.png 4
   echo
   emit_png gSysFile16_ARGB 16 resources/icons/system_file.png 7
+  echo
+  emit_png gDoc32_ARGB 32 resources/icons/generic_file.png 4
+  echo
+  emit_png gDoc16_ARGB 16 resources/icons/generic_file.png 8
 } > "$OUT"
 echo "wrote $OUT"
