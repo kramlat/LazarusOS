@@ -118,13 +118,13 @@ emit_mono() {
   echo
   emit_svg gHardDisk16_ARGB 16 resources/icons/hard_disk.svg 2.5
   echo
-  emit_svg gTrashEmpty32_ARGB 32 resources/icons/trash_empty.svg 2
+  emit_svg gTrashEmpty32_ARGB 32 resources/icons/trash_empty.svg 3.5
   echo
-  emit_svg gTrashEmpty16_ARGB 16 resources/icons/trash_empty.svg 3
+  emit_svg gTrashEmpty16_ARGB 16 resources/icons/trash_empty.svg 5
   echo
-  emit_svg gTrashFull32_ARGB 32 resources/icons/trash_full.svg 2
+  emit_svg gTrashFull32_ARGB 32 resources/icons/trash_full.svg 3.5
   echo
-  emit_svg gTrashFull16_ARGB 16 resources/icons/trash_full.svg 3
+  emit_svg gTrashFull16_ARGB 16 resources/icons/trash_full.svg 5
   echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done

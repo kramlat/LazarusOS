@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="48" viewBox="0 0 40 48">
-  <!-- LazarusOS Trash (full): the lid leant against the side, papers sticking
-       out of the top. -->
-  <path d="M10 13 L13 4 L21 6 L19 13 Z" fill="#FFFFFF" stroke="#262626" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M17 13 L22 3 L29 7 L25 13 Z" fill="#F2F2F2" stroke="#262626" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M7 12 H33 L31 45.5 H9 Z" fill="#262626" stroke="#E6E6E6" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M14 17 V40 M20 17 V40 M26 17 V40" stroke="#E6E6E6" stroke-width="2" stroke-linecap="round"/>
-  <g transform="rotate(-72 35 30)">
-    <rect x="19" y="27" width="32" height="5" rx="1" fill="#262626" stroke="#E6E6E6" stroke-width="2"/>
-    <rect x="30" y="22.5" width="10" height="5" rx="1" fill="none" stroke="#E6E6E6" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="68" height="64" viewBox="0 0 68 64">
+  <!-- LazarusOS Trash (full): the same can, its lid stood against the right side
+       (handle outward) and papers sticking out of the top. -->
+  <path d="M10 13 L15 3 L25 5.5 L22 13 Z" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M21 13 L28 1.5 L38 6 L33 13 Z" fill="#F2F2F2" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M6.5 12 H48.5 V55 Q48.5 61.5 42 61.5 H13 Q6.5 61.5 6.5 55 Z" fill="#CCCCCC" stroke="#1A1A1A" stroke-width="2"/>
+  <path d="M17 20 V52 M27.5 20 V52 M38 20 V52" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/>
+  <g transform="translate(51 62) rotate(-80)">
+    <rect x="0" y="0" width="55" height="3.5" fill="#1A1A1A"/>
+    <path d="M16 3.5 L20 10 H35 L40 3.5" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/>
   </g>
 </svg>
