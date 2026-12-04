@@ -476,12 +476,22 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
         int topY = screenPos.v;
         int labelOffset = Desktop_LabelOffsetForItem(&gDesktopIcons[i]);
 
+        {   /* an icon whose window is open is a silhouette of grey checks until that window is closed */
+            extern Boolean FolderWindow_IsOpen(VRefNum vref, DirID dirID);
+            extern Boolean FolderWindow_IsTrashOpen(void);
+            Boolean open = false;
+            if (gDesktopIcons[i].type == kDesktopItemVolume)      open = FolderWindow_IsOpen(gBootVolumeRef, 2);
+            else if (gDesktopIcons[i].type == kDesktopItemTrash)  open = FolderWindow_IsTrashOpen();
+            else if (gDesktopIcons[i].type == kDesktopItemFolder) open = FolderWindow_IsOpen(gBootVolumeRef, (DirID)gDesktopIcons[i].data.folder.dirID);
+            Icon_SetOpenLook(open);
+        }
         Icon_DrawWithLabelOffset(&handle,
                                  gDesktopIcons[i].name,
                                  centerX,
                                  topY,
                                  labelOffset,
                                  selected);
+        Icon_SetOpenLook(false);
 
 #ifdef DESKTOP_DEBUG_OUTLINES
         Rect outline = {
@@ -2432,29 +2442,14 @@ void OpenSelectedDesktopIcon(void)
     if (gDesktopIcons[gSelectedIcon].type == kDesktopItemVolume) {
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening volume window\n");
 
-        /* Create a folder window for the volume */
-        Rect windowBounds;
-        SetRect(&windowBounds, 100, 60, 500, 360);
-
-        WindowPtr volumeWindow = NewWindow(NULL, &windowBounds,
-                                          PSTR("Macintosh HD"),
-                                          true,  /* visible */
-                                          zoomDocProc,
-                                          (WindowPtr)-1L,  /* frontmost */
-                                          true,  /* goAway box */
-                                          'DISK');  /* refCon to identify as disk window */
-
-        if (volumeWindow) {
-            ShowWindow(volumeWindow);
-            SelectWindow(volumeWindow);
-
-            /* Force update event */
-            InvalRect(&volumeWindow->port.portRect);
-
-            FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Volume window created successfully\n");
-        } else {
-            FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Failed to create window\n");
-        }
+        /* The volume's window is its root folder's window: one per folder, so an open one is brought forward. */
+        VolumeControlBlock vcbSel;
+        memset(&vcbSel, 0, sizeof vcbSel);
+        Str255 volTitle;
+        const char* volName = (VFS_GetVolumeInfo(gBootVolumeRef, &vcbSel) && vcbSel.name[0]) ? vcbSel.name : "Macintosh HD";
+        size_t vl = strlen(volName); if (vl > 255) vl = 255;
+        volTitle[0] = (unsigned char)vl; memcpy(&volTitle[1], volName, vl);
+        FolderWindow_OpenFolder(gBootVolumeRef, 2, volTitle);
     } else if (gDesktopIcons[gSelectedIcon].type == kDesktopItemFolder) {
         /* A folder that lives in the Desktop Folder: open its window. */
         unsigned char pTitle[64];
@@ -2465,6 +2460,11 @@ void OpenSelectedDesktopIcon(void)
         FolderWindow_OpenFolder(VFS_GetBootVRef(), (DirID)gDesktopIcons[gSelectedIcon].data.folder.dirID, pTitle);
     } else if (gDesktopIcons[gSelectedIcon].type == kDesktopItemTrash) {
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening trash window\n");
+
+        /* There is one Trash window: an open one is brought forward instead of a second being made. */
+        extern WindowPtr FolderWindow_FindTrash(void);
+        WindowPtr existingTrash = FolderWindow_FindTrash();
+        if (existingTrash) { SelectWindow(existingTrash); return; }
 
         /* Create a trash window */
         Rect windowBounds;

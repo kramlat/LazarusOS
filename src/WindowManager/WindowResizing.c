@@ -376,6 +376,35 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
     WM_DEBUG("SizeWindow: Window resized successfully to %dx%d", w, h);
 }
 
+/* The feedback outline of a window being moved or resized: a one-pixel grey frame drawn by XOR, so drawing it a second time
+ * erases it. Drawn on the screen through the Window Manager port, in global coordinates. (This used to InvertRect the whole
+ * rectangle - a filled inversion of the window and everything under it, not an outline.) */
+void WM_XorOutline(const Rect* global) {
+    extern void* framebuffer;
+    extern uint32_t fb_width, fb_height, fb_pitch;
+    if (!framebuffer || !global) return;
+    uint32_t* fb = (uint32_t*)framebuffer;
+    int stride = (int)(fb_pitch / 4);
+    /* Two pixels thick, on every other pixel (a grey look on any background); XOR with white flips each pixel, so a second
+     * call with the same rectangle puts every one back. */
+    for (int t = 0; t < 2; t++) {
+        for (int x = global->left; x < global->right; x++) {
+            int ys[2] = { global->top + t, global->bottom - 1 - t };
+            for (int k = 0; k < 2; k++) {
+                int y = ys[k];
+                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)fb_width && y < (int)fb_height) fb[y * stride + x] ^= 0x00FFFFFFu;
+            }
+        }
+        for (int y = global->top + 2; y < global->bottom - 2; y++) {
+            int xs[2] = { global->left + t, global->right - 1 - t };
+            for (int k = 0; k < 2; k++) {
+                int x = xs[k];
+                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)fb_width && y < (int)fb_height) fb[y * stride + x] ^= 0x00FFFFFFu;
+            }
+        }
+    }
+}
+
 /* ============================================================================
  * Grow Box Tracking
  * ============================================================================ */
@@ -441,9 +470,13 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     Boolean outlineDrawn = false;
 
     int loopCount = 0;
-    const int MAX_LOOP_ITERATIONS = 1000000;  /* Prevent infinite loops */
+    /* The tracking loop runs for as long as the button is held. It was capped at a million iterations - a second or so - after
+     * which the resize was applied while the button was still down; a time limit (like DragWindow's) is the safety stop. */
+    extern UInt32 TickCount(void);
+    const UInt32 growStart = TickCount();
+    const UInt32 MAX_GROW_TICKS = 60 * 60;
 
-    while (resizeContinues && loopCount < MAX_LOOP_ITERATIONS) {
+    while (resizeContinues && (TickCount() - growStart) < MAX_GROW_TICKS) {
         loopCount++;
 
         /* Poll hardware for new input events (like DragWindow) */
@@ -469,13 +502,22 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
             }
         }
 
-        /* Calculate new size */
-        short newWidth = (short)(originalBounds.right - originalBounds.left + deltaH);
-        short newHeight = (short)(originalBounds.bottom - originalBounds.top + deltaV);
-
-        /* Constrain to minimum size */
-        if (newWidth < MIN_RESIZE_WIDTH) newWidth = MIN_RESIZE_WIDTH;
-        if (newHeight < MIN_RESIZE_HEIGHT) newHeight = MIN_RESIZE_HEIGHT;
+        /* The new size. The limits (bBox) are on the window's CONTENT, as in the classic GrowWindow, and the frame - the
+         * art's 6 + 6 across and 19 + 6 down - is added around it for the outline. This used to take the dragged-to size
+         * from the frame's bounds and hand it to SizeWindow as a content size, so the window came out larger than its
+         * outline by the whole frame every time it was resized. */
+        short fl, ft, fr, fb;
+        WM_FrameInsets(theWindow->windowProcID, &fl, &ft, &fr, &fb);
+        short contentW = (short)(originalBounds.right - originalBounds.left - fl - fr + deltaH);
+        short contentH = (short)(originalBounds.bottom - originalBounds.top - ft - fb + deltaV);
+        short minW = bBox ? bBox->left : MIN_RESIZE_WIDTH,   minH = bBox ? bBox->top : MIN_RESIZE_HEIGHT;
+        short maxW = bBox ? bBox->right : MAX_RESIZE_WIDTH,  maxH = bBox ? bBox->bottom : MAX_RESIZE_HEIGHT;
+        if (contentW < minW) contentW = minW;
+        if (contentH < minH) contentH = minH;
+        if (contentW > maxW) contentW = maxW;
+        if (contentH > maxH) contentH = maxH;
+        short newWidth = (short)(contentW + fl + fr);
+        short newHeight = (short)(contentH + ft + fb);
 
         /* Build new outline rect */
         Rect newOutline = originalBounds;
@@ -490,7 +532,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
             if (outlineDrawn) {
                 extern void InvertRect(const Rect* rect);
                 extern void QDPlatform_FlushScreen(void);
-                InvertRect(&outlineRect);
+                WM_XorOutline(&outlineRect);
                 QDPlatform_FlushScreen();
                 /* trace removed: blocking UART write on every resize frame */
             }
@@ -498,7 +540,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
             /* Draw new outline */
             extern void InvertRect(const Rect* rect);
             extern void QDPlatform_FlushScreen(void);
-            InvertRect(&newOutline);
+            WM_XorOutline(&newOutline);
             QDPlatform_FlushScreen();
             /* trace removed: blocking UART write on every resize frame */
 
@@ -516,12 +558,12 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     if (outlineDrawn) {
         extern void InvertRect(const Rect* rect);
         extern void QDPlatform_FlushScreen(void);
-        InvertRect(&outlineRect);
+        WM_XorOutline(&outlineRect);
         QDPlatform_FlushScreen();
         serial_puts("[GW] Outline erased\n");
     }
 
-    if (loopCount >= MAX_LOOP_ITERATIONS) {
+    if ((TickCount() - growStart) >= MAX_GROW_TICKS) {
         serial_puts("[GW] Loop hit iteration limit\n");
     } else {
         serial_puts("[GW] Loop exited normally\n");
@@ -538,10 +580,12 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     serial_puts("[GW] Calculating final size\n");
 
     /* Calculate final width and height from outline */
-    short finalWidth = outlineRect.right - outlineRect.left;
-    short finalHeight = outlineRect.bottom - outlineRect.top;
-    short originalWidth = originalBounds.right - originalBounds.left;
-    short originalHeight = originalBounds.bottom - originalBounds.top;
+    short fl2, ft2, fr2, fb2;
+    WM_FrameInsets(theWindow->windowProcID, &fl2, &ft2, &fr2, &fb2);
+    short finalWidth = (short)(outlineRect.right - outlineRect.left - fl2 - fr2);        /* the content's size, which is what SizeWindow takes */
+    short finalHeight = (short)(outlineRect.bottom - outlineRect.top - ft2 - fb2);
+    short originalWidth = (short)(originalBounds.right - originalBounds.left - fl2 - fr2);
+    short originalHeight = (short)(originalBounds.bottom - originalBounds.top - ft2 - fb2);
     long finalSize = ((long)finalWidth << 16) | (finalHeight & 0xFFFF);
 
     serial_puts("[GW] Final size calculated\n");

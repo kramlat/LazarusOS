@@ -620,6 +620,14 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
     extern void ShowWindow(WindowPtr);
     extern void SelectWindow(WindowPtr);
 
+    /* One window per folder, and one Trash: an open one is brought forward. */
+    {
+        extern WindowPtr FolderWindow_FindTrash(void);
+        extern WindowPtr FolderWindow_FindOpen(VRefNum vref, DirID dirID);
+        WindowPtr existing = isTrash ? FolderWindow_FindTrash() : FolderWindow_FindOpen(VFS_GetBootVRef(), 2);
+        if (existing) { SelectWindow(existing); return existing; }
+    }
+
     static Rect r;
     r.left = 10;
     r.top = 80;
@@ -794,6 +802,7 @@ static void HandleMouseDown(EventRecord *event)
             /* Select window before dragging (Mac OS standard behavior) */
             SelectWindow(window);
             DragWindow(window, event->where, &qd.screenBits.bounds);
+            { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(window); }
             break;
 
         case inGrow:

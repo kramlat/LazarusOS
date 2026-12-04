@@ -30,6 +30,10 @@ typedef struct {
     uint32_t createTime;    /* Creation time - seconds since 1904 */
     DirID    parent;        /* Parent directory CNID */
     FileID   id;            /* This node's CNID */
+    /* The Finder's spatial metadata, as classic HFS keeps it in the catalog record (FInfo / DInfo): */
+    int16_t  locV, locH;    /* fdLocation / frLocation: where the icon sits in its folder's window. {0,0} = not placed yet */
+    int16_t  rectT, rectL, rectB, rectR;   /* a folder: frRect, its window's last global bounds. All zero = none saved */
+    int16_t  viewMode;      /* a folder: frView, the view it was last shown in (0 = icons) */
 } CatEntry;
 
 /* Volume Control Block */

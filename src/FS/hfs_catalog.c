@@ -56,6 +56,11 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, uint16_t da
     /* Debug: log converted name */
     FS_LOG_DEBUG("HFS_ParseCatalogRecord: converted name='%s'\n", entry->name);
 
+    /* the spatial fields start empty; a record that carries them fills them in below */
+    entry->locV = entry->locH = 0;
+    entry->rectT = entry->rectL = entry->rectB = entry->rectR = 0;
+    entry->viewMode = 0;
+
     /* Parse record type */
     uint16_t recordType = be16_read(data);
 
@@ -70,6 +75,13 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, uint16_t da
         entry->size = 0;  /* Folders don't have size */
         entry->type = make_ostype('f', 'l', 'd', 'r');
         entry->creator = make_ostype('M', 'A', 'C', 'S');
+        {   /* DInfo: frRect (8 bytes: top, left, bottom, right), frFlags, frLocation (v, h), frView */
+            const uint8_t* di = folder->finderInfo;
+            entry->rectT = (int16_t)be16_read(di);      entry->rectL = (int16_t)be16_read(di + 2);
+            entry->rectB = (int16_t)be16_read(di + 4);  entry->rectR = (int16_t)be16_read(di + 6);
+            entry->locV  = (int16_t)be16_read(di + 10); entry->locH  = (int16_t)be16_read(di + 12);
+            entry->viewMode = (int16_t)be16_read(di + 14);
+        }
         return true;
     }
 
@@ -81,6 +93,10 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, uint16_t da
         entry->modTime = be32_read(&file->modifyDate);
         entry->createTime = be32_read(&file->createDate);
         entry->size = be32_read(&file->dataLogicalSize);
+
+        /* FInfo: fdLocation (v, h) at bytes 10-13 */
+        entry->locV = (int16_t)be16_read(&file->finderInfo[10]);
+        entry->locH = (int16_t)be16_read(&file->finderInfo[12]);
 
         /* Get type and creator from Finder info */
         if (file->finderInfo[0] || file->finderInfo[1] ||

@@ -158,6 +158,7 @@ static inline void WM_FrameInsets(short procID, short* l, short* t, short* r, sh
     else { *l = ZF_LEFT; *t = ZF_TOP; *r = ZF_RIGHT; *b = ZF_BOTTOM; }
 }
 void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* shadeRect);   /* 12x12, 4 px left of the zoom box */
+void WM_XorOutline(const Rect* global);                                      /* the grey XOR outline drawn while a window is dragged or resized */
 void WindowShade_Toggle(WindowPtr window);                                  /* collapse to the title bar / restore */
 Boolean WindowShade_IsShaded(WindowPtr window);
 void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* growRect);

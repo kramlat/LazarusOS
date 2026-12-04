@@ -109,10 +109,28 @@ static void DrawCICN32(const IconBitmap* ib, int dx, int dy, bool selected, int 
 }
 
 /* Public API: Draw 32x32 icon */
+static bool sOpenLook;
+void Icon_SetOpenLook(bool open) { sOpenLook = open; }
+
+/* The silhouette of an icon in grey checks: every pixel its mask covers, alternating two greys. */
+static void DrawOpenSilhouette(const IconBitmap* b, int dx, int dy) {
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            bool covered;
+            if (b->depth == kIconColor32 && b->argb32) covered = ((b->argb32[y * 32 + x] >> 24) & 0xFF) != 0;
+            else if (b->mask1b)                          covered = GetBit(b->mask1b + y * 4, x);
+            else                                         covered = false;
+            if (covered) IconPort_WritePixel(dx + x, dy + y, ((x + y) & 1) ? 0xFFD0D0D0u : 0xFF808080u);
+        }
+    }
+}
+
 void Icon_Draw32(const IconHandle* h, int x, int y, bool selected) {
     if (!h || !h->fam) return;
 
     const IconBitmap* b = &h->fam->large;
+
+    if (sOpenLook) { DrawOpenSilhouette(b, x, y); return; }
 
     if (b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
         DrawCICN32(b, x, y, selected, h->label);

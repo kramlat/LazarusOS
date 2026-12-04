@@ -414,6 +414,7 @@ Boolean HandleMouseDown(EventRecord* event)
 
                 DragWindow(whichWindow, event->where, &dragBounds);
                 EVT_LOG_DEBUG("HandleMouseDown: DragWindow returned\n");
+                { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(whichWindow); }   /* a folder window remembers where it was left */
             } else {
                 EVT_LOG_DEBUG("HandleMouseDown: inDrag but whichWindow is NULL!\n");
             }
@@ -435,6 +436,7 @@ Boolean HandleMouseDown(EventRecord* event)
                 sizeRect.bottom = 2000;/* Max height */
 
                 GrowWindow(whichWindow, event->where, &sizeRect);
+                { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(whichWindow); }
             }
             return true;
 

@@ -574,7 +574,28 @@ static DirID FW_ControlPanelsDir(void)
 }
 
 /* Initialize folder contents from VFS - Extended version with custom dirID */
+static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNum vref, DirID dirID);
+static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s);
+static Boolean FW_HasBars(const FolderWindowState* s);
+
+/* Fill a folder window, then put each icon where its catalog record says it was left (fdLocation). {0,0} means the Finder
+ * was never given a place for it, and the layout's own placement stands. The saved place is in the folder's scroll space, so
+ * the window's current scroll is taken off to get a position on screen. */
 static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vref, DirID dirID) {
+    InitializeFolderContentsEx_Impl(w, isTrash, vref, dirID);
+    FolderWindowState* st = NULL;
+    for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) if (gFolderWindows[i].window == w) { st = &gFolderWindows[i].state; break; }
+    if (!st || !st->items || !FW_IsRealDir(w, st)) return;
+    for (short i = 0; i < st->itemCount; i++) {
+        CatEntry e;
+        if (VFS_GetByID(st->vref, st->items[i].fileID, &e) && (e.locH || e.locV)) {
+            st->items[i].position.h = (short)(e.locH - st->scrollX);
+            st->items[i].position.v = (short)(e.locV - st->scrollY);
+        }
+    }
+}
+
+static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNum vref, DirID dirID) {
         FolderWindowState* state = NULL;
 
     FINDER_LOG_DEBUG("InitializeFolderContentsEx: ENTRY, w=0x%08x isTrash=%d vref=%d dirID=%d\n",
@@ -954,6 +975,48 @@ void InitializeFolderContents(WindowPtr w, Boolean isTrash) {
 }
 
 /* Open a folder window for a specific directory */
+/* Where a folder's window is now (its frRect, in global coordinates) and its view, written to the folder's catalog record.
+ * Called when the window is moved, resized or closed. A window rolled up to its title bar is not a size worth keeping. */
+void FolderWindow_SaveBounds(WindowPtr w) {
+    extern Boolean WindowShade_IsShaded(WindowPtr window);
+    if (!w || !IsFolderWindow(w) || !w->strucRgn || !*w->strucRgn || WindowShade_IsShaded(w)) return;
+    FolderWindowState* st = NULL;
+    for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) if (gFolderWindows[i].window == w) { st = &gFolderWindows[i].state; break; }
+    if (!st || !FW_IsRealDir(w, st)) return;
+    Rect b = (*w->strucRgn)->rgnBBox;
+    VFS_SetFolderWindow(st->vref, st->currentDir, b.top, b.left, b.bottom, b.right, st->viewMode);
+}
+
+/* Save where every icon of a folder window is (fdLocation), after a Clean Up or an arrangement. */
+static void FW_SaveAllPositions(WindowPtr w, FolderWindowState* st) {
+    if (!st || !st->items || !FW_IsRealDir(w, st)) return;
+    for (short i = 0; i < st->itemCount; i++) {
+        int h = st->items[i].position.h + st->scrollX, v = st->items[i].position.v + st->scrollY;
+        if (h == 0 && v == 0) h = 1;                      /* {0,0} would mean "not placed" */
+        VFS_SetItemLocation(st->vref, st->items[i].fileID, (int16_t)h, (int16_t)v);
+    }
+}
+
+/* ---- which folder windows are open ---------------------------------------------------------------------
+ * A folder has at most one window, and while it is open its icon is drawn as a silhouette of grey checks. */
+WindowPtr FolderWindow_FindOpen(VRefNum vref, DirID dirID) {
+    for (int i = 0; i < MAX_FOLDER_WINDOWS; i++)
+        if (gFolderWindows[i].window != NULL && gFolderWindows[i].window->refCon != 'TRSH' &&
+            gFolderWindows[i].state.vref == vref && gFolderWindows[i].state.currentDir == dirID)
+            return gFolderWindows[i].window;
+    return NULL;
+}
+Boolean FolderWindow_IsOpen(VRefNum vref, DirID dirID) { return FolderWindow_FindOpen(vref, dirID) != NULL; }
+
+/* The Trash is one window. It is found through the window list, since it exists before it has been drawn once. */
+WindowPtr FolderWindow_FindTrash(void) {
+    extern WindowPtr FrontWindow(void);
+    for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)((WindowRecord*)w)->nextWindow)
+        if (w->visible && w->refCon == 'TRSH') return w;
+    return NULL;
+}
+Boolean FolderWindow_IsTrashOpen(void) { return FolderWindow_FindTrash() != NULL; }
+
 WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title) {
         extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
                                WindowPtr, Boolean, long);
@@ -974,20 +1037,32 @@ WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param ti
         }
     }
 
-    /* Cascade window positions — each new window offsets by 20px so they
-     * don't stack directly on top of each other (classic System 7 behavior) */
+    /* Where the window goes: where it was last left (the folder's frRect, kept in its catalog record), else cascaded - each
+     * new window offsets by 20px so they don't stack directly on top of each other (classic System 7 behavior). */
     static short sCascadeOffset = 0;
     static Rect r;
-    r.left = 10 + sCascadeOffset;
-    r.top = 80 + sCascadeOffset;
-    r.right = 490 + sCascadeOffset;
-    r.bottom = 420 + sCascadeOffset;
-
-    /* Advance cascade, wrap before windows go off screen */
     extern uint32_t fb_width, fb_height;
-    sCascadeOffset += 20;
-    if (r.bottom > (short)fb_height - 40 || r.right > (short)fb_width - 40) {
-        sCascadeOffset = 0;
+    Boolean placed = false;
+    {
+        CatEntry d;
+        if (VFS_GetByID(vref, dirID, &d) && d.kind == kNodeDir &&
+            d.rectR - d.rectL >= 120 && d.rectB - d.rectT >= 80 &&
+            d.rectT >= 20 && d.rectL > -200 && d.rectL < (short)fb_width - 60 && d.rectT < (short)fb_height - 40) {
+            r.top = d.rectT; r.left = d.rectL; r.bottom = d.rectB; r.right = d.rectR;
+            placed = true;
+        }
+    }
+    if (!placed) {
+        r.left = 10 + sCascadeOffset;
+        r.top = 80 + sCascadeOffset;
+        r.right = 490 + sCascadeOffset;
+        r.bottom = 420 + sCascadeOffset;
+
+        /* Advance cascade, wrap before windows go off screen */
+        sCascadeOffset += 20;
+        if (r.bottom > (short)fb_height - 40 || r.right > (short)fb_width - 40) {
+            sCascadeOffset = 0;
+        }
     }
 
     WindowPtr w = NewWindow(NULL, &r, title, true, zoomDocProc, (WindowPtr)-1, true, 'DISK');
@@ -1491,33 +1566,29 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                         if (n) FW_ReloadAllWindows();             /* every window showing a folder that changed */
                     }
                 } else if (hitWindow == w && state->viewMode <= kViewByIcon) {
-                    /* Dropped within the same folder window in icon view —
-                     * reposition the icon at the drop location */
-                    FINDER_LOG_DEBUG("FW: DROP WITHIN WINDOW - repositioning '%s'\n", item->name);
-
-                    /* Convert global drop position to local window coordinates */
-                    Point dropLocal = cur;
-                    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
-                    GlobalToLocalWindow(w, &dropLocal);
-
-                    /* Snap to grid for cleaner alignment */
-                    const short GRID_W = kFWGridPitchH;
-                    const short GRID_H = kFWGridPitchV;
-                    short gridCol = (dropLocal.h - kFWLeftMargin) / GRID_W;
-                    short gridRow = (dropLocal.v - kFWTopMargin) / GRID_H;
-                    if (gridCol < 0) gridCol = 0;
-                    if (gridRow < 0) gridRow = 0;
-
-                    short newX = 20 + gridCol * GRID_W;
-                    short newY = 40 + gridRow * GRID_H;
-
-                    item->position.h = newX;
-                    item->position.v = newY;
-
-                    FINDER_LOG_DEBUG("FW: Icon repositioned to (%d,%d) grid(%d,%d)\n",
-                                 newX, newY, gridCol, gridRow);
-
-                    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+                    /* Dropped within the same folder window in icon view: spatial placement. The icons keep the offset they were
+                     * dragged by - every selected icon moves by the same amount, wherever it is dropped, no grid - and each new
+                     * place is written to its catalog record (fdLocation), so the folder is as it was left next time. */
+                    short dh = (short)(cur.h - state->dragStartGlobal.h), dv = (short)(cur.v - state->dragStartGlobal.v);
+                    short maxH = (short)(w->port.portRect.right - w->port.portRect.left - 40);
+                    short minV = (short)(kFWInfoH + 2);
+                    for (short k = 0; k < state->itemCount; k++) {
+                        FolderItem* it = &state->items[k];
+                        if (!it->selected && k != itemIndex) continue;
+                        short nh = (short)(it->position.h + dh), nv = (short)(it->position.v + dv);
+                        if (nh < 0) nh = 0;
+                        if (nh > maxH) nh = maxH;
+                        if (nv < minV) nv = minV;
+                        it->position.h = nh; it->position.v = nv;
+                    }
+                    FW_SaveAllPositions(w, state);
+                    FINDER_LOG_DEBUG("FW: icons placed by (%d,%d) and saved\n", dh, dv);
+                    {   /* clear the icon area first, or the old places keep their labels' remnants */
+                        Rect area = w->port.portRect; area.top += kFWInfoH;
+                        if (FW_HasBars(state)) { area.right -= kFWBarW; area.bottom -= kFWBarW; }
+                        EraseRect(&area);
+                    }
+                    FW_RedrawNow(w);
                 } else {
                     FINDER_LOG_DEBUG("FW: Dropped over other window (partCode=%d) - no action\n", partCode);
                 }
@@ -2373,10 +2444,12 @@ void FolderWindow_Draw(WindowPtr w) {
             int localY = state->items[i].position.v;
 
             /* Draw icon with label using window-local coordinates */
+            Icon_SetOpenLook(state->items[i].isFolder && FolderWindow_IsOpen(state->vref, (DirID)state->items[i].fileID));   /* an open folder is a silhouette of grey checks */
             Icon_DrawWithLabel(&iconHandle, state->items[i].name,
                               localX + 16,   /* center X (local) */
                               localY,        /* top Y (local) */
                               selected);
+            Icon_SetOpenLook(false);
         }
     }
 
@@ -3671,7 +3744,8 @@ void FolderWindow_SortAndArrange(WindowPtr w, short sortType) {
         FolderWindow_CleanUp(w, false);  /* false = arrange all items */
     } else {
         /* List view: just trigger a redraw, no icon grid needed */
-        PostEvent(updateEvt, (UInt32)(uintptr_t)w);
+        if (state->viewMode <= kViewByIcon) FW_SaveAllPositions(w, state);   /* Clean Up changes the places, so they are kept */
+    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
     }
 }
 
@@ -3819,6 +3893,7 @@ static void GhostEraseIf(void) {
  */
 void CleanupFolderWindow(WindowPtr w) {
     if (!w) return;
+    FolderWindow_SaveBounds(w);          /* the folder keeps where its window was left */
 
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) {
         if (gFolderWindows[i].window == w) {

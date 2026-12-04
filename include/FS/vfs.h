@@ -75,5 +75,9 @@ typedef void (*VFS_ChangeCallback)(VRefNum vref, DirID dir);
 void VFS_SetChangeCallback(VFS_ChangeCallback callback);
 bool VFS_MoveOverlay(VRefNum vref, FileID id, DirID newParent,
                      const char* newName, const CatEntry* currentEntry);
+/* The Finder's spatial metadata: where an item's icon sits in its folder's window (h, v; {0,0} = not placed) and a folder's
+ * window bounds and view (read them back from the CatEntry's locH/locV and rectT.. / viewMode). */
+bool VFS_SetItemLocation(VRefNum vref, FileID id, int16_t h, int16_t v);
+bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode);
 bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags);

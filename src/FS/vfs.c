@@ -1491,6 +1491,41 @@ bool VFS_Delete(VRefNum vref, FileID id) {
         return true;
 }
 
+/* The overlay record for an item, made from its catalog record if it has none yet. */
+static VFSOverlayEntry* VFS_OverlayFor(VFSVolume* vol, FileID id) {
+    VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
+    if (oe) return oe;
+    CatEntry catEntry;
+    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) return NULL;
+    oe = VFS_AllocOverlay(vol);
+    if (!oe) return NULL;
+    oe->id = id;
+    oe->entry = catEntry;
+    return oe;
+}
+
+/* The Finder's spatial metadata (FInfo.fdLocation / DInfo.frLocation, DInfo.frRect and frView). They are changes to the
+ * item's catalog record: they live with the item, not in any window's own state, so a folder keeps its icon positions and
+ * its window's place across being closed and opened - and across restarts once the volume writes its catalog back. */
+bool VFS_SetItemLocation(VRefNum vref, FileID id, int16_t h, int16_t v) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
+    if (!oe) return false;
+    oe->entry.locH = h; oe->entry.locV = v;
+    return true;
+}
+
+bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
+    if (!oe) return false;
+    oe->entry.rectT = top; oe->entry.rectL = left; oe->entry.rectB = bottom; oe->entry.rectR = right;
+    oe->entry.viewMode = viewMode;
+    return true;
+}
+
 bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags) {
     VFSVolume* vol = VFS_FindVolume(vref);

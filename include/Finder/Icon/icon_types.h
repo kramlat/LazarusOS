@@ -80,6 +80,9 @@ void Icon_Draw16(const IconHandle* h, int x, int y);           /* Draw at 16×16
 
 /* Icon with label */
 IconRect Icon_DrawWithLabel(const IconHandle* h, const char* name, int centerX, int iconTopY, bool selected);
+/* While on, 32x32 icons are drawn as a silhouette of grey checks instead of their art: how the Finder shows a folder whose
+ * window is open, until the window is closed. */
+void Icon_SetOpenLook(bool open);
 
 /* Hit testing */
 int Icon_HitTest(const IconSlot* slots, int count, int x, int y);
