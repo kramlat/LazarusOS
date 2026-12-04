@@ -18,6 +18,11 @@ bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* n
 bool VFS_DeleteTree(VRefNum vref, DirID parent, FileID id);
 bool VFS_EnsureHiddenFolder(VRefNum vref, const char* name, DirID* outDir);
 
+/* Per-volume hidden folders at the root. "Desktop Folder" holds the files that
+ * sit on the desktop; "Trash" (see trash.h) holds what has been thrown away. */
+#define kDesktopFolderName "Desktop Folder"
+bool VFS_EnsureDesktopFolder(VRefNum vref, DirID* outDir);
+
 /* Volume operations */
 VRefNum VFS_GetVRefByID(FileID id);
 bool VFS_GetParentDir(VRefNum vref, FileID id, DirID* parentDir);

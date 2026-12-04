@@ -9,18 +9,35 @@
 #include <string.h>
 #include "FS/FSLogging.h"
 
+/*
+ * VFS_EnsureHiddenFolder - find or create a folder at the volume root and make
+ * sure it carries the Finder's invisible flag.
+ *
+ * The flag used to be defined and never set, so the "hidden" Trash folder sat
+ * in plain sight in every volume's root window. The flag is applied on the
+ * found-it path too, so a folder created by an earlier boot is fixed up.
+ */
 bool VFS_EnsureHiddenFolder(VRefNum vref, const char* name, DirID* outDir) {
     if (!outDir) return false;
 
-    /* Check if folder already exists at volume root (dirID=2) */
     CatEntry entry;
-    if (VFS_Lookup(vref, 2, name, &entry) && entry.kind == kNodeDir) {
-        *outDir = entry.id;
-        return true;
+    if (!(VFS_Lookup(vref, 2, name, &entry) && entry.kind == kNodeDir)) {
+        DirID created = 0;
+        if (!VFS_CreateFolder(vref, 2, name, &created)) return false;
+        if (!VFS_Lookup(vref, 2, name, &entry)) return false;
     }
 
-    /* Create it via VFS (uses overlay) */
-    return VFS_CreateFolder(vref, 2, name, outDir);
+    if (!(entry.flags & kFinderFlagHidden)) {
+        VFS_SetCatEntryInfo(vref, entry.id, entry.type, entry.creator,
+                            (uint16_t)(entry.flags | kFinderFlagHidden));
+    }
+    *outDir = entry.id;
+    return true;
+}
+
+/* The hidden folder at a volume's root that holds what is on its desktop. */
+bool VFS_EnsureDesktopFolder(VRefNum vref, DirID* outDir) {
+    return VFS_EnsureHiddenFolder(vref, kDesktopFolderName, outDir);
 }
 
 bool VFS_Move(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName) {

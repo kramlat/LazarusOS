@@ -26,6 +26,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/finder.h"
 #include "FS/vfs.h"
+#include "FS/vfs_ops.h"
 #include "FS/hfs_types.h"
 #include "System71StdLib.h"
 #include "Finder/FinderLogging.h"
@@ -165,6 +166,25 @@ static void GhostEraseIf(void);  /* Forward declaration for ghost system */
  * long time - only two stale extern declarations referred to it. It cost
  * real debugging time by looking like a live second renderer. See ARCH-001. */
 
+
+/* Items the Finder flags invisible (the Desktop Folder, the Trash folder) are
+ * never listed. Squeezes them out of an enumeration in place. */
+static void FW_DropHiddenEntries(CatEntry* entries, int* count) {
+    int keep = 0;
+    for (int i = 0; i < *count; i++) {
+        if (entries[i].flags & kFinderFlagHidden) continue;
+        if (keep != i) entries[keep] = entries[i];
+        keep++;
+    }
+    *count = keep;
+}
+
+/* The System Folder is the folder of that name at a volume's root (dirID 2).
+ * A stand-in until the Finder reads the volume's blessed folder, which is what
+ * actually identifies it. */
+static Boolean FW_IsSystemFolder(const FolderItem* item) {
+    return item->isFolder && item->parentID == 2 && strcmp(item->name, "System Folder") == 0;
+}
 
 /* Helper: Find folder window state slot */
 /* ============================================================================
@@ -811,6 +831,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
             state->items = NULL;
             return;
         }
+        FW_DropHiddenEntries(entries, &count);
 
         FINDER_LOG_DEBUG("InitializeFolderContents: VFS_Enumerate OK, count=%d\n", count);
 
@@ -2025,6 +2046,7 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.type = state->items[i].type;
                 fk.creator = state->items[i].creator;
                 fk.isFolder = state->items[i].isFolder;
+                fk.isSystemFolder = FW_IsSystemFolder(&state->items[i]);
                 fk.isVolume = false;
                 fk.isTrash = false;
                 fk.isTrashFull = false;

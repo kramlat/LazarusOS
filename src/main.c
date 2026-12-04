@@ -925,6 +925,11 @@ static void init_system71(void) {
         extern bool Trash_OnVolumeMount(uint32_t vref);
         Trash_Init();
         Trash_OnVolumeMount(1);  /* Boot volume is always vRef 1 */
+        {
+            extern bool VFS_EnsureDesktopFolder(uint32_t vref, uint32_t* outDir);
+            uint32_t desktopDir = 0;
+            VFS_EnsureDesktopFolder(1, &desktopDir);
+        }
         serial_puts("  Trash system initialized\n");
 
         /* The root of the volume is built into the on-disk catalog, but the

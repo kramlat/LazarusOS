@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate include/folder32.h (32x32 + 16x16 colour folder icon, AARRGGBB)
+# Regenerate include/folder32.h (32x32 + 16x16 colour folder and System Folder icons, AARRGGBB)
 # from resources/icons/folder.svg. Needs ImageMagick 7 and od.
 # Alpha is hard-thresholded: the icon port writes pixels without blending, so a
 # partly transparent edge would show as a fringe of the wrong colour.
@@ -7,18 +7,25 @@ set -e
 cd "$(dirname "$0")/.."
 OUT=include/folder32.h
 
-emit() {  # name size stroke-width-in-svg-units
+emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
   # The outline must stay ~1 output pixel wide, so the SVG stroke is scaled per size.
+  # With a sun size, resources/icons/menu_sun.png is composed onto the folder: this
+  # is the System Folder icon (see resources/icons/system_folder.png for the art).
   echo "static const uint32_t $1[$2*$2] = {"
   tmp=$(mktemp --suffix=.svg)
+  base=$(mktemp --suffix=.png)
   sed "s/stroke-width=\"5\"/stroke-width=\"$3\"/g" resources/icons/folder.svg > "$tmp"
   magick -background none "$tmp" -trim +repage \
-         -filter Lanczos -resize "$(($2-2))x$(($2-2))" -gravity center -background none -extent "$2x$2" \
-         -channel A -threshold 50% +channel -depth 8 rgba:- \
+         -filter Lanczos -resize "$(($2-2))x$(($2-2))" -gravity center -background none -extent "$2x$2" "$base"
+  if [ -n "$4" ]; then
+    magick "$base" \( resources/icons/menu_sun.png -background none -trim +repage -filter Lanczos -resize "$4x$4" \) \
+           -gravity center -geometry "+0+${5:-0}" -composite "$base"
+  fi
+  magick "$base" -channel A -threshold 50% +channel -depth 8 rgba:- \
     | od -An -v -tu1 -w4 \
     | awk '{ a=($4>0)?255:0; if (a==0) {r=0;g=0;b=0} else {r=$1;g=$2;b=$3}
              printf "0x%02X%02X%02X%02X,%s", a, r, g, b, (NR%8==0)?"\n":" " }'
-  rm -f "$tmp"
+  rm -f "$tmp" "$base"
   echo "};"
 }
 
@@ -30,5 +37,9 @@ emit() {  # name size stroke-width-in-svg-units
   emit gFolder32_ARGB 32 15
   echo
   emit gFolder16_ARGB 16 30
+  echo
+  emit gSysFolder32_ARGB 32 15 17 2
+  echo
+  emit gSysFolder16_ARGB 16 30 9 1
 } > "$OUT"
 echo "wrote $OUT"

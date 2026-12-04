@@ -193,7 +193,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     }
 
     if (fk->isFolder) {
-        out->fam = IconSys_DefaultFolder();
+        out->fam = fk->isSystemFolder ? IconSys_SystemFolder() : IconSys_DefaultFolder();
         out->selected = false;
         return true;
     }

@@ -40,6 +40,7 @@ typedef struct {
     uint32_t creator;   /* app signature, e.g. 'ttxt' */
     uint16_t flags;     /* custom icon, folder, volume, etc. */
     bool     isFolder;
+    bool     isSystemFolder;  /* the volume's System Folder: sun-on-folder icon */
     bool     isVolume;
     bool     isTrash;
     bool     isTrashFull;
