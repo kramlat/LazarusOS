@@ -6,6 +6,7 @@
 #include "WindowManager/WindowRegions.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "Appearance/Appearance.h"
 #include "ControlManager/ControlTypes.h"
 #include "SystemTheme.h"
 #include "WindowManager/WMLogging.h"
@@ -213,6 +214,7 @@ static void WM_EndChromeClip(AutoRgnHandle* holder) {
 
 /* Paint one pixel of window chrome, if this window owns it. */
 static void WM_ChromePixel(int x, int y, uint32_t colour) {
+    if (Appearance_IsMonochrome()) colour = Appearance_MonoPixel(colour, x, y);
     extern void* framebuffer;
     extern uint32_t fb_width, fb_height, fb_pitch;
 
@@ -1281,14 +1283,9 @@ void DrawGrowIcon(WindowPtr window) {
             uint32_t c = ZincGrowPixel(i, j);
             int run = i;
             while (run < 16 && ZincGrowPixel(run, j) == c) run++;
-            RGBColor rgb;
-            rgb.red = (UInt16)(((c >> 16) & 0xFF) * 257);
-            rgb.green = (UInt16)(((c >> 8) & 0xFF) * 257);
-            rgb.blue = (UInt16)((c & 0xFF) * 257);
-            RGBForeColor(&rgb);
             Rect r;
             SetRect(&r, (short)(growBox.left + i), (short)(growBox.top + j), (short)(growBox.left + run), (short)(growBox.top + j + 1));
-            PaintRect(&r);
+            Appearance_PaintRectRGB(&r, c);
             i = run;
         }
     }

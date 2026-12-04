@@ -52,6 +52,7 @@ void GetMouse(Point* p)                 { g_host->GetMouse(p); }
 void InvalidateCursor(void)             { g_host->InvalidateCursor(); }
 void InvalRect(const Rect* r)           { g_host->InvalRect(r); }
 Boolean IsMenuTrackingNew(void)         { return g_host->IsMenuTrackingNew(); }
+Boolean Appearance_IsMonochrome(void)   { return g_host && g_host->IsMonochrome ? g_host->IsMonochrome() : false; }
 double atan2(double y, double x)        { return g_host->atan2(y, x); }
 double cos(double x)                    { return g_host->cos(x); }
 double sin(double x)                    { return g_host->sin(x); }

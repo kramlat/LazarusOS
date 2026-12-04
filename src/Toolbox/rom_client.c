@@ -27,6 +27,7 @@ extern void GetMouse(Point* mouseLoc);
 extern void InvalidateCursor(void);
 extern void InvalRect(const Rect* r);
 extern Boolean IsMenuTrackingNew(void);
+extern Boolean Appearance_IsMonochrome(void);
 extern double atan2(double y, double x);
 extern double cos(double x);
 extern double sin(double x);
@@ -52,7 +53,7 @@ static const RomHost g_host = {
     .hal_inb = hal_inb, .hal_outb = hal_outb,
     .pack_color = pack_color,
     .vsnprintf = vsnprintf,
-    .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .InvalRect = InvalRect, .IsMenuTrackingNew = IsMenuTrackingNew,
+    .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .InvalRect = InvalRect, .IsMenuTrackingNew = IsMenuTrackingNew, .IsMonochrome = Appearance_IsMonochrome,
     .atan2 = atan2, .cos = cos, .sin = sin,
 };
 

@@ -3,6 +3,7 @@
  */
 
 #include "Finder/Icon/icon_types.h"
+#include "Appearance/Appearance.h"
 #include <stdint.h>
 #include <stddef.h>
 #include "System71StdLib.h"
@@ -111,7 +112,7 @@ void Icon_Draw32(const IconHandle* h, int x, int y, bool selected) {
 
     const IconBitmap* b = &h->fam->large;
 
-    if (b->depth == kIconColor32 && b->argb32) {
+    if (b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
         DrawCICN32(b, x, y, selected);
     } else if (b->img1b && b->mask1b) {
         DrawICN32(b, x, y, selected);
@@ -147,7 +148,7 @@ void Icon_Draw16(const IconHandle* h, int x, int y) {
     /* Use small icon if available */
     if (h->fam->hasSmall) {
         const IconBitmap* b = &h->fam->small;
-        if (b->depth == kIconColor32 && b->argb32) {
+        if (b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
             /* Draw color 16x16 (if available) */
             for (int py = 0; py < 16; ++py) {
                 const uint32_t* src = b->argb32 + py * 16;
@@ -165,7 +166,7 @@ void Icon_Draw16(const IconHandle* h, int x, int y) {
     } else {
         /* Fallback: scale down large icon (simplified - just skip every other pixel) */
         const IconBitmap* b = &h->fam->large;
-        if (b->depth == kIconColor32 && b->argb32) {
+        if (b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
             for (int py = 0; py < 16; ++py) {
                 const uint32_t* src = b->argb32 + (py * 2) * 32;
                 for (int px = 0; px < 16; ++px) {

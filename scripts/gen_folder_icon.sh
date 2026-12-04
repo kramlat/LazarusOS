@@ -5,6 +5,7 @@
 # partly transparent edge would show as a fringe of the wrong colour.
 set -e
 cd "$(dirname "$0")/.."
+ICONTMP=$(mktemp -d)   # each colour icon's rendered image, for its 1-bit version
 OUT=include/folder32.h
 
 emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
@@ -21,6 +22,7 @@ emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
     magick "$base" \( resources/icons/menu_sun.png -background none -trim +repage -filter Lanczos -resize "$4x$4" \) \
            -gravity center -geometry "+0+${5:-0}" -composite "$base"
   fi
+  magick "$base" -channel A -threshold 50% +channel "$ICONTMP/$1.png"
   magick "$base" -channel A -threshold 50% +channel -depth 8 rgba:- \
     | od -An -v -tu1 -w4 \
     | awk '{ a=($4>0)?255:0; if (a==0) {r=0;g=0;b=0} else {r=$1;g=$2;b=$3}
@@ -42,6 +44,7 @@ emit_png() {
          \( "$pad" -background white -alpha remove -colorspace Gray -threshold 25% -negate -morphology Dilate "Disk:$4" \) \
          -composite -trim +repage -filter Lanczos -resize "$(($2-2))x$(($2-2))" \
          -gravity center -background none -extent "$2x$2" -channel A -threshold 50% +channel "$base"
+  cp "$base" "$ICONTMP/$1.png"
   magick "$base" -depth 8 rgba:- \
     | od -An -v -tu1 -w4 \
     | awk '{ a=($4>0)?255:0; if (a==0) {r=0;g=0;b=0} else {r=$1;g=$2;b=$3}
@@ -58,12 +61,36 @@ emit_svg() {
   sed "s/stroke-width=\"2\"/stroke-width=\"$4\"/g" "$3" > "$tmp"
   magick -background none "$tmp" -trim +repage -filter Lanczos -resize "$(($2-2))x$(($2-2))" \
          -gravity center -background none -extent "$2x$2" -channel A -threshold 50% +channel "$base"
+  cp "$base" "$ICONTMP/$1.png"
   magick "$base" -depth 8 rgba:- \
     | od -An -v -tu1 -w4 \
     | awk '{ a=($4>0)?255:0; if (a==0) {r=0;g=0;b=0} else {r=$1;g=$2;b=$3}
              printf "0x%02X%02X%02X%02X,%s", a, r, g, b, (NR%8==0)?"\n":" " }'
   rm -f "$tmp" "$base"
   echo "};"
+}
+
+# emit_mono NAME: the 1-bit (ICN#-style) version of colour icon NAME, simplified
+# from the same rendering: mask = the icon's shape, image = its dark detail
+# (luminance under ~49%, just below the folder tab) in black, everything lighter left white.
+emit_mono() {
+  src="$ICONTMP/$1.png"
+  size=$(magick identify -format '%w' "$src")
+  magick "$src" -depth 8 rgba:- | od -An -v -tu1 -w4 | awk -v W="$size" -v N="$1" '
+    { i = NR - 1; a = ($4 > 0); lum = 0.299*$1 + 0.587*$2 + 0.114*$3;
+      m[i] = a; k[i] = (a && lum < 124) }
+    END {
+      bytes = W * W / 8
+      for (pass = 0; pass < 2; pass++) {
+        printf "static const uint8_t %s_%s[%d] = {", N, (pass ? "img1" : "mask1"), bytes
+        for (b = 0; b < bytes; b++) {
+          v = 0
+          for (bit = 0; bit < 8; bit++) { p = b * 8 + bit; if (pass ? k[p] : m[p]) v += 2^(7 - bit) }
+          printf "%s0x%02X", (b == 0 ? "\n  " : (b % 16 ? ", " : ",\n  ")), v
+        }
+        print "\n};"
+      }
+    }'
 }
 
 {
@@ -90,5 +117,9 @@ emit_svg() {
   emit_svg gHardDisk32_ARGB 32 resources/icons/hard_disk.svg 2
   echo
   emit_svg gHardDisk16_ARGB 16 resources/icons/hard_disk.svg 2.5
+  echo
+  echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
+  for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
+rm -rf "$ICONTMP"
 echo "wrote $OUT"

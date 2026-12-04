@@ -6,6 +6,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "sun16.h"
+#include "Appearance/Appearance.h"
 
 extern UInt32 pack_color(uint8_t r, uint8_t g, uint8_t b);
 
@@ -58,6 +59,9 @@ short MenuAppleIcon_Draw(GrafPtr port, short left, short top, Boolean highlighte
                 uint8_t g = gSun16_RGBA8[srcIndex + 1];
                 uint8_t b = gSun16_RGBA8[srcIndex + 2];
                 color = pack_color(r, g, b);
+                if (Appearance_IsMonochrome()) {
+                    color = Appearance_MonoPixel(0xFF000000u | ((UInt32)r << 16) | ((UInt32)g << 8) | b, dstX, dstY);
+                }
             }
 
             pixels[(dstY - port->portBits.bounds.top) * stride +

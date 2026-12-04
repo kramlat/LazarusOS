@@ -81,6 +81,7 @@ typedef struct RomHost {
     void    (*InvalidateCursor)(void);                                             /* cursor repaint */
     void    (*InvalRect)(const Rect* r);                                           /* Window Manager */
     Boolean (*IsMenuTrackingNew)(void);                                            /* Menu Manager */
+    Boolean (*IsMonochrome)(void);                                                 /* Appearance */
     double  (*atan2)(double y, double x);                                          /* math */
     double  (*cos)(double x);
     double  (*sin)(double x);

@@ -18,6 +18,7 @@
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "Appearance/Appearance.h"
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -117,15 +118,7 @@ static inline void FillSolidRectInPort(GrafPtr port, const Rect* r, UInt32 color
     GrafPtr save;
     GetPort(&save);
     SetPort(port);
-    SInt32 savedFG = port->fgColor;
-    RGBColor c;
-    c.red   = (UInt16)(((color >> 16) & 0xFF) * 257);
-    c.green = (UInt16)(((color >> 8) & 0xFF) * 257);
-    c.blue  = (UInt16)((color & 0xFF) * 257);
-    PenNormal();
-    RGBForeColor(&c);
-    PaintRect(r);
-    port->fgColor = savedFG;
+    Appearance_PaintRectRGB(r, color);   /* zinc colour, or its monochrome form */
     SetPort(save);
 }
 

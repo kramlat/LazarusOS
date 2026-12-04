@@ -27,6 +27,7 @@
 #include "Finder/finder.h"
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "Appearance/Appearance.h"
 #include "FS/vfs_ops.h"
 #include "FS/hfs_types.h"
 #include "System71StdLib.h"
@@ -2288,17 +2289,11 @@ void FolderWindow_Draw(WindowPtr w) {
         /* Zinc: a lighter shade of the menu bar's grey (#B3B3B3 halfway to white),
          * edged below in the menu bar's dark edge colour. */
         {
-            RGBColor face = { 0xD9D9, 0xD9D9, 0xD9D9 };
-            RGBColor edge = { 0x4D4D, 0x4A4A, 0x4A4A };
             Rect band, rule;
             SetRect(&band, left, top, right, (short)(top + kFWInfoH - 1));
             SetRect(&rule, left, (short)(top + kFWInfoH - 1), right, (short)(top + kFWInfoH));
-            PenNormal();
-            RGBForeColor(&face);
-            PaintRect(&band);
-            RGBForeColor(&edge);
-            PaintRect(&rule);
-            ForeColor(blackColor);
+            Appearance_PaintRectRGB(&band, 0xFFD9D9D9u);
+            Appearance_PaintRectRGB(&rule, 0xFF4D4A4Au);
         }
 
         uint64_t diskUsed = 0, diskFree = 0;

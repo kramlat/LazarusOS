@@ -13,6 +13,7 @@
 #include "QuickDrawConstants.h"
 #include "MenuManager/MenuManager.h"
 #include "zinc_menubar.h"
+#include "Appearance/Appearance.h"
 
 #define kSystem7MenuBarHeight 20
 
@@ -28,17 +29,10 @@ void MenuBar_PaintBackground(const Rect* r) {
     for (short y = top; y < bottom; y++) {
         unsigned src = ((unsigned)y * ZINC_MENUBAR_H) / kSystem7MenuBarHeight;   /* nearest row */
         unsigned rgb = kZincMenuBarRows[src];
-        RGBColor c;
-        c.red   = (UInt16)(((rgb >> 16) & 0xFF) * 257);
-        c.green = (UInt16)(((rgb >> 8) & 0xFF) * 257);
-        c.blue  = (UInt16)((rgb & 0xFF) * 257);
-        RGBForeColor(&c);
-
         Rect line;
         SetRect(&line, r->left, y, r->right, (short)(y + 1));
-        PaintRect(&line);
+        Appearance_PaintRectRGB(&line, 0xFF000000u | rgb);
     }
-    ForeColor(blackColor);
 }
 
 /* ---- pull-down menus ---------------------------------------------------
@@ -46,14 +40,7 @@ void MenuBar_PaintBackground(const Rect* r) {
  * frame and text, and a two-tone separator. Colours are from the supplied
  * zinc menu mock-up. */
 static void MenuSkin_Fill(const Rect* r, unsigned rgb) {
-    RGBColor c;
-    c.red   = (UInt16)(((rgb >> 16) & 0xFF) * 257);
-    c.green = (UInt16)(((rgb >> 8) & 0xFF) * 257);
-    c.blue  = (UInt16)((rgb & 0xFF) * 257);
-    PenNormal();
-    RGBForeColor(&c);
-    PaintRect(r);
-    ForeColor(blackColor);
+    Appearance_PaintRectRGB(r, 0xFF000000u | rgb);
 }
 
 void MenuBar_PaintMenuFace(const Rect* r) {

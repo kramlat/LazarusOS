@@ -6,6 +6,7 @@
 
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"
+#include "Appearance/Appearance.h"
 #include "MenuManager/MenuLogging.h"
 #include "MenuManager/MenuTypes.h"
 #include "QuickDraw/QuickDraw.h"
@@ -95,9 +96,10 @@ static void DrawMenuRect(short left, short top, short right, short bottom, uint3
     if (bottom > (int)fb_height) bottom = fb_height;
     if (left >= right || top >= bottom) return;
 
+    Boolean mono = Appearance_IsMonochrome();
     for (int y = top; y < bottom; y++) {
         for (int x = left; x < right; x++) {
-            fb[y * pitch + x] = color;
+            fb[y * pitch + x] = mono ? Appearance_MonoPixel(color, x, y) : color;
         }
     }
 }
@@ -567,7 +569,7 @@ static void DrawHighlightRect(short left, short top, short right, short bottom, 
         if (y < 0) continue;
         for (int x = left; x < right && x < fb_width; x++) {
             if (x < 0) continue;
-            fb[y * (fb_pitch / 4) + x] = color;
+            fb[y * (fb_pitch / 4) + x] = Appearance_IsMonochrome() ? Appearance_MonoPixel(color, x, y) : color;
         }
     }
 }

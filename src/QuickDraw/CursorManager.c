@@ -242,7 +242,8 @@ static void CursorManager_UseWatchColor(int frame) {
 
 /* The colour image of the current cursor, or NULL to draw the 1-bit cursor. */
 const uint32_t* CursorManager_GetCurrentColorImage(void) {
-    return gCursorState.hasColor ? gCursorState.colorImage : NULL;
+    extern Boolean Appearance_IsMonochrome(void);   /* kernel service: monochrome draws the CURS */
+    return (gCursorState.hasColor && !Appearance_IsMonochrome()) ? gCursorState.colorImage : NULL;
 }
 
 /* The spin animation is the authentic watch frames, in order. */

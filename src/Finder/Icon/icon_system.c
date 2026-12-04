@@ -82,32 +82,32 @@ static const uint8_t gTrashFullImg32[128] = {
 /* Volumes: the LazarusOS hard disk (a drive enclosure with two green activity
  * lights), generated from resources/icons/hard_disk.svg. */
 static IconFamily gVolumeIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gHardDisk32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gHardDisk16_ARGB},
+    .large = {32, 32, kIconColor32, gHardDisk32_ARGB_mask1, gHardDisk32_ARGB_img1, gHardDisk32_ARGB},
+    .small = {16, 16, kIconColor32, gHardDisk16_ARGB_mask1, gHardDisk16_ARGB_img1, gHardDisk16_ARGB},
     .hasSmall = true
 };
 
 static IconFamily gSystemFolderIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gSysFolder32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gSysFolder16_ARGB},
+    .large = {32, 32, kIconColor32, gSysFolder32_ARGB_mask1, gSysFolder32_ARGB_img1, gSysFolder32_ARGB},
+    .small = {16, 16, kIconColor32, gSysFolder16_ARGB_mask1, gSysFolder16_ARGB_img1, gSysFolder16_ARGB},
     .hasSmall = true
 };
 
 static IconFamily gSystemFileIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gSysFile32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gSysFile16_ARGB},
+    .large = {32, 32, kIconColor32, gSysFile32_ARGB_mask1, gSysFile32_ARGB_img1, gSysFile32_ARGB},
+    .small = {16, 16, kIconColor32, gSysFile16_ARGB_mask1, gSysFile16_ARGB_img1, gSysFile16_ARGB},
     .hasSmall = true
 };
 
 static IconFamily gFolderIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gFolder32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gFolder16_ARGB},
+    .large = {32, 32, kIconColor32, gFolder32_ARGB_mask1, gFolder32_ARGB_img1, gFolder32_ARGB},
+    .small = {16, 16, kIconColor32, gFolder16_ARGB_mask1, gFolder16_ARGB_img1, gFolder16_ARGB},
     .hasSmall = true
 };
 
 static IconFamily gDocIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gDoc32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gDoc16_ARGB},
+    .large = {32, 32, kIconColor32, gDoc32_ARGB_mask1, gDoc32_ARGB_img1, gDoc32_ARGB},
+    .small = {16, 16, kIconColor32, gDoc16_ARGB_mask1, gDoc16_ARGB_img1, gDoc16_ARGB},
     .hasSmall = true
 };
 
@@ -240,8 +240,8 @@ static IconFamily gBatteryFullIF = {
 
 
 static IconFamily gHardDiskIF = {
-    .large = {32, 32, kIconColor32, NULL, NULL, gHardDisk32_ARGB},
-    .small = {16, 16, kIconColor32, NULL, NULL, gHardDisk16_ARGB},
+    .large = {32, 32, kIconColor32, gHardDisk32_ARGB_mask1, gHardDisk32_ARGB_img1, gHardDisk32_ARGB},
+    .small = {16, 16, kIconColor32, gHardDisk16_ARGB_mask1, gHardDisk16_ARGB_img1, gHardDisk16_ARGB},
     .hasSmall = true
 };
 
