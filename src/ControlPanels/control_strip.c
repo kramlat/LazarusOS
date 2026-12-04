@@ -80,6 +80,14 @@ static void repaint_under(const Rect* r) {
     extern RgnHandle NewRgn(void);
     extern void RectRgn(RgnHandle, const Rect*);
     extern void DisposeRgn(RgnHandle);
+    extern void DrawDesktop(void);
+    /* The desktop first - its pattern and icons, clipped to the rectangle - since PaintBehind paints
+     * windows and leaves uncovered desktop white; then every window that reaches the rectangle. */
+    GrafPtr keep; GetPort(&keep); QD_SetScreenPort();
+    ClipRect(r);
+    DrawDesktop();
+    ClipRect(&qd.screenBits.bounds);
+    SetPort(keep);
     RgnHandle rgn = NewRgn();
     if (!rgn) return;
     RectRgn(rgn, r);

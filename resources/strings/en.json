@@ -18,7 +18,7 @@
       "id": 129,
       "name": "FinderAppleMenu",
       "data": { "strings": [
-        "About This Macintosh",
+        "About This Computer",
         "Control Panels>",
         "Notepad"
       ]}
@@ -119,7 +119,7 @@
       "id": 140,
       "name": "FinderAbout",
       "data": { "strings": [
-        "About This Macintosh",
+        "About This Computer",
         "Built-in Memory",
         "Largest Unused Block",
         "System Software",

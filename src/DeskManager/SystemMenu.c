@@ -432,12 +432,12 @@ static void SystemMenu_UpdatePlatformMenu(void)
  */
 static void SystemMenu_AddBuiltinItems(void)
 {
-    /* Add "About This Macintosh" item */
+    /* Add "About This Computer" item */
     MenuItem *aboutItem = SystemMenu_AllocateItem();
     if (aboutItem) {
         aboutItem->itemID = ABOUT_ITEM_ID;
         aboutItem->type = MENU_ITEM_ABOUT;
-        strncpy(aboutItem->text, "About This Macintosh", sizeof(aboutItem->text) - 1);
+        strncpy(aboutItem->text, "About This Computer", sizeof(aboutItem->text) - 1);
         aboutItem->text[sizeof(aboutItem->text) - 1] = '\0';
         aboutItem->enabled = true;
         SystemMenu_AddItem(aboutItem);

@@ -5,6 +5,7 @@
  * and bar graph, matching classic Mac OS System 7.1 behavior.
  */
 
+#include "Appearance/Appearance.h"
 #include "SystemTypes.h"
 #include <string.h>
 #include "System71StdLib.h"
@@ -651,7 +652,16 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     bar.right = box.right - 30;
     bar.top   = box.top + 80;           /* looks right under three lines */
     bar.bottom= bar.top + 12;
-    FrameRect(&bar);
+    /* the boot sequence's progress bar: a black track in a thin bevel (dark top and left, light bottom and
+     * right), filled with lavender - memory in use from the left. Unused memory is the empty black. */
+    {
+        Rect e;
+        SetRect(&e, bar.left, bar.top, bar.right, bar.top + 1);        Appearance_PaintRectRGB(&e, 0xFF4A4A4Au);
+        SetRect(&e, bar.left, bar.top, bar.left + 1, bar.bottom);      Appearance_PaintRectRGB(&e, 0xFF4A4A4Au);
+        SetRect(&e, bar.left, bar.bottom - 1, bar.right, bar.bottom);  Appearance_PaintRectRGB(&e, 0xFFE8E8E8u);
+        SetRect(&e, bar.right - 1, bar.top, bar.right, bar.bottom);    Appearance_PaintRectRGB(&e, 0xFFE8E8E8u);
+        SetRect(&e, bar.left + 1, bar.top + 1, bar.right - 1, bar.bottom - 1); Appearance_PaintRectRGB(&e, 0xFF000000u);
+    }
 
     /* Compute widths (clamped) */
     UInt32 totalKB = mem.totalRAM >> 10;
@@ -668,30 +678,24 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     wApp   = (short)((appKB   * wTotal) / totalKB);
     wCac   = (short)((cacheKB * wTotal) / totalKB);
 
-    /* Segment rects */
+    /* Segments, inside the track: System the deepest lavender, Applications the boot bar's, cache the lightest */
     seg = bar;
-
-    /* System */
+    seg.top += 2; seg.bottom -= 2; seg.left += 2;
+    short innerRight = bar.right - 2;
     seg.right = seg.left + wSys;
-    PenPat(&qd.dkGray);
-    PaintRect(&seg);
-
-    /* Applications */
-    seg.left  = seg.right;
+    if (seg.right > innerRight) seg.right = innerRight;
+    if (seg.right > seg.left) Appearance_PaintRectRGB(&seg, 0xFF6F6BB8u);
+    seg.left = seg.right;
     seg.right = seg.left + wApp;
-    PenPat(&qd.gray);
-    PaintRect(&seg);
-
-    /* Disk Cache (optional, draw only if >0) */
+    if (seg.right > innerRight) seg.right = innerRight;
+    if (seg.right > seg.left) { Appearance_PaintRectRGB(&seg, 0xFF9D99D6u); Rect hl = seg; hl.bottom = hl.top + 1; Appearance_PaintRectRGB(&hl, 0xFFC4C1EAu); }
     if (wCac > 0) {
-        seg.left  = seg.right;
+        seg.left = seg.right;
         seg.right = seg.left + wCac;
-        PenPat(&qd.ltGray);
-        PaintRect(&seg);
+        if (seg.right > innerRight) seg.right = innerRight;
+        if (seg.right > seg.left) Appearance_PaintRectRGB(&seg, 0xFFB8B5E4u);
     }
-
-    /* Unused stays white - no fill needed; reframe to restore crisp outline */
-    FrameRect(&bar);
+    ForeColor(33);   /* black */
 
     /* Labels below bar */
     TextFont(3);

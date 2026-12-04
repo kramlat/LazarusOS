@@ -414,8 +414,8 @@ static void HandleAppleMenu(short item)
         return;
     }
 
-    if (strcmp(itemName, "About This Macintosh") == 0) {
-        MENU_LOG_DEBUG("About This Macintosh...\n");
+    if (strcmp(itemName, "About This Computer") == 0) {
+        MENU_LOG_DEBUG("About This Computer...\n");
         extern void AboutWindow_ShowOrToggle(void);
         AboutWindow_ShowOrToggle();
         return;
