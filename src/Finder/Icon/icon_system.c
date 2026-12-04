@@ -162,6 +162,12 @@ static IconFamily gSystemFolderIF = {
     .hasSmall = true
 };
 
+static IconFamily gSystemFileIF = {
+    .large = {32, 32, kIconColor32, NULL, NULL, gSysFile32_ARGB},
+    .small = {16, 16, kIconColor32, NULL, NULL, gSysFile16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gFolderIF = {
     .large = {32, 32, kIconColor32, NULL, NULL, gFolder32_ARGB},
     .small = {16, 16, kIconColor32, NULL, NULL, gFolder16_ARGB},
@@ -329,6 +335,7 @@ static IconFamily gHardDiskIF = {
 /* Public API */
 const IconFamily* IconSys_DefaultFolder(void) { return &gFolderIF; }
 const IconFamily* IconSys_SystemFolder(void)  { return &gSystemFolderIF; }
+const IconFamily* IconSys_SystemFile(void)    { return &gSystemFileIF; }
 const IconFamily* IconSys_DefaultVolume(void) { return &gVolumeIF; }
 const IconFamily* IconSys_DefaultDoc(void)    { return &gDocIF; }
 const IconFamily* IconSys_TrashEmpty(void)    { return &gTrashEmptyIF; }

@@ -198,6 +198,14 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         return true;
     }
 
+    /* The System file ('zsys') is the suitcase. It has to come before the type and
+     * creator lookup, which maps creator 'MACS' to the Finder's icon. */
+    if (fk->type == 'zsys') {
+        out->fam = IconSys_SystemFile();
+        out->selected = false;
+        return true;
+    }
+
     /* 3) Bundles: BNDL/FREF by creator/type. Only files reach this now. */
     int16_t iconID = 0;
     if (IconRes_MapTypeCreatorToIcon(fk->type, fk->creator, &iconID)) {

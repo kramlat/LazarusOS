@@ -6,6 +6,7 @@
 /* Get default icon families */
 const IconFamily* IconSys_DefaultFolder(void);
 const IconFamily* IconSys_SystemFolder(void);
+const IconFamily* IconSys_SystemFile(void);   /* the System file: a suitcase with the sun */
 const IconFamily* IconSys_DefaultVolume(void);
 const IconFamily* IconSys_DefaultDoc(void);
 
