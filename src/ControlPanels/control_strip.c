@@ -531,6 +531,8 @@ static void panel_draw(void) {
     MoveTo(16, 144); DrawText("Modules live in the Control Strip Modules folder.", 0, 49);
 }
 
+WindowPtr ControlStripPanel_GetWindow(void) { return g_panel; }
+
 void ControlStripPanel_Open(void) {
     if (g_panel) { SelectWindow(g_panel); return; }
     Rect b; SetRect(&b, 140, 90, 140 + PW, 90 + PH);

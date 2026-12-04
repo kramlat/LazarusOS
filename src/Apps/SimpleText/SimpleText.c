@@ -520,6 +520,10 @@ Boolean SimpleText_IsRunning(void) {
 /*
  * SimpleText_Launch - Launch SimpleText application
  */
+/* For the Application menu: is SimpleText running, does a window belong to it, and bring it forward. */
+Boolean SimpleText_OwnsWindow(WindowPtr w) { for (STDocument* d = g_ST.firstDoc; d; d = d->next) if (d->window == w) return true; return false; }
+void SimpleText_BringToFront(void) { STDocument* d = g_ST.activeDoc ? g_ST.activeDoc : g_ST.firstDoc; if (d && d->window) SelectWindow(d->window); }
+
 void SimpleText_Launch(void) {
     if (!g_ST.running) {
         SimpleText_Init();

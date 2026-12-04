@@ -1,0 +1,114 @@
+/* app_list.c - running applications for the Application menu (see app_list.h). */
+#define _FILE_DEFINED
+#include <string.h>
+#include "SystemTypes.h"
+#include "System71StdLib.h"
+#include "Finder/app_list.h"
+#include "ControlPanels/DesktopPatterns.h"
+#include "MenuManager/MenuManager.h"
+#include "WindowManager/WindowManager.h"
+
+#define kAppMenuID ((short)0xBF97)
+#define MAX_APPS 16
+static const AppListEntry* g_apps[MAX_APPS];
+static int g_count;
+
+extern short CountMenuItems(MenuHandle);
+extern WindowPtr FrontWindow(void);
+extern Boolean IsFolderWindow(WindowPtr w);
+extern void MenuAppIcon_SetName(const char* name);
+extern void DrawMenuBar(void);
+extern uint32_t TickCount(void);
+
+void AppList_Register(const AppListEntry* e) { if (e && g_count < MAX_APPS) g_apps[g_count++] = e; }
+
+/* ---- the Finder ---- */
+static Boolean finder_owns(WindowPtr w) { return w && IsFolderWindow(w); }
+static void finder_activate(void) { WindowPtr f = FrontWindow(); if (f && IsFolderWindow(f)) return; /* already forward */ }
+static const AppListEntry kFinder = { "Finder", 0x464E4452u /* 'FNDR' */, 0, finder_owns, finder_activate };
+
+/* ---- Desktop Patterns and the Control Strip panel: APPC, so they are processes ---- */
+static Boolean dp_open(void) { return DesktopPatterns_GetWindow() != NULL; }
+static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow(); }
+static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
+static const AppListEntry kDesktopPatterns = { "Desktop Patterns", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate };
+
+extern WindowPtr ControlStripPanel_GetWindow(void);
+static Boolean cs_open(void) { return ControlStripPanel_GetWindow() != NULL; }
+static Boolean cs_owns(WindowPtr w) { return w && w == ControlStripPanel_GetWindow(); }
+static void cs_activate(void) { WindowPtr w = ControlStripPanel_GetWindow(); if (w) SelectWindow(w); }
+static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_open, cs_owns, cs_activate };
+
+/* ---- the applications ---- */
+extern Boolean SimpleText_IsRunning(void);
+extern Boolean SimpleText_OwnsWindow(WindowPtr w);
+extern void SimpleText_BringToFront(void);
+static const AppListEntry kSimpleText = { "SimpleText", 0x4150504Cu /* 'APPL' */, SimpleText_IsRunning, SimpleText_OwnsWindow, SimpleText_BringToFront };
+
+extern Boolean MacPaint_IsRunning(void);
+extern WindowPtr gPaintWindow;
+static Boolean mp_owns(WindowPtr w) { return w && w == gPaintWindow; }
+static void mp_activate(void) { if (gPaintWindow) SelectWindow(gPaintWindow); }
+static const AppListEntry kMacPaint = { "MacPaint", 0x4150504Cu, MacPaint_IsRunning, mp_owns, mp_activate };
+
+extern WindowPtr TextEdit_GetAppWindow(void);
+static Boolean te_open(void) { return TextEdit_GetAppWindow() != NULL; }
+static Boolean te_owns(WindowPtr w) { return w && w == TextEdit_GetAppWindow(); }
+static void te_activate(void) { WindowPtr w = TextEdit_GetAppWindow(); if (w) SelectWindow(w); }
+static const AppListEntry kTextEdit = { "TextEdit", 0x4150504Cu, te_open, te_owns, te_activate };
+
+void AppList_Init(void) {
+    if (g_count) return;
+    AppList_Register(&kFinder);
+    AppList_Register(&kSimpleText); AppList_Register(&kMacPaint); AppList_Register(&kTextEdit);
+    AppList_Register(&kDesktopPatterns); AppList_Register(&kControlStrip);
+}
+
+static int open_entries(const AppListEntry** out) {
+    int n = 0;
+    for (int i = 0; i < g_count; i++) if (!g_apps[i]->isOpen || g_apps[i]->isOpen()) out[n++] = g_apps[i];
+    return n;
+}
+
+/* Items: 1 Hide Others, 2 Show All, 3 a rule, then one item per running application. */
+void AppList_UpdateMenu(void) {
+    AppList_Init();
+    MenuHandle m = GetMenuHandle(kAppMenuID);
+    if (!m) return;
+    while (CountMenuItems(m) > 3) DeleteMenuItem(m, 4);
+    const AppListEntry* open[MAX_APPS]; int n = open_entries(open);
+    const char* front = AppList_FrontmostName();
+    for (int i = 0; i < n; i++) {
+        Str255 ps; size_t len = strlen(open[i]->name); ps[0] = (unsigned char)len; memcpy(&ps[1], open[i]->name, len);
+        AppendMenu(m, ps);
+        /* AppendMenu parses metacharacters; set the text again verbatim */
+        SetMenuItemText(m, (short)(4 + i), ps);
+        CheckItem(m, (short)(4 + i), front && strcmp(front, open[i]->name) == 0);
+    }
+}
+
+void AppList_Choose(short item) {
+    AppList_Init();
+    if (item < 4) return;                                   /* Hide Others / Show All: not yet */
+    const AppListEntry* open[MAX_APPS]; int n = open_entries(open);
+    int idx = item - 4;
+    if (idx >= 0 && idx < n && open[idx]->activate) open[idx]->activate();
+}
+
+const char* AppList_FrontmostName(void) {
+    AppList_Init();
+    WindowPtr w = FrontWindow();
+    if (w) for (int i = g_count - 1; i >= 0; i--) {
+        if (g_apps[i]->ownsWindow && g_apps[i]->ownsWindow(w) && (!g_apps[i]->isOpen || g_apps[i]->isOpen())) return g_apps[i]->name;
+    }
+    return "Finder";
+}
+
+void AppList_Tick(void) {
+    static uint32_t last; static const char* shown;
+    uint32_t now = TickCount();
+    if (now - last < 10) return;
+    last = now;
+    const char* f = AppList_FrontmostName();
+    if (f != shown && (!shown || strcmp(shown, f) != 0)) { shown = f; MenuAppIcon_SetName(f); DrawMenuBar(); }
+}

@@ -186,6 +186,8 @@ C_SOURCES_FINDER = \
     src/Finder/font_suitcase.c \
     src/Finder/finder_labels.c \
     src/Finder/finder_confirm.c \
+    src/Finder/app_list.c \
+    src/Finder/launch_anim.c \
     src/Finder/AboutThisMac.c \
     src/Finder/GetInfo.c \
     src/Finder/Find.c

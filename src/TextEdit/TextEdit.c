@@ -693,6 +693,7 @@ static OSErr TE_GrowTextBuffer(TEHandle hTE, SInt32 newSize) {
 static Boolean g_textEditRunning = FALSE;
 static TEHandle g_appTE = NULL;
 static WindowPtr g_textEditWindow = NULL;
+WindowPtr TextEdit_GetAppWindow(void) { return g_textEditWindow; }   /* for the Application menu */
 
 /*
  * TextEdit_InitApp - Initialize TextEdit as an application

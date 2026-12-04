@@ -6,6 +6,7 @@
  */
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
+#include "Finder/launch_anim.h"
 #include "Finder/finder_confirm.h"
 #include "Finder/FinderLabels.h"
 #include "ControlPanels/CdevRegistry.h"
@@ -3054,7 +3055,22 @@ void FolderWindow_DeleteSelected(WindowPtr w) {
  * an alias needed a third, which is what made extracting it worth doing:
  * an alias opens its target's name and type, not its own.
  */
-static void FolderWindow_OpenFileNamed(FolderWindowState* state,
+static void FolderWindow_OpenFileNamedInner(FolderWindowState* state, const char* itemName, uint32_t itemType);
+
+/* Opening a file: an application (APPL) or an application control panel (APPC) is spawned as a process, with
+ * the launch animation; a cdev is not a process and just opens. The Finder's built-in panels that are listed
+ * as APPL with the 'cdev' creator are control panels too. */
+static void FolderWindow_OpenFileNamed(FolderWindowState* state, const char* itemName, uint32_t itemType)
+{
+    static const char* kPanelNames[] = { "Date & Time", "Sound", "Mouse", "Keyboard" };
+    Boolean process = (itemType == 'APPC' || itemType == 'APPL');
+    if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) process = false;
+    if (process) LaunchAnim_Begin(LaunchAnim_LastIconRect(), itemName);
+    FolderWindow_OpenFileNamedInner(state, itemName, itemType);
+    if (process) LaunchAnim_End();
+}
+
+static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
                                        const char* itemName, uint32_t itemType)
 {
     /* Document/app: check if it's a text file */
@@ -3264,6 +3280,16 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
         return;
     }
 
+    /* where the animation starts: this icon's rectangle on the screen */
+    for (short i = 0; i < state->itemCount; i++) {
+        if (state->items[i].fileID == itemID) {
+            Rect r; short l = (short)(state->items[i].position.h + w->port.portBits.bounds.left - w->port.portRect.left);
+            short t = (short)(state->items[i].position.v + w->port.portBits.bounds.top - w->port.portRect.top);
+            SetRect(&r, l, t, (short)(l + 32), (short)(t + 32));
+            LaunchAnim_NoteIconRect(&r);
+            break;
+        }
+    }
     FolderWindow_OpenFileNamed(state, itemName, itemType);
 }
 

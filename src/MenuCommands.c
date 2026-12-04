@@ -162,6 +162,12 @@ void DoMenuCommand(short menuID, short item)
             HandleSpecialMenu(item);
             break;
 
+        case (short)0xBF97: {   /* the Application menu: switch to the application chosen */
+            extern void AppList_Choose(short item);
+            AppList_Choose(item);
+            break;
+        }
+
         case 134:  /* Control Panels submenu */
             HandleControlPanelsMenu(item);
             break;
@@ -192,6 +198,7 @@ void DoMenuCommand(short menuID, short item)
  * This is the standard System 7 menu adjustment pattern.
  */
 void Finder_AdjustMenus(void) {
+    { extern void AppList_UpdateMenu(void); AppList_UpdateMenu(); }   /* the Application menu lists what is running */
     extern WindowPtr FrontWindow(void);
     extern Boolean IsFolderWindow(WindowPtr w);
     extern MenuHandle GetMenuHandle(short menuID);
