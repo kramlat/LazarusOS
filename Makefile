@@ -545,7 +545,6 @@ C_SOURCES = \
     $(C_SOURCES_SEGMENT_LOADER) \
     $(C_SOURCES_TEXTEDIT) \
     $(C_SOURCES_WINDOW_MANAGER) \
-    $(C_SOURCES_TIME_MANAGER) \
     $(C_SOURCES_APPS) \
     $(C_SOURCES_STARTUP) \
     $(C_SOURCES_PLATFORM)
@@ -566,6 +565,7 @@ else
 endif
 ifneq ($(PLATFORM),x86_64)
     C_SOURCES += $(C_SOURCES_MEMORY)
+    C_SOURCES += $(C_SOURCES_TIME_MANAGER)   # on x86_64 the Time Manager is in the ROM
 endif
 C_SOURCES += $(C_SOURCES_COLORMANAGER)
 
@@ -672,7 +672,10 @@ ifeq ($(ENABLE_LIST),1)
     endif
 endif
 
-C_SOURCES += $(C_SOURCES_EXTENSIONS)
+# On x86_64 the Extension Manager is in the Toolbox ROM, not the kernel.
+ifneq ($(PLATFORM),x86_64)
+    C_SOURCES += $(C_SOURCES_EXTENSIONS)
+endif
 CFLAGS += -DENABLE_EXTENSIONS=1
 
 C_SOURCES += $(C_SOURCES_SPEECH)
@@ -1181,7 +1184,9 @@ build-configurations:
 # ---- Toolbox ROM (x86_64): managers built as a flat image embedded in the EFI loader ----
 # patterns_rsrc.c is the shipped pattern resources: resource data belongs in the ROM.
 # (The kernel keeps its own copy for simple_resource_manager.c.)
-ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
+ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
+              $(C_SOURCES_TIME_MANAGER) $(C_SOURCES_EXTENSIONS) \
+              src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
 

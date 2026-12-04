@@ -44,6 +44,8 @@ OSErr FSSetFPos(FileRefNum r, UInt16 m, SInt32 o)            { return g_host->FS
 extern void* memmove(void*, const void*, size_t);
 void BlockMove(const void* src, void* dst, long n)           { if (n > 0) memmove(dst, src, (size_t)n); }
 
+void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc) { g_host->RegisterControlType(procID, defProc); }
+
 uint32_t g_total_memory_kb;       /* set by the kernel before InitMemoryManager */
 
 static void rom_init(const RomHost *host) { g_host = host; }

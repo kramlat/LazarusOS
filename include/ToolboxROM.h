@@ -23,6 +23,15 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "ResourceMgr/ResourceMgr.h"
 #include "Gestalt/Gestalt.h"
+#include "TimeManager/TimeManager.h"
+#include "TimeManager/MicrosecondTimer.h"
+#include "ExtensionManager/ExtensionManager.h"
+#include "ExtensionManager/CDEFLoader.h"
+#include "ExtensionManager/ControlPanelManager.h"
+#include "ExtensionManager/DefLoader.h"
+#include "ExtensionManager/DRVRLoader.h"
+#include "ExtensionManager/FKEYLoader.h"
+#include "ControlManager/ControlManager.h"
 
 /* Declared only in ResourceManager.h, whose other prototypes disagree with
  * ResourceMgr.h; restated here so the ROM table sees them. */
@@ -30,6 +39,7 @@ SInt16 OpenResFile(ConstStr255Param fileName);
 SInt16 OpenResMemory(const unsigned char* data, UInt32 size);
 void   CloseResMemory(SInt16 refNum);
 void   GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
+UInt32 TickCount(void);                 /* the Time Manager owns it; event_manager.h also declares it */
 void   Gestalt_SetInitBit(int bit);     /* not in Gestalt.h; callers declare it themselves */
 
 #define TOOLBOX_ROM_MAGIC     0x4D525A4Cu          /* 'LZRM' little-endian */
@@ -55,6 +65,8 @@ typedef struct RomHost {
     OSErr  (*FSOpenRF)(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
     OSErr  (*FSRead)(FileRefNum refNum, UInt32* count, void* buffer);
     OSErr  (*FSSetFPos)(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
+    /* Control Manager: extensions register control definitions with it. */
+    void   (*RegisterControlType)(SInt16 procID, ControlDefProcPtr defProc);
 } RomHost;
 
 /* X(return type, name, (parameters), (arguments)) */
@@ -109,7 +121,32 @@ typedef struct RomHost {
     X(OSErr,  Gestalt_Init,        (void),                                   ()) \
     X(void,   Gestalt_SetInitBit,  (int bit),                                (bit)) \
     X(OSErr,  GetSysEnv,           (short versionRequested, SysEnvRec* answer), (versionRequested, answer)) \
-    X(OSErr,  NewGestalt,          (OSType selector, GestaltProc proc),      (selector, proc))
+    X(OSErr,  NewGestalt,          (OSType selector, GestaltProc proc),      (selector, proc)) \
+    /* Time Manager */ \
+    X(OSErr,  InitTimeManager,     (void),                                   ()) \
+    X(OSErr,  InsTime,             (TMTask* task),                           (task)) \
+    X(OSErr,  RmvTime,             (TMTask* task),                           (task)) \
+    X(OSErr,  PrimeTime,           (TMTask* task, UInt32 microseconds),      (task, microseconds)) \
+    X(OSErr,  CancelTime,          (TMTask* task),                           (task)) \
+    X(OSErr,  MicrosecondDelay,    (UInt32 microseconds),                    (microseconds)) \
+    X(UInt32, TickCount,           (void),                                   ()) \
+    X(void,   TimeManager_DrainDeferred, (UInt32 maxTasks, UInt32 maxMicros), (maxTasks, maxMicros)) \
+    X(void,   TimeManager_TimerISR, (void),                                  ()) \
+    /* Extension Manager and its loaders */ \
+    X(OSErr,  ExtensionManager_Initialize,       (void),                     ()) \
+    X(OSErr,  ExtensionManager_LoadAllExtensions, (void),                    ()) \
+    X(SInt16, ExtensionManager_ScanForExtensions, (Boolean rescan),          (rescan)) \
+    X(SInt16, ExtensionManager_GetActiveCount,   (void),                     ()) \
+    X(OSErr,  CDEFLoader_Initialize,             (void),                     ()) \
+    X(SInt16, CDEFLoader_LoadAllCDEFs,           (void),                     ()) \
+    X(OSErr,  ControlPanelManager_Initialize,    (void),                     ()) \
+    X(SInt16, ControlPanelManager_ScanForControlPanels, (Boolean rescan),    (rescan)) \
+    X(OSErr,  DefLoader_Initialize,              (void),                     ()) \
+    X(SInt16, DefLoader_LoadAllDefinitions,      (ResType defType),          (defType)) \
+    X(OSErr,  DRVRLoader_Initialize,             (void),                     ()) \
+    X(SInt16, DRVRLoader_LoadAllDrivers,         (void),                     ()) \
+    X(OSErr,  FKEYLoader_Initialize,             (void),                     ()) \
+    X(SInt16, FKEYLoader_LoadAllFKEYs,           (void),                     ())
 
 typedef struct ToolboxROM {
     uint32_t magic;

@@ -19,6 +19,7 @@ extern OSErr FSClose(FileRefNum refNum);
 extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
 extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
 extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
+extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
 
 static const ToolboxROM *g_rom;
 
@@ -37,6 +38,7 @@ static const RomHost g_host = {
     .LMGetApplZone = LMGetApplZone, .LMGetMemTop = LMGetMemTop, .LMGetSysZone = LMGetSysZone,
     .LMSetApplZone = LMSetApplZone, .LMSetMemTop = LMSetMemTop, .LMSetSysZone = LMSetSysZone,
     .FSClose = FSClose, .FSOpenRF = FSOpenRF, .FSRead = FSRead, .FSSetFPos = FSSetFPos,
+    .RegisterControlType = RegisterControlType,
 };
 
 /* Called first thing from boot_main, before anything can allocate. */
