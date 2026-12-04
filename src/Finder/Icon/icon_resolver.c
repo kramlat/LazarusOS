@@ -195,6 +195,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     if (fk->isFolder) {
         out->fam = fk->isSystemFolder ? IconSys_SystemFolder()
                  : fk->isFontsFolder  ? IconSys_FontsFolder()
+                 : fk->isControlPanelsFolder ? IconSys_ControlPanelsFolder()
                  : fk->isAppleMenuFolder ? IconSys_AppleMenuFolder() : IconSys_DefaultFolder();
         out->selected = false;
         return true;

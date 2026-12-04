@@ -9,6 +9,7 @@ const IconFamily* IconSys_SystemFolder(void);
 const IconFamily* IconSys_FontsFolder(void);    /* the Fonts folder: ABC on a folder */
 const IconFamily* IconSys_FontLwfn(void);       /* a PostScript font file: type 'LWFN' */
 const IconFamily* IconSys_AppleMenuFolder(void); /* the Apple Menu Items folder: sun on a menu panel */
+const IconFamily* IconSys_ControlPanelsFolder(void);   /* the Control Panels folder: a slider on a folder */
 const IconFamily* IconSys_ControlPanel(void);   /* default for cdev / APPC when the creator is not known */
 const IconFamily* IconSys_FontFile(void);       /* one font inside a suitcase: type 'tfil' */
 const IconFamily* IconSys_FontSuitcase(void);   /* a font suitcase: type 'FFIL' */

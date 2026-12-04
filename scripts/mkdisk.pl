@@ -25,6 +25,11 @@ run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).
 if (@forks) {
     open my $sf, '>', "$t/vol/System Folder/System" or die; close $sf;     # empty data fork
+    # sysv 0: u16 version (0x0760), Pascal build string, 'LZ64' (a LazarusOS x86_64 System);
+    # boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name.
+    open my $sv, '>:raw', "$t/sysv.bin" or die; print $sv pack('n C/a* a4', 0x0760, 'LazarusOS 0.1 (x86_64)', 'LZ64'); close $sv;
+    open my $bt, '>:raw', "$t/boot.bin" or die; print $bt pack('nnN C/a* C/a*', 1, 0, 0xFFFFFF, 'Lazarus Kernel', 'Toolbox ROM'); close $bt;
+    push @forks, "r:sysv:0:System Version:$t/sysv.bin", "r:boot:1:Boot:$t/boot.bin";
     # arguments "r:TYPE:ID:NAME:FILE" add one resource; anything else is a fork to import
     run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { /^r:(.*)$/ ? "-r '$1'" : "-i $_" } @forks) . " >/dev/null");
 }

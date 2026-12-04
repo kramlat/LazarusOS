@@ -150,6 +150,10 @@ emit_mono() {
   echo
   emit_svg gControlPanel16_ARGB 16 resources/icons/control_panel.svg 4
   echo
+  emit_svg gControlPanelsFolder32_ARGB 32 resources/icons/control_panels_folder.svg 15
+  echo
+  emit_svg gControlPanelsFolder16_ARGB 16 resources/icons/control_panels_folder.svg 30
+  echo
   emit_svg gFontSuitcase32_ARGB 32 resources/icons/font_suitcase.svg 3
   echo
   emit_svg gFontSuitcase16_ARGB 16 resources/icons/font_suitcase.svg 4

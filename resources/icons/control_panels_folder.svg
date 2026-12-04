@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="517" height="462" viewBox="-16 -16 517 462">
+  <!-- The Control Panels folder: the folder icon with the control-panel slider on its face (outline
+       widths use the token 2 so scripts/gen_folder_icon.sh can scale them per icon size). -->
+  <path d="M30 4 H192 Q205 4 215 14 L262 60 Q270 66 282 66 H440 Q480 68 482 110 V110 H4 V40 Q4 4 30 4 Z"
+        fill="#00B0D6" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M4 110 H482 V395 Q482 418 458 418 H28 Q4 418 4 395 Z"
+        fill="#66E3FF" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="108" y="252" width="278" height="26" rx="13" fill="#6A6A6A" stroke="#4A4A4A" stroke-width="9"/>
+  <rect x="168" y="209" width="64" height="110" rx="14" fill="#DD55FF" stroke="#4A4A4A" stroke-width="10"/>
+</svg>

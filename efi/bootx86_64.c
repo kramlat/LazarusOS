@@ -125,6 +125,10 @@ typedef struct EFI_BLOCK_IO {
     EFI_STATUS (EFIAPI *ReadBlocks)(struct EFI_BLOCK_IO *, uint32_t mediaId, uint64_t lba, UINTN size, void *buf);
 } EFI_BLOCK_IO;
 
+#ifndef LZ_GOP_W
+#define LZ_GOP_W 1024              /* preferred video mode; override with -DLZ_GOP_W=.. -DLZ_GOP_H=.. */
+#define LZ_GOP_H 768
+#endif
 #define AllocateMaxAddress 1
 #define AllocateAddress    2
 #define EfiLoaderData      2
@@ -252,6 +256,33 @@ static void dump_free(void) {
     }
 }
 
+/* ---- reading the System file's resource fork (the classic format) ---- */
+static uint32_t rf32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static uint16_t rf16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+
+/* Finds resource (type, id) in a resource fork; returns its data and length, or 0. */
+static const uint8_t *rf_find(const uint8_t *f, uint64_t n, uint32_t type, int16_t id, uint32_t *len) {
+    if (n < 256) return 0;
+    uint32_t dOff = rf32(f), mOff = rf32(f + 4), mLen = rf32(f + 12);
+    if ((uint64_t)mOff + mLen > n || mLen < 30) return 0;
+    const uint8_t *m = f + mOff, *t = m + rf16(m + 24);
+    int nt = (int16_t)rf16(t) + 1;
+    for (int i = 0; i < nt; i++) {
+        const uint8_t *te = t + 2 + 8 * i;
+        if (rf32(te) != type) continue;
+        int cnt = rf16(te + 4) + 1;
+        for (int j = 0; j < cnt; j++) {
+            const uint8_t *re = t + rf16(te + 6) + 12 * j;
+            if ((int16_t)rf16(re) != id) continue;
+            uint32_t off = rf32(re + 4) & 0xFFFFFF;
+            if ((uint64_t)dOff + off + 4 > n) return 0;
+            *len = rf32(f + dOff + off);
+            return f + dOff + off + 4;
+        }
+    }
+    return 0;
+}
+
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 {
     ST = st_;
@@ -273,10 +304,46 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     say("HFS+ volume \""); say(vroot.name); say("\", blessed System Folder CNID "); say_hex(blessed); say("\n");
     if (!blessed) die("the HFS+ volume has no blessed System Folder", 0);
 
+    /* 1b. The System file: a suitcase whose resource fork is the System resource file. Its 'sysv'
+     * resource says which system this is, and its 'boot' resource names the kernel and the ROM. */
+    uint64_t sysfork_addr = 0, sysfork_size = 0;
+    char kernel_name[64] = "Lazarus Kernel", rom_name[64] = "Toolbox ROM";
+    {
+        HPEntry se;
+        if (HP_LookupChild(&g_vol, blessed, "System", &se) && !se.isFolder && se.rsrcFork.logicalSize > 0) {
+            uint64_t sz = se.rsrcFork.logicalSize;
+            uint64_t a = 0xFFFFFFFFULL;
+            if ((st = BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)))
+                die("no memory for the System resource fork", st);
+            if (HP_ReadFork(&g_vol, &se, true, 0, (void *)a, sz) != (int64_t)sz) die("cannot read the System resource fork", 0);
+            sysfork_addr = a; sysfork_size = sz;
+            say("System resource fork: "); say_hex(sz); say(" bytes\n");
+
+            /* sysv 0: u16 version, Pascal build string, then 'LZ64' for a LazarusOS x86_64 System */
+            uint32_t vl; const uint8_t *sv = rf_find((const uint8_t *)a, sz, 0x73797376u /* 'sysv' */, 0, &vl);
+            if (!sv || vl < 3 || (uint32_t)(3 + sv[2]) + 4 > vl || rf32(sv + 3 + sv[2]) != 0x4C5A3634u /* 'LZ64' */)
+                die("the System file is not a LazarusOS System (no 'LZ64' sysv resource)", 0);
+            say("System version: "); { char b2[40]; uint32_t k = sv[2] < 39 ? sv[2] : 39; memcpy(b2, sv + 3, k); b2[k] = 0; say(b2); } say("\n");
+
+            /* boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name */
+            uint32_t bl; const uint8_t *bt = rf_find((const uint8_t *)a, sz, 0x626F6F74u /* 'boot' */, 1, &bl);
+            if (bt && bl > 9 && rf16(bt) == 1) {
+                uint32_t o = 8; uint8_t kl = bt[o];
+                if (o + 1 + kl < bl && kl < 63) {
+                    memcpy(kernel_name, bt + o + 1, kl); kernel_name[kl] = 0; o += 1 + kl;
+                    uint8_t rl = o < bl ? bt[o] : 0;
+                    if (rl && o + 1 + rl <= bl && rl < 63) { memcpy(rom_name, bt + o + 1, rl); rom_name[rl] = 0; }
+                }
+            }
+        } else {
+            say("System file has no resource fork (the ROM will use its built-in resources)\n");
+        }
+    }
+
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
     HPEntry ke;
-    if (!HP_LookupChild(&g_vol, blessed, "Lazarus Kernel", &ke) || ke.isFolder) die("System Folder has no \"Lazarus Kernel\"", 0);
-    say("Lazarus Kernel: "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
+    if (!HP_LookupChild(&g_vol, blessed, kernel_name, &ke) || ke.isFolder) die("System Folder has no kernel file (see the System file's boot resource)", 0);
+    say(kernel_name); say(": "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
     Elf64_Ehdr ehdr, *eh = &ehdr;
     if (HP_ReadFork(&g_vol, &ke, false, 0, &ehdr, sizeof ehdr) != (int64_t)sizeof ehdr) die("cannot read the kernel", 0);
     if (eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
@@ -312,7 +379,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     /* 2b. The Toolbox ROM, also from the System Folder, to the address it was linked for. */
     HPEntry re;
-    if (!HP_LookupChild(&g_vol, blessed, "Toolbox ROM", &re) || re.isFolder) die("System Folder has no \"Toolbox ROM\"", 0);
+    if (!HP_LookupChild(&g_vol, blessed, rom_name, &re) || re.isFolder) die("System Folder has no ROM file (see the System file's boot resource)", 0);
     RomImageHeader rhdr;
     if (HP_ReadFork(&g_vol, &re, false, 0, &rhdr, sizeof rhdr) != (int64_t)sizeof rhdr || rhdr.magic != TOOLBOX_ROM_MAGIC)
         die("\"Toolbox ROM\" is missing or corrupt", 0);
@@ -329,38 +396,35 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         if (HP_ReadFork(&g_vol, &re, false, 0, (void *)rh->base, want) != (int64_t)want) die("cannot read the Toolbox ROM", 0);
         say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
     }
-    /* 2c. The System file's resource fork (patterns, strings, ...): the System resource file the
-     * Toolbox's Resource Manager opens. Optional; without it the ROM uses its built-in set. */
-    uint64_t sysfork_addr = 0, sysfork_size = 0;
-    {
-        HPEntry se;
-        if (HP_LookupChild(&g_vol, blessed, "System", &se) && !se.isFolder && se.rsrcFork.logicalSize > 0) {
-            uint64_t sz = se.rsrcFork.logicalSize;
-            uint64_t a = 0xFFFFFFFFULL;
-            if ((st = BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)))
-                die("no memory for the System resource fork", st);
-            if (HP_ReadFork(&g_vol, &se, true, 0, (void *)a, sz) != (int64_t)sz) die("cannot read the System resource fork", 0);
-            sysfork_addr = a; sysfork_size = sz;
-            say("System resource fork: "); say_hex(sz); say(" bytes\n");
-        } else {
-            say("System file has no resource fork (the ROM will use its built-in resources)\n");
-        }
-    }
     uint64_t entry = eh->entry;
     say("entry "); say_hex(entry); say("\n");
 
-    /* 3. Video: prefer 1024x768 (what the kernel's header asks for), else keep the current mode. */
+    /* 3. Video: whatever the firmware supports. The kernel draws into a linear 32-bit framebuffer at
+     * any size, so the mode is chosen from what the firmware offers: the design size (1024x768) if it
+     * is there, otherwise the firmware's own current mode (usually the panel's native one), and only
+     * if that cannot be drawn into directly (blit-only), the largest mode that can. */
     EFI_GOP *gop = 0;
     uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
     EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
     if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
-        uint32_t best = gop->Mode->Mode; int found = 0;
+        uint32_t cur = gop->Mode->Mode, best = cur, bigMode = cur; int found = 0;
+        uint64_t bigArea = 0;
+        say("GOP modes ("); say_hex(gop->Mode->MaxMode); say("), current "); say_hex(cur); say(":\n");
         for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
             UINTN isz; EFI_GOP_INFO *inf;
             if (gop->QueryMode(gop, m, &isz, &inf)) continue;
-            if (inf->HRes == 1024 && inf->VRes == 768 && inf->PixelFormat < 3) { best = m; found = 1; break; }
+            say("  "); say_hex(m); say(": "); say_hex(inf->HRes); say("x"); say_hex(inf->VRes); say(" fmt "); say_hex(inf->PixelFormat); say("\n");
+            if (inf->PixelFormat >= 3) continue;                 /* blit-only: no framebuffer to draw into */
+            if (inf->HRes == LZ_GOP_W && inf->VRes == LZ_GOP_H && !found) { best = m; found = 1; }
+            uint64_t area = (uint64_t)inf->HRes * inf->VRes;
+            if (area > bigArea) { bigArea = area; bigMode = m; }
         }
-        if (found && best != gop->Mode->Mode) gop->SetMode(gop, best);
+        if (!found) {
+            UINTN isz; EFI_GOP_INFO *cinf;
+            if (!gop->QueryMode(gop, cur, &isz, &cinf) && cinf->PixelFormat < 3) best = cur;   /* keep the firmware's mode */
+            else best = bigMode;                                                                /* else the largest usable one */
+        }
+        if (best != gop->Mode->Mode) gop->SetMode(gop, best);
         EFI_GOP_INFO *gi = gop->Mode->Info;
         fb_addr = gop->Mode->FrameBufferBase; fb_w = gi->HRes; fb_h = gi->VRes;
         fb_pitch = gi->PixelsPerScanLine * 4; fb_fmt = gi->PixelFormat; fb_mask = gi->Mask;

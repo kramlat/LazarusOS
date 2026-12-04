@@ -141,6 +141,12 @@ static IconFamily gControlPanelIF = {
     .hasSmall = true
 };
 
+static IconFamily gControlPanelsFolderIF = {
+    .large = {32, 32, kIconColor32, gControlPanelsFolder32_ARGB_mask1, gControlPanelsFolder32_ARGB_img1, gControlPanelsFolder32_ARGB},
+    .small = {16, 16, kIconColor32, gControlPanelsFolder16_ARGB_mask1, gControlPanelsFolder16_ARGB_img1, gControlPanelsFolder16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gFolderIF = {
     .large = {32, 32, kIconColor32, gFolder32_ARGB_mask1, gFolder32_ARGB_img1, gFolder32_ARGB},
     .small = {16, 16, kIconColor32, gFolder16_ARGB_mask1, gFolder16_ARGB_img1, gFolder16_ARGB},
@@ -300,6 +306,7 @@ const IconFamily* IconSys_FontSuitcase(void)  { return &gFontSuitcaseIF; }
 const IconFamily* IconSys_FontsFolder(void)   { return &gFontsFolderIF; }
 const IconFamily* IconSys_FontFile(void)      { return &gFontFileIF; }
 const IconFamily* IconSys_ControlPanel(void)  { return &gControlPanelIF; }
+const IconFamily* IconSys_ControlPanelsFolder(void) { return &gControlPanelsFolderIF; }
 const IconFamily* IconSys_AppleMenuFolder(void) { return &gAppleMenuFolderIF; }
 const IconFamily* IconSys_FontLwfn(void)      { return &gFontLwfnIF; }
 const IconFamily* IconSys_DefaultVolume(void) { return &gVolumeIF; }
