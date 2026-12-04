@@ -1,7 +1,7 @@
 /*
  * CFMLibraries.c - the toolkit's own libraries, registered with the Code Fragment Manager so a
- * fragment's imports can resolve against them. The addresses are native x86-64 entry points; a
- * PowerPC fragment calling them will need the interpreter's transition glue (not built yet).
+ * fragment's imports can resolve against them. LO64 fragments are native x86-64, so the addresses
+ * are the real entry points, called directly (System V calling convention).
  */
 #include "CodeFragments.h"
 #include "Appearance/Appearance.h"

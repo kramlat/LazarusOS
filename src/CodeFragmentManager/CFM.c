@@ -1,7 +1,8 @@
 /*
  * CFM.c - the Code Fragment Manager, stage 1 (see include/CodeFragments.h)
  *
- * Reads a PEF container ('Joy!' 'peff', Apple's Preferred Executable Format) from memory: the
+ * Reads a PEF container ('Joy!' 'peff', Apple's Preferred Executable Format, here carrying x86-64
+ * code and architecture 'LO64') from memory: the
  * 40-byte container header, the 28-byte section headers, and the loader section - its header,
  * imported library and symbol tables, string table and export tables. Instantiates the code,
  * data and constant sections in memory, and answers symbol queries over the exports.
@@ -91,7 +92,7 @@ static void FreeConn(Connection* c) {
 static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     if (n < PEF_HEADER || memcmp(d, "Joy!peff", 8) != 0) { SetMsg(msg, "not a PEF container"); return cfragFragmentFormatErr; }
     uint32_t arch = be32(d + 8);
-    if (arch != kPowerPCCFragArch) { SetMsg(msg, "unsupported architecture"); return cfragArchitectureErr; }
+    if (arch != kLO64CFragArch) { SetMsg(msg, "not an LO64 (x86-64) container"); return cfragArchitectureErr; }
     if (be32(d + 12) != 1) { SetMsg(msg, "unknown PEF version"); return cfragFragmentFormatErr; }
     unsigned sectionCount = be16(d + 32);
     if (sectionCount == 0 || sectionCount > MAX_SECTIONS || PEF_HEADER + sectionCount * PEF_SECTION > n) {

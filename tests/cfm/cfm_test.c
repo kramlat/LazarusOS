@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     SInt32 count = 0; CHECK(CountSymbols(id, &count) == 0 && count == 2);
     void* a = NULL; CFragSymbolClass cls = 9;
     CHECK(FindSymbol(id, "add", &a, &cls) == 0 && a != NULL && cls == kCodeCFragSymbol);
-    CHECK(be32((uint8_t*)a) == 0x7C632214u);                         /* the exported address holds the section's bytes */
+    CHECK(be32((uint8_t*)a) == 0x488D0437u);                         /* the exported address holds the section's bytes */
     void* s = NULL; CHECK(FindSymbol(id, "sub", &s, NULL) == 0 && (uint8_t*)s == (uint8_t*)a + 8);
     CHECK(FindSymbol(id, "mul", &a, NULL) == cfragNoSymbolErr);
     char name[256]; CHECK(GetIndSymbol(id, 1, name, NULL, NULL) == 0 && name[0] == 3 && memcmp(name + 1, "sub", 3) == 0);
@@ -48,8 +48,8 @@ int main(int argc, char** argv) {
     static uint8_t bad[4096]; CFragConnectionID x = 0;
     memcpy(bad, buf, n); bad[0] = 'X';
     CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragFragmentFormatErr);
-    memcpy(bad, buf, n); bad[8] = 'x';
-    CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragArchitectureErr);
+    memcpy(bad, buf, n); memcpy(bad + 8, "pwpc", 4);
+    CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragArchitectureErr);   /* a PowerPC container is refused */
     CHECK(GetMemFragment(buf, 30, "bad", 0, &x, NULL, msg) == cfragFragmentFormatErr);
     memcpy(bad, buf, n); bad[96 + 16 + 32 + 3] = 1;                     /* loader: relocation section count = 1 */
     CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragFragmentUsageErr);

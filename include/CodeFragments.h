@@ -2,7 +2,7 @@
  * CodeFragments.h - the Code Fragment Manager
  *
  * Names, types and error codes follow Apple's CodeFragments.h so fragment-aware code ports as is.
- * Stage 1 (src/CodeFragmentManager/CFM.c): the PEF container ('Joy!' 'peff') is read - header,
+ * Stage 1 (src/CodeFragmentManager/CFM.c): the PEF container ('Joy!' 'peff', architecture 'LO64', x86-64 code) is read - header,
  * section table, loader section, imported libraries, exported symbols - its sections are placed in
  * memory, and the connection API works over it: GetMemFragment, GetSharedLibrary, FindSymbol,
  * CountSymbols, GetIndSymbol, CloseConnection. Libraries the toolkit itself provides are
@@ -10,7 +10,7 @@
  *
  * Not yet: relocation (a fragment whose loader section carries relocation instructions is
  * refused with cfragFragmentUsageErr), initialization/termination routines, GetDiskFragment
- * (needs the file side of the Resource Manager's path handling) and running PowerPC code.
+ * (needs the file side of the Resource Manager's path handling) and the 64-bit widths of relocation targets.
  */
 #ifndef CODEFRAGMENTS_H
 #define CODEFRAGMENTS_H
