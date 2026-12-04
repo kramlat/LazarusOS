@@ -105,6 +105,7 @@ typedef struct FolderItem {
 #define kListLabelColWidth  60  /* Width of the Label column */
 #define kListDateColWidth   80  /* Width of the Date column */
 #define kListScrollBarWidth 15  /* Width of vertical scrollbar track */
+#define kFWInfoH            18  /* the info header ("n items / in disk / available") across the top */
 
 /* Folder window state (per window) */
 typedef struct FolderWindowState {
@@ -1004,7 +1005,7 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
 
     /* List view hit testing with scroll offset and scrollbar handling */
     if (state->viewMode >= kViewByName) {
-        short top = w->port.portRect.top;
+        short top = w->port.portRect.top + kFWInfoH;
         short right = w->port.portRect.right;
         short bottom = w->port.portRect.bottom;
         short contentHeight = bottom - top - kListHeaderHeight;
@@ -1373,9 +1374,20 @@ extern short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll,
                                    long viewSpan, long contentSpan, Point pt);
 extern long ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan);
 
-#define kFWStatusH 16   /* the status line (items / disk) above the horizontal bar */
 
 static Boolean FW_HasBars(const FolderWindowState* s) { return s && s->viewMode <= kViewByIcon; }
+
+/* "123K", "4.5 MB", or for small selections "512 bytes". */
+static void FW_FormatSize(char* out, size_t n, uint64_t bytes, Boolean allowBytes) {
+    if (allowBytes && bytes < 1024) {
+        snprintf(out, n, "%u bytes", (unsigned)bytes);
+    } else if (bytes < 1048576) {
+        snprintf(out, n, "%uK", (unsigned)(bytes / 1024));
+    } else {
+        unsigned mb10 = (unsigned)((bytes * 10 + 524288) / 1048576);
+        snprintf(out, n, "%u.%u MB", mb10 / 10, mb10 % 10);
+    }
+}
 
 typedef struct {
     Rect vbar, hbar;
@@ -1386,10 +1398,10 @@ typedef struct {
 
 static void FW_ScrollInfo(WindowPtr w, const FolderWindowState* s, FWScrollInfo* in) {
     short W = w->port.portRect.right, H = w->port.portRect.bottom;
-    SetRect(&in->vbar, (short)(W - kFWBarW), 0, W, (short)(H - kFWBarW));
+    SetRect(&in->vbar, (short)(W - kFWBarW), kFWInfoH, W, (short)(H - kFWBarW));
     SetRect(&in->hbar, 0, (short)(H - kFWBarW), (short)(W - kFWBarW), H);
     in->viewW = W - kFWBarW;
-    in->viewH = H - kFWBarW - kFWStatusH;
+    in->viewH = H - kFWBarW;
 
     long mw = 0, mh = 0;
     for (short i = 0; i < s->itemCount; i++) {
@@ -1413,8 +1425,10 @@ static void FW_RedrawNow(WindowPtr w) {
 static void FW_ScrollTo(WindowPtr w, FolderWindowState* s, long x, long y) {
     FWScrollInfo in;
     FW_ScrollInfo(w, s, &in);
-    if (x < 0) x = 0; if (x > in.maxX) x = in.maxX;
-    if (y < 0) y = 0; if (y > in.maxY) y = in.maxY;
+    if (x < 0) x = 0;
+    if (x > in.maxX) x = in.maxX;
+    if (y < 0) y = 0;
+    if (y > in.maxY) y = in.maxY;
     long dx = x - s->scrollX, dy = y - s->scrollY;
     if (!dx && !dy) return;
     for (short i = 0; i < s->itemCount; i++) {
@@ -1532,9 +1546,14 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
         return true;
     }
 
-    /* Hit test against icons - but not through the status line beneath the icons */
-    short hitIndex = (FW_HasBars(state) && localPt.v >= w->port.portRect.bottom - kFWBarW - kFWStatusH)
-                         ? -1 : FW_IconAtPoint(w, localPt);
+    /* The info header across the top does nothing when clicked */
+    if (localPt.v < w->port.portRect.top + kFWInfoH) {
+        SetPort(savePort);
+        return true;
+    }
+
+    /* Hit test against icons */
+    short hitIndex = FW_IconAtPoint(w, localPt);
 
     if (hitIndex == -1) {
         /* Clicked empty space - deselect all */
@@ -1826,7 +1845,7 @@ static const char* GetFileKindString(const FolderItem* item) {
  */
 static void FolderWindow_DrawListHeader(const Rect* portRect, short viewMode) {
     extern void TextFace(short style);
-    short y = portRect->top;
+    short y = portRect->top + kFWInfoH;
     short left = portRect->left;
 
     /* Header background.
@@ -1900,7 +1919,7 @@ static void FolderWindow_DrawListHeader(const Rect* portRect, short viewMode) {
 static void FolderWindow_DrawListScrollbar(WindowPtr w, FolderWindowState* state,
                                             short visibleRows) {
     short right = w->port.portRect.right;
-    short top = w->port.portRect.top + kListHeaderHeight;
+    short top = w->port.portRect.top + kFWInfoH + kListHeaderHeight;
     short bottom = w->port.portRect.bottom;
     short sbLeft = right - kListScrollBarWidth;
 
@@ -1966,7 +1985,7 @@ static void FolderWindow_DrawListScrollbar(WindowPtr w, FolderWindowState* state
 }
 
 static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {
-    short top = w->port.portRect.top;
+    short top = w->port.portRect.top + kFWInfoH;
     short left = w->port.portRect.left;
     short contentRight = w->port.portRect.right - kListScrollBarWidth;
     short contentHeight = w->port.portRect.bottom - top - kListHeaderHeight;
@@ -2258,32 +2277,20 @@ void FolderWindow_Draw(WindowPtr w) {
      * so it is naturally a no-op when there is nothing to total. */
     if (state) {
         Boolean bars = FW_HasBars(state);
-        short bottom = (short)(w->port.portRect.bottom - (bars ? kFWBarW : 0));   /* the bar sits beneath the status line */
         short left = w->port.portRect.left;
-        short right = (short)(w->port.portRect.right - (bars ? kFWBarW : 0));
+        short right = w->port.portRect.right;
+        short top = w->port.portRect.top;
 
-        if (bars) {   /* icons scrolled past the bottom would otherwise show through the status line */
-            Rect mask;
-            SetRect(&mask, left, (short)(bottom - 16), right, bottom);
-            FillRect(&mask, &whitePat);
-        }
+        /* The info header across the top, as the classic Finder has it: item count
+         * at the left, disk use in the middle, space available at the right, a rule
+         * beneath. Painted after the icons so anything scrolled under it is hidden. */
+        Rect band;
+        SetRect(&band, left, top, right, (short)(top + kFWInfoH));
+        FillRect(&band, &whitePat);
+        MoveTo(left, (short)(top + kFWInfoH - 1));
+        LineTo(right, (short)(top + kFWInfoH - 1));
 
-        /* Draw separator line above status bar */
-        short statusY = bottom - 16;
-        MoveTo(left, statusY);
-        LineTo(right, statusY);
-
-        /* Calculate total size of items in this folder */
-        uint64_t totalSize = 0;
-        if (state->items) {
-            for (short i = 0; i < state->itemCount; i++) {
-                totalSize += state->items[i].size;
-            }
-        }
-
-        /* Query disk space from VFS */
-        uint64_t diskUsed = 0;
-        uint64_t diskFree = 0;
+        uint64_t diskUsed = 0, diskFree = 0;
         {
             extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
             VolumeControlBlock vcb;
@@ -2293,80 +2300,43 @@ void FolderWindow_Draw(WindowPtr w) {
                 diskFree = vcb.freeBytes;
             }
         }
-
-        /* Count selected items and their total size */
         short selectedCount = 0;
         uint64_t selectedSize = 0;
         for (short i = 0; i < state->itemCount; i++) {
-            Boolean isSel = state->items[i].selected;
-            if (isSel) {
-                selectedCount++;
-                selectedSize += state->items[i].size;
-            }
+            if (state->items[i].selected) { selectedCount++; selectedSize += state->items[i].size; }
         }
 
-        /* Format status text:
-         * No selection: "X items     Y MB in disk     Z MB available"
-         * With selection: "X of Y selected     Z K used" */
-        char statusBuf[128];
-        int pos = 0;
-        int rem = (int)sizeof(statusBuf);
-
-#define STATUS_APPEND(...) do { \
-    int n = snprintf(&statusBuf[pos], rem, __VA_ARGS__); \
-    if (n > 0 && n < rem) { pos += n; rem -= n; } \
-} while(0)
-
+        char textL[48], textM[48], textR[48], size[24];
+        textR[0] = '\0';
         if (selectedCount > 0) {
-            /* Selection: show count and total size of selected items */
-            if (selectedCount == 1) {
-                STATUS_APPEND("1 of %d selected", state->itemCount);
-            } else {
-                STATUS_APPEND("%d of %d selected", selectedCount, state->itemCount);
-            }
-
-            /* Show total size of selected items */
-            STATUS_APPEND("     ");
-            if (selectedSize < 1024) {
-                STATUS_APPEND("%u bytes", (unsigned)selectedSize);
-            } else if (selectedSize < 1048576) {
-                STATUS_APPEND("%uK", (unsigned)(selectedSize / 1024));
-            } else {
-                unsigned mb10 = (unsigned)((selectedSize * 10 + 524288) / 1048576);
-                STATUS_APPEND("%u.%u MB", mb10 / 10, mb10 % 10);
-            }
+            snprintf(textL, sizeof textL, "%d of %d selected", selectedCount, state->itemCount);
+            FW_FormatSize(size, sizeof size, selectedSize, true);
+            snprintf(textM, sizeof textM, "%s", size);
         } else {
-            /* No selection: show item count and disk space */
-            if (state->itemCount == 1) {
-                STATUS_APPEND("1 item");
-            } else {
-                STATUS_APPEND("%d items", state->itemCount);
-            }
-
-            /* Disk used */
-            STATUS_APPEND("     ");
-            if (diskUsed < 1048576) {
-                STATUS_APPEND("%uK in disk", (unsigned)(diskUsed / 1024));
-            } else {
-                unsigned mb10 = (unsigned)((diskUsed * 10 + 524288) / 1048576);
-                STATUS_APPEND("%u.%u MB in disk", mb10 / 10, mb10 % 10);
-            }
-
-            /* Disk free */
-            STATUS_APPEND("     ");
-            if (diskFree < 1048576) {
-                STATUS_APPEND("%uK available", (unsigned)(diskFree / 1024));
-            } else {
-                unsigned mb10 = (unsigned)((diskFree * 10 + 524288) / 1048576);
-                STATUS_APPEND("%u.%u MB available", mb10 / 10, mb10 % 10);
-            }
+            snprintf(textL, sizeof textL, state->itemCount == 1 ? "%d item" : "%d items", state->itemCount);
+            FW_FormatSize(size, sizeof size, diskUsed, false);
+            snprintf(textM, sizeof textM, "%s in disk", size);
+            FW_FormatSize(size, sizeof size, diskFree, false);
+            snprintf(textR, sizeof textR, "%s available", size);
         }
-#undef STATUS_APPEND
 
-        MoveTo(left + 8, bottom - 4);
-        DrawText(statusBuf, 0, pos);
+        extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+        short baseline = (short)(top + 12);
+        short lenL = (short)strlen(textL), lenM = (short)strlen(textM), lenR = (short)strlen(textR);
+        MoveTo((short)(left + 8), baseline);
+        DrawText(textL, 0, lenL);
+        MoveTo((short)((left + right - TextWidth(textM, 0, lenM)) / 2), baseline);
+        DrawText(textM, 0, lenM);
+        if (lenR) {
+            MoveTo((short)(right - 8 - TextWidth(textR, 0, lenR)), baseline);
+            DrawText(textR, 0, lenR);
+        }
 
-        if (bars) FW_DrawBars(w, state);
+        if (bars) {
+            FW_DrawBars(w, state);
+            extern void DrawGrowIcon(WindowPtr window);
+            DrawGrowIcon(w);
+        }
     }
 
     SetPort(savePort);
@@ -2552,7 +2522,7 @@ void FolderWindow_ArrowKey(WindowPtr w, Boolean isDown, Boolean extendSel) {
 
     /* Auto-scroll in list view to keep selection visible */
     if (state->viewMode >= kViewByName) {
-        short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kListHeaderHeight;
+        short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kFWInfoH - kListHeaderHeight;
         short visibleRows = contentHeight / kListRowHeight;
         if (visibleRows < 1) visibleRows = 1;
 
@@ -2644,7 +2614,7 @@ void FolderWindow_TabKey(WindowPtr w, Boolean reverse) {
 
     /* Auto-scroll in list view */
     if (state->viewMode >= kViewByName) {
-        short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kListHeaderHeight;
+        short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kFWInfoH - kListHeaderHeight;
         short visibleRows = contentHeight / kListRowHeight;
         if (visibleRows < 1) visibleRows = 1;
         if (newIndex < state->scrollOffset) {
@@ -2709,7 +2679,7 @@ void FolderWindow_TypeAhead(WindowPtr w, char ch) {
 
             /* Auto-scroll in list view */
             if (state->viewMode >= kViewByName) {
-                short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kListHeaderHeight;
+                short contentHeight = w->port.portRect.bottom - w->port.portRect.top - kFWInfoH - kListHeaderHeight;
                 short visibleRows = contentHeight / kListRowHeight;
                 if (visibleRows < 1) visibleRows = 1;
                 if (i < state->scrollOffset) {
@@ -2746,7 +2716,7 @@ void FolderWindow_ScrollWheel(int8_t delta) {
     state->scrollOffset += scrollAmount;
 
     /* Clamp */
-    short contentHeight = front->port.portRect.bottom - front->port.portRect.top - kListHeaderHeight;
+    short contentHeight = front->port.portRect.bottom - front->port.portRect.top - kFWInfoH - kListHeaderHeight;
     short visibleRows = contentHeight / kListRowHeight;
     if (visibleRows < 1) visibleRows = 1;
     short maxScroll = state->itemCount - visibleRows;

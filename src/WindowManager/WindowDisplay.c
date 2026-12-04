@@ -5,6 +5,7 @@
 #include "WindowManager/WindowManagerInternal.h"
 #include "WindowManager/WindowRegions.h"
 #include "QuickDraw/QuickDraw.h"
+#include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/ControlTypes.h"
 #include "SystemTheme.h"
 #include "WindowManager/WMLogging.h"
@@ -238,6 +239,35 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
 #define ZINC_BAR_TOP    0xFF9A9A9Au   /* lighter edge above the bar */
 #define ZINC_BAR_BOTTOM 0xFFA4A4A4u   /* lighter edge below the bar */
 #define ZINC_EDGE       0xFF7A7A7Au   /* inner bevel line */
+
+static const uint8_t kZincZoomBox[12][12] = {   /* grey levels, from the zinc frame art */
+    {0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x99},
+    {0x95, 0x96, 0x9A, 0x9A, 0x9A, 0x95, 0x8E, 0x95, 0x9A, 0x9A, 0x95, 0x99},
+    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x91, 0x6F, 0x6F, 0x6F, 0x62, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x8B, 0x52, 0x52, 0x52, 0x52, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x9D, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xB2, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0x97, 0x99},
+    {0x95, 0x99, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0x96, 0x99},
+    {0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x99},
+};
+
+/* The zinc grow box, 16x16 in the content's bottom-right corner (where the scroll
+ * bars meet): a light face with a dark left and top edge and two parallel
+ * diagonal strokes, after the supplied frame art. Shared by the Window Manager's
+ * own chrome and DrawGrowIcon. */
+static uint32_t ZincGrowPixel(int i, int j) {
+    if (i == 0 || j == 0) return 0xFF6A6A6Au;
+    if (i >= 2 && j >= 2) {
+        int s = i + j;
+        if (s == 13 || s == 21) return 0xFF6A6A6Au;
+        if (s == 14 || s == 22) return 0xFFA8A8A8u;
+    }
+    return 0xFFD9D9D9u;
+}
 
 static void DrawWindowFrame(WindowPtr window);
 
@@ -813,12 +843,21 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                 /* One solid bar with a lighter edge above and below (the zinc title bar):
                  * rows 5..14 of the bar, the bar itself 8 rows. */
                 {
+                    /* The bars stop short of the close and zoom boxes, leaving a
+                     * light margin around each, as in the zinc art. */
+                    Rect cb, zb;
+                    Platform_GetWindowCloseBoxRect(window, &cb);
+                    Platform_GetWindowZoomBoxRect(window, &zb);
+                    int gap1L = window->goAwayFlag ? cb.left - 4 : 0,  gap1R = window->goAwayFlag ? cb.right + 4 : 0;
+                    int gap2L = window->spareFlag ? zb.left - 4 : 0,   gap2R = window->spareFlag ? zb.right + 4 : 0;
                     for (int row = 5; row <= 14; row++) {
                         uint32_t c = (row == 5) ? ZINC_BAR_TOP : (row == 14) ? ZINC_BAR_BOTTOM : darkGrey;
                         int y = titleBar.top + row;
                         if (y < 0 || y >= (int)fb_height) continue;
                         for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                            if (x >= 0) WM_ChromePixel(x, y, c);
+                            if (x < 0) continue;
+                            Boolean inGap = (x >= gap1L && x < gap1R) || (x >= gap2L && x < gap2R);
+                            WM_ChromePixel(x, y, inGap ? lightGrey : c);
                         }
                     }
                 }
@@ -1127,86 +1166,31 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
     serial_puts("[CONTROLS] PenSize done\n");
     uart_flush();
 
-    /* CRITICAL: Use global coordinates from strucRgn, not local portRect */
-    /* Use explicit field copy to avoid struct assignment on ARM64 */
-    Rect frame;
-    if (window->strucRgn && *window->strucRgn) {
-        Rect* srcRect = &((*window->strucRgn)->rgnBBox);
-        frame.top = srcRect->top;
-        frame.left = srcRect->left;
-        frame.bottom = srcRect->bottom;
-        frame.right = srcRect->right;
-    } else {
-        /* Fallback to portRect if strucRgn not set */
-        frame.top = window->port.portRect.top;
-        frame.left = window->port.portRect.left;
-        frame.bottom = window->port.portRect.bottom;
-        frame.right = window->port.portRect.right;
-    }
+    /* The zoom and grow boxes take their places from the platform rects. */
     serial_puts("[CONTROLS] frame setup\n");
     uart_flush();
 
     /* Close box is drawn in DrawWindowFrame, not here */
 
     /* Draw zoom box */
-    if (window->spareFlag) {
+    if (window->spareFlag && window->hilited) {
         Rect zoomBox;
         Platform_GetWindowZoomBoxRect(window, &zoomBox);
-        FrameRect(&zoomBox);
-
-        if (window->hilited) {
-            /* Draw zoom box lines - use explicit field copy to avoid struct assignment on ARM64 */
-            Rect innerBox;
-            innerBox.top = zoomBox.top;
-            innerBox.left = zoomBox.left;
-            innerBox.bottom = zoomBox.bottom;
-            innerBox.right = zoomBox.right;
-            InsetRect(&innerBox, 2, 2);
-            FrameRect(&innerBox);
+        for (int j = 0; j < 12; j++) {
+            for (int i = 0; i < 12; i++) {
+                uint32_t g = kZincZoomBox[j][i];
+                WM_ChromePixel(zoomBox.left + i, zoomBox.top + j, 0xFF000000u | (g << 16) | (g << 8) | g);
+            }
         }
     }
 
-    /* Draw grow box */
+    /* Draw grow box: the zinc pattern in the content's corner */
     if (window->windowKind >= 0) {  /* Document window */
-        /* Grow box in bottom-right corner */
-        Rect growBox;
-        SetRect(&growBox, frame.right - 16, frame.bottom - 16,
-                frame.right, frame.bottom);
-
-        extern void* framebuffer;
-        extern uint32_t fb_width, fb_height, fb_pitch;
-
-        if (framebuffer) {
-            uint32_t black = ZINC_OUTLINE;
-
-            /* Draw three diagonal lines from bottom-left to top-right */
-            /* Line 1: Full diagonal */
-            for (int i = 0; i < 16; i++) {
-                int x = growBox.left + i;
-                int y = growBox.bottom - 1 - i;
-                if (x >= 0 && x < (int)fb_width && y >= 0 && y < (int)fb_height) {
-                    WM_ChromePixel(x, y, black);
-                }
-            }
-
-            /* Line 2: Offset by 4 pixels */
-            for (int i = 0; i < 12; i++) {
-                int x = growBox.left + 4 + i;
-                int y = growBox.bottom - 1 - i;
-                if (x >= 0 && x < (int)fb_width && y >= 0 && y < (int)fb_height) {
-                    WM_ChromePixel(x, y, black);
-                }
-            }
-
-            /* Line 3: Offset by 8 pixels */
-            for (int i = 0; i < 8; i++) {
-                int x = growBox.left + 8 + i;
-                int y = growBox.bottom - 1 - i;
-                if (x >= 0 && x < (int)fb_width && y >= 0 && y < (int)fb_height) {
-                    WM_ChromePixel(x, y, black);
-                }
-            }
-        }
+        Rect content;
+        Platform_GetWindowContentRect(window, &content);
+        for (int j = 0; j < 16; j++)
+            for (int i = 0; i < 16; i++)
+                WM_ChromePixel(content.right - 16 + i, content.bottom - 16 + j, ZincGrowPixel(i, j));
     }
 
     /* Draw scroll bars if present */
@@ -1287,16 +1271,28 @@ void DrawGrowIcon(WindowPtr window) {
     SetRect(&growBox, frame.right - 16, frame.bottom - 16,
             frame.right, frame.bottom);
 
-    /* Clear the grow box area first */
-    EraseRect(&growBox);
-
-    /* Draw the grow lines */
-    MoveTo(growBox.left, growBox.bottom - 1);
-    LineTo(growBox.right - 1, growBox.top);
-    MoveTo(growBox.left + 4, growBox.bottom - 1);
-    LineTo(growBox.right - 1, growBox.top + 4);
-    MoveTo(growBox.left + 8, growBox.bottom - 1);
-    LineTo(growBox.right - 1, growBox.top + 8);
+    /* The zinc grow box, painted in runs of one colour through QuickDraw so it
+     * lands in the window's port like the rest of its update. */
+    SInt32 savedFG = ((GrafPtr)window)->fgColor;
+    PenNormal();
+    for (int j = 0; j < 16; j++) {
+        int i = 0;
+        while (i < 16) {
+            uint32_t c = ZincGrowPixel(i, j);
+            int run = i;
+            while (run < 16 && ZincGrowPixel(run, j) == c) run++;
+            RGBColor rgb;
+            rgb.red = (UInt16)(((c >> 16) & 0xFF) * 257);
+            rgb.green = (UInt16)(((c >> 8) & 0xFF) * 257);
+            rgb.blue = (UInt16)((c & 0xFF) * 257);
+            RGBForeColor(&rgb);
+            Rect r;
+            SetRect(&r, (short)(growBox.left + i), (short)(growBox.top + j), (short)(growBox.left + run), (short)(growBox.top + j + 1));
+            PaintRect(&r);
+            i = run;
+        }
+    }
+    ((GrafPtr)window)->fgColor = savedFG;
 
     SetPort(savePort);
 }
