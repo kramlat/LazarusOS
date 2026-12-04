@@ -1,0 +1,42 @@
+#!/usr/bin/perl
+# Builds the LazarusOS disk image: a GPT disk with
+#   1. an EFI System Partition (FAT) holding only the loader, \EFI\BOOT\BOOTX64.EFI
+#   2. the Volume partition, HFS+ (Mac OS Extended), holding the OS: a blessed "System Folder" with the
+#      kernel ("Lazarus Kernel") and the "Toolbox ROM", plus anything under resources/volume/.
+# Usage: mkdisk.pl LOADER.efi KERNEL.elf TOOLBOX.rom OUT.img
+# Needs: sfdisk, mkfs.fat, mtools (mmd, mcopy), dd, and scripts/mkhfsplus.pl. No root required.
+use strict; use warnings;
+use File::Temp qw(tempdir); use File::Path qw(make_path); use File::Copy qw(copy);
+my ($loader, $kernel, $rom, $out) = @ARGV; die "usage: mkdisk.pl LOADER KERNEL ROM OUT\n" unless defined $out;
+my $ESP_SECTORS = 32768;      # 16 MiB
+my $VOL_MB      = $ENV{VOLUME_MB} || 96;
+my $VOL_SECTORS = $VOL_MB * 2048;
+my $ESP_START = 2048; my $VOL_START = $ESP_START + $ESP_SECTORS;
+my $TOTAL = $VOL_START + $VOL_SECTORS + 2048;
+sub run { my $c = shift; system($c) == 0 or die "failed: $c\n" }
+my $t = tempdir(CLEANUP => 1);
+
+# the HFS+ volume
+make_path("$t/vol/System Folder");
+copy($kernel, "$t/vol/System Folder/Lazarus Kernel") or die "kernel: $!";
+copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
+if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
+run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "
+  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' $t/vol $t/vol.img >/dev/null");
+
+# the EFI System Partition
+run("truncate -s 16M $t/esp.img");
+run("mkfs.fat -F 16 -n LAZARUSEFI $t/esp.img >/dev/null");
+run("mmd -i $t/esp.img ::/EFI ::/EFI/BOOT");
+run("mcopy -i $t/esp.img $loader ::/EFI/BOOT/BOOTX64.EFI");
+
+# the GPT disk
+run("truncate -s " . ($TOTAL * 512) . " $out");
+open my $sf, '|-', "sfdisk --quiet $out" or die;
+print $sf "label: gpt\nfirst-lba: 2048\n";
+print $sf "start=$ESP_START, size=$ESP_SECTORS, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI\"\n";
+print $sf "start=$VOL_START, size=$VOL_SECTORS, type=48465300-0000-11AA-AA11-00306543ECAC, name=\"Macintosh HD\"\n";
+close $sf or die "sfdisk failed\n";
+run("dd if=$t/esp.img of=$out bs=512 seek=$ESP_START conv=notrunc status=none");
+run("dd if=$t/vol.img of=$out bs=512 seek=$VOL_START conv=notrunc status=none");
+printf "disk image %s: EFI %d MiB FAT + Macintosh HD %d MiB HFS+\n", $out, $ESP_SECTORS / 2048, $VOL_MB;

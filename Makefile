@@ -1258,14 +1258,18 @@ OVMF_CODE ?= /usr/share/edk2/x64/OVMF_CODE.4m.fd
 OVMF_VARS ?= /usr/share/edk2/x64/OVMF_VARS.4m.fd
 
 .PHONY: efi esp run-efi qemu
-efi: $(ROM_BIN)
-	@$(MAKE) --no-print-directory -C efi ROM=../$(ROM_BIN)
+efi:
+	@$(MAKE) --no-print-directory -C efi
 
-esp: efi $(KERNEL)
-	@mkdir -p $(ESP_DIR)/EFI/BOOT $(ESP_DIR)/EFI/LAZARUS
-	@cp efi/bootx86_64.efi $(ESP_DIR)/EFI/BOOT/BOOTX64.EFI
-	@cp $(KERNEL) $(ESP_DIR)/EFI/LAZARUS/kernel.elf
-	@echo "✓ ESP ready in $(ESP_DIR)"
+# The disk image: a small FAT EFI partition with just the loader, and the HFS+ Volume partition
+# that holds the OS (blessed System Folder with "Lazarus Kernel" and "Toolbox ROM").
+DISK_IMG = build/disk.img
+$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) scripts/mkdisk.pl scripts/mkhfsplus.pl
+	@mkdir -p $(BUILD_DIR)
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@
+
+esp: $(DISK_IMG)
+	@echo "✓ disk image ready: $(DISK_IMG)"
 
 # One-command visual boot: builds loader + kernel + ESP, opens a QEMU window.
 # Serial log (kernel console) goes to this terminal. Extra QEMU args: QEMU_FLAGS=...
@@ -1277,6 +1281,6 @@ run-efi: esp
 	qemu-system-x86_64 -machine q35 -m 1024 -vga std -serial stdio -name "LazarusOS" $(QEMU_FLAGS) \
 		-drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
 		-drive if=pflash,format=raw,file=$(BUILD_DIR)/OVMF_VARS.fd \
-		-drive format=raw,file=fat:rw:$(ESP_DIR)
+		-drive format=raw,file=$(DISK_IMG)
 
 .PHONY: all clean iso run debug info check-exports check-tools help sd import-icons build-configurations

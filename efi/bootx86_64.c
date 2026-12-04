@@ -62,7 +62,8 @@ typedef struct {
     EFI_STATUS (EFIAPI *Stall)(UINTN us);
     EFI_STATUS (EFIAPI *SetWatchdogTimer)(UINTN timeout, uint64_t code, UINTN dsize, CHAR16 *data);
     void *ConnectController, *DisconnectController, *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
-    void *ProtocolsPerHandle, *LocateHandleBuffer;
+    void *ProtocolsPerHandle;
+    EFI_STATUS (EFIAPI *LocateHandleBuffer)(int searchType, const EFI_GUID *protocol, void *key, UINTN *count, EFI_HANDLE **buf);
     EFI_STATUS (EFIAPI *LocateProtocol)(const EFI_GUID *, void *reg, void **iface);
 } EFI_BOOT_SERVICES;
 
@@ -112,12 +113,17 @@ typedef struct EFI_GOP {
     EFI_GOP_MODE *Mode;
 } EFI_GOP;
 
-static const EFI_GUID GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
-static const EFI_GUID GUID_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
-static const EFI_GUID GUID_FILE_INFO    = {0x09576e92, 0x6d3f, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
+static const EFI_GUID GUID_BLOCK_IO    = {0x964E5B21, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 static const EFI_GUID GUID_GOP          = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
 static const EFI_GUID GUID_ACPI20       = {0x8868e871, 0xe4f1, 0x11d3, {0xbc,0x22,0x00,0x80,0xc7,0x3c,0x50,0x81}};
 static const EFI_GUID GUID_ACPI10       = {0xeb9d2d30, 0x2d88, 0x11d3, {0x9a,0x16,0x00,0x90,0x27,0x3f,0xc1,0x4d}};
+
+typedef struct { uint32_t MediaId; uint8_t RemovableMedia, MediaPresent, LogicalPartition, ReadOnly, WriteCaching;
+                 uint32_t BlockSize, IoAlign; uint64_t LastBlock; } EFI_BLOCK_IO_MEDIA;
+typedef struct EFI_BLOCK_IO {
+    uint64_t Revision; EFI_BLOCK_IO_MEDIA *Media; void *Reset;
+    EFI_STATUS (EFIAPI *ReadBlocks)(struct EFI_BLOCK_IO *, uint32_t mediaId, uint64_t lba, UINTN size, void *buf);
+} EFI_BLOCK_IO;
 
 #define AllocateMaxAddress 1
 #define AllocateAddress    2
@@ -175,8 +181,7 @@ typedef struct { uint8_t ident[16]; uint16_t type, machine; uint32_t version; ui
                  uint32_t flags; uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx; } Elf64_Ehdr;
 typedef struct { uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, memsz, align; } Elf64_Phdr;
 
-/* ---- Toolbox ROM: flat image embedded in this executable (rom_blob.S) ---- */
-extern const uint8_t lz_rom_start[], lz_rom_end[];
+/* ---- Toolbox ROM: a flat image (the "Toolbox ROM" file in the System Folder) ---- */
 typedef struct { uint32_t magic, version; uint64_t base, file_end, mem_end, table; } RomImageHeader;
 #define TOOLBOX_ROM_MAGIC   0x4D525A4Cu
 #define MB2_TAG_TOOLBOX_ROM 0x4C5A5201u
@@ -196,6 +201,43 @@ typedef struct { uint64_t base, len; uint32_t type, zero; } MB2_MMAP_ENTRY;
 
 static uint8_t g_unused;
 
+/* ---- the Volume partition: HFS+ (Mac OS Extended), read with the shared driver ---- */
+#include "FS/hfsplus.h"
+static HPVol g_vol;
+static uint8_t g_bounce[256 * 1024] __attribute__((aligned(4096)));
+
+/* Block-read callback over a UEFI BlockIo handle: any byte offset/length, bounced through aligned blocks. */
+static int bio_read(void *ctx, uint64_t off, void *buf, uint32_t len) {
+    EFI_BLOCK_IO *b = ctx;
+    uint32_t bs = b->Media->BlockSize;
+    uint8_t *dst = buf;
+    if (bs == 0 || bs > sizeof g_bounce) return -1;
+    while (len) {
+        uint64_t lba = off / bs; uint32_t within = (uint32_t)(off % bs);
+        uint32_t nblocks = (within + len + bs - 1) / bs, maxb = (uint32_t)(sizeof g_bounce / bs);
+        if (nblocks > maxb) nblocks = maxb;
+        if (lba + nblocks > b->Media->LastBlock + 1) return -1;
+        if (b->ReadBlocks(b, b->Media->MediaId, lba, (UINTN)nblocks * bs, g_bounce)) return -1;
+        uint32_t avail = nblocks * bs - within, n = len < avail ? len : avail;
+        memcpy(dst, g_bounce + within, n);
+        dst += n; off += n; len -= n;
+    }
+    return 0;
+}
+
+/* Finds the first block device holding an HFS+ volume. */
+static int find_hfsplus_volume(EFI_BOOT_SERVICES *BS) {
+    UINTN count = 0; EFI_HANDLE *handles = 0;
+    if (BS->LocateHandleBuffer(2 /*ByProtocol*/, &GUID_BLOCK_IO, 0, &count, &handles) || !handles) return 0;
+    for (UINTN i = 0; i < count; i++) {
+        EFI_BLOCK_IO *bio;
+        if (BS->HandleProtocol(handles[i], &GUID_BLOCK_IO, (void **)&bio) || !bio || !bio->Media) continue;
+        if (!bio->Media->MediaPresent) continue;
+        if (HP_Mount(&g_vol, bio_read, bio, 0)) return 1;
+    }
+    return 0;
+}
+
 static void dump_free(void) {
     UINTN sz = 0, key, ds; uint32_t dv; EFI_MEMORY_DESCRIPTOR *m;
     ST->BootServices->GetMemoryMap(&sz, 0, &key, &ds, &dv);
@@ -207,24 +249,6 @@ static void dump_free(void) {
         if (d->Type != 7 || d->PhysicalStart >= 0x40000000ULL) continue;
         say("  "); say_hex(d->PhysicalStart); say(" +"); say_hex(d->NumberOfPages << 12); say("\n");
     }
-}
-
-static EFI_STATUS load_file(EFI_FILE *root, const CHAR16 *path, void **out, UINTN *outsize) {
-    EFI_FILE *f; EFI_STATUS st = root->Open(root, &f, path, 1 /*read*/, 0);
-    if (st) return st;
-    uint8_t info[512]; UINTN isz = sizeof info;
-    st = f->GetInfo(f, &GUID_FILE_INFO, &isz, info);
-    if (st) { f->Close(f); return st; }
-    UINTN fsz = *(uint64_t *)(info + 8);
-    void *buf;
-    st = ST->BootServices->AllocatePool(EfiLoaderData, fsz, &buf);
-    if (st) { f->Close(f); return st; }
-    UINTN got = fsz;
-    st = f->Read(f, &got, buf);
-    f->Close(f);
-    if (st) return st;
-    *out = buf; *outsize = got;
-    return EFI_SUCCESS;
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
@@ -239,33 +263,37 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     say("LazarusOS EFI loader (bootx86_64)\n");
 
-    /* 1. Open the volume we were started from. */
-    EFI_LOADED_IMAGE *li;
-    if ((st = BS->HandleProtocol(image, &GUID_LOADED_IMAGE, (void **)&li))) die("no LoadedImage", st);
-    EFI_SIMPLE_FS *fs;
-    if ((st = BS->HandleProtocol(li->DeviceHandle, &GUID_SIMPLE_FS, (void **)&fs))) die("boot volume has no filesystem", st);
-    EFI_FILE *root;
-    if ((st = fs->OpenVolume(fs, &root))) die("cannot open volume", st);
+    /* 1. Find the Volume partition (HFS+) and its blessed System Folder. The EFI System Partition
+     * we were started from is FAT and holds only this loader; the OS lives on the HFS+ volume. */
+    if (!find_hfsplus_volume(BS)) die("no HFS+ (Mac OS Extended) volume found", 0);
+    uint32_t blessed = HP_BlessedFolderID(&g_vol);
+    HPEntry vroot;
+    HP_GetByID(&g_vol, HP_ROOT_FOLDER, &vroot);
+    say("HFS+ volume \""); say(vroot.name); say("\", blessed System Folder CNID "); say_hex(blessed); say("\n");
+    if (!blessed) die("the HFS+ volume has no blessed System Folder", 0);
 
-    /* 2. Read and load the kernel. */
-    void *kfile; UINTN ksize;
-    if ((st = load_file(root, u"\\EFI\\LAZARUS\\kernel.elf", &kfile, &ksize))) die("cannot read \\EFI\\LAZARUS\\kernel.elf", st);
-    say("kernel.elf: "); say_hex(ksize); say(" bytes\n");
-
-    Elf64_Ehdr *eh = kfile;
-    if (ksize < sizeof *eh || eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
-        die("kernel.elf is not an ELF file", 0);
+    /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
+    HPEntry ke;
+    if (!HP_LookupChild(&g_vol, blessed, "Lazarus Kernel", &ke) || ke.isFolder) die("System Folder has no \"Lazarus Kernel\"", 0);
+    say("Lazarus Kernel: "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
+    Elf64_Ehdr ehdr, *eh = &ehdr;
+    if (HP_ReadFork(&g_vol, &ke, false, 0, &ehdr, sizeof ehdr) != (int64_t)sizeof ehdr) die("cannot read the kernel", 0);
+    if (eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
+        die("Lazarus Kernel is not an ELF file", 0);
     if (eh->ident[4] != 2 || eh->machine != 62)
-        die("kernel.elf is not x86_64 ELF64 (is it the old 32-bit build?)", 0);
+        die("Lazarus Kernel is not x86_64 ELF64", 0);
+    if (eh->phnum == 0 || eh->phnum > 16 || eh->phentsize != sizeof(Elf64_Phdr)) die("Lazarus Kernel has odd program headers", 0);
 
-    Elf64_Phdr *ph = (Elf64_Phdr *)((uint8_t *)kfile + eh->phoff);
+    Elf64_Phdr ph[16];
+    if (HP_ReadFork(&g_vol, &ke, false, eh->phoff, ph, (uint64_t)eh->phnum * sizeof(Elf64_Phdr)) != (int64_t)(eh->phnum * sizeof(Elf64_Phdr)))
+        die("cannot read the kernel's program headers", 0);
     uint64_t lo = ~0ULL, hi = 0;
     for (int i = 0; i < eh->phnum; i++) {
         if (ph[i].type != 1 /*PT_LOAD*/ || ph[i].memsz == 0) continue;
         if (ph[i].paddr < lo) lo = ph[i].paddr;
         if (ph[i].paddr + ph[i].memsz > hi) hi = ph[i].paddr + ph[i].memsz;
     }
-    if (lo >= hi) die("kernel.elf has no loadable segments", 0);
+    if (lo >= hi) die("Lazarus Kernel has no loadable segments", 0);
     lo &= ~0xFFFULL; hi = (hi + 0xFFF) & ~0xFFFULL;
     /* One contiguous claim: the image is a single identity-mapped span. */
     uint64_t claim = lo;
@@ -277,13 +305,17 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     for (int i = 0; i < eh->phnum; i++) {
         if (ph[i].type != 1 || ph[i].memsz == 0) continue;
         memset((void *)ph[i].paddr, 0, ph[i].memsz);
-        memcpy((void *)ph[i].paddr, (uint8_t *)kfile + ph[i].offset, ph[i].filesz);
+        if (HP_ReadFork(&g_vol, &ke, false, ph[i].offset, (void *)ph[i].paddr, ph[i].filesz) != (int64_t)ph[i].filesz)
+            die("cannot read a kernel segment", 0);
     }
 
-    /* 2b. Place the Toolbox ROM at the address it was linked for. */
-    const RomImageHeader *rh = (const RomImageHeader *)lz_rom_start;
-    UINTN rom_bytes = (UINTN)(lz_rom_end - lz_rom_start);
-    if (rom_bytes < sizeof *rh || rh->magic != TOOLBOX_ROM_MAGIC) die("embedded Toolbox ROM is missing or corrupt", 0);
+    /* 2b. The Toolbox ROM, also from the System Folder, to the address it was linked for. */
+    HPEntry re;
+    if (!HP_LookupChild(&g_vol, blessed, "Toolbox ROM", &re) || re.isFolder) die("System Folder has no \"Toolbox ROM\"", 0);
+    RomImageHeader rhdr;
+    if (HP_ReadFork(&g_vol, &re, false, 0, &rhdr, sizeof rhdr) != (int64_t)sizeof rhdr || rhdr.magic != TOOLBOX_ROM_MAGIC)
+        die("\"Toolbox ROM\" is missing or corrupt", 0);
+    const RomImageHeader *rh = &rhdr;
     {
         uint64_t rbase = rh->base & ~0xFFFULL;
         uint64_t rend = (rh->mem_end + 0xFFF) & ~0xFFFULL;
@@ -291,7 +323,9 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         if ((st = BS->AllocatePages(AllocateAddress, EfiLoaderData, (rend - rbase) >> 12, &rclaim)))
             die("cannot claim the Toolbox ROM's load address", st);
         memset((void *)rh->base, 0, rh->mem_end - rh->base);
-        memcpy((void *)rh->base, lz_rom_start, rh->file_end - rh->base < rom_bytes ? rh->file_end - rh->base : rom_bytes);
+        uint64_t want = rh->file_end - rh->base;
+        if (want > re.dataFork.logicalSize) want = re.dataFork.logicalSize;
+        if (HP_ReadFork(&g_vol, &re, false, 0, (void *)rh->base, want) != (int64_t)want) die("cannot read the Toolbox ROM", 0);
         say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
     }
     uint64_t entry = eh->entry;
@@ -420,3 +454,5 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         : "memory");
     __builtin_unreachable();
 }
+
+#include "../src/FS/hfsplus/hfsplus.c"
