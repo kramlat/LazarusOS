@@ -11,8 +11,9 @@ CFLAGS  := -Wall -Wextra -Werror -O2 -ffreestanding -fno-stack-protector -fno-bu
 LDFLAGS := -nostdlib -Wl,--subsystem,10 -Wl,-e,efi_main -Wl,--image-base,0x400000
 
 all: $(OUT)
-$(OUT): bootx86_64.c ../src/FS/hfsplus/hfsplus.c ../src/FS/hfsplus/hp_casefold.inc ../include/FS/hfsplus.h
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ bootx86_64.c
+PICT ?= ../build/startup_sun.pict
+$(OUT): bootx86_64.c pict_blob.S sadsun.c $(PICT) ../src/FS/hfsplus/hfsplus.c ../src/FS/hfsplus/hp_casefold.inc ../include/FS/hfsplus.h ../include/BootCard.h ../include/PictLite.h
+	$(CC) $(CFLAGS) -DPICT_PATH='"$(PICT)"' $(LDFLAGS) -o $@ bootx86_64.c pict_blob.S
 clean:
 	rm -f $(OUT)
 .PHONY: all clean

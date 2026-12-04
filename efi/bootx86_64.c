@@ -147,6 +147,7 @@ static unsigned bits_set(uint32_t v) { unsigned n = 0; for (; v; v &= v - 1) n++
 
 /* ---- output: firmware console plus COM1, so a headless boot is observable ---- */
 static EFI_SYSTEM_TABLE *ST;
+static int g_quiet;     /* the startup card is on screen: messages go to the serial port only, not over it */
 static int g_bs_gone;   /* firmware console mirrors to COM1 itself while boot services live */
 
 static inline void outb(uint16_t p, uint8_t v) { __asm__ volatile("outb %0,%1" :: "a"(v), "Nd"(p)); }
@@ -160,7 +161,7 @@ static void serial_putc(char c) {
 static void say(const char *s) {
     CHAR16 buf[2] = {0, 0};
     for (; *s; s++) {
-        if (g_bs_gone) { if (*s == '\n') serial_putc('\r'); serial_putc(*s); continue; }
+        if (g_bs_gone || g_quiet) { if (*s == '\n') serial_putc('\r'); serial_putc(*s); continue; }
         if (*s == '\n') { buf[0] = '\r'; ST->ConOut->OutputString(ST->ConOut, buf); }
         buf[0] = (CHAR16)(unsigned char)*s;
         ST->ConOut->OutputString(ST->ConOut, buf);
@@ -218,8 +219,9 @@ static void video_init(EFI_BOOT_SERVICES *BS) {
 
 /* The boot splash: the classic 50% grey (a one-pixel black/white checkerboard) with a sun in the
  * middle - the smiling sun once the System is found and valid, the sad sun if loading fails. */
-#include "boot_sun32.h"
 #include "LoaderServices.h"
+#include "BootCard.h"
+extern const uint8_t lz_pict_start[], lz_pict_end[];            /* PICT -16506 (pict_blob.S) */
 
 static uint32_t fb_pack(uint8_t r, uint8_t g, uint8_t b) {
     if (g_fb.fmt == 0) return r | (uint32_t)g << 8 | (uint32_t)b << 16;               /* RGBX */
@@ -240,16 +242,13 @@ static void splash_field(int black) {
     }
 }
 
-static void splash_happy(void) {
+/* Stage 1 of the startup screen: the card with "Welcome to LazarusOS" on the grey checkerboard. */
+static void splash_card(void) {
     if (!g_fb.ok) return;
-    uint32_t x0 = (g_fb.w - 32) / 2, y0 = (g_fb.h - 32) / 2 - 8;
-    for (uint32_t y = 0; y < 32; y++) {
-        uint32_t *row = (uint32_t *)(g_fb.addr + (uint64_t)(y0 + y) * g_fb.pitch);
-        for (uint32_t x = 0; x < 32; x++) {
-            uint32_t p = kBootSun32[y * 32 + x];
-            if (p >> 24) row[x0 + x] = fb_pack((uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p);
-        }
-    }
+    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+    bc_checker(&f);
+    bc_card(&f, lz_pict_start, (uint32_t)(lz_pict_end - lz_pict_start), "Welcome to LazarusOS", 1, -1);
+    g_quiet = 1;
 }
 
 #include "sadsun.c"
@@ -380,7 +379,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     say("LazarusOS EFI loader (bootx86_64)\n");
     video_init(BS);
-    splash_field(0);                          /* the grey field right away: the screen is alive while the volume is read */
+    splash_card();                            /* the startup card right away: the screen is alive while the volume is read */
 
     /* 1. Find the Volume partition (HFS+) and its blessed System Folder. The EFI System Partition
      * we were started from is FAT and holds only this loader; the OS lives on the HFS+ volume. */
@@ -435,8 +434,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             say("System file has no resource fork (the ROM will use its built-in resources)\n");
         }
     }
-
-    splash_happy();                           /* a valid System was found: the smiling sun */
 
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
     HPEntry ke;
@@ -513,6 +510,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     { const char name[] = "LazarusOS EFI"; char *t = mb2_tag(&mb, 2, 8 + sizeof name); memcpy(t + 8, name, sizeof name); }
     { const char cmd[] = ""; char *t = mb2_tag(&mb, 1, 8 + sizeof cmd); memcpy(t + 8, cmd, sizeof cmd); }
     { uint8_t *t = mb2_tag(&mb, MB2_TAG_TOOLBOX_ROM, 16); *(uint64_t *)(t + 8) = rh->base; }
+    g_services.startup_pict_size = (uint32_t)(lz_pict_end - lz_pict_start);
     if ((uint64_t)&g_services < 0x100000000ULL) {          /* the kernel maps the low 4 GiB: the loader's routines must live there */
         uint8_t *t = mb2_tag(&mb, MB2_TAG_LOADER_SERVICES, 16); *(uint64_t *)(t + 8) = (uint64_t)&g_services;
     }

@@ -134,4 +134,4 @@ __attribute__((ms_abi, noreturn)) static void sad_sun(uint32_t code1, uint32_t c
 }
 
 /* The routines the kernel may call after the handoff. */
-static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 1, sizeof(LoaderServices), 0, sad_sun };
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 2, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0 };

@@ -17,12 +17,16 @@
 
 typedef struct LoaderServices {
     uint32_t magic;                                  /* LOADER_SERVICES_MAGIC */
-    uint32_t version;                                /* 1 */
+    uint32_t version;                                /* 2 */
     uint32_t size;                                   /* sizeof(LoaderServices) */
     uint32_t reserved;
     /* The Sad Sun: black screen, a sad sun, two rows of eight hex digits (code1 above code2), the
      * "Taps" death chime on the PC speaker; never returns. */
     __attribute__((ms_abi, noreturn)) void (*sad_sun)(uint32_t code1, uint32_t code2);
+    /* PICT -16506: the smiling sun picture the startup card shows (version 2) */
+    const uint8_t* startup_pict;
+    uint32_t       startup_pict_size;
+    uint32_t       reserved2;
 } LoaderServices;
 
 #endif

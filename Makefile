@@ -1261,7 +1261,14 @@ OVMF_CODE ?= /usr/share/edk2/x64/OVMF_CODE.4m.fd
 OVMF_VARS ?= /usr/share/edk2/x64/OVMF_VARS.4m.fd
 
 .PHONY: efi esp run-efi qemu
-efi:
+# PICT -16506: the smiling sun the startup card shows - embedded in the loader (stage 1) and handed to
+# the kernel (stage 2), and kept in the System file's resource fork too.
+$(BUILD_DIR)/startup_sun.pict: resources/icons/menu_sun.png scripts/mkpict.pl
+	@mkdir -p $(BUILD_DIR)
+	@magick -size 250x185 xc:white \( resources/icons/menu_sun.png -background none -trim +repage -resize x172 \) -gravity center -composite $(BUILD_DIR)/startup_sun.png
+	@perl scripts/mkpict.pl $(BUILD_DIR)/startup_sun.png $@ 48
+
+efi: $(BUILD_DIR)/startup_sun.pict
 	@$(MAKE) --no-print-directory -C efi
 
 # The disk image: a small FAT EFI partition with just the loader, and the HFS+ Volume partition
@@ -1274,7 +1281,7 @@ $(BUILD_DIR)/marble_purple.ppat: resources/patterns/marble_purple.png scripts/mk
 $(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

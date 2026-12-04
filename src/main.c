@@ -611,12 +611,12 @@ static void init_system71(void) {
 
     /* Memory Manager - foundation of everything */
     InitMemoryManager();
-    serial_puts("  Memory Manager initialized\n");
+    serial_puts("  Memory Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(10); }
 
     /* Time Manager - low-level timing services */
     OSErr tmErr = InitTimeManager();
     if (tmErr == noErr) {
-        serial_puts("  Time Manager initialized\n");
+        serial_puts("  Time Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(16); }
 
 #ifdef ENABLE_PROCESS_COOP
         /* Process Manager cooperative scheduling */
@@ -658,7 +658,7 @@ static void init_system71(void) {
 
         OSErr err = Gestalt_Init();
         if (err == noErr) {
-            serial_puts("  Gestalt Manager initialized\n");
+            serial_puts("  Gestalt Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(22); }
 
             /* Mark Memory Manager as initialized */
             Gestalt_SetInitBit(0);  /* kGestaltInitBit_MemoryMgr */
@@ -675,7 +675,7 @@ static void init_system71(void) {
 
     /* Resource Manager - needed for loading resources */
     InitResourceManager();
-    serial_puts("  Resource Manager initialized\n");
+    serial_puts("  Resource Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(30); }
 
     /* Locale Manager - internationalization support */
     {
@@ -872,31 +872,25 @@ static void init_system71(void) {
 
     /* QuickDraw - graphics foundation */
     InitGraf(&qd.thePort);
-    serial_puts("  QuickDraw initialized\n");
+    serial_puts("  QuickDraw initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(45); }
 
     /* Font Manager */
     InitFonts();
-    serial_puts("  Font Manager initialized\n");
+    serial_puts("  Font Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(52); }
 
     /* Window Manager */
     InitWindows();
-    serial_puts("  Window Manager initialized\n");
+    serial_puts("  Window Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(58); }
 
     /* Menu Manager */
     InitMenus();
-    serial_puts("  Menu Manager initialized\n");
+    serial_puts("  Menu Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(64); }
 
     /* Menu Bits Pool - prevents heap fragmentation from menu operations */
     extern OSErr MenuBitsPool_Init(SInt16 numBuffers, SInt32 bufferSize);
     MenuBitsPool_Init(4, 160 * 1024);  /* 4 buffers × 160KB = 640KB pool */
     serial_puts("  Menu Bits Pool initialized (4 × 160KB buffers)\n");
 
-    /* Boot screen - "Welcome to Macintosh.", drawn through QuickDraw. The desktop
-     * paints over it when the Finder starts, so nothing needs to hide it. */
-    serial_puts("  BootScreen...\n");
-    extern void BootScreen_Show(void);
-    BootScreen_Show();
-    serial_puts("  Boot screen displayed\n");
 
     /* Storage HAL (ATA/IDE Driver) */
     extern OSErr hal_storage_init(void);
@@ -910,7 +904,7 @@ static void init_system71(void) {
 
     /* Virtual File System */
     VFS_Init();
-    serial_puts("  Virtual File System initialized\n");
+    serial_puts("  Virtual File System initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(72); }
 
     /* Mount boot volume */
     if (VFS_MountBootVolume("Macintosh HD")) {
@@ -956,7 +950,7 @@ static void init_system71(void) {
 
     /* TextEdit */
     TEInit();
-    serial_puts("  TextEdit initialized\n");
+    serial_puts("  TextEdit initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(86); }
 
     /* Dialog Manager */
     InitDialogs(NULL);
@@ -968,7 +962,7 @@ static void init_system71(void) {
 
     /* Control Manager */
     InitControlManager_Sys7();
-    serial_puts("  Control Manager initialized\n");
+    serial_puts("  Control Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(90); }
 
 #ifdef CTRL_SMOKE_TEST
     /* Create control smoke test window */
@@ -982,7 +976,7 @@ static void init_system71(void) {
 
     /* Event Manager */
     InitEvents(20);  /* Initialize with 20 event queue entries */
-    serial_puts("  Event Manager initialized\n");
+    serial_puts("  Event Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(94); }
 
     /* Event Dispatcher */
     extern void InitEventDispatcher(void);
@@ -997,7 +991,7 @@ static void init_system71(void) {
     /* Process Manager - for application launching */
     extern OSErr ProcessManager_Initialize(void);
     if (ProcessManager_Initialize() == noErr) {
-        serial_puts("  Process Manager initialized\n");
+        serial_puts("  Process Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(98); }
     } else {
         serial_puts("  WARNING: Process Manager initialization failed\n");
     }
@@ -1489,6 +1483,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     parse_multiboot2(magic, mb2_info);
 #if defined(__x86_64__)
     { extern void rom_client_sync_display(void); rom_client_sync_display(); }
+    { extern void BootScreen_Show(void); BootScreen_Show(); }   /* stage 2 of the startup screen, as early as there is a framebuffer */
 #endif
 #else
     (void)magic;
