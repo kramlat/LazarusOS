@@ -1,0 +1,158 @@
+/*
+ * CFMDisk.c - fragments from files: GetDiskFragment, and the System Folder:Extensions shared libraries
+ *
+ * A fragment file has the PEF container in its data fork and a 'cfrg' resource (ID 0) in its resource fork
+ * saying which architecture it is (LO64) and where. The loader hands the files of System Folder:Extensions to
+ * the kernel (Multiboot2 tag 0x4C5A5204) because the kernel's file system is still in RAM; CFM_SeedBootExtensions
+ * writes them into it, and from there GetDiskFragment reads them through the VFS like any file - so when the
+ * kernel mounts the HFS+ volume itself, nothing here changes.
+ */
+#include "CodeFragments.h"
+#include "FS/vfs.h"
+#include "ToolboxROM_BootExt.h"
+#include <string.h>
+
+extern Ptr NewPtr(Size byteCount);
+extern void DisposePtr(Ptr p);
+extern void serial_puts(const char* s);
+extern int snprintf(char* buf, size_t n, const char* fmt, ...);
+/* boot diagnostics go straight to the serial port: serial_printf is filtered by the log level */
+#define serial_printf(...) do { char _b[200]; snprintf(_b, sizeof _b, __VA_ARGS__); serial_puts(_b); } while (0)
+extern const BootExtension* g_boot_extensions;
+extern uint32_t g_boot_extension_count;
+
+static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
+
+/* the data of resource (type, id) in a classic resource fork: its offset and length inside the fork */
+static Boolean FindRes(const uint8_t* f, uint32_t size, uint32_t type, int id, uint32_t* off, uint32_t* len) {
+    if (size < 30) return false;
+    uint32_t dataOff = be32(f), mapOff = be32(f + 4), dataLen = be32(f + 8), mapLen = be32(f + 12);
+    if ((uint64_t)mapOff + mapLen > size || (uint64_t)dataOff + dataLen > size || mapLen < 30) return false;
+    const uint8_t* m = f + mapOff;
+    uint32_t typeList = be16(m + 24);
+    if (typeList + 2 > mapLen) return false;
+    uint32_t nTypes = (uint32_t)be16(m + typeList) + 1;
+    for (uint32_t i = 0; i < nTypes; i++) {
+        const uint8_t* t = m + typeList + 2 + 8 * i;
+        if ((uint64_t)typeList + 2 + 8 * (i + 1) > mapLen) return false;
+        if (be32(t) != type) continue;
+        uint32_t count = (uint32_t)be16(t + 4) + 1, refOff = be16(t + 6);
+        for (uint32_t j = 0; j < count; j++) {
+            const uint8_t* r = m + typeList + refOff + 12 * j;
+            if ((uint64_t)typeList + refOff + 12 * (j + 1) > mapLen) return false;
+            if ((int16_t)be16(r) != id) continue;
+            uint32_t d = ((uint32_t)r[5] << 16 | r[6] << 8 | r[7]);
+            if ((uint64_t)dataOff + d + 4 > size) return false;
+            *len = be32(f + dataOff + d); *off = dataOff + d + 4;
+            return (uint64_t)*off + *len <= size;
+        }
+    }
+    return false;
+}
+
+static OSErr ReadWhole(VRefNum v, FileID id, Boolean rsrc, uint8_t** out, uint32_t* size) {
+    VFSFile* f = VFS_OpenFile(v, id, rsrc);
+    if (!f) return -43;
+    uint32_t n = VFS_GetFileSize(f);
+    uint8_t* b = (uint8_t*)NewPtr(n ? n : 1);
+    if (!b) { VFS_CloseFile(f); return cfragNoClientMemErr; }
+    uint32_t got = 0;
+    if (n && (!VFS_ReadFile(f, b, n, &got) || got != n)) { VFS_CloseFile(f); DisposePtr((Ptr)b); return -36; }
+    VFS_CloseFile(f);
+    *out = b; *size = n;
+    return 0;
+}
+
+static OSErr LoadAt(SInt16 vRef, SInt32 dirID, const char* name, UInt32 offset, UInt32 length, const char* fragName,
+                    CFragLoadOptions options, CFragConnectionID* connID, void** mainAddr, char* errMessage) {
+    CatEntry e;
+    VRefNum v = vRef ? (VRefNum)vRef : VFS_GetBootVRef();
+    if (!VFS_Lookup(v, (DirID)dirID, name, &e) || e.kind == kNodeDir) return -43;     /* fnfErr */
+    FileID id = e.id;
+
+    uint8_t* data = NULL; uint32_t dsize = 0;
+    OSErr err = ReadWhole(v, id, false, &data, &dsize);
+    if (err) return err;
+
+    if (offset == 0 && length == 0) {                                      /* the 'cfrg' says where the fragment is */
+        uint8_t* rf = NULL; uint32_t rsize = 0;
+        if (ReadWhole(v, id, true, &rf, &rsize) == 0) {
+            uint32_t co, cl; CFragMember m;
+            if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
+                err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
+                if (err) { DisposePtr((Ptr)rf); DisposePtr((Ptr)data); if (errMessage) { errMessage[0] = 0; } return err; }
+                if (m.where != kOnDiskFlat) { DisposePtr((Ptr)rf); DisposePtr((Ptr)data); return cfragFragmentUsageErr; }
+                offset = m.offset; length = m.length;
+                if (!fragName || !*fragName) fragName = NULL;
+            }
+            DisposePtr((Ptr)rf);
+        }
+    }
+    if (offset > dsize) { DisposePtr((Ptr)data); return cfragFileSizeErr; }
+    if (length == 0 || offset + length > dsize) length = dsize - offset;
+    err = GetMemFragment(data + offset, length, fragName ? fragName : name, options, connID, mainAddr, errMessage);
+    DisposePtr((Ptr)data);                                                 /* the manager keeps what it needs */
+    return err;
+}
+
+OSErr GetDiskFragment(const FSSpec* spec, UInt32 offset, UInt32 length, const char* fragName, CFragLoadOptions options,
+                      CFragConnectionID* connID, void** mainAddr, char* errMessage) {
+    if (!spec || !connID) return cfragFragmentUsageErr;
+    char name[64]; unsigned n = (unsigned char)spec->name[0]; if (n > 63) n = 63;
+    memcpy(name, spec->name + 1, n); name[n] = 0;
+    return LoadAt(spec->vRefNum, spec->parID, name, offset, length, fragName, options, connID, mainAddr, errMessage);
+}
+
+OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoadOptions options,
+                   CFragConnectionID* connID, void** mainAddr, char* errMessage) {
+    if (!fileName || !connID) return cfragFragmentUsageErr;
+    return LoadAt(vRefNum, dirID, fileName, 0, 0, fileName, options, connID, mainAddr, errMessage);
+}
+
+/* ---- System Folder:Extensions ----------------------------------------------------------- */
+
+static DirID ExtensionsDir(VRefNum* v) {
+    *v = VFS_GetBootVRef();
+    CatEntry sf, ex;
+    if (!VFS_Lookup(*v, 2, "System Folder", &sf) || !VFS_Lookup(*v, sf.id, "Extensions", &ex)) return 0;
+    return ex.id;
+}
+
+static void WriteFork(VRefNum v, FileID id, Boolean rsrc, uint64_t addr, uint64_t size) {
+    if (!size) return;
+    VFSFile* f = VFS_OpenFile(v, id, rsrc);
+    if (!f) return;
+    uint32_t put = 0;
+    VFS_WriteFile(f, (const void*)(uintptr_t)addr, (uint32_t)size, &put);
+    VFS_CloseFile(f);
+}
+
+void CFM_SeedBootExtensions(void) {
+    VRefNum v; DirID dir = ExtensionsDir(&v);
+    serial_printf("CFM: %d boot libraries, Extensions folder %s\n", (int)g_boot_extension_count, dir ? "found" : "missing");
+    if (!dir) return;
+    for (uint32_t i = 0; i < g_boot_extension_count; i++) {
+        const BootExtension* x = &g_boot_extensions[i];
+        CatEntry e; FileID id = 0;
+        if (VFS_Lookup(v, dir, x->name, &e)) id = e.id;
+        else if (!VFS_CreateFile(v, dir, x->name, x->type, x->creator, &id)) continue;
+        WriteFork(v, id, false, x->data_addr, x->data_size);
+        WriteFork(v, id, true, x->rsrc_addr, x->rsrc_size);
+    }
+}
+
+void CFM_LoadExtensions(void) {
+    VRefNum v; DirID dir = ExtensionsDir(&v);
+    if (!dir) return;
+    static CatEntry ents[32]; int n = 0;
+    if (!VFS_Enumerate(v, dir, ents, 32, &n)) return;
+    for (int i = 0; i < n; i++) {
+        if (ents[i].type != 0x73686C62u /* 'shlb' */) continue;
+        CFragConnectionID id = 0; char msg[256] = ""; void* mainAddr = NULL;
+        OSErr err = CFM_LoadFile((SInt16)v, (SInt32)dir, ents[i].name, 0, &id, &mainAddr, msg);
+        if (err) { serial_printf("CFM: %s: error %d (%s)\n", ents[i].name, (int)err, msg + 1); continue; }
+        SInt32 count = 0; CountSymbols(id, &count);
+        serial_printf("CFM: %s connected, %d exports\n", ents[i].name, (int)count);
+    }
+}

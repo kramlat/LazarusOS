@@ -947,6 +947,23 @@ static void init_system71(void) {
             }
         }
 
+        /* Shared libraries: the loader's copies of System Folder:Extensions go into the file system, then
+         * the Code Fragment Manager connects each one from its file. */
+        {
+            extern void CFM_SeedBootExtensions(void); extern void CFM_LoadExtensions(void); extern void CFM_RegisterToolkitLibraries(void);
+            CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
+            CFM_SeedBootExtensions();
+            CFM_LoadExtensions();
+            /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
+            extern int GetSharedLibrary(const char*, unsigned, unsigned, int*, void**, char*);
+            extern int FindSymbol(int, const char*, void**, unsigned char*);
+            int id = 0; void* fn = NULL; char m[256];
+            if (GetSharedLibrary("AppearanceLib", 0x4C4F3634u, 0, &id, NULL, m) == 0 && FindSymbol(id, "GetThemeMetric", &fn, NULL) == 0) {
+                int v = -1; int rc = ((int (*)(unsigned, int*))fn)(21 /* kThemeMetricTabHeight */, &v);
+                { char b[96]; snprintf(b, sizeof b, "CFM: AppearanceLib GetThemeMetric(tab height) = %d (rc %d)\n", v, rc); serial_puts(b); }
+            }
+        }
+
         /* Initial file system contents are now created during volume creation in HFS_CreateBlankVolume() */
         serial_puts("  Initial file system contents created during volume initialization\n");
     } else {
@@ -1798,7 +1815,6 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("KERNEL: Interrupts ENABLED (IRQ-driven mode)\n");
 #endif
 
-    { extern void CFM_RegisterToolkitLibraries(void); CFM_RegisterToolkitLibraries(); }   /* the Code Fragment Manager's built-in libraries */
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     while (1) {
         { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); }   /* module tickles; keeps the strip drawn on top */

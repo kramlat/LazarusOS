@@ -49,7 +49,7 @@ typedef struct {
     Boolean       builtin;
     char          name[64];
     int           regIndex;                 /* builtin: the registry entry */
-    const uint8_t* loader;                   /* PEF: the loader section inside the container */
+    uint8_t*      loader;                    /* PEF: a private copy of the loader section (the caller may free its buffer) */
     uint32_t      loaderSize;
     Section       sections[MAX_SECTIONS];
     int           sectionCount;
@@ -91,6 +91,7 @@ static void SetMsg(char* msg, const char* text) {
 
 static void FreeConn(Connection* c) {
     for (int i = 0; i < c->sectionCount; i++) if (c->sections[i].base) CFM_FREE(c->sections[i].base);
+    if (c->loader) CFM_FREE(c->loader);
     memset(c, 0, sizeof *c);
 }
 
@@ -162,6 +163,7 @@ static int Unpack(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t out
  * are in 8-byte words, and offsets (IncrPosition, SetPosition) stay in bytes. */
 #define W 8u
 
+static char gUnresolved[96];       /* the last import that could not be found, for the error message */
 static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
     if (index >= c->impSymCount) return cfragFragmentCorruptErr;
     const uint8_t* L = c->loader;
@@ -186,6 +188,7 @@ static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
         }
         if (found) { *out = (uint64_t)(uintptr_t)addr; return 0; }
         if (weak) { *out = 0; return 0; }
+        { size_t n = strlen(lib); if (n > 40) n = 40; memcpy(gUnresolved, lib, n); gUnresolved[n] = ':'; strncpy(gUnresolved + n + 1, name, sizeof gUnresolved - n - 2); gUnresolved[sizeof gUnresolved - 1] = 0; }
         return cfragUnresolvedErr;
     }
     return cfragFragmentCorruptErr;
@@ -322,7 +325,13 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         int kind = s[24];
         c->sections[i].kind = kind;
         if ((uint64_t)off + packedSize > n) { SetMsg(msg, "section beyond container"); return cfragFragmentCorruptErr; }
-        if (kind == 4) { loaderSection = (int)i; c->loader = d + off; c->loaderSize = packedSize; continue; }
+        if (kind == 4) {
+            loaderSection = (int)i; c->loaderSize = packedSize;
+            c->loader = CFM_ALLOC(packedSize ? packedSize : 1);
+            if (!c->loader) { SetMsg(msg, "out of memory"); return cfragNoClientMemErr; }
+            memcpy(c->loader, d + off, packedSize);
+            continue;
+        }
         if (kind == 5 || kind == 7 || kind == 8) continue;           /* debug, exception, traceback: not instantiated */
         if (kind != 0 && kind != 1 && kind != 2 && kind != 3 && kind != 6) continue;
         if (totalSize == 0) continue;
@@ -377,7 +386,7 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         c->libResolved[i] = FindRegistered((const char*)(L + stringsOff + nameOff)) >= 0;
     }
     OSErr rerr = Relocate(c);
-    if (rerr) { SetMsg(msg, rerr == cfragUnresolvedErr ? "unresolved import" : "relocation failed"); return rerr; }
+    if (rerr) { SetMsg(msg, rerr == cfragUnresolvedErr ? gUnresolved : "relocation failed"); return rerr; }
     return 0;
 }
 
@@ -435,7 +444,11 @@ OSErr GetSharedLibrary(const char* libName, CFragArchitecture archType, CFragLoa
     (void)archType; (void)options;
     if (!libName || !connID) return cfragFragmentUsageErr;
     int r = FindRegistered(libName);
-    if (r < 0) { SetMsg(errMessage, "library not found"); return cfragNoLibraryErr; }
+    if (r < 0) {                                                         /* a fragment loaded from a file, by its name */
+        for (int i = 0; i < MAX_CONN; i++)
+            if (gConn[i].used && !gConn[i].builtin && strcmp(gConn[i].name, libName) == 0) { *connID = i + 1; if (mainAddr) *mainAddr = gConn[i].mainAddr; return 0; }
+        SetMsg(errMessage, "library not found"); return cfragNoLibraryErr;
+    }
     for (int i = 0; i < MAX_CONN; i++)                                   /* already connected: share it */
         if (gConn[i].used && gConn[i].builtin && gConn[i].regIndex == r) { *connID = i + 1; if (mainAddr) *mainAddr = NULL; return 0; }
     CFragConnectionID id = 0;

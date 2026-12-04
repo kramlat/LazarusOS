@@ -109,6 +109,18 @@ SInt32 CFM_CountCfrgMembers(const void* cfrg, UInt32 size);               /* -1 
 OSErr  CFM_GetCfrgMember(const void* cfrg, UInt32 size, SInt32 index, CFragMember* out);
 OSErr  CFM_FindCfrgMember(const void* cfrg, UInt32 size, CFragArchitecture arch, CFragMember* out);   /* first member of that architecture */
 
+/* Fragments in files. GetDiskFragment takes Apple's arguments: with offset 0 and length 0 (kCFragGoesToEOF
+ * style "whole file") the file's 'cfrg' resource says where the LO64 fragment is; otherwise the given range
+ * of the data fork is the container. CFM_LoadFile is the same by volume / folder / name. */
+#ifndef CFM_HOST
+OSErr GetDiskFragment(const FSSpec* fileSpec, UInt32 offset, UInt32 length, const char* fragName, CFragLoadOptions options,
+                      CFragConnectionID* connID, void** mainAddr, char* errMessage);
+OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoadOptions options,
+                   CFragConnectionID* connID, void** mainAddr, char* errMessage);
+void  CFM_SeedBootExtensions(void);     /* copy the loader's shared-library files into System Folder:Extensions */
+void  CFM_LoadExtensions(void);         /* connect every 'shlb' file there, by name */
+#endif
+
 /* the toolkit's own libraries: a name and a table of exported symbols (addresses in this system) */
 typedef struct { const char* name; void* addr; CFragSymbolClass symClass; } CFMSymbol;
 void CFM_RegisterToolkitLibraries(void);   /* the toolkit libraries (AppearanceLib so far) */

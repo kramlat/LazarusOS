@@ -5,6 +5,11 @@
  */
 #include "CodeFragments.h"
 #include "Appearance/Appearance.h"
+#include "QuickDraw/QuickDraw.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "FS/vfs.h"
+#include <string.h>
+extern QDGlobals qd;
 
 void CFM_RegisterToolkitLibraries(void) {
     static const CFMSymbol appearance[] = {
@@ -26,5 +31,19 @@ void CFM_RegisterToolkitLibraries(void) {
         { "SetTheme",                   (void*)SetTheme,                   kCodeCFragSymbol },
         { "IterateThemes",              (void*)IterateThemes,              kCodeCFragSymbol },
     };
-    CFM_RegisterLibrary("AppearanceLib", appearance, (SInt32)(sizeof appearance / sizeof appearance[0]));
+    /* InterfaceLib: the toolkit entry points that fragments import (QuickDraw, the VFS, and the few C library
+     * functions they use until POSIX LibC is a shared library of its own). */
+    static const CFMSymbol interface[] = {
+        { "PaintRect", (void*)PaintRect, kCodeCFragSymbol },     { "PenNormal", (void*)PenNormal, kCodeCFragSymbol },
+        { "PenPat", (void*)PenPat, kCodeCFragSymbol },           { "GetPort", (void*)GetPort, kCodeCFragSymbol },
+        { "ForeColor", (void*)ForeColor, kCodeCFragSymbol },     { "BackColor", (void*)BackColor, kCodeCFragSymbol },
+        { "RGBForeColor", (void*)RGBForeColor, kCodeCFragSymbol }, { "RGBBackColor", (void*)RGBBackColor, kCodeCFragSymbol },
+        { "qd", (void*)&qd, kDataCFragSymbol },
+        { "VFS_GetBootVRef", (void*)VFS_GetBootVRef, kCodeCFragSymbol }, { "VFS_Lookup", (void*)VFS_Lookup, kCodeCFragSymbol },
+        { "VFS_Enumerate", (void*)VFS_Enumerate, kCodeCFragSymbol },
+        { "strcmp", (void*)strcmp, kCodeCFragSymbol },           { "strncpy", (void*)strncpy, kCodeCFragSymbol },
+        { "memcpy", (void*)memcpy, kCodeCFragSymbol },           { "memset", (void*)memset, kCodeCFragSymbol },
+    };
+    CFM_RegisterLibrary("InterfaceLib", interface, (SInt32)(sizeof interface / sizeof interface[0]));
+    CFM_RegisterLibrary("AppearanceLib (ROM)", appearance, (SInt32)(sizeof appearance / sizeof appearance[0]));
 }

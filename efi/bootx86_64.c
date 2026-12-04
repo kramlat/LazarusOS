@@ -273,9 +273,11 @@ typedef struct { uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, me
 
 /* ---- Toolbox ROM: a flat image (the "Toolbox ROM" file in the System Folder) ---- */
 typedef struct { uint32_t magic, version; uint64_t base, file_end, mem_end, table; } RomImageHeader;
+#include "ToolboxROM_BootExt.h"
 #define TOOLBOX_ROM_MAGIC   0x4D525A4Cu
 #define MB2_TAG_TOOLBOX_ROM 0x4C5A5201u
 #define MB2_TAG_SYSTEM_FORK 0x4C5A5202u
+#define MB2_TAG_EXTENSIONS  0x4C5A5204u   /* shared-library files from System Folder:Extensions, both forks: see include/ToolboxROM.h */
 
 /* ---- Multiboot2 info builder ---- */
 #define MB2_MAGIC 0x36d76289u
@@ -296,6 +298,27 @@ static uint8_t g_unused;
 #include "FS/hfsplus.h"
 static HPVol g_vol;
 static uint8_t g_bounce[256 * 1024] __attribute__((aligned(4096)));
+
+/* The 'shlb' files of System Folder:Extensions, collected for the kernel (see 1c in efi_main). */
+static BootExtension g_ext[BOOT_EXT_MAX]; static uint32_t g_ext_count;
+static size_t cstrlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
+static bool ext_cb(void *u, const HPEntry *e) {
+    (void)u;
+    if (e->isFolder || e->type != 0x73686C62u /* 'shlb' */ || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
+    BootExtension *x = &g_ext[g_ext_count];
+    memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
+    x->type = e->type; x->creator = e->creator;
+    for (int fork = 0; fork < 2; fork++) {
+        uint64_t sz = fork ? e->rsrcFork.logicalSize : e->dataFork.logicalSize;
+        if (!sz || sz > (16u << 20)) continue;
+        uint64_t a = 0xFFFFFFFFULL;
+        if (ST->BootServices->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)) return true;
+        if (HP_ReadFork(&g_vol, e, fork == 1, 0, (void *)a, sz) != (int64_t)sz) return true;
+        if (fork) { x->rsrc_addr = a; x->rsrc_size = sz; } else { x->data_addr = a; x->data_size = sz; }
+    }
+    g_ext_count++;
+    return true;
+}
 
 /* Block-read callback over a UEFI BlockIo handle: any byte offset/length, bounced through aligned blocks. */
 static int bio_read(void *ctx, uint64_t off, void *buf, uint32_t len) {
@@ -437,6 +460,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         }
     }
 
+    /* 1c. The shared libraries ('shlb' files in System Folder:Extensions): both forks of each go to memory,
+     * and the kernel (whose file system is still in RAM) seeds its Extensions folder with them. */
+    {
+        HPEntry ef;
+        if (HP_LookupChild(&g_vol, blessed, "Extensions", &ef) && ef.isFolder) {
+            HP_Enumerate(&g_vol, ef.id, ext_cb, NULL);
+            say("shared libraries: "); say_hex(g_ext_count); say("\n");
+        }
+    }
+
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
     HPEntry ke;
     if (!HP_LookupChild(&g_vol, blessed, kernel_name, &ke) || ke.isFolder) die("System Folder has no kernel file (see the System file's boot resource)", 0);
@@ -515,6 +548,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     g_services.startup_pict_size = (uint32_t)(lz_pict_end - lz_pict_start);
     if ((uint64_t)&g_services < 0x100000000ULL) {          /* the kernel maps the low 4 GiB: the loader's routines must live there */
         uint8_t *t = mb2_tag(&mb, MB2_TAG_LOADER_SERVICES, 16); *(uint64_t *)(t + 8) = (uint64_t)&g_services;
+    }
+    if (g_ext_count) {
+        uint8_t *t = mb2_tag(&mb, MB2_TAG_EXTENSIONS, 8 + 8 + g_ext_count * sizeof(BootExtension));
+        *(uint32_t *)(t + 8) = g_ext_count;
+        memcpy(t + 16, g_ext, g_ext_count * sizeof(BootExtension));
     }
     if (sysfork_addr) { uint8_t *t = mb2_tag(&mb, MB2_TAG_SYSTEM_FORK, 24); *(uint64_t *)(t + 8) = sysfork_addr; *(uint64_t *)(t + 16) = sysfork_size; }
 

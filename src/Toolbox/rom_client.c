@@ -8,6 +8,7 @@
  */
 #include "LoaderServices.h"
 #include "ToolboxROM.h"
+#include "ToolboxROM_BootExt.h"
 #include "CPU/LowMemGlobals.h"
 #include "multiboot.h"
 
@@ -57,6 +58,8 @@ static RomHost g_host = {
     .atan2 = atan2, .cos = cos, .sin = sin,
 };
 
+const BootExtension *g_boot_extensions; uint32_t g_boot_extension_count;
+
 /* Called first thing from boot_main, before anything can allocate. */
 void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     if (magic != MULTIBOOT2_BOOTLOADER_MAGIC || !mb2_info) rom_panic("not booted by the LazarusOS loader");
@@ -67,6 +70,15 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
             extern const LoaderServices *g_loader_services;
             const LoaderServices *ls = (const LoaderServices *)(uintptr_t)*(uint64_t *)((uint8_t *)t + 8);
             if (ls && ls->magic == LOADER_SERVICES_MAGIC && ls->size >= sizeof *ls) g_loader_services = ls;
+        }
+    }
+
+    /* The shared-library files the loader read from System Folder:Extensions. */
+    for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
+        if (t->type == 0x4C5A5204u /* MB2_TAG_EXTENSIONS */) {
+            extern const BootExtension *g_boot_extensions; extern uint32_t g_boot_extension_count;
+            g_boot_extension_count = *(uint32_t *)((uint8_t *)t + 8);
+            g_boot_extensions = (const BootExtension *)((uint8_t *)t + 16);
         }
     }
 

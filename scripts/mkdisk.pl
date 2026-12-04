@@ -20,6 +20,17 @@ my $t = tempdir(CLEANUP => 1);
 make_path("$t/vol/System Folder");
 copy($kernel, "$t/vol/System Folder/Lazarus Kernel") or die "kernel: $!";
 copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
+# Shared libraries: "x:NAME:FRAGMENT.pef:NAME.cfrg" puts an LO64 fragment in System Folder:Extensions as NAME ('shlb' / 'appr'):
+# the PEF is its data fork, a 'cfrg' resource (ID 0) built from the .cfrg body is its resource fork.
+my @typeArgs;
+for my $x (grep { /^x:/ } @forks) {
+    my (undef, $nm, $pef, $cfrg) = split /:/, $x, 4;
+    make_path("$t/vol/System Folder/Extensions");
+    copy($pef, "$t/vol/System Folder/Extensions/$nm") or die "$pef: $!";
+    run("perl scripts/mkrsrc.pl '$t/vol/System Folder/Extensions/$nm.rsrc' -r 'cfrg:0:$nm:$cfrg' >/dev/null");
+    push @typeArgs, "-t 'System Folder/Extensions/$nm=shlb/appr'";
+}
+@forks = grep { !/^x:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).
@@ -35,7 +46,7 @@ if (@forks) {
 }
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "
-  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
+  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
 run("truncate -s 16M $t/esp.img");

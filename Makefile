@@ -167,6 +167,7 @@ C_SOURCES_CORE = \
     src/main.c \
     src/CodeFragmentManager/CFM.c \
     src/CodeFragmentManager/CFMLibraries.c \
+    src/CodeFragmentManager/CFMDisk.c \
     src/boot.c \
     src/SystemInit.c \
     src/ExpandMem.c
@@ -1289,16 +1290,28 @@ $(BUILD_DIR)/pats/.stamp: scripts/gen_patterns.pl scripts/mkppat.pl
 	@perl scripts/gen_patterns.pl $(BUILD_DIR)/pats
 	@touch $@
 
+# AppearanceLib: the Appearance Manager as a shared library file (System Folder:Extensions), an LO64 PEF made by
+# scripts/elf2pef.pl from the same source the ROM builds. The object is position independent and its calls into the
+# toolkit (QuickDraw, the VFS, a few libc functions) are imports from InterfaceLib. Stopgap until the system builds its own.
+LIB_CFLAGS = $(filter-out -fno-pic -fno-pie -MMD -MP,$(CFLAGS)) -fPIC -fno-plt -DTOOLBOX_ROM=1
+$(BUILD_DIR)/lib/AppearanceLib.o: src/Appearance/Appearance.c include/Appearance/Appearance.h $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/AppearanceLib.so: $(BUILD_DIR)/lib/AppearanceLib.o
+	@$(CC) -shared -nostdlib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/AppearanceLib.pef: $(BUILD_DIR)/lib/AppearanceLib.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name AppearanceLib --cfrg $(BUILD_DIR)/lib/AppearanceLib.cfrg $< $@
+
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mkpict.pl $< $@ 128
 
-$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/about_logo.pict scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/about_logo.pict $(BUILD_DIR)/lib/AppearanceLib.pef scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
 	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

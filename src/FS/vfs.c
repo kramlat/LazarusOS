@@ -30,6 +30,8 @@ typedef struct {
     /* File data storage for overlay-created files */
     uint8_t* fileData;      /* Persisted file content */
     uint32_t fileDataSize;  /* Size of file content */
+    uint8_t* rsrcData;      /* Persisted resource fork content (a file written in the overlay has two forks) */
+    uint32_t rsrcDataSize;
 } VFSOverlayEntry;
 
 /* Mounted volume entry */
@@ -67,6 +69,7 @@ struct VFSFile {
     uint32_t memSize;       /* Current data size */
     uint32_t memCapacity;   /* Buffer capacity */
     uint32_t memPosition;   /* Read/write position */
+    bool     rsrc;          /* an overlay file's resource fork (else its data fork) */
 };
 
 /* Helper: Find volume by vref */
@@ -1017,7 +1020,22 @@ VFSFile* VFS_OpenFile(VRefNum vref, FileID id, bool resourceFork) {
      * save had worked, and nothing ever read the result. What matters here is
      * where the current contents live, so that is what is asked. */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
-    if (oe && !oe->deleted && (oe->created || oe->fileData)) {
+    if (resourceFork && oe && !oe->deleted && (oe->created || oe->rsrcData)) {
+        /* The resource fork of a file held in the overlay: its own buffer, empty until written */
+        VFSFile* vfsFile = (VFSFile*)NewPtr(sizeof(VFSFile));
+        if (!vfsFile) return NULL;
+        memset(vfsFile, 0, sizeof(VFSFile));
+        vfsFile->vref = vref; vfsFile->fileID = id; vfsFile->rsrc = true;
+        if (oe->rsrcData && oe->rsrcDataSize > 0) {
+            uint32_t cap = (oe->rsrcDataSize + 4095) & ~4095u;
+            vfsFile->memData = (uint8_t*)NewPtr(cap);
+            if (!vfsFile->memData) { DisposePtr((Ptr)vfsFile); return NULL; }
+            memcpy(vfsFile->memData, oe->rsrcData, oe->rsrcDataSize);
+            vfsFile->memSize = oe->rsrcDataSize; vfsFile->memCapacity = cap;
+        }
+        return vfsFile;
+    }
+    if (!resourceFork && oe && !oe->deleted && (oe->created || oe->fileData)) {
         /* Overlay-backed file — use in-memory buffer */
         VFSFile* vfsFile = (VFSFile*)NewPtr(sizeof(VFSFile));
         if (!vfsFile) return NULL;
@@ -1090,6 +1108,20 @@ void VFS_CloseFile(VFSFile* file) {
 
     if (file->hfsFile) {
         HFS_FileClose(file->hfsFile);
+    }
+
+    /* A resource fork written in the overlay persists into its own buffer */
+    if (file->rsrc && file->memData && file->memSize > 0 && file->fileID != 0) {
+        VFSVolume* rv = VFS_FindVolume(file->vref);
+        VFSOverlayEntry* roe = rv ? VFS_FindOverlay(rv, file->fileID) : NULL;
+        if (roe) {
+            if (roe->rsrcData) { DisposePtr((Ptr)roe->rsrcData); roe->rsrcData = NULL; roe->rsrcDataSize = 0; }
+            roe->rsrcData = (uint8_t*)NewPtr(file->memSize);
+            if (roe->rsrcData) { memcpy(roe->rsrcData, file->memData, file->memSize); roe->rsrcDataSize = file->memSize; }
+        }
+        DisposePtr((Ptr)file->memData);
+        DisposePtr((Ptr)file);
+        return;
     }
 
     /* Persist in-memory data to overlay entry on close */
@@ -1422,6 +1454,10 @@ bool VFS_Delete(VRefNum vref, FileID id) {
             if (oe->fileData) {
                 DisposePtr((Ptr)oe->fileData);
                 oe->fileData = NULL;
+            }
+            if (oe->rsrcData) {
+                DisposePtr((Ptr)oe->rsrcData);
+                oe->rsrcData = NULL; oe->rsrcDataSize = 0;
             }
             oe->active = false;
             vol->overlayCount--;
