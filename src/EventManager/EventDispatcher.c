@@ -122,6 +122,9 @@ void InitEventDispatcher(void)
  */
 Boolean DispatchEvent(EventRecord* event)
 {
+    /* an event for a ring-3 process's window goes to that process's own queue */
+    { extern Boolean UserToolbox_RouteEvent(EventRecord* e); if (event && UserToolbox_RouteEvent(event)) return true; }
+
     extern void serial_puts(const char* s);
 
     EVT_LOG_DEBUG("[DISP] >>> DispatchEvent ENTRY event=%p\n", event);

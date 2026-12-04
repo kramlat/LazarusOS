@@ -1,0 +1,49 @@
+/*
+ * UserToolbox.h - the Toolbox, as a ring-3 process sees it
+ *
+ * A user process calls the Toolbox by its classic names (NewWindow, PaintRect, GetNextEvent ...); each name is a stub in
+ * its system page that enters the kernel with SYSCALL, where the call runs on the kernel's QuickDraw and Window Manager.
+ * What a process holds is a token, never a kernel pointer: a WindowPtr in user code is an opaque number that only means
+ * something in that process's own table, so a process can touch only its own windows and cannot read or write
+ * kernel memory through one. Events for a process's windows are routed to its own queue.
+ */
+#ifndef USERTOOLBOX_H
+#define USERTOOLBOX_H
+
+#include "SystemTypes.h"
+
+#define UT_MAX_WINDOWS 8
+#define UT_QUEUE       32
+#define UT_TOKEN_BASE  0x1000          /* a window token is UT_TOKEN_BASE + its slot (never a plausible kernel pointer) */
+
+typedef struct UserToolbox {
+    WindowPtr   win[UT_MAX_WINDOWS];   /* the windows this process owns (real pointers, kernel side only) */
+    EventRecord q[UT_QUEUE];           /* events for them */
+    int         head, tail;
+    WindowPtr   port;                  /* the process's current port: one of its windows */
+} UserToolbox;
+
+/* the Toolbox call numbers (in the system call table after the basic ones) */
+enum {
+    UT_FIRST = 16,
+    UT_NEWWINDOW = 16, UT_DISPOSEWINDOW, UT_SHOWWINDOW, UT_SELECTWINDOW, UT_SETPORT,
+    UT_ERASERECT, UT_PAINTRECT, UT_FRAMERECT, UT_MOVETO, UT_LINETO, UT_DRAWSTRING,
+    UT_BEGINUPDATE, UT_ENDUPDATE, UT_GETNEXTEVENT, UT_WAITNEXTEVENT, UT_FINDWINDOW, UT_DRAGWINDOW, UT_TRACKGOAWAY,
+    UT_COUNT
+};
+extern const char* const kUserToolboxNames[UT_COUNT - UT_FIRST];
+
+long UserToolbox_Call(UserToolbox* tb, int nr, long* frame);          /* the system call dispatcher's entry */
+Boolean UserToolbox_RouteEvent(EventRecord* e);                       /* the kernel's event dispatcher offers an event first */
+void UserToolbox_ProcessExit(UserToolbox* tb);                        /* a process ended: its windows go */
+
+/* what the bridge needs from the process layer (Platform/x86_64/usermode.c) */
+UserToolbox* UserMode_CurrentToolbox(void);
+UserToolbox* UserMode_ToolboxOfPid(int index);                        /* by process slot, 1..; NULL if none */
+int  UserMode_RangeOK(uint64_t va, uint64_t len);
+void UserMode_UserAccess(int on);                                     /* stac / clac around the kernel's own reads of user memory */
+void UserMode_YieldProcess(void);
+void UserMode_SetInToolbox(int on);                                   /* no timer preemption while inside a Toolbox call */
+uint64_t UserMode_CurrentUserRsp(const long* frame);                  /* the user stack pointer saved in a call frame */
+
+#endif

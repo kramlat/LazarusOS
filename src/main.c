@@ -978,6 +978,7 @@ static void init_system71(void) {
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 101, "spin-B");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 102, "spin-C");
+                UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 9, "window");   /* a Toolbox client in ring 3 */
             }
         }
 

@@ -13,6 +13,7 @@
 #include "gdt.h"
 #include "CodeFragments.h"
 #include "MemoryMgr/PhysicalPages.h"
+#include "Platform/UserToolbox.h"
 
 extern void serial_puts(const char* s);
 extern uint32_t g_total_memory_kb;
@@ -144,7 +145,16 @@ long syscall_dispatch(long* f) {
         case SYS_TICKCOUNT:   return (long)TickCount();                          /* UInt32 TickCount(void) */
         case SYS_SYSTEMTASK:  { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* void SystemTask(void): give up the rest of the slice */
         case SYS_SYSBEEP:     return 0;                                         /* void SysBeep(short duration): not routed yet */
-        default:              return -38;                                       /* ENOSYS */
+        default:
+            if (nr >= UT_FIRST && nr < UT_COUNT) {                                  /* a Toolbox call, run on the kernel's QuickDraw / Window Manager */
+                __asm__ volatile("sti");                                            /* it may track the mouse: the timer must tick */
+                UserMode_SetInToolbox(1);
+                long rc = UserToolbox_Call(UserMode_CurrentToolbox(), (int)nr, f);
+                UserMode_SetInToolbox(0);
+                __asm__ volatile("cli");
+                return rc;
+            }
+            return -38;                                                             /* ENOSYS */
     }
 }
 
@@ -202,7 +212,7 @@ static void pm_setup(void) {
 /* a user fragment imports these from "InterfaceLib"; the kernel keeps its own InterfaceLib under another registry name, so
  * each fragment gets the table for the space it loads into (see UserMode_RunFragment). */
 static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask" };
-static CFMSymbol g_sysSyms[SYS_COUNT];
+static CFMSymbol g_sysSyms[SYS_COUNT + UT_COUNT - UT_FIRST];
 
 static int map_system_page(UserSpace* as) {
     uint64_t pa = as_pages(as, 1); if (!pa) return 0;
@@ -215,9 +225,16 @@ static int map_system_page(UserSpace* as) {
         uint8_t* e = p + 0x100;
         e[0] = 0xB8; e[1] = SYS_EXITTOSHELL; e[2] = e[3] = e[4] = 0; e[5] = 0x0F; e[6] = 0x05; e[7] = 0xEB; e[8] = 0xFE;
     }
+    for (int k = 0; k < UT_COUNT - UT_FIRST; k++) {                     /* Toolbox stubs: mov r10, rcx; mov eax, n; syscall; ret (the 4th argument moves to r10) */
+        uint8_t* s = p + 0x200 + k * 16;
+        s[0] = 0x49; s[1] = 0x89; s[2] = 0xCA;
+        s[3] = 0xB8; s[4] = (uint8_t)(UT_FIRST + k); s[5] = s[6] = s[7] = 0;
+        s[8] = 0x0F; s[9] = 0x05; s[10] = 0xC3;
+    }
     if (!as_map(as, USER_BASE, pa, F_U)) return 0;                       /* user, present, NOT writable */
     as->next_va = USER_BASE + PAGE;
     for (int i = 0; i < SYS_COUNT; i++) { g_sysSyms[i].name = kSysNames[i]; g_sysSyms[i].addr = (void*)(uintptr_t)(USER_BASE + i * 8); g_sysSyms[i].symClass = kCodeCFragSymbol; }
+    for (int k = 0; k < UT_COUNT - UT_FIRST; k++) { g_sysSyms[SYS_COUNT + k].name = kUserToolboxNames[k]; g_sysSyms[SYS_COUNT + k].addr = (void*)(uintptr_t)(USER_BASE + 0x200 + k * 16); g_sysSyms[SYS_COUNT + k].symClass = kCodeCFragSymbol; }
     return 1;
 }
 
@@ -242,6 +259,8 @@ typedef struct {
     CFragConnectionID conn;
     uint64_t entry, user_rsp, arg;
     char     name[16];
+    int      inToolbox;             /* inside a Toolbox call: the Toolbox is not reentrant, so the timer must not switch away from here */
+    UserToolbox tb;                 /* its windows and events: the Toolbox as a ring-3 process uses it */
 } Proc;
 static Proc g_procs[MAX_PROCS + 1] = { [0] = { .state = P_RUNNING, .name = "kernel" } };     /* [0] is the kernel */
 static Proc* g_curp = &g_procs[0];
@@ -256,6 +275,7 @@ static void reap(void) {
         const char* h = "USER: process "; while (*h) b[n++] = *h++;
         b[n++] = (char)('0' + p->pid % 10); b[n++] = ' '; b[n++] = '('; for (const char* q = p->name; *q && n < 60; q++) b[n++] = *q; b[n++] = ')'; b[n] = 0;
         serial_puts(b); serial_puts(" ended, status "); serial_hex((uint64_t)(int64_t)p->status); serial_puts("\n");
+        UserToolbox_ProcessExit(&p->tb);                                      /* its windows go with it */
         CloseConnection(&p->conn);
         as_free(&p->as);
         PhysPages_Free(p->kstack_pa, KSTACK_PAGES);
@@ -309,9 +329,19 @@ void Sched_Yield(void) {
 }
 /* a process gives up the rest of its slice (SystemTask) */
 void Sched_YieldProcess(void) { schedule(); }
+
+/* what the Toolbox bridge needs from here */
+UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &g_curp->tb : NULL; }
+UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_PROCS && g_procs[slot].user && g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) ? &g_procs[slot].tb : NULL; }
+int  UserMode_RangeOK(uint64_t va, uint64_t len) { return user_range_ok(va, len); }
+void UserMode_UserAccess(int on) { if (g_smap) { if (on) __asm__ volatile("stac" ::: "memory"); else __asm__ volatile("clac" ::: "memory"); } }
+void UserMode_YieldProcess(void) { extern void Sched_YieldProcess(void); Sched_YieldProcess(); }
+void UserMode_SetInToolbox(int on) { g_curp->inToolbox = on; }
+uint64_t UserMode_CurrentUserRsp(const long* frame) { return (uint64_t)frame[9]; }
+
 /* the timer fired while a process was in ring 3 */
 void Sched_Tick(void) {
-    if (g_curp == &g_procs[0]) return;
+    if (g_curp == &g_procs[0] || g_curp->inToolbox) return;
     if (++g_slice >= SLICE_TICKS) schedule();
 }
 int Sched_ProcessCount(void) { int n = 0; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state != P_FREE) n++; return n; }
@@ -327,7 +357,7 @@ uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* nam
     memset(p, 0, sizeof *p);
     if (!as_new(&p->as) || !map_system_page(&p->as)) { as_free(&p->as); return 0; }
 
-    CFMLoadTarget tgt = { cfm_user_alloc, &p->as, g_sysSyms, SYS_COUNT, cfm_user_protect };
+    CFMLoadTarget tgt = { cfm_user_alloc, &p->as, g_sysSyms, SYS_COUNT + UT_COUNT - UT_FIRST, cfm_user_protect };
     char msg[256] = ""; void* main_ = NULL;
     if (GetMemFragmentEx(pef, len, name, 0, &tgt, &p->conn, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); as_free(&p->as); return 0; }
     void* entry = NULL;

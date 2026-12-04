@@ -9,6 +9,7 @@
  *   6 - write into the program's own code (read-only): must fault
  *   7 - write into constant data (read-only): must fault
  *   8 - write to the stack and data, then exit 3: ordinary writes must work
+ *   9 - a window: NewWindow, redraw on update events, drag by the title bar, close with the go-away box, then exit
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -17,6 +18,49 @@ extern void   ExitToShell(void);
 extern void   LZExit(int status);
 extern void   DebugStr(ConstStr255Param s);
 extern UInt32 TickCount(void);
+
+extern void* NewWindow(void* storage, const Rect* bounds, ConstStr255Param title, Boolean visible, short procID, void* behind, Boolean goAway, long refCon);
+extern void  DisposeWindow(void* w);
+extern void  SelectWindow(void* w);
+extern void  EraseRect(const Rect* r);
+extern void  PaintRect(const Rect* r);
+extern void  FrameRect(const Rect* r);
+extern void  MoveTo(short h, short v);
+extern void  DrawString(ConstStr255Param s);
+extern void  BeginUpdate(void* w);
+extern void  EndUpdate(void* w);
+extern Boolean WaitNextEvent(short mask, EventRecord* e, long sleep, void* rgn);
+extern short FindWindow(Point pt, void** w);
+extern void  DragWindow(void* w, Point start, const Rect* bounds);
+extern Boolean TrackGoAway(void* w, Point start);
+
+static void draw_window(void* w) {
+    Rect r = { 0, 0, 60, 200 }, box = { 20, 20, 50, 120 };
+    (void)w;
+    EraseRect(&r);
+    FrameRect(&box);
+    MoveTo(30, 40);
+    DrawString((ConstStr255Param)"\x16Hello from ring 3 (Toolbox)");
+}
+
+static int window_app(void) {
+    Rect bounds = { 80, 80, 200, 320 }, drag = { 30, 0, 700, 1000 };
+    void* w = NewWindow(0, &bounds, (ConstStr255Param)"\x0AUser Hello", 1, 0, (void*)-1, 1, 0);
+    if (!w) return 1;
+    for (;;) {
+        EventRecord e;
+        if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        if (e.what == 6 /* updateEvt */) { BeginUpdate(w); draw_window(w); EndUpdate(w); }
+        else if (e.what == 1 /* mouseDown */) {
+            void* hit = 0; short part = FindWindow(e.where, &hit);
+            if (part == 5 /* inGoAway */) { if (TrackGoAway(w, e.where)) break; }
+            else if (part == 4 /* inDrag */) DragWindow(w, e.where, &drag);
+            else if (part == 3 /* inContent */) SelectWindow(w);
+        }
+    }
+    DisposeWindow(w);
+    return 0;
+}
 
 static int counter;                                  /* .bss */
 static int table[4] = { 1, 2, 3, 4 };                /* .data */
@@ -34,6 +78,7 @@ static int spinner(long n) {
 
 int user_main(long mode) {
     if (mode >= 100) return spinner(mode - 100);
+    if (mode == 9) return window_app();
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
         case 1: return (int)*(volatile long*)0xFFFFFFFF82000000ull;

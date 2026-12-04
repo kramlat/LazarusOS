@@ -242,6 +242,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/gdt.c \
     src/MemoryMgr/PhysicalPages.c \
     src/Platform/x86_64/usermode.c \
+    src/Platform/x86_64/toolbox_bridge.c \
     src/Platform/x86_64/idt.c \
     src/Platform/x86_64/crash.c \
     src/Platform/x86_64/pic.c \
