@@ -53,6 +53,7 @@ old_builds/
 # System resources (most kept locally but not in repo)
 System_Resources_Extracted/
 resources/*
+!resources/icons/
 !resources/strings/
 resources/strings/*
 !resources/strings/*.json
@@ -65,3 +66,6 @@ AGENTS.md
 GEMINI.mdLISTMANAGER_*.md
 LISTMANAGER_*.txt
 NEXT_IMPLEMENTATION_TARGETS.md
+
+# EFI loader output
+*.efi

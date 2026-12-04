@@ -3,6 +3,12 @@
 #include "System71StdLib.h"
 #include <stdint.h>
 
+#if defined(__x86_64__)
+/* Attach the resident Toolbox ROM the EFI loader placed in memory. Must precede
+ * anything that allocates: the Memory Manager lives in the ROM. */
+extern void rom_client_boot(uint32_t magic, uint32_t* mb2_info);
+#endif
+
 /* Forward declaration of kernel main */
 extern void kernel_main(uint32_t magic, uint32_t* mb2_info);
 
@@ -17,6 +23,10 @@ void boot_main(uint32_t magic, uint32_t* mb2_info) {
     serial_init();
 
     serial_puts("BOOT:M\n");  /* Entry marker */
+
+#if defined(__x86_64__)
+    rom_client_boot(magic, mb2_info);
+#endif
 
     hal_boot_init(mb2_info);
 

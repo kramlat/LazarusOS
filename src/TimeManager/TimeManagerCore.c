@@ -34,12 +34,13 @@ static Boolean gInitialized = false;
 #if defined(__x86_64__) || defined(__i386__)
 /* x86: Use EFLAGS interrupt flag (IF) */
 static inline UInt32 DisableInterrupts(void) {
-    UInt32 flags;
+    /* pushf/pop moves a full register: 64-bit in long mode */
+    unsigned long flags;
     __asm__ __volatile__(
         "pushf; pop %0; cli"
         : "=r"(flags)
     );
-    return flags;
+    return (UInt32)flags;
 }
 
 static inline void RestoreInterrupts(UInt32 state) {

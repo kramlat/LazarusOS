@@ -1,0 +1,66 @@
+/*
+ * rom_main.c - Toolbox ROM: image header, export table, host glue
+ *
+ * Everything the ROM needs from the kernel arrives through RomHost; the
+ * Memory Manager sources are compiled unmodified and see ordinary functions
+ * (serial_puts, LMGetSysZone, ...) that forward to the host here.
+ */
+#include "ToolboxROM.h"
+
+static const RomHost *g_host __attribute__((used));
+_Static_assert(offsetof(RomHost, serial_logf) == 24, "serial_logf shim hard-codes this offset");
+
+/* ---- host forwarders: the names the Memory Manager sources expect ---- */
+void serial_puts(const char *s)        { if (g_host) g_host->serial_puts(s); }
+void serial_putchar(char c)            { if (g_host) g_host->serial_putchar(c); }
+
+/* The kernel's serial_logf is variadic and SysV like us, so forward the call
+ * through the host's function pointer with a va_list-free tail call shim. */
+__attribute__((naked)) void serial_logf(SystemLogModule m, SystemLogLevel l, const char *fmt, ...)
+{
+    /* g_host->serial_logf lives at a fixed offset; jump with the original args untouched. */
+    __asm__ volatile(
+        "movq g_host(%rip), %rax\n\t"
+        "testq %rax, %rax\n\t"
+        "jz 1f\n\t"
+        "movq 24(%rax), %rax\n\t"
+        "jmp *%rax\n"
+        "1: ret\n\t");
+}
+
+UInt32 LMGetApplZone(void)        { return g_host->LMGetApplZone(); }
+UInt32 LMGetMemTop(void)          { return g_host->LMGetMemTop(); }
+UInt32 LMGetSysZone(void)         { return g_host->LMGetSysZone(); }
+void   LMSetApplZone(UInt32 v)    { g_host->LMSetApplZone(v); }
+void   LMSetMemTop(UInt32 v)      { g_host->LMSetMemTop(v); }
+void   LMSetSysZone(UInt32 v)     { g_host->LMSetSysZone(v); }
+
+uint32_t g_total_memory_kb;       /* set by the kernel before InitMemoryManager */
+
+static void rom_init(const RomHost *host) { g_host = host; }
+
+/* ---- the table ---- */
+static const ToolboxROM rom_table = {
+    .magic = TOOLBOX_ROM_MAGIC,
+    .version = TOOLBOX_ROM_VERSION,
+    .table_size = sizeof(ToolboxROM),
+    .rom_init = rom_init,
+    .total_memory_kb = &g_total_memory_kb,
+    .memory_init = InitMemoryManager,
+#define ROM_INIT(ret, name, params, args) .name = name,
+    ROM_EXPORTS(ROM_INIT)
+#undef ROM_INIT
+};
+
+/* ---- image header: first bytes of the flat binary ---- */
+extern char __rom_base[], __rom_file_end[], __rom_mem_end[];
+
+__attribute__((section(".rom_header"), used))
+const RomImageHeader rom_image_header = {
+    .magic = TOOLBOX_ROM_MAGIC,
+    .version = TOOLBOX_ROM_VERSION,
+    .base = (uint64_t)(uintptr_t)__rom_base,
+    .file_end = (uint64_t)(uintptr_t)__rom_file_end,
+    .mem_end = (uint64_t)(uintptr_t)__rom_mem_end,
+    .table = &rom_table,
+};

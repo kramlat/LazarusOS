@@ -93,7 +93,19 @@ static void perform_power_off(void) {
 }
 
 static void perform_restart(void) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
+    /* Load a zero-length IDT, then fault: no handler can be found, so the CPU
+     * triple-faults and the machine resets. */
+    __asm__ volatile(
+        "pushq $0\n\t"
+        "pushq $0\n\t"
+        "lidt (%%rsp)\n\t"
+        "int3\n\t"
+        :
+        :
+        : "memory"
+    );
+#elif defined(__i386__)
     __asm__ volatile(
         "movl $0, %%esp\n\t"
         "push $0\n\t"

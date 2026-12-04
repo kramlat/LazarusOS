@@ -1,0 +1,63 @@
+/*
+ * rom_client.c - kernel side of the Toolbox ROM (x86_64 EFI boot)
+ *
+ * Finds the ROM through the loader's boot-info tag, hands it its host
+ * services, and defines the ROM-resident routines under their original names
+ * as thunks through the table - so no caller changes when a manager moves
+ * into the ROM.
+ */
+#include "ToolboxROM.h"
+#include "CPU/LowMemGlobals.h"
+#include "multiboot.h"
+
+extern void serial_puts(const char *s);
+extern void serial_putchar(char c);
+extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char *fmt, ...);
+extern uint32_t g_total_memory_kb;
+
+static const ToolboxROM *g_rom;
+
+static void rom_panic(const char *why) {
+    serial_puts("\nTOOLBOX ROM: FATAL: ");
+    serial_puts(why);
+    serial_puts("\n");
+    for (;;) __asm__ volatile("cli; hlt");
+}
+
+static const RomHost g_host = {
+    .version = TOOLBOX_ROM_VERSION,
+    .serial_puts = serial_puts,
+    .serial_putchar = serial_putchar,
+    .serial_logf = serial_logf,
+    .LMGetApplZone = LMGetApplZone, .LMGetMemTop = LMGetMemTop, .LMGetSysZone = LMGetSysZone,
+    .LMSetApplZone = LMSetApplZone, .LMSetMemTop = LMSetMemTop, .LMSetSysZone = LMSetSysZone,
+};
+
+/* Called first thing from boot_main, before anything can allocate. */
+void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
+    if (magic != MULTIBOOT2_BOOTLOADER_MAGIC || !mb2_info) rom_panic("not booted by the LazarusOS loader");
+    struct multiboot_tag *tag = (struct multiboot_tag *)((uint8_t *)mb2_info + 8);
+    while (tag->type != 0 /* END */) {
+        if (tag->type == MB2_TAG_TOOLBOX_ROM) {
+            const RomImageHeader *h = (const RomImageHeader *)(uintptr_t)*(uint64_t *)((uint8_t *)tag + 8);
+            if (h->magic != TOOLBOX_ROM_MAGIC || h->version != TOOLBOX_ROM_VERSION) rom_panic("bad ROM header");
+            g_rom = h->table;
+            if (g_rom->magic != TOOLBOX_ROM_MAGIC || g_rom->table_size != sizeof(ToolboxROM)) rom_panic("ROM table mismatch");
+            g_rom->rom_init(&g_host);
+            serial_puts("ROM: Toolbox ROM v1 attached\n");
+            return;
+        }
+        tag = (struct multiboot_tag *)((uint8_t *)tag + ((tag->size + 7) & ~7u));
+    }
+    rom_panic("loader supplied no Toolbox ROM");
+}
+
+#define ROM_THUNK(ret, name, params, args) \
+    ret name params { return g_rom->name args; }
+ROM_EXPORTS(ROM_THUNK)
+#undef ROM_THUNK
+
+void InitMemoryManager(void) {
+    *g_rom->total_memory_kb = g_total_memory_kb;   /* the ROM only logs it, but keep it truthful */
+    g_rom->memory_init();
+}

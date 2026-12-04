@@ -1,0 +1,422 @@
+/*
+ * bootx86_64.c - LazarusOS EFI loader (stage 1)
+ *
+ * A freestanding UEFI application. It replaces GRUB: it finds kernel.elf on the
+ * volume it was started from, loads the ELF64 segments at their physical
+ * addresses, picks a GOP video mode, and hands control to the kernel in long
+ * mode with a Multiboot2-format boot-information block. The kernel's existing
+ * parse_multiboot2() therefore works unchanged; the handoff is the only thing
+ * that differs from a GRUB boot (rdi = magic, rsi = info, long mode, no GRUB).
+ *
+ * Later stages grow this file into the "toolkit ROM": the part of the image
+ * that stays resident and is what the Toolbox traps resolve against. Stage 1 is
+ * just: load, describe the machine, jump.
+ *
+ * Deliberately has no libc and no gnu-efi dependency - the few UEFI structures
+ * needed are declared below.
+ */
+
+#include <stdint.h>
+#include <stddef.h>
+
+typedef uint64_t UINTN;
+typedef uint16_t CHAR16;
+typedef void *EFI_HANDLE;
+typedef UINTN EFI_STATUS;
+#define EFIAPI __attribute__((ms_abi))
+#define EFI_SUCCESS 0
+#define EFI_ERR(x) ((UINTN)(x) | (1ULL << 63))
+#define EFI_BUFFER_TOO_SMALL EFI_ERR(5)
+
+typedef struct { uint32_t a; uint16_t b, c; uint8_t d[8]; } EFI_GUID;
+
+typedef struct { uint64_t Signature; uint32_t Revision, HeaderSize, CRC32, Reserved; } EFI_TABLE_HEADER;
+
+typedef struct {
+    uint32_t Type; uint32_t Pad;
+    uint64_t PhysicalStart, VirtualStart, NumberOfPages, Attribute;
+} EFI_MEMORY_DESCRIPTOR;
+
+struct EFI_SIMPLE_TEXT_OUTPUT;
+typedef struct EFI_SIMPLE_TEXT_OUTPUT {
+    void *Reset;
+    EFI_STATUS (EFIAPI *OutputString)(struct EFI_SIMPLE_TEXT_OUTPUT *, const CHAR16 *);
+    void *rest[8];
+} EFI_SIMPLE_TEXT_OUTPUT;
+
+typedef struct {
+    EFI_TABLE_HEADER Hdr;
+    void *RaiseTPL, *RestoreTPL;
+    EFI_STATUS (EFIAPI *AllocatePages)(int type, int memtype, UINTN pages, uint64_t *addr);
+    void *FreePages;
+    EFI_STATUS (EFIAPI *GetMemoryMap)(UINTN *size, EFI_MEMORY_DESCRIPTOR *map, UINTN *key, UINTN *dsize, uint32_t *dver);
+    EFI_STATUS (EFIAPI *AllocatePool)(int memtype, UINTN size, void **buf);
+    EFI_STATUS (EFIAPI *FreePool)(void *buf);
+    void *CreateEvent, *SetTimer, *WaitForEvent, *SignalEvent, *CloseEvent, *CheckEvent;
+    void *InstallProtocolInterface, *ReinstallProtocolInterface, *UninstallProtocolInterface;
+    EFI_STATUS (EFIAPI *HandleProtocol)(EFI_HANDLE, const EFI_GUID *, void **);
+    void *Reserved, *RegisterProtocolNotify, *LocateHandle, *LocateDevicePath, *InstallConfigurationTable;
+    void *LoadImage, *StartImage, *Exit, *UnloadImage;
+    EFI_STATUS (EFIAPI *ExitBootServices)(EFI_HANDLE, UINTN key);
+    void *GetNextMonotonicCount;
+    EFI_STATUS (EFIAPI *Stall)(UINTN us);
+    EFI_STATUS (EFIAPI *SetWatchdogTimer)(UINTN timeout, uint64_t code, UINTN dsize, CHAR16 *data);
+    void *ConnectController, *DisconnectController, *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
+    void *ProtocolsPerHandle, *LocateHandleBuffer;
+    EFI_STATUS (EFIAPI *LocateProtocol)(const EFI_GUID *, void *reg, void **iface);
+} EFI_BOOT_SERVICES;
+
+typedef struct { EFI_GUID VendorGuid; void *VendorTable; } EFI_CONFIGURATION_TABLE;
+
+typedef struct {
+    EFI_TABLE_HEADER Hdr;
+    CHAR16 *FirmwareVendor; uint32_t FirmwareRevision;
+    EFI_HANDLE ConsoleInHandle; void *ConIn;
+    EFI_HANDLE ConsoleOutHandle; EFI_SIMPLE_TEXT_OUTPUT *ConOut;
+    EFI_HANDLE StandardErrorHandle; EFI_SIMPLE_TEXT_OUTPUT *StdErr;
+    void *RuntimeServices; EFI_BOOT_SERVICES *BootServices;
+    UINTN NumberOfTableEntries; EFI_CONFIGURATION_TABLE *ConfigurationTable;
+} EFI_SYSTEM_TABLE;
+
+typedef struct { uint32_t Revision; EFI_HANDLE ParentHandle; EFI_SYSTEM_TABLE *SystemTable; EFI_HANDLE DeviceHandle; } EFI_LOADED_IMAGE;
+
+struct EFI_FILE;
+typedef struct EFI_FILE {
+    uint64_t Revision;
+    EFI_STATUS (EFIAPI *Open)(struct EFI_FILE *, struct EFI_FILE **, const CHAR16 *, uint64_t mode, uint64_t attr);
+    EFI_STATUS (EFIAPI *Close)(struct EFI_FILE *);
+    void *Delete;
+    EFI_STATUS (EFIAPI *Read)(struct EFI_FILE *, UINTN *size, void *buf);
+    void *Write, *GetPosition, *SetPosition;
+    EFI_STATUS (EFIAPI *GetInfo)(struct EFI_FILE *, const EFI_GUID *, UINTN *size, void *buf);
+} EFI_FILE;
+
+typedef struct {
+    uint64_t Revision;
+    EFI_STATUS (EFIAPI *OpenVolume)(void *, EFI_FILE **);
+} EFI_SIMPLE_FS;
+
+typedef struct { uint32_t R, G, B, X; } EFI_PIXEL_BITMASK;
+typedef struct {
+    uint32_t Version, HRes, VRes, PixelFormat;
+    EFI_PIXEL_BITMASK Mask; uint32_t PixelsPerScanLine;
+} EFI_GOP_INFO;
+typedef struct {
+    uint32_t MaxMode, Mode; EFI_GOP_INFO *Info; UINTN InfoSize;
+    uint64_t FrameBufferBase; UINTN FrameBufferSize;
+} EFI_GOP_MODE;
+typedef struct EFI_GOP {
+    EFI_STATUS (EFIAPI *QueryMode)(struct EFI_GOP *, uint32_t, UINTN *, EFI_GOP_INFO **);
+    EFI_STATUS (EFIAPI *SetMode)(struct EFI_GOP *, uint32_t);
+    void *Blt;
+    EFI_GOP_MODE *Mode;
+} EFI_GOP;
+
+static const EFI_GUID GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
+static const EFI_GUID GUID_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
+static const EFI_GUID GUID_FILE_INFO    = {0x09576e92, 0x6d3f, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
+static const EFI_GUID GUID_GOP          = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
+static const EFI_GUID GUID_ACPI20       = {0x8868e871, 0xe4f1, 0x11d3, {0xbc,0x22,0x00,0x80,0xc7,0x3c,0x50,0x81}};
+static const EFI_GUID GUID_ACPI10       = {0xeb9d2d30, 0x2d88, 0x11d3, {0x9a,0x16,0x00,0x90,0x27,0x3f,0xc1,0x4d}};
+
+#define AllocateMaxAddress 1
+#define AllocateAddress    2
+#define EfiLoaderData      2
+#define EfiBootServicesData 4
+
+/* ---- freestanding helpers (gcc may emit calls to these) ---- */
+void *memcpy(void *d, const void *s, size_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
+void *memset(void *d, int c, size_t n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
+
+static int guid_eq(const EFI_GUID *a, const EFI_GUID *b) {
+    const uint8_t *x = (const uint8_t *)a, *y = (const uint8_t *)b;
+    for (size_t i = 0; i < sizeof *a; i++) if (x[i] != y[i]) return 0;
+    return 1;
+}
+static unsigned bits_set(uint32_t v) { unsigned n = 0; for (; v; v &= v - 1) n++; return n; }
+
+/* ---- output: firmware console plus COM1, so a headless boot is observable ---- */
+static EFI_SYSTEM_TABLE *ST;
+static int g_bs_gone;   /* firmware console mirrors to COM1 itself while boot services live */
+
+static inline void outb(uint16_t p, uint8_t v) { __asm__ volatile("outb %0,%1" :: "a"(v), "Nd"(p)); }
+static inline uint8_t inb(uint16_t p) { uint8_t v; __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p)); return v; }
+
+static void serial_putc(char c) {
+    for (int i = 0; i < 100000 && !(inb(0x3FD) & 0x20); i++) {}
+    outb(0x3F8, (uint8_t)c);
+}
+
+static void say(const char *s) {
+    CHAR16 buf[2] = {0, 0};
+    for (; *s; s++) {
+        if (g_bs_gone) { if (*s == '\n') serial_putc('\r'); serial_putc(*s); continue; }
+        if (*s == '\n') { buf[0] = '\r'; ST->ConOut->OutputString(ST->ConOut, buf); }
+        buf[0] = (CHAR16)(unsigned char)*s;
+        ST->ConOut->OutputString(ST->ConOut, buf);
+    }
+}
+
+static void say_hex(uint64_t v) {
+    char b[19] = "0x0000000000000000";
+    for (int i = 0; i < 16; i++) b[17 - i] = "0123456789abcdef"[(v >> (i * 4)) & 15];
+    say(b);
+}
+
+static void die(const char *msg, EFI_STATUS st) {
+    say("\nLAZARUS: FATAL: "); say(msg);
+    if (st) { say(" (status "); say_hex(st); say(")"); }
+    say("\n");
+    for (;;) __asm__ volatile("hlt");
+}
+
+/* ---- ELF64 ---- */
+typedef struct { uint8_t ident[16]; uint16_t type, machine; uint32_t version; uint64_t entry, phoff, shoff;
+                 uint32_t flags; uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx; } Elf64_Ehdr;
+typedef struct { uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, memsz, align; } Elf64_Phdr;
+
+/* ---- Toolbox ROM: flat image embedded in this executable (rom_blob.S) ---- */
+extern const uint8_t lz_rom_start[], lz_rom_end[];
+typedef struct { uint32_t magic, version; uint64_t base, file_end, mem_end, table; } RomImageHeader;
+#define TOOLBOX_ROM_MAGIC   0x4D525A4Cu
+#define MB2_TAG_TOOLBOX_ROM 0x4C5A5201u
+
+/* ---- Multiboot2 info builder ---- */
+#define MB2_MAGIC 0x36d76289u
+typedef struct { uint8_t *base, *p; } MB2;
+
+static void *mb2_tag(MB2 *m, uint32_t type, uint32_t size) {
+    uint32_t *t = (uint32_t *)m->p;
+    t[0] = type; t[1] = size;
+    m->p += (size + 7) & ~7u;
+    return t;
+}
+
+typedef struct { uint64_t base, len; uint32_t type, zero; } MB2_MMAP_ENTRY;
+
+static uint8_t g_unused;
+
+static void dump_free(void) {
+    UINTN sz = 0, key, ds; uint32_t dv; EFI_MEMORY_DESCRIPTOR *m;
+    ST->BootServices->GetMemoryMap(&sz, 0, &key, &ds, &dv);
+    sz += 8 * ds;
+    if (ST->BootServices->AllocatePool(EfiLoaderData, sz, (void **)&m)) return;
+    if (ST->BootServices->GetMemoryMap(&sz, m, &key, &ds, &dv)) return;
+    for (UINTN i = 0; i < sz / ds; i++) {
+        EFI_MEMORY_DESCRIPTOR *d = (EFI_MEMORY_DESCRIPTOR *)((uint8_t *)m + i * ds);
+        if (d->Type != 7 || d->PhysicalStart >= 0x40000000ULL) continue;
+        say("  "); say_hex(d->PhysicalStart); say(" +"); say_hex(d->NumberOfPages << 12); say("\n");
+    }
+}
+
+static EFI_STATUS load_file(EFI_FILE *root, const CHAR16 *path, void **out, UINTN *outsize) {
+    EFI_FILE *f; EFI_STATUS st = root->Open(root, &f, path, 1 /*read*/, 0);
+    if (st) return st;
+    uint8_t info[512]; UINTN isz = sizeof info;
+    st = f->GetInfo(f, &GUID_FILE_INFO, &isz, info);
+    if (st) { f->Close(f); return st; }
+    UINTN fsz = *(uint64_t *)(info + 8);
+    void *buf;
+    st = ST->BootServices->AllocatePool(EfiLoaderData, fsz, &buf);
+    if (st) { f->Close(f); return st; }
+    UINTN got = fsz;
+    st = f->Read(f, &got, buf);
+    f->Close(f);
+    if (st) return st;
+    *out = buf; *outsize = got;
+    return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
+{
+    ST = st_;
+    EFI_BOOT_SERVICES *BS = ST->BootServices;
+    EFI_STATUS st;
+    (void)g_unused;
+
+    BS->SetWatchdogTimer(0, 0, 0, 0);   /* firmware resets us after 5 min otherwise */
+    outb(0x3F9, 0); outb(0x3FB, 0x80); outb(0x3F8, 3); outb(0x3F9, 0); outb(0x3FB, 3);   /* COM1 38400 8N1 */
+
+    say("LazarusOS EFI loader (bootx86_64)\n");
+
+    /* 1. Open the volume we were started from. */
+    EFI_LOADED_IMAGE *li;
+    if ((st = BS->HandleProtocol(image, &GUID_LOADED_IMAGE, (void **)&li))) die("no LoadedImage", st);
+    EFI_SIMPLE_FS *fs;
+    if ((st = BS->HandleProtocol(li->DeviceHandle, &GUID_SIMPLE_FS, (void **)&fs))) die("boot volume has no filesystem", st);
+    EFI_FILE *root;
+    if ((st = fs->OpenVolume(fs, &root))) die("cannot open volume", st);
+
+    /* 2. Read and load the kernel. */
+    void *kfile; UINTN ksize;
+    if ((st = load_file(root, u"\\EFI\\LAZARUS\\kernel.elf", &kfile, &ksize))) die("cannot read \\EFI\\LAZARUS\\kernel.elf", st);
+    say("kernel.elf: "); say_hex(ksize); say(" bytes\n");
+
+    Elf64_Ehdr *eh = kfile;
+    if (ksize < sizeof *eh || eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
+        die("kernel.elf is not an ELF file", 0);
+    if (eh->ident[4] != 2 || eh->machine != 62)
+        die("kernel.elf is not x86_64 ELF64 (is it the old 32-bit build?)", 0);
+
+    Elf64_Phdr *ph = (Elf64_Phdr *)((uint8_t *)kfile + eh->phoff);
+    uint64_t lo = ~0ULL, hi = 0;
+    for (int i = 0; i < eh->phnum; i++) {
+        if (ph[i].type != 1 /*PT_LOAD*/ || ph[i].memsz == 0) continue;
+        if (ph[i].paddr < lo) lo = ph[i].paddr;
+        if (ph[i].paddr + ph[i].memsz > hi) hi = ph[i].paddr + ph[i].memsz;
+    }
+    if (lo >= hi) die("kernel.elf has no loadable segments", 0);
+    lo &= ~0xFFFULL; hi = (hi + 0xFFF) & ~0xFFFULL;
+    /* One contiguous claim: the image is a single identity-mapped span. */
+    uint64_t claim = lo;
+    if ((st = BS->AllocatePages(AllocateAddress, EfiLoaderData, (hi - lo) >> 12, &claim))) {
+        say("kernel span "); say_hex(lo); say(" - "); say_hex(hi); say("\nfree conventional memory:\n");
+        dump_free();
+        die("cannot claim the kernel's load address (firmware owns part of that range)", st);
+    }
+    for (int i = 0; i < eh->phnum; i++) {
+        if (ph[i].type != 1 || ph[i].memsz == 0) continue;
+        memset((void *)ph[i].paddr, 0, ph[i].memsz);
+        memcpy((void *)ph[i].paddr, (uint8_t *)kfile + ph[i].offset, ph[i].filesz);
+    }
+
+    /* 2b. Place the Toolbox ROM at the address it was linked for. */
+    const RomImageHeader *rh = (const RomImageHeader *)lz_rom_start;
+    UINTN rom_bytes = (UINTN)(lz_rom_end - lz_rom_start);
+    if (rom_bytes < sizeof *rh || rh->magic != TOOLBOX_ROM_MAGIC) die("embedded Toolbox ROM is missing or corrupt", 0);
+    {
+        uint64_t rbase = rh->base & ~0xFFFULL;
+        uint64_t rend = (rh->mem_end + 0xFFF) & ~0xFFFULL;
+        uint64_t rclaim = rbase;
+        if ((st = BS->AllocatePages(AllocateAddress, EfiLoaderData, (rend - rbase) >> 12, &rclaim)))
+            die("cannot claim the Toolbox ROM's load address", st);
+        memset((void *)rh->base, 0, rh->mem_end - rh->base);
+        memcpy((void *)rh->base, lz_rom_start, rh->file_end - rh->base < rom_bytes ? rh->file_end - rh->base : rom_bytes);
+        say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
+    }
+    uint64_t entry = eh->entry;
+    say("entry "); say_hex(entry); say("\n");
+
+    /* 3. Video: prefer 1024x768 (what the kernel's header asks for), else keep the current mode. */
+    EFI_GOP *gop = 0;
+    uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
+    EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
+    if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
+        uint32_t best = gop->Mode->Mode; int found = 0;
+        for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
+            UINTN isz; EFI_GOP_INFO *inf;
+            if (gop->QueryMode(gop, m, &isz, &inf)) continue;
+            if (inf->HRes == 1024 && inf->VRes == 768 && inf->PixelFormat < 3) { best = m; found = 1; break; }
+        }
+        if (found && best != gop->Mode->Mode) gop->SetMode(gop, best);
+        EFI_GOP_INFO *gi = gop->Mode->Info;
+        fb_addr = gop->Mode->FrameBufferBase; fb_w = gi->HRes; fb_h = gi->VRes;
+        fb_pitch = gi->PixelsPerScanLine * 4; fb_fmt = gi->PixelFormat; fb_mask = gi->Mask;
+        say("GOP "); say_hex(fb_w); say("x"); say_hex(fb_h); say(" fb "); say_hex(fb_addr); say("\n");
+    } else {
+        say("no GOP - kernel will run without a framebuffer\n");
+    }
+
+    /* 4. Boot-info block, below 4 GiB so a 32-bit-clean kernel can reach it. */
+    uint64_t info_addr = 0xFFFFFFFFULL;
+    const UINTN INFO_PAGES = 16;
+    if ((st = BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, INFO_PAGES, &info_addr))) die("no memory for boot info", st);
+    memset((void *)info_addr, 0, INFO_PAGES << 12);
+    MB2 mb = { (uint8_t *)info_addr, (uint8_t *)info_addr + 8 };
+
+    { const char name[] = "LazarusOS EFI"; char *t = mb2_tag(&mb, 2, 8 + sizeof name); memcpy(t + 8, name, sizeof name); }
+    { const char cmd[] = ""; char *t = mb2_tag(&mb, 1, 8 + sizeof cmd); memcpy(t + 8, cmd, sizeof cmd); }
+    { uint8_t *t = mb2_tag(&mb, MB2_TAG_TOOLBOX_ROM, 16); *(uint64_t *)(t + 8) = rh->base; }
+
+    if (fb_addr && fb_fmt < 3) {
+        uint8_t *t = mb2_tag(&mb, 8, 38);
+        *(uint64_t *)(t + 8) = fb_addr; *(uint32_t *)(t + 16) = fb_pitch;
+        *(uint32_t *)(t + 20) = fb_w; *(uint32_t *)(t + 24) = fb_h;
+        t[28] = 32; t[29] = 1;               /* bpp, type 1 = direct RGB */
+        uint8_t rp, rs, gp, gs, bp, bs;
+        if (fb_fmt == 0)      { rp = 0;  rs = 8; gp = 8; gs = 8; bp = 16; bs = 8; }   /* RGBX */
+        else if (fb_fmt == 1) { rp = 16; rs = 8; gp = 8; gs = 8; bp = 0;  bs = 8; }   /* BGRX */
+        else {
+            rp = (uint8_t)__builtin_ctz(fb_mask.R); rs = (uint8_t)bits_set(fb_mask.R);
+            gp = (uint8_t)__builtin_ctz(fb_mask.G); gs = (uint8_t)bits_set(fb_mask.G);
+            bp = (uint8_t)__builtin_ctz(fb_mask.B); bs = (uint8_t)bits_set(fb_mask.B);
+        }
+        t[32] = rp; t[33] = rs; t[34] = gp; t[35] = gs; t[36] = bp; t[37] = bs;
+    }
+
+    for (UINTN i = 0; i < ST->NumberOfTableEntries; i++) {
+        EFI_CONFIGURATION_TABLE *c = &ST->ConfigurationTable[i];
+        if (guid_eq(&c->VendorGuid, &GUID_ACPI20) || guid_eq(&c->VendorGuid, &GUID_ACPI10)) {
+            uint8_t *rsdp = c->VendorTable;
+            uint32_t len = rsdp[15] >= 2 ? *(uint32_t *)(rsdp + 20) : 20;
+            uint8_t *t = mb2_tag(&mb, rsdp[15] >= 2 ? 15 : 14, 8 + len);
+            memcpy(t + 8, rsdp, len);
+            if (rsdp[15] >= 2) break;        /* prefer ACPI 2.0 */
+        }
+    }
+
+    /* Reserve the slots whose contents depend on the final memory map. */
+    uint32_t *meminfo = mb2_tag(&mb, 4, 16);
+    uint8_t *mmap_tag = mb.p;
+
+    /* 5. Memory map + ExitBootServices. Nothing may allocate between GetMemoryMap and Exit. */
+    UINTN msize = 0, mkey, dsize; uint32_t dver;
+    BS->GetMemoryMap(&msize, 0, &mkey, &dsize, &dver);
+    msize += 16 * dsize;
+    EFI_MEMORY_DESCRIPTOR *map;
+    if ((st = BS->AllocatePool(EfiLoaderData, msize, (void **)&map))) die("no memory for memory map", st);
+    for (int tries = 0; ; tries++) {
+        UINTN sz = msize;
+        if ((st = BS->GetMemoryMap(&sz, map, &mkey, &dsize, &dver))) die("GetMemoryMap failed", st);
+        msize = sz;
+        st = BS->ExitBootServices(image, mkey);
+        if (!st) break;
+        if (tries > 4) die("ExitBootServices failed", st);
+        msize = sz + 16 * dsize;                    /* the map grew between calls; retry */
+    }
+    g_bs_gone = 1;   /* boot services are gone: no firmware calls, no console. COM1 only from here. */
+
+    UINTN n = msize / dsize;
+    MB2_MMAP_ENTRY *me = (MB2_MMAP_ENTRY *)(mmap_tag + 16);
+    uint32_t count = 0; uint64_t upper_kb = 0;
+    for (UINTN i = 0; i < n; i++) {
+        EFI_MEMORY_DESCRIPTOR *d = (EFI_MEMORY_DESCRIPTOR *)((uint8_t *)map + i * dsize);
+        uint32_t t;
+        switch (d->Type) {
+            case 7: case 3: case 4: t = 1; break;       /* conventional, boot services code/data */
+            case 9:                  t = 3; break;       /* ACPI reclaim */
+            case 10:                 t = 4; break;       /* ACPI NVS */
+            default:                 t = 2; break;       /* loader (our kernel + info), runtime, MMIO... */
+        }
+        uint64_t base = d->PhysicalStart, len = d->NumberOfPages << 12;
+        if (count && me[count - 1].type == t && me[count - 1].base + me[count - 1].len == base) {
+            me[count - 1].len += len;                    /* coalesce neighbours */
+        } else {
+            me[count].base = base; me[count].len = len; me[count].type = t; me[count].zero = 0;
+            count++;
+        }
+        if (t == 1 && base >= 0x100000 && base < 0x100000000ULL) {
+            uint64_t e = base + len; if (e > 0x100000000ULL) e = 0x100000000ULL;
+            upper_kb += (e - base) >> 10;
+        }
+    }
+    uint32_t msz = 16 + count * 24;
+    ((uint32_t *)mmap_tag)[0] = 6; ((uint32_t *)mmap_tag)[1] = msz;
+    ((uint32_t *)mmap_tag)[2] = 24; ((uint32_t *)mmap_tag)[3] = 0;
+    mb.p = mmap_tag + ((msz + 7) & ~7u);
+    meminfo[2] = 640; meminfo[3] = upper_kb > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)upper_kb;
+
+    mb2_tag(&mb, 0, 8);                                  /* END */
+    *(uint32_t *)info_addr = (uint32_t)(mb.p - mb.base);
+    *(uint32_t *)(info_addr + 4) = 0;
+
+    say("JMP\n");
+
+    __asm__ volatile(
+        "cli\n\t"
+        "cld\n\t"
+        "jmp *%%rax\n\t"
+        :: "D"((uint64_t)MB2_MAGIC), "S"(info_addr), "a"(entry)
+        : "memory");
+    __builtin_unreachable();
+}

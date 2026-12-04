@@ -474,7 +474,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         FolderWindowState* state = NULL;
 
     FINDER_LOG_DEBUG("InitializeFolderContentsEx: ENTRY, w=0x%08x isTrash=%d vref=%d dirID=%d\n",
-                 (unsigned int)w, (int)isTrash, (int)vref, (int)dirID);
+                 (unsigned int)(uintptr_t)w, (int)isTrash, (int)vref, (int)dirID);
 
     /* Find the state we just created */
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) {
