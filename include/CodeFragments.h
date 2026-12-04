@@ -1,0 +1,102 @@
+/*
+ * CodeFragments.h - the Code Fragment Manager
+ *
+ * Names, types and error codes follow Apple's CodeFragments.h so fragment-aware code ports as is.
+ * Stage 1 (src/CodeFragmentManager/CFM.c): the PEF container ('Joy!' 'peff') is read - header,
+ * section table, loader section, imported libraries, exported symbols - its sections are placed in
+ * memory, and the connection API works over it: GetMemFragment, GetSharedLibrary, FindSymbol,
+ * CountSymbols, GetIndSymbol, CloseConnection. Libraries the toolkit itself provides are
+ * registered with CFM_RegisterLibrary, so a fragment's imports resolve against them.
+ *
+ * Not yet: relocation (a fragment whose loader section carries relocation instructions is
+ * refused with cfragFragmentUsageErr), initialization/termination routines, GetDiskFragment
+ * (needs the file side of the Resource Manager's path handling) and running PowerPC code.
+ */
+#ifndef CODEFRAGMENTS_H
+#define CODEFRAGMENTS_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#ifdef CFM_HOST            /* the host test builds the manager without the rest of the system's types */
+typedef int16_t OSErr; typedef int32_t SInt32; typedef uint32_t UInt32; typedef uint8_t UInt8; typedef unsigned char Boolean;
+typedef char* Ptr; typedef long Size;
+#else
+#include "SystemTypes.h"
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef SInt32 CFragConnectionID;
+typedef UInt32 CFragArchitecture;
+typedef UInt32 CFragLoadOptions;
+typedef UInt8  CFragSymbolClass;
+typedef UInt32 CFragVersionNumber;
+
+#define kPowerPCCFragArch  0x70777063u   /* 'pwpc' */
+#define kMotorola68KCFragArch 0x6D36386Bu /* 'm68k' */
+#define kIsCompleteCFrag   0x00000001u   /* kIsCompleteCFrag: the fragment is a whole one */
+
+enum { kLocalLibraryConnection = -1, kNoConnectionID = 0 };
+enum { kReferenceCFrag = 1, kFindCFrag = 2, kPrivateCFragCopy = 5 };   /* CFragLoadOptions */
+enum { kCodeCFragSymbol = 0, kDataCFragSymbol = 1, kTVectorCFragSymbol = 2, kTOCCFragSymbol = 3, kGlueCFragSymbol = 4 };
+
+/* result codes */
+enum {
+    cfragFirstErrCode        = -2800,
+    cfragContextIDErr        = -2800,
+    cfragConnectionIDErr     = -2801,
+    cfragNoSymbolErr         = -2802,
+    cfragNoSectionErr        = -2803,
+    cfragNoLibraryErr        = -2804,
+    cfragDupRegistrationErr  = -2805,
+    cfragFragmentFormatErr   = -2806,
+    cfragUnresolvedErr       = -2807,
+    cfragNoPositionErr       = -2808,
+    cfragNoPrivateMemErr     = -2809,
+    cfragNoClientMemErr      = -2810,
+    cfragNoIDsErr            = -2811,
+    cfragInitOrderErr        = -2812,
+    cfragImportTooOldErr     = -2813,
+    cfragImportTooNewErr     = -2814,
+    cfragInitLoopErr         = -2815,
+    cfragInitAtBootErr       = -2816,
+    cfragLibConnErr          = -2817,
+    cfragCFMStartupErr       = -2818,
+    cfragCFMInternalErr      = -2819,
+    cfragFragmentCorruptErr  = -2820,
+    cfragInitFunctionErr     = -2821,
+    cfragNoApplicationErr    = -2822,
+    cfragArchitectureErr     = -2823,
+    cfragFragmentUsageErr    = -2824,
+    cfragFileSizeErr         = -2825,
+    cfragNotClosureErr       = -2826,
+    cfragNoRegistryErr       = -2827,
+    cfragContainerIDErr      = -2828,
+    cfragClosureIDErr        = -2829,
+    cfragAbortClosureErr     = -2830
+};
+
+OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
+                     CFragConnectionID* connID, void** mainAddr, char* errMessage);
+OSErr GetSharedLibrary(const char* libName, CFragArchitecture archType, CFragLoadOptions options,
+                       CFragConnectionID* connID, void** mainAddr, char* errMessage);
+OSErr CloseConnection(CFragConnectionID* connID);
+OSErr FindSymbol(CFragConnectionID connID, const char* symName, void** symAddr, CFragSymbolClass* symClass);
+OSErr CountSymbols(CFragConnectionID connID, SInt32* symCount);
+OSErr GetIndSymbol(CFragConnectionID connID, SInt32 symIndex, char* symName, void** symAddr, CFragSymbolClass* symClass);
+
+/* the toolkit's own libraries: a name and a table of exported symbols (addresses in this system) */
+typedef struct { const char* name; void* addr; CFragSymbolClass symClass; } CFMSymbol;
+void CFM_RegisterToolkitLibraries(void);   /* the toolkit libraries (AppearanceLib so far) */
+OSErr CFM_RegisterLibrary(const char* libName, const CFMSymbol* symbols, SInt32 count);
+
+/* what a loaded fragment asks of other libraries, for tools and tests */
+SInt32 CFM_ImportedLibraryCount(CFragConnectionID connID);
+OSErr  CFM_GetImportedLibrary(CFragConnectionID connID, SInt32 index, char* name, SInt32* symbolCount, Boolean* resolved);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

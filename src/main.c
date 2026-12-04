@@ -1798,6 +1798,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("KERNEL: Interrupts ENABLED (IRQ-driven mode)\n");
 #endif
 
+    { extern void CFM_RegisterToolkitLibraries(void); CFM_RegisterToolkitLibraries(); }   /* the Code Fragment Manager's built-in libraries */
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     while (1) {
         { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); }   /* module tickles; keeps the strip drawn on top */

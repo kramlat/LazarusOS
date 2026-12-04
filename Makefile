@@ -165,6 +165,8 @@ PATTERN_RESOURCE ?= resources/patterns_authentic_color.json
 
 C_SOURCES_CORE = \
     src/main.c \
+    src/CodeFragmentManager/CFM.c \
+    src/CodeFragmentManager/CFMLibraries.c \
     src/boot.c \
     src/SystemInit.c \
     src/ExpandMem.c
