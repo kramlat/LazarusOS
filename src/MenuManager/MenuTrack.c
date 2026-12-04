@@ -770,9 +770,9 @@ long TrackMenu(short menuID, Point *startPt) {
 
     /* Test if theMenu pointer is safe to dereference */
     unsigned long menuPtr = (unsigned long)theMenu;
-    /* ARM64 heap addresses are typically in the 0x40000000+ range
-     * x86 addresses are typically lower. Accept a wide range. */
-    if (menuPtr < 0x1000 || menuPtr > 0x80000000) {
+    /* A menu handle can live in the heap (low memory) or, now that the kernel and ROM run in the higher half,
+     * at a 0xFFFFFFFF8... address: only the null page is refused. */
+    if (menuPtr < 0x1000) {
         serial_puts("TrackMenu: Menu handle looks invalid (bad address range)\n");
         if (savePort) SetPort(savePort);
         // s_inTrackMenu cleared

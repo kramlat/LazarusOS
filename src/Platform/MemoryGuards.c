@@ -84,10 +84,10 @@ Boolean MemGuard_LooksValid(const void* ptr, size_t alignment) {
         return false;  /* Too close to NULL */
     }
 
-    /* Basic reasonableness check - address should be in user space range */
-    /* For a 32-bit system, reasonable range is roughly 0x1000 to 0x80000000 */
-    if (addr > 0x80000000) {
-        return false;  /* Likely kernel space or corrupted */
+    /* Basic reasonableness check: heap memory is low; the kernel and ROM (and what they allocate statically) are in the
+     * higher half, 0xFFFFFFFF80000000 and up. Anything between is not an address this system hands out. */
+    if (addr > 0x80000000 && addr < 0xFFFFFFFF80000000ull) {
+        return false;
     }
 
     return true;
