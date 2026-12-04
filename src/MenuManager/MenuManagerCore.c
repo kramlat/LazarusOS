@@ -516,11 +516,12 @@ static void MenuBar_DrawClock(void) {
     }
 
     /* Right-align in menu bar (approx 7px per char, 8px right margin) */
-    short clockX = qd.screenBits.bounds.right - (clockLen * 7) - 8;
+    extern short MenuAppIcon_Width(void);
+    short clockX = qd.screenBits.bounds.right - MenuAppIcon_Width() - (clockLen * 7) - 8;   /* the clock sits left of the application menu */
 
     /* Clear the clock area first to avoid overwriting */
     Rect clockRect;
-    SetRect(&clockRect, clockX - 4, 0, qd.screenBits.bounds.right, 19);
+    SetRect(&clockRect, clockX - 4, 0, qd.screenBits.bounds.right - MenuAppIcon_Width(), 19);
     MenuBar_PaintBackground(&clockRect);   /* the bar's skin, not white */
 
     ForeColor(blackColor);
@@ -664,13 +665,14 @@ void DrawMenuBar(void)
 
                     /* Draw Finder application icon regardless of title length */
                     if (mptr->menuID == (short)kApplicationMenuID) {
-                        menuWidth = 24;  /* Standard icon width */
-                        /* Skip drawing if highlighted - same as text menus */
+                        /* The Application menu sits at the right end of the bar, after the
+                         * clock, as the frontmost app's icon and name - not in the flow of
+                         * titles from the left. It takes no room there (x does not advance). */
+                        menuWidth = MenuAppIcon_Width();
                         if (!(gMenuMgrState && gMenuMgrState->hiliteMenu == mptr->menuID)) {
-                            menuWidth = MenuAppIcon_Draw(qd.thePort, x, 0, false);
+                            MenuAppIcon_Draw(qd.thePort, x, 0, false);   /* x is the layout's right-aligned left edge */
                         }
                         AddMenuTitle(mptr->menuID, x, menuWidth, "Application");
-                        x += menuWidth;
                         continue;
                     }
 
@@ -1347,15 +1349,25 @@ static void UpdateMenuBarLayout(void)
 
     /* Position application (non-system) menus from left, system menus from right */
     short screenWidth = qd.screenBits.bounds.right;
-    systemRight = screenWidth;
+    extern short MenuAppIcon_Width(void);
+    const short kClockReserve = 84;              /* the clock sits just left of the application menu */
+    short appWidth = MenuAppIcon_Width();
+    systemRight = (short)(screenWidth - appWidth - kClockReserve);   /* other system menus (Help) go left of the clock */
 
     const short kMenuSpacing = 12;
     for (int i = 0; i < menuBar->numMenus; i++) {
         short id = menuBar->menus[i].menuID;
         short menuWidth = MeasureMenuTitleWidth(id);
 
-        /* Treat classic system menu IDs and Application menu as right-aligned */
-        if ((id >= (short)0xB000 && id <= (short)0xBFFF) || id == (short)0xBF97) {
+        /* The Application menu is the far-right title: the frontmost app's icon and name */
+        if (id == (short)0xBF97) {
+            menuBar->menus[i].menuLeft = (short)(screenWidth - appWidth);
+            menuBar->menus[i].menuWidth = appWidth;
+            continue;
+        }
+
+        /* Treat classic system menu IDs as right-aligned, from the clock leftwards */
+        if (id >= (short)0xB000 && id <= (short)0xBFFF) {
             systemRight -= menuWidth;
             menuBar->menus[i].menuLeft = systemRight;
             menuBar->menus[i].menuWidth = menuWidth;

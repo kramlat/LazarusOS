@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 76 76">
+  <!-- The Finder: a flat monitor - cyan screen, light grey chin, a stand. Traced
+       from resources/icons/finder_reference.png. -->
+  <path d="M2 13 Q2 2 13 2 H63 Q74 2 74 13 V62 H2 Z" fill="#B0FCFF" stroke="#000000" stroke-width="2"/>
+  <rect x="2" y="41" width="72" height="21" fill="#D7D7D7" stroke="#000000" stroke-width="2"/>
+  <path d="M31 62 H45 V71 H31 Z" fill="#D7D7D7"/>
+  <path d="M31 62 V70 Q31 74.5 23 74.5 M45 62 V70 Q45 74.5 53 74.5" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round"/>
+</svg>

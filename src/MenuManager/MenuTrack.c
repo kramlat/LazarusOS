@@ -449,6 +449,7 @@ long BeginTrackMenu(short menuID, Point *startPt) {
     short top = 20;       /* below menubar */
     short menuWidth = CalcMenuWidth(theMenu, itemCount);
     short lineHeight = 16;
+    if (left + menuWidth + kMenuShadow > (int)fb_width) left = (short)((int)fb_width - menuWidth - kMenuShadow);   /* right-end menus open leftwards */
 
     /* Save menu tracking state */
     g_menuTrackState.isTracking = true;
@@ -806,6 +807,7 @@ long TrackMenu(short menuID, Point *startPt) {
     /* Get coordinates from startPt (already validated non-NULL earlier) */
     short left = startPt->h;
     short top = 20;
+    if (left + menuWidth + kMenuShadow > (int)fb_width) left = (short)((int)fb_width - menuWidth - kMenuShadow);   /* right-end menus open leftwards */
 
     /* Calculate menu rectangle */
     menuRect.left = left;
@@ -814,8 +816,8 @@ long TrackMenu(short menuID, Point *startPt) {
     menuRect.bottom = top + menuHeight + kMenuShadow;    /* so closing the menu restores it too */
 
     /* Clip to screen bounds to prevent out-of-bounds save/restore */
-    #define SCREEN_WIDTH 640
-    #define SCREEN_HEIGHT 480
+    #define SCREEN_WIDTH ((int)fb_width)
+    #define SCREEN_HEIGHT ((int)fb_height)
     if (menuRect.left < 0) menuRect.left = 0;
     if (menuRect.top < 0) menuRect.top = 0;
     if (menuRect.right > SCREEN_WIDTH) menuRect.right = SCREEN_WIDTH;
@@ -1186,7 +1188,15 @@ void DrawMenuBarWithHighlight(short highlightMenuID) {
     /* Draw black background for the title */
     DrawHighlightRect(titleX, 0, titleX + titleW, 19, true);
 
-    if (highlightMenuID != 128) {
+    if (highlightMenuID == (short)0xBF97) {   /* kApplicationMenuID: icon and name, white on purple */
+        extern short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean highlighted);
+        extern void QD_SetScreenPort(void);
+        GrafPtr keep;
+        GetPort(&keep);
+        QD_SetScreenPort();
+        MenuAppIcon_Draw(qd.thePort, titleX, 0, true);
+        SetPort(keep);
+    } else if (highlightMenuID != 128) {
         /* Title text comes from the menu itself, not a hardcoded table */
         MenuHandle theMenu = GetMenuHandle(highlightMenuID);
         if (theMenu) {
