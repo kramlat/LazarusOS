@@ -78,6 +78,9 @@ extern void InvalRect(const Rect* rect);
 #define MENU_RULE_DARK   0xFF9A9A9Au
 #define MENU_RULE_LIGHT  0xFFF2F2F2u
 #define MENU_SHADOW      0xFF434343u
+/* Selection colour: purple, from the zinc mock-up. A fixed choice for now; the
+ * Appearance Manager will make it configurable. */
+#define MENU_HILITE      0xFF7E43FFu
 #define kMenuShadow      3
 
 static void DrawMenuRect(short left, short top, short right, short bottom, uint32_t color) {
@@ -364,7 +367,7 @@ static void DrawMenuItemRow(MenuHandle theMenu, short i, short left, short itemT
 
     if (!CheckMenuItemSeparator(theMenu, i) && !CheckMenuItemEnabled(theMenu, i)) {
         DimMenuRow(left + 1, itemTop, left + menuWidth - 1, itemTop + lineHeight,
-                   highlighted ? 0xFF000000 : MENU_FACE);
+                   highlighted ? MENU_HILITE : MENU_FACE);
     }
 }
 
@@ -557,7 +560,7 @@ static void DrawHighlightRect(short left, short top, short right, short bottom, 
     if (!framebuffer) return;
 
     uint32_t* fb = (uint32_t*)framebuffer;
-    uint32_t color = highlight ? 0xFF000000 : MENU_FACE; /* Black for highlight, the menu face to clear */
+    uint32_t color = highlight ? MENU_HILITE : MENU_FACE; /* purple for the selection, the menu face to clear */
 
     /* Fill rectangle */
     for (int y = top; y < bottom && y < fb_height; y++) {

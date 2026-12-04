@@ -47,6 +47,20 @@ void BlockMove(const void* src, void* dst, long n)           { if (n > 0) memmov
 void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc) { g_host->RegisterControlType(procID, defProc); }
 void RGBForeColor(const RGBColor* c)   { g_host->RGBForeColor(c); }
 void RGBBackColor(const RGBColor* c)   { g_host->RGBBackColor(c); }
+void InvalRect(const Rect* r)                    { g_host->InvalRect(r); }
+void UpdateBackgroundPattern(const Pattern* p)   { g_host->UpdateBackgroundPattern(p); }
+uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b) { return g_host->pack_color(r, g, b); }
+void Rom_GetScreenBounds(Rect* r)                { g_host->GetScreenBounds(r); }
+void Rom_GetGrayPattern(Pattern* p)              { g_host->GetGrayPattern(p); }
+void uart_flush(void)                            { }   /* the serial path is synchronous */
+
+int snprintf(char* str, size_t size, const char* fmt, ...) {
+    __builtin_va_list ap;
+    __builtin_va_start(ap, fmt);
+    int n = g_host->vsnprintf(str, size, fmt, ap);
+    __builtin_va_end(ap);
+    return n;
+}
 uint8_t hal_inb(uint16_t port)         { return g_host->hal_inb(port); }
 void hal_outb(uint16_t port, uint8_t v) { g_host->hal_outb(port, v); }
 

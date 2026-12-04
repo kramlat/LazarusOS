@@ -2021,7 +2021,7 @@ static bool SysLogShouldEmit(SystemLogModule module, SystemLogLevel level) {
 
 /* Defined below; the one formatter this file has that parses flags, width,
  * precision and length modifiers properly. */
-static int vsnprintf(char* str, size_t size, const char* format, va_list args);
+int vsnprintf(char* str, size_t size, const char* format, va_list args);
 
 /*
  * SysLogFormatAndSend - render a log line and put it on the wire.
@@ -2349,7 +2349,7 @@ static void fmt_number(FmtSink* sink, unsigned long long value, unsigned base,
     }
 }
 
-static int vsnprintf(char* str, size_t size, const char* format, va_list args) {
+int vsnprintf(char* str, size_t size, const char* format, va_list args) {
     FmtSink sink;
     sink.buf   = str;
     sink.size  = size;

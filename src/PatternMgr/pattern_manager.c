@@ -21,6 +21,19 @@
 /* Forward declarations */
 extern void InvalRect(const Rect* r);
 
+/* The two things the Pattern Manager reads from QuickDraw's `qd` global. In the
+ * Toolbox ROM there is no `qd` to link against, so they come from the host. */
+#ifdef TOOLBOX_ROM
+extern void Rom_GetScreenBounds(Rect* r);
+extern void Rom_GetGrayPattern(Pattern* p);
+#else
+static void Rom_GetScreenBounds(Rect* r) {
+    r->left = qd.screenBits.bounds.left;   r->top = qd.screenBits.bounds.top;
+    r->right = qd.screenBits.bounds.right; r->bottom = qd.screenBits.bounds.bottom;
+}
+static void Rom_GetGrayPattern(Pattern* p) { memcpy(p, &qd.gray, sizeof(Pattern)); }
+#endif
+
 /* Global Pattern Manager state */
 static struct {
     bool initialized;
@@ -180,7 +193,7 @@ bool PM_ApplyDesktopPref(const DesktopPref *p) {
         if (!PM_LoadPAT(p->patID, &pat)) {
             /* Fall back to default gray pattern */
             /* CRITICAL FIX: Use memcpy to avoid ARM64 struct assignment hang */
-            memcpy(&pat, &qd.gray, sizeof(Pattern));
+            Rom_GetGrayPattern(&pat);
         }
         PM_SetBackPat(&pat);
     }
@@ -189,8 +202,12 @@ bool PM_ApplyDesktopPref(const DesktopPref *p) {
     Rect desktopRect;
     desktopRect.left = 0;
     desktopRect.top = 0;
-    desktopRect.right = qd.screenBits.bounds.right;
-    desktopRect.bottom = qd.screenBits.bounds.bottom;
+    {
+        Rect screen;
+        Rom_GetScreenBounds(&screen);
+        desktopRect.right = screen.right;
+        desktopRect.bottom = screen.bottom;
+    }
     InvalRect(&desktopRect);
     serial_puts("PM: Desktop invalidated\n");
 

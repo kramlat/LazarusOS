@@ -156,6 +156,7 @@ void serial_set_pl011_base(uintptr_t base);
 #define Serial_Printf(...)      serial_printf(__VA_ARGS__)
 int sprintf(char* str, const char* format, ...)
     __attribute__((format(printf, 2, 3)));
+int vsnprintf(char* str, size_t size, const char* format, __builtin_va_list args);
 int snprintf(char* str, size_t size, const char* format, ...)
     __attribute__((format(printf, 3, 4)));
 int printf(const char* format, ...)

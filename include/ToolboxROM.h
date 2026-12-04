@@ -35,6 +35,7 @@
 #include "ColorManager.h"
 #include "SoundManager/SoundManager.h"
 #include "SoundManager/SoundEffects.h"
+#include "PatternMgr/pattern_manager.h"
 
 /* Declared only in ResourceManager.h, whose other prototypes disagree with
  * ResourceMgr.h; restated here so the ROM table sees them. */
@@ -43,6 +44,7 @@ SInt16 OpenResMemory(const unsigned char* data, UInt32 size);
 void   CloseResMemory(SInt16 refNum);
 void   GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
 UInt32 TickCount(void);                 /* the Time Manager owns it; event_manager.h also declares it */
+bool   LoadPATResource(int16_t id, Pattern* outPat);   /* declared only in pattern_resources.h */
 void   Gestalt_SetInitBit(int bit);     /* not in Gestalt.h; callers declare it themselves */
 
 #define TOOLBOX_ROM_MAGIC     0x4D525A4Cu          /* 'LZRM' little-endian */
@@ -76,6 +78,14 @@ typedef struct RomHost {
     /* Hardware: port I/O for the sound drivers. */
     uint8_t (*hal_inb)(uint16_t port);
     void    (*hal_outb)(uint16_t port, uint8_t value);
+    /* QuickDraw: what the Pattern Manager needs. */
+    void    (*InvalRect)(const Rect* r);
+    void    (*UpdateBackgroundPattern)(const Pattern* pat);
+    uint32_t (*pack_color)(uint8_t r, uint8_t g, uint8_t b);
+    void    (*GetScreenBounds)(Rect* r);          /* qd.screenBits.bounds */
+    void    (*GetGrayPattern)(Pattern* p);        /* qd.gray */
+    /* Formatting: the ROM's snprintf is built on the kernel's vsnprintf. */
+    int     (*vsnprintf)(char* str, size_t size, const char* format, __builtin_va_list args);
 } RomHost;
 
 /* X(return type, name, (parameters), (arguments)) */
@@ -166,7 +176,20 @@ typedef struct RomHost {
     X(OSErr,  SoundEffects_Play,          (SoundEffectId effect),            (effect)) \
     X(OSErr,  SoundManager_PlayPCM,       (const uint8_t* data, uint32_t sizeBytes, uint32_t sampleRate, uint8_t channels, uint8_t bitsPerSample), (data, sizeBytes, sampleRate, channels, bitsPerSample)) \
     X(void,   StartupChime,               (void),                            ()) \
-    X(void,   SysBeep,                    (short duration),                  (duration))
+    X(void,   SysBeep,                    (short duration),                  (duration)) \
+    /* Pattern Manager */ \
+    X(void,   PM_Init,              (void),                                  ()) \
+    X(bool,   LoadPATResource,      (int16_t id, Pattern* outPat),           (id, outPat)) \
+    X(bool,   PM_LoadPAT,           (int16_t id, Pattern* out),              (id, out)) \
+    X(Handle, PM_LoadPPAT,          (int16_t id),                            (id)) \
+    X(bool,   PM_ApplyDesktopPref,  (const DesktopPref* p),                  (p)) \
+    X(void,   PM_SaveDesktopPref,   (const DesktopPref* p),                  (p)) \
+    X(DesktopPref, PM_GetSavedDesktopPref, (void),                           ()) \
+    X(void,   PM_GetBackColor,      (RGBColor* rgb),                         (rgb)) \
+    X(void,   PM_SetBackColor,      (const RGBColor* rgb),                   (rgb)) \
+    X(void,   PM_GetBackPat,        (Pattern* pat),                          (pat)) \
+    X(void,   PM_SetBackPat,        (const Pattern* pat),                    (pat)) \
+    X(bool,   PM_GetColorPattern,   (uint32_t** patternData),                (patternData))
 
 typedef struct ToolboxROM {
     uint32_t magic;

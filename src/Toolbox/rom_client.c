@@ -23,6 +23,17 @@ extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
 extern void RGBForeColor(const RGBColor* color);
 extern void RGBBackColor(const RGBColor* color);
 extern uint8_t hal_inb(uint16_t port);
+extern void InvalRect(const Rect* r);
+extern void UpdateBackgroundPattern(const Pattern* pat);
+extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+extern QDGlobals qd;
+
+/* Host copies of the two `qd` fields the Pattern Manager reads. */
+static void host_get_screen_bounds(Rect* r) {
+    r->left = qd.screenBits.bounds.left;   r->top = qd.screenBits.bounds.top;
+    r->right = qd.screenBits.bounds.right; r->bottom = qd.screenBits.bounds.bottom;
+}
+static void host_get_gray_pattern(Pattern* p) { *p = qd.gray; }
 extern void hal_outb(uint16_t port, uint8_t value);
 
 static const ToolboxROM *g_rom;
@@ -45,6 +56,10 @@ static const RomHost g_host = {
     .RegisterControlType = RegisterControlType,
     .RGBForeColor = RGBForeColor, .RGBBackColor = RGBBackColor,
     .hal_inb = hal_inb, .hal_outb = hal_outb,
+    .InvalRect = InvalRect, .UpdateBackgroundPattern = UpdateBackgroundPattern,
+    .pack_color = pack_color,
+    .vsnprintf = vsnprintf,
+    .GetScreenBounds = host_get_screen_bounds, .GetGrayPattern = host_get_gray_pattern,
 };
 
 /* Called first thing from boot_main, before anything can allocate. */
