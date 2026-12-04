@@ -323,11 +323,7 @@ C_SOURCES_FONT = \
     src/FontManager/FontStyleSynthesis.c \
     src/FontManager/FontScaling.c \
     src/test_fontmgr.c \
-    src/chicago_font_data.c \
-    src/chicago_font_extended_data.c \
-    src/chicago_accents_data.c \
-    src/TextEncoding/CJKEncoding.c \
-    src/FontManager/CJKFont.c
+    src/FontManager/UnicodeFont.c
 
 C_SOURCES_PATTERN = \
     src/PatternMgr/pattern_manager.c \
@@ -1189,12 +1185,21 @@ ROM_SOURCES = $(C_SOURCES_WINDOW_MANAGER) $(C_SOURCES_MEMORY) $(C_SOURCES_RESOUR
               $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) \
               $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
-ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
+ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES)) build/rom/rom/unifont_blob.o
 ROM_BIN     = build/toolbox.rom
 ROM_IMPORTS_OBJ = build/rom_imports_kernel.o
 
 $(ROM_IMPORTS_OBJ): build/rom_imports_kernel.c
 	@$(CC) $(CFLAGS) -c $< -o $@
+
+build/unifont.bin: resources/fonts/unifont-18.0.02-bmp.hex scripts/gen_unifont.pl
+	@mkdir -p build
+	@perl scripts/gen_unifont.pl $< $@
+
+build/rom/rom/unifont_blob.o: rom/unifont_blob.S build/unifont.bin
+	@mkdir -p $(dir $@)
+	@echo "ROM AS $<"
+	@$(CC) -c $< -o $@
 
 build/rom/%.o: %.c $(CFLAGS_STAMP)
 	@mkdir -p $(dir $@)

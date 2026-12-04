@@ -12,8 +12,7 @@
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/QuickDraw.h"
 #include "SystemTypes.h"
-#include "chicago_font.h"
-#include "chicago_font_extended.h"
+#include "FontManager/UnicodeFont.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
 
@@ -68,58 +67,22 @@ static inline uint8_t get_bit(const uint8_t *row, int bitOff) {
     return (row[bitOff >> 3] >> (7 - (bitOff & 7))) & 1;
 }
 
-/*
- * FM_DrawChicagoCharInternal - Internal function to draw a Chicago character at pixel level
- * This is the core drawing function used by all Font Manager rendering
- */
-/* Draw one glyph's bits. Split out so that a letter and the accent mark over
- * it go through the same clipping and the same destination arithmetic - when
- * the mark had its own copy of that, it was the copy that drifted. */
-static void FM_BlitGlyph(short x, short y, const ChicagoCharInfo* info,
-                         const uint8_t* strike, int strikeRowBytes, uint32_t color);
+/* Draw one glyph's bits (a Unifont bitmap). All text, whatever its source encoding,
+ * ends here: the port/clip/origin arithmetic below is the single copy of it. */
+static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t color);
 
-void FM_DrawChicagoCharInternal(short x, short y, unsigned char ch, uint32_t color) {
-    /*
-     * An accented letter is Chicago's own letter with a mark over it, so it is
-     * drawn as those two things rather than looked up as one glyph.
-     */
-    unsigned char sym = Chicago_DrawnSymbol(ch);
-    if (sym != kNoAccent) {
-        const ChicagoCharInfo* mark = &chicago_accents[sym];
-        FM_BlitGlyph(x, y, mark, chicago_accent_bitmap,
-                     CHICAGO_ACCENT_ROW_BYTES, color);
-        return;
-    }
-
-    ChicagoComposition comp = Chicago_Compose(ch);
-    if (comp.base != 0) {
-        const ChicagoCharInfo* baseInfo = &chicago_ascii[comp.base - 32];
-        short baseX = x + baseInfo->left_offset;
-
-        FM_BlitGlyph(baseX, y, baseInfo, chicago_bitmap, CHICAGO_ROW_BYTES, color);
-
-        if (comp.accent != kNoAccent) {
-            const ChicagoCharInfo* mark = &chicago_accents[comp.accent];
-            /* Centre the mark over the letter it belongs to. */
-            short markX = baseX + (baseInfo->bit_width - mark->bit_width) / 2;
-            FM_BlitGlyph(markX, y, mark, chicago_accent_bitmap,
-                         CHICAGO_ACCENT_ROW_BYTES, color);
-        }
-        return;
-    }
-
-    /* One lookup covering all of Mac Roman, so a character outside ASCII is
-     * drawn rather than silently skipped. */
-    const uint8_t* strike = NULL;
-    int strikeRowBytes = 0;
-    const ChicagoCharInfo* info = Chicago_Glyph(ch, &strike, &strikeRowBytes);
-    if (!info) return;
-
-    FM_BlitGlyph(x + info->left_offset, y, info, strike, strikeRowBytes, color);
+void FM_DrawUnicodeChar(short x, short y, uint32_t cp, uint32_t color) {
+    int wide = 0;
+    const uint8_t* g = UF_GlyphOrReplacement(cp, &wide);
+    if (g) FM_BlitUF(x, y, g, wide, color);
 }
 
-static void FM_BlitGlyph(short x, short y, const ChicagoCharInfo* info,
-                         const uint8_t* strike, int strikeRowBytes, uint32_t color) {
+/* Classic entry point: ch is a Mac Roman byte. */
+void FM_DrawChicagoCharInternal(short x, short y, unsigned char ch, uint32_t color) {
+    FM_DrawUnicodeChar(x, y, UF_MacRomanToUnicode(ch), color);
+}
+
+static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t color) {
 
     /* Callers hand us coordinates that QD_LocalToPixel has already mapped out of
      * local space (local - portRect origin + portBits.bounds origin), so (x, y)
@@ -192,29 +155,23 @@ static void FM_BlitGlyph(short x, short y, const ChicagoCharInfo* info,
     int pixels_drawn = 0;
     int first_pixel_x = -1, first_pixel_y = -1;
 
-    for (int row = 0; row < CHICAGO_HEIGHT; row++) {
+    for (int row = 0; row < UF_HEIGHT; row++) {
         int destY = y + row;
         if (destY < clipTop || destY >= clipBottom) {
             continue;
         }
-
-        const uint8_t *strike_row = strike + (row * strikeRowBytes);
-
-        for (int col = 0; col < info->bit_width; col++) {
+        uint32_t rowBits = wide ? ((uint32_t)bits[row * 2] << 8 | bits[row * 2 + 1]) << 16
+                                : (uint32_t)bits[row] << 24;
+        int cols = wide ? 16 : 8;
+        for (int col = 0; col < cols; col++) {
             int destX = x + col;
             if (destX < clipLeft || destX >= clipRight) {
                 continue;
             }
-            int bit_position = info->bit_start + col;
-            if (get_bit(strike_row, bit_position)) {
-                uint8_t* dstRow = (uint8_t*)destBase +
-                                  (destY - destYOrigin) * destRowBytes;
-                uint32_t* dstPixels = (uint32_t*)dstRow;
+            if (rowBits & (0x80000000u >> col)) {
+                uint32_t* dstPixels = (uint32_t*)((uint8_t*)destBase + (destY - destYOrigin) * destRowBytes);
                 dstPixels[destX - destXOrigin] = color;
-                if (first_pixel_x < 0) {
-                    first_pixel_x = destX;
-                    first_pixel_y = destY;
-                }
+                if (first_pixel_x < 0) { first_pixel_x = destX; first_pixel_y = destY; }
                 pixels_drawn++;
             }
         }
@@ -226,21 +183,21 @@ static void FM_BlitGlyph(short x, short y, const ChicagoCharInfo* info,
     (void)first_pixel_y;
 }
 
-/* Built-in Chicago font strike (from chicago_font.h) */
+/* The system font strike: Unifont, 16 px tall (the family keeps the classic "Chicago" ID) */
 static FontStrike g_chicagoStrike12 = {
     chicagoFont,      /* familyID */
     12,               /* size */
     normal,           /* face */
     FALSE,            /* synthetic */
-    CHICAGO_ASCENT,   /* ascent */
-    CHICAGO_DESCENT,  /* descent */
-    CHICAGO_LEADING,  /* leading */
+    UF_ASCENT,        /* ascent */
+    UF_DESCENT,       /* descent */
+    0,                /* leading */
     16,               /* widMax - maximum width of Chicago chars */
     32,               /* firstChar */
     126,              /* lastChar */
     0,                /* rowWords - calculated from CHICAGO_ROW_BYTES */
-    CHICAGO_HEIGHT,   /* fRectHeight */
-    NULL,             /* bitmapData - use chicago_bitmap directly */
+    UF_HEIGHT,        /* fRectHeight */
+    NULL,             /* bitmapData - glyphs come from UnicodeFont */
     NULL,             /* locTable */
     NULL,             /* widthTable */
     NULL,             /* next */
@@ -312,7 +269,7 @@ void InitFonts(void) {
     g_fmState.familyList = &g_chicagoFamily;
 
     /* Set up strike cache with Chicago 12 */
-    g_chicagoStrike12.rowWords = CHICAGO_ROW_BYTES / 2;
+    g_chicagoStrike12.rowWords = 0;
     g_fmState.strikeCache = &g_chicagoStrike12;
     g_fmState.strikeCacheSize = 1;
     g_fmState.currentStrike = &g_chicagoStrike12;
@@ -779,23 +736,7 @@ short FM_GetPlainCharWidth(short ch) {
          * from different places, a character the renderer could draw but the
          * measurer did not know about advanced by a default eight pixels and
          * left a gap. */
-        unsigned char sym = Chicago_DrawnSymbol((unsigned char)ch);
-        if (sym != kNoAccent) {
-            return chicago_accents[sym].bit_width + 2;
-        }
-
-        /* A composed letter is exactly as wide as the letter under the mark. */
-        ChicagoComposition comp = Chicago_Compose((unsigned char)ch);
-        if (comp.base != 0) {
-            return chicago_ascii[comp.base - 32].bit_width + 2;
-        }
-
-        const ChicagoCharInfo* info = Chicago_Glyph((unsigned char)ch, NULL, NULL);
-        if (info) {
-            short width = info->bit_width + 2;  /* Corrected spacing */
-            if (ch == ' ') width += 3;  /* Extra space width */
-            return width;
-        }
+        return UF_Advance(UF_MacRomanToUnicode((unsigned char)ch));
     }
 
     /* Default width for unknown chars */
@@ -925,7 +866,7 @@ void DrawChar(short ch) {
         pen.h = g_currentPort->pnLoc.h;
         pen.v = g_currentPort->pnLoc.v;
         short px, py;
-        QD_LocalToPixel(pen.h, pen.v - CHICAGO_ASCENT, &px, &py);
+        QD_LocalToPixel(pen.h, pen.v - UF_ASCENT, &px, &py);
         UInt32 color = QDPlatform_MapQDColor(g_currentPort->fgColor);
 
         /* Draw character with style synthesis */
@@ -1285,4 +1226,39 @@ void getfontname(short familyID, char *theName) {
         theName[i] = pstr[i + 1];
     }
     theName[len] = '\0';
+}
+
+/* ============================================================================
+ * Unicode text (UTF-8)
+ * ============================================================================ */
+
+/* Draws UTF-8 text at the pen, advancing it; honours bold like DrawChar. Every
+ * Basic Multilingual Plane character Unifont has is drawn; the rest show U+FFFD. */
+void DrawTextUTF8(const char* utf8, short byteCount) {
+    if (!utf8 || byteCount <= 0 || !g_currentPort) return;
+    extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+    UInt32 color = QDPlatform_MapQDColor(g_currentPort->fgColor);
+    Boolean hasBold = (g_currentPort->txFace & bold) != 0;
+    int i = 0;
+    while (i < byteCount) {
+        uint32_t cp;
+        i += UF_DecodeUTF8(utf8 + i, byteCount - i, &cp);
+        short px, py;
+        QD_LocalToPixel(g_currentPort->pnLoc.h, g_currentPort->pnLoc.v - UF_ASCENT, &px, &py);
+        FM_DrawUnicodeChar(px, py, cp, color);
+        if (hasBold) FM_DrawUnicodeChar(px + 1, py, cp, color);
+        g_currentPort->pnLoc.h += UF_Advance(cp);
+    }
+}
+
+short TextWidthUTF8(const char* utf8, short byteCount) {
+    if (!utf8 || byteCount <= 0) return 0;
+    short width = 0;
+    int i = 0;
+    while (i < byteCount) {
+        uint32_t cp;
+        i += UF_DecodeUTF8(utf8 + i, byteCount - i, &cp);
+        width += UF_Advance(cp);
+    }
+    return width;
 }

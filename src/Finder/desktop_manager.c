@@ -29,7 +29,6 @@
 #include "PatternMgr/pattern_manager.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
-#include "chicago_font.h"  /* For ChicagoCharInfo */
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_label.h"
 #include "Finder/Icon/icon_system.h"
@@ -68,12 +67,7 @@ extern bool Trash_IsEmptyAll(void);
 extern void InvalRect(const Rect* badRect);
 extern void SetDeskHook(void (*hookProc)(RgnHandle));
 
-/* Chicago font data */
-extern const uint8_t chicago_bitmap[];
 extern GrafPtr g_currentPort;
-/* CHICAGO_HEIGHT is defined in chicago_font.h */
-#define CHICAGO_ASCENT 12
-#define CHICAGO_ROW_BYTES 140
 
 
 /* Desktop Database Constants */

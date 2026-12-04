@@ -17,115 +17,9 @@
 #define FINDER_ICON_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleFinder, kLogLevelDebug, fmt, ##__VA_ARGS__)
 #endif
 
-/* Import Chicago font - using the chicago_font_data structures */
-extern const uint8_t chicago_bitmap[];
+#include "FontManager/UnicodeFont.h"
 
-/* Chicago font structures */
-typedef struct {
-    uint16_t bit_start;   /* Start bit offset in strike */
-    uint16_t bit_width;   /* Width in bits (ink width) */
-    int8_t left_offset;   /* Left side bearing */
-    int8_t advance;       /* Logical advance width */
-} ChicagoCharInfo;
-
-/* Character info for ASCII printable (0x20 to 0x7E) */
-static const ChicagoCharInfo chicago_ascii[] = {
-    {   43,  0,   0,   4 },  /* ' ' */
-    {   43,  2,   0,   3 },  /* '!' */
-    {   45,  3,   0,   4 },  /* '"' */
-    {   48,  8,   0,   9 },  /* '#' */
-    {   56,  5,   0,   6 },  /* '$' */
-    {   61,  9,   0,  10 },  /* '%' */
-    {   70,  8,   0,   9 },  /* '&' */
-    {   78,  1,   0,   2 },  /* '\'' */
-    {   79,  3,   4,   4 },  /* '(' */
-    {   82,  3,   2,   6 },  /* ')' */
-    {   85,  5,   2,   7 },  /* '*' */
-    {   90,  5,   1,  10 },  /* '+' */
-    {   95,  2,   1,   7 },  /* ',' */
-    {   97,  5,   1,  11 },  /* '-' */
-    {  102,  2,   1,  10 },  /* '.' */
-    {  104,  5,   1,   3 },  /* '/' */
-    {  109,  6,   1,   5 },  /* '0' */
-    {  115,  3,   1,   5 },  /* '1' */
-    {  118,  6,   1,   7 },  /* '2' */
-    {  124,  6,   1,   7 },  /* '3' */
-    {  130,  7,   1,   4 },  /* '4' */
-    {  137,  6,   1,   7 },  /* '5' */
-    {  143,  6,   1,   4 },  /* '6' */
-    {  149,  6,   1,   7 },  /* '7' */
-    {  155,  6,   1,   8 },  /* '8' */
-    {  161,  6,   2,   8 },  /* '9' */
-    {  167,  2,   1,   8 },  /* ':' */
-    {  169,  2,   1,   8 },  /* ';' */
-    {  171,  5,   1,   8 },  /* '<' */
-    {  176,  6,   1,   8 },  /* '=' */
-    {  182,  5,   1,   8 },  /* '>' */
-    {  187,  6,   1,   8 },  /* '?' */
-    {  193,  9,   1,   8 },  /* '@' */
-    {  202,  6,   1,   8 },  /* 'A' */
-    {  208,  6,   1,   4 },  /* 'B' */
-    {  214,  6,   1,   4 },  /* 'C' */
-    {  220,  6,   0,   6 },  /* 'D' */
-    {  226,  5,   1,   8 },  /* 'E' */
-    {  231,  5,   0,   6 },  /* 'F' */
-    {  236,  6,   1,   8 },  /* 'G' */
-    {  242,  6,   1,  11 },  /* 'H' */
-    {  248,  2,   1,   8 },  /* 'I' */
-    {  250,  6,   1,   8 },  /* 'J' */
-    {  256,  7,   1,   8 },  /* 'K' */
-    {  263,  5,   1,   8 },  /* 'L' */
-    {  268, 10,   1,   7 },  /* 'M' */
-    {  278,  7,   1,   7 },  /* 'N' */
-    {  285,  6,   1,   8 },  /* 'O' */
-    {  291,  6,   1,   8 },  /* 'P' */
-    {  297,  6,   2,   6 },  /* 'Q' */
-    {  303,  6,   0,   7 },  /* 'R' */
-    {  309,  5,   1,   9 },  /* 'S' */
-    {  314,  6,   1,   7 },  /* 'T' */
-    {  320,  6,   1,  12 },  /* 'U' */
-    {  326,  6,   1,   9 },  /* 'V' */
-    {  332, 10,   1,   8 },  /* 'W' */
-    {  342,  6,   1,   8 },  /* 'X' */
-    {  348,  6,   1,   8 },  /* 'Y' */
-    {  354,  6,   1,   8 },  /* 'Z' */
-    {  360,  3,   1,   7 },  /* '[' */
-    {  363,  5,   0,   6 },  /* '\\' */
-    {  368,  3,   1,   8 },  /* ']' */
-    {  371,  5,   1,   8 },  /* '^' */
-    {  376,  8,   1,  12 },  /* '_' */
-    {  384,  3,   1,   8 },  /* '`' */
-    {  387,  6,   1,   8 },  /* 'a' */
-    {  393,  6,   1,   8 },  /* 'b' */
-    {  399,  5,   1,   5 },  /* 'c' */
-    {  404,  6,   1,   7 },  /* 'd' */
-    {  410,  6,   1,   5 },  /* 'e' */
-    {  416,  5,   2,   8 },  /* 'f' */
-    {  421,  6,   0,   8 },  /* 'g' */
-    {  427,  6,   1,   6 },  /* 'h' */
-    {  433,  2,   1,   8 },  /* 'i' */
-    {  435,  5,   1,   8 },  /* 'j' */
-    {  440,  6,   1,   7 },  /* 'k' */
-    {  446,  2,   1,   8 },  /* 'l' */
-    {  448, 10,   1,   8 },  /* 'm' */
-    {  458,  6,   1,   6 },  /* 'n' */
-    {  464,  6,   1,   8 },  /* 'o' */
-    {  470,  6,   1,   8 },  /* 'p' */
-    {  476,  6,   1,   4 },  /* 'q' */
-    {  482,  5,   0,   6 },  /* 'r' */
-    {  487,  5,   1,   8 },  /* 's' */
-    {  492,  4,   1,   4 },  /* 't' */
-    {  496,  6,   1,  12 },  /* 'u' */
-    {  502,  6,   1,   8 },  /* 'v' */
-    {  508, 10,   1,   8 },  /* 'w' */
-    {  518,  6,   1,   8 },  /* 'x' */
-    {  524,  6,   1,   8 },  /* 'y' */
-    {  530,  6,   1,   6 },  /* 'z' */
-    {  536,  3,   1,   7 },  /* '{' */
-    {  539,  1,   1,   6 },  /* '|' */
-    {  540,  3,   1,   8 },  /* '}' */
-    {  543,  6,   1,   8 },  /* '~' */
-};
+/* Labels are UTF-8: each name is decoded into code points and drawn with Unifont. */
 
 /* The background behind an unselected label. White in folder windows; the desktop
  * sets its own (pastel purple) while it draws its icons. */
@@ -168,44 +62,42 @@ void IconLabel_SetItalic(bool slanted) {
     gItalicLabel = slanted;
 }
 
-static void DrawCharBitmap(char ch, int x, int y, uint32_t color) {
-    if (ch < 32 || ch > 126) return;
-
-    ChicagoCharInfo info = chicago_ascii[ch - 32];
-
-    for (int row = 0; row < 15; row++) {  /* Chicago font actual height is 15 */
-        const uint8_t* strike_row = chicago_bitmap + (row * 140);  /* 140 bytes per row */
-
-        for (int col = 0; col < info.bit_width; col++) {
-            int bit_position = info.bit_start + col;
-            int byte_index = bit_position >> 3;
-            int bit_offset = 7 - (bit_position & 7);
-
-            if (strike_row[byte_index] & (1 << bit_offset)) {
+static void DrawGlyphBitmap(uint32_t cp, int x, int y, uint32_t color) {
+    int wide = 0;
+    const uint8_t* g = UF_GlyphOrReplacement(cp, &wide);
+    if (!g) return;
+    for (int row = 0; row < UF_HEIGHT; row++) {
+        uint32_t bits = wide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
+        for (int col = 0; col < (wide ? 16 : 8); col++) {
+            if (bits & (0x80000000u >> col)) {
                 IconPort_WritePixel(x + col + IconLabel_Shear(row), y + row, color);
             }
         }
     }
 }
 
-/* Measure text using exact character bit widths */
-void IconLabel_Measure(const char* name, int* outWidth, int* outHeight) {
+/* Width of the first `len` bytes of UTF-8 text. */
+static int MeasureRun(const char* s, int len) {
     int width = 0;
-    int len = strlen(name);
-
-    for (int i = 0; i < len; i++) {
-        char ch = name[i];
-        if (ch >= 32 && ch <= 126) {
-            ChicagoCharInfo info = chicago_ascii[ch - 32];
-            width += info.bit_width + 1;  /* bit width + 1 for spacing */
-            if (ch == ' ') width += 3;  /* Extra space width (perfected value) */
-        }
+    for (int i = 0; i < len;) {
+        uint32_t cp;
+        i += UF_DecodeUTF8(s + i, len - i, &cp);
+        width += UF_Advance(cp);
     }
+    return width;
+}
 
+/* Byte length of the UTF-8 sequence starting at s[i] (never past len). */
+static int Utf8Step(const char* s, int i, int len) {
+    uint32_t cp;
+    return UF_DecodeUTF8(s + i, len - i, &cp);
+}
+
+void IconLabel_Measure(const char* name, int* outWidth, int* outHeight) {
+    int width = MeasureRun(name, (int)strlen(name));
     if (gItalicLabel) width += kIconLabelItalicLean;
-
     *outWidth = width;
-    *outHeight = 15;  /* Chicago font actual height */
+    *outHeight = UF_HEIGHT;
 }
 
 /*
@@ -217,27 +109,13 @@ void IconLabel_Measure(const char* name, int* outWidth, int* outHeight) {
  * straight through the names either side of them. System 7 wraps an icon name
  * onto a second line rather than letting it collide.
  */
-#define kIconLabelMaxWidth 80
-#define kIconLabelLineStep 13
-
-/* Width of the first `len` characters, using the same metrics as
- * IconLabel_Measure. */
-static int MeasureRun(const char* s, int len) {
-    int width = 0;
-    for (int i = 0; i < len; i++) {
-        char ch = s[i];
-        if (ch >= 32 && ch <= 126) {
-            width += chicago_ascii[ch - 32].bit_width + 1;
-            if (ch == ' ') width += 3;
-        }
-    }
-    return width;
-}
+#define kIconLabelMaxWidth 88
+#define kIconLabelLineStep 17
 
 /* Draw one line of label text, centred on cx and clamped inside the port. */
 static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selected) {
     int textWidth = MeasureRun(s, len);
-    int textHeight = 15;
+    int textHeight = UF_HEIGHT;
     int textX = cx - (textWidth / 2);
     int padding = 2;
 
@@ -274,21 +152,16 @@ static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selecte
     uint32_t fgColor = selected ? 0xFFFFFFFF : 0xFF000000;  /* White text if selected, black otherwise */
 
     /* Adjusted background rectangle (perfected from HD icon) */
-    FillRectLocal(textX - padding, topY - textHeight + 3,
-                  textX + textWidth + 1, topY + 2, bgColor);  /* Reduced height by 2px */
+    FillRectLocal(textX - padding, topY - textHeight + 5,
+                  textX + textWidth + 1, topY + 6, bgColor);
 
     /* Draw text using direct bitmap rendering */
     int currentX = textX;
-
-    for (int i = 0; i < len; i++) {
-        char ch = s[i];
-        if (ch >= 32 && ch <= 126) {
-            /* CRITICAL FIX: Access struct fields directly instead of struct assignment */
-            const ChicagoCharInfo* infoPtr = &chicago_ascii[ch - 32];
-            DrawCharBitmap(ch, currentX, topY - textHeight + 3, fgColor);
-            currentX += infoPtr->bit_width + 1;
-            if (ch == ' ') currentX += 3;  /* Extra space between words */
-        }
+    for (int i = 0; i < len;) {
+        uint32_t cp;
+        i += UF_DecodeUTF8(s + i, len - i, &cp);
+        DrawGlyphBitmap(cp, currentX, topY - textHeight + 6, fgColor);
+        currentX += UF_Advance(cp);
     }
 }
 
@@ -325,10 +198,11 @@ void IconLabel_Draw(const char* name, int cx, int topY, bool selected) {
         /* One long word: cut it and mark the cut with an ellipsis. */
         char cut[64];
         int n = 0;
-        while (n < len && n < (int)sizeof(cut) - 4 &&
-               MeasureRun(name, n + 1) <= kIconLabelMaxWidth - 12) {
-            cut[n] = name[n];
-            n++;
+        while (n < len && n < (int)sizeof(cut) - 4) {
+            int step = Utf8Step(name, n, len);
+            if (n + step > (int)sizeof(cut) - 4 || MeasureRun(name, n + step) > kIconLabelMaxWidth - 12) break;
+            for (int k = 0; k < step; k++) cut[n + k] = name[n + k];
+            n += step;
         }
         cut[n++] = '.'; cut[n++] = '.'; cut[n++] = '.';
         DrawLabelLine(cut, n, cx, topY, selected);
@@ -341,10 +215,11 @@ void IconLabel_Draw(const char* name, int cx, int topY, bool selected) {
     if (MeasureRun(second, secondLen) > kIconLabelMaxWidth) {
         char cut[64];
         int n = 0;
-        while (n < secondLen && n < (int)sizeof(cut) - 4 &&
-               MeasureRun(second, n + 1) <= kIconLabelMaxWidth - 12) {
-            cut[n] = second[n];
-            n++;
+        while (n < secondLen && n < (int)sizeof(cut) - 4) {
+            int step = Utf8Step(second, n, secondLen);
+            if (n + step > (int)sizeof(cut) - 4 || MeasureRun(second, n + step) > kIconLabelMaxWidth - 12) break;
+            for (int k = 0; k < step; k++) cut[n + k] = second[n + k];
+            n += step;
         }
         cut[n++] = '.'; cut[n++] = '.'; cut[n++] = '.';
         DrawLabelLine(name, best, cx, topY, selected);

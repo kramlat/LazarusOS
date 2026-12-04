@@ -15,11 +15,11 @@
  * All algorithms ported from original 68k assembly PaintAsm.a
  */
 
+#include "FontManager/UnicodeFont.h"
 #include "SystemTypes.h"
 #include "Apps/MacPaint.h"
 #include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontManager.h"
-#include "chicago_font.h"
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
@@ -827,50 +827,34 @@ void MacPaint_RenderTextAtPosition(const char *text, int x, int y)
         return;
     }
 
-    /* Render text using Chicago font bitmap strike directly to 1bpp paint buffer */
-    extern const uint8_t chicago_bitmap[];
-    extern const ChicagoCharInfo chicago_ascii[];
-
+    /* Render UTF-8 text with the system font (Unifont) directly to the 1bpp paint buffer */
     unsigned char *bits = (unsigned char *)gPaintBuffer.baseAddr;
     int rowBytes = gPaintBuffer.rowBytes;
     int canvasW = gPaintBuffer.bounds.right;
     int canvasH = gPaintBuffer.bounds.bottom;
 
-    /* Position y at baseline - ascent to get top of glyphs */
     int penX = x;
-    int topY = y - CHICAGO_ASCENT;
+    int topY = y - UF_ASCENT;   /* y is the baseline */
+    int len = (int)strlen(text);
 
-    for (const char *p = text; *p; p++) {
-        char ch = *p;
-        if (ch < 32 || ch > 126) continue;
-
-        const ChicagoCharInfo *info = &chicago_ascii[ch - 32];
-        int glyphX = penX + info->left_offset;
-
-        /* Render each row of the glyph */
-        for (int row = 0; row < CHICAGO_HEIGHT; row++) {
-            int destY = topY + row;
-            if (destY < 0 || destY >= canvasH) continue;
-
-            const uint8_t *strikeRow = chicago_bitmap + (row * CHICAGO_ROW_BYTES);
-
-            for (int col = 0; col < info->bit_width; col++) {
-                int destX = glyphX + col;
-                if (destX < 0 || destX >= canvasW) continue;
-
-                int bitPos = info->bit_start + col;
-                /* Extract pixel from strike bitmap */
-                int pixel = (strikeRow[bitPos >> 3] >> (7 - (bitPos & 7))) & 1;
-
-                if (pixel) {
-                    int byteOff = destY * rowBytes + (destX / 8);
-                    int bitOff = 7 - (destX % 8);
-                    bits[byteOff] |= (1 << bitOff);
+    for (int i = 0; i < len;) {
+        uint32_t cp;
+        i += UF_DecodeUTF8(text + i, len - i, &cp);
+        int wide = 0;
+        const uint8_t *g = UF_GlyphOrReplacement(cp, &wide);
+        if (g) {
+            for (int row = 0; row < UF_HEIGHT; row++) {
+                int destY = topY + row;
+                if (destY < 0 || destY >= canvasH) continue;
+                uint32_t rb = wide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
+                for (int col = 0; col < (wide ? 16 : 8); col++) {
+                    int destX = penX + col;
+                    if (destX < 0 || destX >= canvasW) continue;
+                    if (rb & (0x80000000u >> col)) bits[destY * rowBytes + (destX / 8)] |= (1 << (7 - (destX % 8)));
                 }
             }
         }
-
-        penX += info->advance;
+        penX += UF_Advance(cp);
     }
 
     extern int gDocDirty;

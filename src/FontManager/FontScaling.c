@@ -12,7 +12,7 @@
 #include "QuickDraw/QuickDraw.h"
 #include "SystemTypes.h"
 #include "MemoryMgr/MemoryManager.h"
-#include "chicago_font.h"
+#include "FontManager/UnicodeFont.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
 
@@ -112,11 +112,8 @@ short FM_FindNearestStandardSize(short requestedSize) {
  */
 static void FM_ScaleCharNearestNeighbor(short srcX, short srcY, unsigned char ch,
                                         short scale, uint32_t color) {
-    if (ch < 32 || ch > 126) return;
-
-    ChicagoCharInfo info = chicago_ascii[ch - 32];
-    short srcWidth = info.bit_width;
-    short srcHeight = CHICAGO_HEIGHT;
+    short srcWidth = UF_Advance(UF_MacRomanToUnicode(ch));
+    short srcHeight = UF_HEIGHT;
 
     /* Calculate scaled dimensions using fixed-point scale (scale/256) */
     short dstWidth = (short)((srcWidth * scale + 128) / 256);
@@ -164,11 +161,7 @@ short FM_GetScaledCharWidth(SInt16 fontNum, SInt16 fontSize, UInt8 ch) {
     /* Currently only supports Chicago (fontNum is ignored) */
     (void)fontNum;
 
-    if (ch < 32 || ch > 126) return 0;
-
-    ChicagoCharInfo info = chicago_ascii[ch - 32];
-    short baseWidth = info.bit_width + 2;  /* Include spacing */
-    if (ch == ' ') baseWidth += 3;  /* Extra space width */
+    short baseWidth = UF_Advance(UF_MacRomanToUnicode(ch));
 
     /* Calculate scaling from Chicago 12 using fixed-point math */
     short scale = FM_CalculateScaleFactor(12, fontSize);
@@ -262,9 +255,9 @@ void FM_GetScaledMetrics(short targetSize, FMetricRec* metrics) {
     if (!metrics) return;
 
     /* Base Chicago 12 metrics */
-    short baseAscent = CHICAGO_ASCENT;
-    short baseDescent = CHICAGO_DESCENT;
-    short baseLeading = CHICAGO_LEADING;
+    short baseAscent = UF_ASCENT;
+    short baseDescent = UF_DESCENT;
+    short baseLeading = 0;
     short baseWidMax = 16;
 
     /* Calculate scale factor */
