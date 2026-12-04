@@ -11,6 +11,7 @@
  *   8 - write to the stack and data, then exit 3: ordinary writes must work
  *   9 - a window: NewWindow, redraw on update events, drag by the title bar, close with the go-away box, then exit
  *   10 - a test shell: faults on its first two starts (arg carries 1000 x restarts), then runs as the window app
+ *   11 - the File Manager: list the volume's root with PBGetCatInfoSync, read a file with HOpenDF/FSRead
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -34,6 +35,33 @@ extern Boolean WaitNextEvent(short mask, EventRecord* e, long sleep, void* rgn);
 extern short FindWindow(Point pt, void** w);
 extern void  DragWindow(void* w, Point start, const Rect* bounds);
 extern Boolean TrackGoAway(void* w, Point start);
+
+extern short LZGetBootVRef(void);
+extern short PBGetCatInfoSync(CInfoPBPtr pb);
+extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
+extern short FSRead(short ref, long* count, void* buf);
+extern short FSClose(short ref);
+
+static int files_test(void) {
+    unsigned char name[256]; CInfoPBRec pb; int n = 0;
+    for (short i = 1; i < 40; i++) {
+        pb.ioNamePtr = name; pb.ioVRefNum = LZGetBootVRef(); pb.u.hFileInfo.ioDirID = 2; pb.u.hFileInfo.ioFDirIndex = i;
+        if (PBGetCatInfoSync(&pb) != 0) break;
+        unsigned char line[48]; unsigned k = 0;
+        line[++k] = (pb.u.hFileInfo.ioFlAttrib & 0x10) ? 'D' : 'F'; line[++k] = ' ';
+        for (unsigned j = 1; j <= name[0] && k < 44; j++) line[++k] = name[j];
+        line[++k] = '\n'; line[0] = (unsigned char)k;
+        DebugStr((ConstStr255Param)line); n++;
+    }
+    short ref = 0; long count = 16; char buf[17];
+    short err = HOpenDF(LZGetBootVRef(), 2, (ConstStr255Param)"\x07Read Me", 1, &ref);
+    if (err == 0) { err = FSRead(ref, &count, buf); FSClose(ref); }
+    unsigned char m[24] = { 0 }; unsigned k = 0;
+    m[++k] = 'r'; m[++k] = 'e'; m[++k] = 'a'; m[++k] = 'd'; m[++k] = ' '; m[++k] = (unsigned char)('0' + (count / 10) % 10); m[++k] = (unsigned char)('0' + count % 10);
+    m[++k] = ' '; m[++k] = (err == 0) ? 'o' : 'e'; m[++k] = (err == 0) ? 'k' : 'r'; m[++k] = '\n'; m[0] = (unsigned char)k;
+    DebugStr((ConstStr255Param)m);
+    return n;
+}
 
 static void draw_window(void* w) {
     Rect r = { 0, 0, 60, 200 }, box = { 20, 20, 50, 120 };
@@ -81,6 +109,7 @@ int user_main(long mode) {
     if (mode % 1000 == 10) { if (mode / 1000 < 2) return (int)*(volatile long*)0xFFFFFFFF82000000ull; return window_app(); }
     if (mode >= 100 && mode < 1000) return spinner(mode - 100);
     if (mode == 9) return window_app();
+    if (mode == 11) LZExit(files_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
         case 1: return (int)*(volatile long*)0xFFFFFFFF82000000ull;

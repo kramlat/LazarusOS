@@ -4,6 +4,7 @@
  * Every pointer a user process passes is checked to lie in its own address space and be mapped for it, and is copied in or out
  * with the kernel's explicit user-access bracket (SMAP). A window is named by a token that only the owner's table resolves.
  */
+#include "FS/vfs.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
 #include <string.h>
@@ -31,7 +32,8 @@ extern void serial_puts(const char* s);
 const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "NewWindow", "DisposeWindow", "ShowWindow", "SelectWindow", "SetPort",
     "EraseRect", "PaintRect", "FrameRect", "MoveTo", "LineTo", "DrawString",
-    "BeginUpdate", "EndUpdate", "GetNextEvent", "WaitNextEvent", "FindWindow", "DragWindow", "TrackGoAway"
+    "BeginUpdate", "EndUpdate", "GetNextEvent", "WaitNextEvent", "FindWindow", "DragWindow", "TrackGoAway",
+    "LZGetBootVRef", "PBGetCatInfoSync", "HOpenDF", "HOpenRF", "FSRead", "FSClose"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -129,7 +131,76 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
 void UserToolbox_ProcessExit(UserToolbox* tb) {
     for (int i = 0; i < UT_MAX_WINDOWS; i++)
         if (tb->win[i]) { DisposeWindow(tb->win[i]); tb->win[i] = NULL; }
+    for (int i = 0; i < UT_MAX_FILES; i++) if (tb->files[i]) { VFS_CloseFile((VFSFile*)tb->files[i]); tb->files[i] = NULL; }
     tb->head = tb->tail = 0; tb->port = NULL;
+}
+
+/* ---- the File Manager --------------------------------------------------------------------------------------------- */
+enum { kFnfErr = -43, kParamErr = -50, kRfNumErr = -51, kTmfoErr = -42, kNsvErr = -35 };
+
+static void PascalFromC(unsigned char* dst, const char* src) {
+    size_t n = strlen(src); if (n > 31) n = 31;
+    dst[0] = (unsigned char)n; memcpy(dst + 1, src, n);
+}
+
+/* PBGetCatInfoSync: ioFDirIndex > 0 = the nth item of directory ioDirID, 0 = the item named ioNamePtr in it, < 0 = the item whose ID is ioDirID.
+ * The answer fills the block as Inside Macintosh describes: ioFlAttrib bit 4 = a directory, the Finder info, sizes, dates, the name. */
+static long DoGetCatInfo(uint64_t pbAddr) {
+    CInfoPBRec pb;
+    if (!CopyIn(&pb, pbAddr, sizeof pb)) return kParamErr;
+    VRefNum v = (VRefNum)pb.ioVRefNum; if (v == 0) v = VFS_GetBootVRef();
+    DirID dir = (DirID)pb.u.hFileInfo.ioDirID; if (dir == 0) dir = 2;           /* 0 = the volume's root (CNID 2) */
+    int idx = pb.u.hFileInfo.ioFDirIndex;
+    CatEntry e; unsigned char nm[256];
+    if (idx > 0) {
+        static CatEntry list[64]; int n = 0;
+        if (!VFS_Enumerate(v, dir, list, 64, &n) || idx > n) return kFnfErr;
+        e = list[idx - 1];
+    } else if (idx == 0) {
+        if (!pb.ioNamePtr || !CopyInPString(nm, (uint64_t)(uintptr_t)pb.ioNamePtr)) return kParamErr;
+        char c[34]; memcpy(c, nm + 1, nm[0]); c[nm[0]] = 0;
+        if (!VFS_Lookup(v, dir, c, &e)) return kFnfErr;
+    } else {
+        if (!VFS_GetByID(v, (FileID)pb.u.hFileInfo.ioDirID, &e)) return kFnfErr;
+    }
+    unsigned char out[32]; PascalFromC(out, e.name);
+    if (pb.ioNamePtr && !CopyOut((uint64_t)(uintptr_t)pb.ioNamePtr, out, 1 + out[0])) return kParamErr;
+    pb.ioResult = 0;
+    pb.u.hFileInfo.ioFDirIndex = (SInt16)idx;
+    if (e.kind == kNodeDir) {
+        static CatEntry kids[64]; int n = 0; VFS_Enumerate(v, (DirID)e.id, kids, 64, &n);
+        pb.u.dirInfo.ioFlAttrib = 0x10;
+        pb.u.dirInfo.ioDrDirID = (SInt32)e.id; pb.u.dirInfo.ioDrParID = (SInt32)e.parent; pb.u.dirInfo.ioDrNmFls = (UInt16)n;
+        pb.u.dirInfo.ioDrCrDat = e.createTime; pb.u.dirInfo.ioDrMdDat = e.modTime;
+        pb.u.dirInfo.ioDrUsrWds.frFlags = e.flags; pb.u.dirInfo.ioDrUsrWds.frLocation.h = e.locH; pb.u.dirInfo.ioDrUsrWds.frLocation.v = e.locV;
+        pb.u.dirInfo.ioDrUsrWds.frRect.top = e.rectT; pb.u.dirInfo.ioDrUsrWds.frRect.left = e.rectL;
+        pb.u.dirInfo.ioDrUsrWds.frRect.bottom = e.rectB; pb.u.dirInfo.ioDrUsrWds.frRect.right = e.rectR;
+        pb.u.dirInfo.ioDrUsrWds.frView = e.viewMode;
+    } else {
+        pb.u.hFileInfo.ioFlAttrib = 0;
+        pb.u.hFileInfo.ioDirID = (SInt32)e.id;
+        pb.u.hFileInfo.ioFlFndrInfo.fdType = e.type; pb.u.hFileInfo.ioFlFndrInfo.fdCreator = e.creator; pb.u.hFileInfo.ioFlFndrInfo.fdFlags = e.flags;
+        pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h = e.locH; pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v = e.locV;
+        pb.u.hFileInfo.ioFlLgLen = (SInt32)e.size; pb.u.hFileInfo.ioFlPyLen = (SInt32)e.size;
+        pb.u.hFileInfo.ioFlCrDat = e.createTime; pb.u.hFileInfo.ioFlMdDat = e.modTime;
+    }
+    return CopyOut(pbAddr, &pb, sizeof pb) ? 0 : kParamErr;
+}
+
+/* HOpenDF / HOpenRF (vRefNum, dirID, name, permission, short* refNum) */
+static long DoOpenFork(UserToolbox* tb, long vref, long dirID, uint64_t nameAddr, uint64_t refOut, bool rsrc) {
+    unsigned char nm[256]; CatEntry e;
+    if (!CopyInPString(nm, nameAddr)) return kParamErr;
+    char c[34]; memcpy(c, nm + 1, nm[0]); c[nm[0]] = 0;
+    VRefNum v = (VRefNum)vref; if (v == 0) v = VFS_GetBootVRef();
+    if (!VFS_Lookup(v, dirID ? (DirID)dirID : 2, c, &e) || e.kind != kNodeFile) return kFnfErr;
+    int slot = -1; for (int i = 0; i < UT_MAX_FILES; i++) if (!tb->files[i]) { slot = i; break; }
+    if (slot < 0) return kTmfoErr;
+    VFSFile* f = VFS_OpenFile(v, e.id, rsrc);
+    if (!f) return kFnfErr;
+    tb->files[slot] = f;
+    short ref = (short)(slot + 1);
+    return CopyOut(refOut, &ref, sizeof ref) ? 0 : kParamErr;
 }
 
 /* ---- the calls --------------------------------------------------------------------------------------------------------- */
@@ -210,6 +281,30 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!w) return 0;
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
             return TrackGoAway(w, st);
+        }
+        case UT_GETBOOTVREF:  return VFS_GetBootVRef();
+        case UT_PBGETCATINFO: return DoGetCatInfo((uint64_t)a0);
+        case UT_HOPENDF:      return DoOpenFork(tb, a0, a1, (uint64_t)a2, (uint64_t)a4, false);
+        case UT_HOPENRF:      return DoOpenFork(tb, a0, a1, (uint64_t)a2, (uint64_t)a4, true);
+        case UT_FSREAD: {                                      /* (refNum, long* count, void* buffer): count in, bytes read out */
+            long ref = a0 - 1; long want = 0;
+            if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr;
+            if (!CopyIn(&want, (uint64_t)a1, 8) || want < 0 || !UserMode_RangeOK((uint64_t)a2, (uint64_t)want)) return kParamErr;
+            static unsigned char buf[4096]; long total = 0;
+            while (total < want) {                             /* in pieces: the kernel never holds more than a page of it */
+                uint32_t got = 0, n = (uint32_t)((want - total) > (long)sizeof buf ? sizeof buf : (want - total));
+                if (!VFS_ReadFile((VFSFile*)tb->files[ref], buf, n, &got) || got == 0) break;
+                if (!CopyOut((uint64_t)a2 + total, buf, got)) return kParamErr;
+                total += got;
+            }
+            CopyOut((uint64_t)a1, &total, 8);
+            return total < want ? -39 /* eofErr */ : 0;
+        }
+        case UT_FSCLOSE: {
+            long ref = a0 - 1;
+            if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr;
+            VFS_CloseFile((VFSFile*)tb->files[ref]); tb->files[ref] = NULL;
+            return 0;
         }
         default: return -38;
     }
