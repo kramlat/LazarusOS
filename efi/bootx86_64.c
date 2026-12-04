@@ -173,11 +173,96 @@ static void say_hex(uint64_t v) {
     say(b);
 }
 
+/* ---- video: set up first, so the screen shows life while the volume is read ---- */
+static struct { uint64_t addr; uint32_t w, h, pitch, fmt; EFI_PIXEL_BITMASK mask; int ok; } g_fb = { 0, 0, 0, 0, 3, {0, 0, 0, 0}, 0 };
+static EFI_GOP *g_gop;
+
+/* Whatever the firmware supports. The kernel draws into a linear 32-bit framebuffer at any size, so
+ * the mode is chosen from what the firmware offers: the design size (1024x768) if it is there,
+ * otherwise the firmware's own current mode (usually the panel's native one), and only if that
+ * cannot be drawn into directly (blit-only), the largest mode that can. */
+static void video_init(EFI_BOOT_SERVICES *BS) {
+    EFI_GOP *gop = 0;
+    uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
+    EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
+    if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
+        uint32_t cur = gop->Mode->Mode, best = cur, bigMode = cur; int found = 0;
+        uint64_t bigArea = 0;
+        say("GOP modes ("); say_hex(gop->Mode->MaxMode); say("), current "); say_hex(cur); say(":\n");
+        for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
+            UINTN isz; EFI_GOP_INFO *inf;
+            if (gop->QueryMode(gop, m, &isz, &inf)) continue;
+            say("  "); say_hex(m); say(": "); say_hex(inf->HRes); say("x"); say_hex(inf->VRes); say(" fmt "); say_hex(inf->PixelFormat); say("\n");
+            if (inf->PixelFormat >= 3) continue;                 /* blit-only: no framebuffer to draw into */
+            if (inf->HRes == LZ_GOP_W && inf->VRes == LZ_GOP_H && !found) { best = m; found = 1; }
+            uint64_t area = (uint64_t)inf->HRes * inf->VRes;
+            if (area > bigArea) { bigArea = area; bigMode = m; }
+        }
+        if (!found) {
+            UINTN isz; EFI_GOP_INFO *cinf;
+            if (!gop->QueryMode(gop, cur, &isz, &cinf) && cinf->PixelFormat < 3) best = cur;   /* keep the firmware's mode */
+            else best = bigMode;                                                                /* else the largest usable one */
+        }
+        if (best != gop->Mode->Mode) gop->SetMode(gop, best);
+        EFI_GOP_INFO *gi = gop->Mode->Info;
+        fb_addr = gop->Mode->FrameBufferBase; fb_w = gi->HRes; fb_h = gi->VRes;
+        fb_pitch = gi->PixelsPerScanLine * 4; fb_fmt = gi->PixelFormat; fb_mask = gi->Mask;
+        say("GOP "); say_hex(fb_w); say("x"); say_hex(fb_h); say(" fb "); say_hex(fb_addr); say("\n");
+    } else {
+        say("no GOP - kernel will run without a framebuffer\n");
+    }
+    g_gop = gop;
+    g_fb.addr = fb_addr; g_fb.w = fb_w; g_fb.h = fb_h; g_fb.pitch = fb_pitch; g_fb.fmt = fb_fmt; g_fb.mask = fb_mask;
+    g_fb.ok = (fb_addr && fb_fmt < 3);
+}
+
+/* The boot splash: the classic 50% grey (a one-pixel black/white checkerboard) with a sun in the
+ * middle - the smiling sun once the System is found and valid, the sad sun if loading fails. */
+#include "boot_sun32.h"
+#include "LoaderServices.h"
+
+static uint32_t fb_pack(uint8_t r, uint8_t g, uint8_t b) {
+    if (g_fb.fmt == 0) return r | (uint32_t)g << 8 | (uint32_t)b << 16;               /* RGBX */
+    if (g_fb.fmt == 1) return b | (uint32_t)g << 8 | (uint32_t)r << 16;               /* BGRX */
+    uint32_t v = 0;                                                                    /* bitmask */
+    if (g_fb.mask.R) v |= ((uint32_t)r * ((1u << bits_set(g_fb.mask.R)) - 1) / 255) << __builtin_ctz(g_fb.mask.R);
+    if (g_fb.mask.G) v |= ((uint32_t)g * ((1u << bits_set(g_fb.mask.G)) - 1) / 255) << __builtin_ctz(g_fb.mask.G);
+    if (g_fb.mask.B) v |= ((uint32_t)b * ((1u << bits_set(g_fb.mask.B)) - 1) / 255) << __builtin_ctz(g_fb.mask.B);
+    return v;
+}
+
+static void splash_field(int black) {
+    if (!g_fb.ok) return;
+    uint32_t w = fb_pack(255, 255, 255), k = fb_pack(0, 0, 0);
+    for (uint32_t y = 0; y < g_fb.h; y++) {
+        uint32_t *row = (uint32_t *)(g_fb.addr + (uint64_t)y * g_fb.pitch);
+        for (uint32_t x = 0; x < g_fb.w; x++) row[x] = black ? k : (((x ^ y) & 1) ? w : k);
+    }
+}
+
+static void splash_happy(void) {
+    if (!g_fb.ok) return;
+    uint32_t x0 = (g_fb.w - 32) / 2, y0 = (g_fb.h - 32) / 2 - 8;
+    for (uint32_t y = 0; y < 32; y++) {
+        uint32_t *row = (uint32_t *)(g_fb.addr + (uint64_t)(y0 + y) * g_fb.pitch);
+        for (uint32_t x = 0; x < 32; x++) {
+            uint32_t p = kBootSun32[y * 32 + x];
+            if (p >> 24) row[x0 + x] = fb_pack((uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p);
+        }
+    }
+}
+
+#include "sadsun.c"
+
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);
     if (st) { say(" (status "); say_hex(st); say(")"); }
     say("\n");
-    for (;;) __asm__ volatile("hlt");
+    /* the Sad Sun: row one is the firmware status (or 0xDEAD0000), row two identifies the failure
+     * (a hash of the message, so each failure shows its own code) */
+    uint32_t h = 2166136261u;
+    for (const char *p = msg; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    sad_sun(st ? (uint32_t)st : 0xDEAD0000u, h);
 }
 
 /* ---- ELF64 ---- */
@@ -294,6 +379,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     outb(0x3F9, 0); outb(0x3FB, 0x80); outb(0x3F8, 3); outb(0x3F9, 0); outb(0x3FB, 3);   /* COM1 38400 8N1 */
 
     say("LazarusOS EFI loader (bootx86_64)\n");
+    video_init(BS);
+    splash_field(0);                          /* the grey field right away: the screen is alive while the volume is read */
 
     /* 1. Find the Volume partition (HFS+) and its blessed System Folder. The EFI System Partition
      * we were started from is FAT and holds only this loader; the OS lives on the HFS+ volume. */
@@ -321,8 +408,14 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
             /* sysv 0: u16 version, Pascal build string, then 'LZ64' for a LazarusOS x86_64 System */
             uint32_t vl; const uint8_t *sv = rf_find((const uint8_t *)a, sz, 0x73797376u /* 'sysv' */, 0, &vl);
-            if (!sv || vl < 3 || (uint32_t)(3 + sv[2]) + 4 > vl || rf32(sv + 3 + sv[2]) != 0x4C5A3634u /* 'LZ64' */)
-                die("the System file is not a LazarusOS System (no 'LZ64' sysv resource)", 0);
+            uint32_t tag = 0;                                  /* what this System says it is: 'LZ64', 'PPC ', 'M68K', ... */
+            if (sv && vl >= 3 && (uint32_t)(3 + sv[2]) + 4 <= vl) tag = rf32(sv + 3 + sv[2]);
+            if (tag != 0x4C5A3634u /* 'LZ64' */) {
+                /* A Gestalt mismatch: this System file is for another machine (a PowerPC or 68k Mac OS, say),
+                 * or has no 'sysv' at all. Row one 'GEST', row two the architecture tag it carried. */
+                say("\nLAZARUS: the System file is not a LazarusOS x86_64 System (Gestalt mismatch)\n");
+                sad_sun(0x47455354u /* 'GEST' */, sv ? tag : 0xFFFFFFFFu);
+            }
             say("System version: "); { char b2[40]; uint32_t k = sv[2] < 39 ? sv[2] : 39; memcpy(b2, sv + 3, k); b2[k] = 0; say(b2); } say("\n");
 
             /* boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name */
@@ -339,6 +432,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             say("System file has no resource fork (the ROM will use its built-in resources)\n");
         }
     }
+
+    splash_happy();                           /* a valid System was found: the smiling sun */
 
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
     HPEntry ke;
@@ -399,39 +494,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     uint64_t entry = eh->entry;
     say("entry "); say_hex(entry); say("\n");
 
-    /* 3. Video: whatever the firmware supports. The kernel draws into a linear 32-bit framebuffer at
-     * any size, so the mode is chosen from what the firmware offers: the design size (1024x768) if it
-     * is there, otherwise the firmware's own current mode (usually the panel's native one), and only
-     * if that cannot be drawn into directly (blit-only), the largest mode that can. */
-    EFI_GOP *gop = 0;
-    uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
-    EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
-    if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
-        uint32_t cur = gop->Mode->Mode, best = cur, bigMode = cur; int found = 0;
-        uint64_t bigArea = 0;
-        say("GOP modes ("); say_hex(gop->Mode->MaxMode); say("), current "); say_hex(cur); say(":\n");
-        for (uint32_t m = 0; m < gop->Mode->MaxMode; m++) {
-            UINTN isz; EFI_GOP_INFO *inf;
-            if (gop->QueryMode(gop, m, &isz, &inf)) continue;
-            say("  "); say_hex(m); say(": "); say_hex(inf->HRes); say("x"); say_hex(inf->VRes); say(" fmt "); say_hex(inf->PixelFormat); say("\n");
-            if (inf->PixelFormat >= 3) continue;                 /* blit-only: no framebuffer to draw into */
-            if (inf->HRes == LZ_GOP_W && inf->VRes == LZ_GOP_H && !found) { best = m; found = 1; }
-            uint64_t area = (uint64_t)inf->HRes * inf->VRes;
-            if (area > bigArea) { bigArea = area; bigMode = m; }
-        }
-        if (!found) {
-            UINTN isz; EFI_GOP_INFO *cinf;
-            if (!gop->QueryMode(gop, cur, &isz, &cinf) && cinf->PixelFormat < 3) best = cur;   /* keep the firmware's mode */
-            else best = bigMode;                                                                /* else the largest usable one */
-        }
-        if (best != gop->Mode->Mode) gop->SetMode(gop, best);
-        EFI_GOP_INFO *gi = gop->Mode->Info;
-        fb_addr = gop->Mode->FrameBufferBase; fb_w = gi->HRes; fb_h = gi->VRes;
-        fb_pitch = gi->PixelsPerScanLine * 4; fb_fmt = gi->PixelFormat; fb_mask = gi->Mask;
-        say("GOP "); say_hex(fb_w); say("x"); say_hex(fb_h); say(" fb "); say_hex(fb_addr); say("\n");
-    } else {
-        say("no GOP - kernel will run without a framebuffer\n");
-    }
+    /* 3. Video was set up at the start (see video_init). */
+    EFI_GOP *gop = g_gop;
+    (void)gop;
+    uint64_t fb_addr = g_fb.addr; uint32_t fb_w = g_fb.w, fb_h = g_fb.h, fb_pitch = g_fb.pitch, fb_fmt = g_fb.fmt;
+    EFI_PIXEL_BITMASK fb_mask = g_fb.mask;
 
     /* 4. Boot-info block, below 4 GiB so a 32-bit-clean kernel can reach it. */
     uint64_t info_addr = 0xFFFFFFFFULL;
@@ -443,6 +510,9 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     { const char name[] = "LazarusOS EFI"; char *t = mb2_tag(&mb, 2, 8 + sizeof name); memcpy(t + 8, name, sizeof name); }
     { const char cmd[] = ""; char *t = mb2_tag(&mb, 1, 8 + sizeof cmd); memcpy(t + 8, cmd, sizeof cmd); }
     { uint8_t *t = mb2_tag(&mb, MB2_TAG_TOOLBOX_ROM, 16); *(uint64_t *)(t + 8) = rh->base; }
+    if ((uint64_t)&g_services < 0x100000000ULL) {          /* the kernel maps the low 4 GiB: the loader's routines must live there */
+        uint8_t *t = mb2_tag(&mb, MB2_TAG_LOADER_SERVICES, 16); *(uint64_t *)(t + 8) = (uint64_t)&g_services;
+    }
     if (sysfork_addr) { uint8_t *t = mb2_tag(&mb, MB2_TAG_SYSTEM_FORK, 24); *(uint64_t *)(t + 8) = sysfork_addr; *(uint64_t *)(t + 16) = sysfork_size; }
 
     if (fb_addr && fb_fmt < 3) {

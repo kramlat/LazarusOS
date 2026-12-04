@@ -235,7 +235,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
     src/Platform/x86_64/idt.c \
-    src/Platform/x86_64/crash_screen.c \
+    src/Platform/x86_64/crash.c \
     src/Platform/x86_64/pic.c \
     src/Platform/x86_64/pit.c \
     src/Platform/x86_64/rtc.c \

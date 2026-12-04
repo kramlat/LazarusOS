@@ -1,0 +1,28 @@
+/* LoaderServices.h - routines the EFI loader leaves resident for the kernel.
+ *
+ * The loader image stays in memory (its pages are never given back), so a few self-contained
+ * routines in it can be called by the kernel after it takes over - the loader is part of the
+ * toolkit, not only something that runs once. The loader hands the kernel a pointer to this table
+ * in a private Multiboot2 tag (MB2_TAG_LOADER_SERVICES); the routines use the framebuffer the loader
+ * set up and touch nothing else, so they are safe from any fault or panic path.
+ *
+ * The functions are built by the loader's toolchain, so they use the Microsoft x64 calling
+ * convention (the UEFI one); declare calls through the ms_abi types below. */
+#ifndef LOADER_SERVICES_H
+#define LOADER_SERVICES_H
+#include <stdint.h>
+
+#define LOADER_SERVICES_MAGIC 0x4356534Cu            /* 'LSVC' */
+#define MB2_TAG_LOADER_SERVICES 0x4C5A5203u          /* private Multiboot2 tag: u64 address of the table */
+
+typedef struct LoaderServices {
+    uint32_t magic;                                  /* LOADER_SERVICES_MAGIC */
+    uint32_t version;                                /* 1 */
+    uint32_t size;                                   /* sizeof(LoaderServices) */
+    uint32_t reserved;
+    /* The Sad Sun: black screen, a sad sun, two rows of eight hex digits (code1 above code2), the
+     * "Taps" death chime on the PC speaker; never returns. */
+    __attribute__((ms_abi, noreturn)) void (*sad_sun)(uint32_t code1, uint32_t code2);
+} LoaderServices;
+
+#endif

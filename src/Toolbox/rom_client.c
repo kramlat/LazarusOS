@@ -6,6 +6,7 @@
  * as thunks through the table - so no caller changes when a manager moves
  * into the ROM.
  */
+#include "LoaderServices.h"
 #include "ToolboxROM.h"
 #include "CPU/LowMemGlobals.h"
 #include "multiboot.h"
@@ -60,6 +61,15 @@ static RomHost g_host = {
 void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     if (magic != MULTIBOOT2_BOOTLOADER_MAGIC || !mb2_info) rom_panic("not booted by the LazarusOS loader");
     struct multiboot_tag *tag = (struct multiboot_tag *)((uint8_t *)mb2_info + 8);
+    /* The loader's resident routines (the Sad Sun) for SadSun_Crash. */
+    for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
+        if (t->type == MB2_TAG_LOADER_SERVICES) {
+            extern const LoaderServices *g_loader_services;
+            const LoaderServices *ls = (const LoaderServices *)(uintptr_t)*(uint64_t *)((uint8_t *)t + 8);
+            if (ls && ls->magic == LOADER_SERVICES_MAGIC && ls->size >= sizeof *ls) g_loader_services = ls;
+        }
+    }
+
     /* The System file's resource fork, if the loader found one, goes to the ROM before it starts. */
     for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
         if (t->type == MB2_TAG_SYSTEM_FORK) {
