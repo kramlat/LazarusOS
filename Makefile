@@ -1282,7 +1282,8 @@ $(BUILD_DIR)/marble_purple.ppat: resources/patterns/marble_purple.png scripts/mk
 $(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
+	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

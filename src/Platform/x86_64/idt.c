@@ -158,7 +158,7 @@ void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip) {
 
     /* Sad Sun: the two codes come from here - the vector, and the low 32 bits of
      * the faulting address. */
-    SadSun_Crash((uint32_t)vector, (uint32_t)eip);
+    SystemFault((uint32_t)vector, (uint32_t)eip);
 }
 
 void irq_dispatch(uint64_t irq) {

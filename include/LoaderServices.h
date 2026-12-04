@@ -17,7 +17,7 @@
 
 typedef struct LoaderServices {
     uint32_t magic;                                  /* LOADER_SERVICES_MAGIC */
-    uint32_t version;                                /* 2 */
+    uint32_t version;                                /* 3 */
     uint32_t size;                                   /* sizeof(LoaderServices) */
     uint32_t reserved;
     /* The Sad Sun: black screen, a sad sun, two rows of eight hex digits (code1 above code2), the
@@ -27,6 +27,12 @@ typedef struct LoaderServices {
     const uint8_t* startup_pict;
     uint32_t       startup_pict_size;
     uint32_t       reserved2;
+    /* The System Error dialog (version 3): "Sorry, a system error occurred." with a Jolly Roger, the
+     * error's name and its classic ID, and a Restart button; for a fatal fault while the system runs
+     * (the Sad Sun is for failures before it is up). dsat is DSAT 2 from the System file - the frame,
+     * icon, strings, button and error-code table the dialog is drawn from; NULL uses a built-in copy.
+     * Never returns. */
+    __attribute__((ms_abi, noreturn)) void (*system_error)(uint32_t id, const char* name, const uint8_t* dsat, uint32_t dsatSize);
 } LoaderServices;
 
 #endif

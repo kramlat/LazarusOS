@@ -252,6 +252,8 @@ static void splash_card(void) {
 }
 
 #include "sadsun.c"
+#include "syserror.c"
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 3, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error };
 
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);

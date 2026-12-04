@@ -675,7 +675,12 @@ static void init_system71(void) {
 
     /* Resource Manager - needed for loading resources */
     InitResourceManager();
-    serial_puts("  Resource Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(30); }
+    serial_puts("  Resource Manager initialized\n");
+    {   /* DSAT 2: the System Error alert, copied now so a crash never has to look it up */
+        extern void SysError_SetDSAT(const void* data, uint32_t size);
+        Handle dsat = GetResource('DSAT', 2);
+        if (dsat) { SysError_SetDSAT(*dsat, (uint32_t)GetHandleSize(dsat)); serial_puts("  DSAT 2 (System Error alert) loaded\n"); }
+    } { extern void BootScreen_Progress(int); BootScreen_Progress(30); }
 
     /* Locale Manager - internationalization support */
     {
@@ -1791,6 +1796,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("KERNEL: Interrupts ENABLED (IRQ-driven mode)\n");
 #endif
 
+    { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     while (1) {
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */
