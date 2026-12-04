@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- The sad sun for the crash screen: the menu-bar sun, rays out, sunglasses on, mouth turned down.
+       White sun, black detail; shown white-on-black like the classic Sad Mac. -->
+  <rect width="32" height="32" fill="#000"/>
+  <polygon points="16.00,0.40 19.90,6.58 27.03,4.97 25.42,12.10 31.60,16.00 25.42,19.90 27.03,27.03 19.90,25.42 16.00,31.60 12.10,25.42 4.97,27.03 6.58,19.90 0.40,16.00 6.58,12.10 4.97,4.97 12.10,6.58" fill="#fff"/>
+  <circle cx="16" cy="16" r="7.4" fill="#fff" stroke="#000" stroke-width="1"/>
+  <rect x="9.6" y="12.6" width="5.4" height="3.8" rx="1" fill="#000"/>
+  <rect x="17" y="12.6" width="5.4" height="3.8" rx="1" fill="#000"/>
+  <rect x="14.8" y="13.4" width="2.4" height="1.2" fill="#000"/>
+  <path d="M11.6 21.4 Q16 17.6 20.4 21.4" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

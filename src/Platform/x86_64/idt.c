@@ -3,6 +3,7 @@
  */
 
 #include "idt.h"
+#include "crash.h"
 #include "pic.h"
 #include "Platform/include/serial.h"
 
@@ -154,9 +155,10 @@ void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip) {
      * livelock. Halt so the report above survives instead of being buried under
      * a triple-fault reset. */
     serial_puts("\n    halted.\n");
-    for (;;) {
-        __asm__ volatile("cli; hlt");
-    }
+
+    /* Sad Sun: the two codes come from here - the vector, and the low 32 bits of
+     * the faulting address. */
+    SadSun_Crash((uint32_t)vector, (uint32_t)eip);
 }
 
 void irq_dispatch(uint64_t irq) {
