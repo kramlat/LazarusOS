@@ -6,6 +6,7 @@
  */
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
+#include "ControlPanels/CdevRegistry.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -764,8 +765,8 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         desktop->isFolder = false;
         desktop->fileID = kControlPanelDesktopID;
         desktop->parentID = dirID;
-        desktop->type = 'APPL';
-        desktop->creator = 'cdev';
+        desktop->type = 'APPC';       /* application + CDEV resources: opens as a control panel */
+        desktop->creator = 'MACS';
 
         /* Date & Time */
         FolderItem *dateTime = &state->items[1];
@@ -2963,6 +2964,9 @@ static void FolderWindow_OpenFileNamed(FolderWindowState* state,
         /* Load file content into SimpleText window */
         SimpleText_OpenFile(fullPath);
         FINDER_LOG_DEBUG("FW: Opened file '%s' in SimpleText\n", name);
+    } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
+        /* APPC / cdev: a control panel, opened as one rather than launched */
+        FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
     } else if (itemType == 'APPL') {
         /* Application file */
         if (strcmp(name, "TextEdit") == 0) {

@@ -800,9 +800,14 @@ bool VFS_PopulateSystemFolder(void) {
         for (unsigned i = 0; i < sizeof(kControlPanels) / sizeof(kControlPanels[0]); i++) {
             CatEntry existing;
             FileID madeID = 0;
+            /* Desktop Patterns is an APPC: an application carrying CDEV resources that
+             * the system treats as a control panel at boot (see CdevRegistry.h). */
+            uint32_t panelType = (strcmp(kControlPanels[i], "Desktop Patterns") == 0) ? 'APPC' : 'cdev';
             if (!VFS_Lookup(vref, controlPanelsID, kControlPanels[i], &existing)) {
                 VFS_CreateFile(vref, controlPanelsID, kControlPanels[i],
-                               'cdev', 'MACS', &madeID);
+                               panelType, 'MACS', &madeID);
+            } else if (existing.type != panelType) {
+                VFS_SetCatEntryInfo(vref, existing.id, panelType, existing.creator, existing.flags);
             }
         }
     }

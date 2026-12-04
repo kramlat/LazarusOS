@@ -345,6 +345,7 @@ C_SOURCES_CONTROL_PANELS = \
 
 C_SOURCES_CONTROL_PANELS = \
     src/ControlPanels/cdev_desktop.c \
+    src/ControlPanels/cdev_registry.c \
     src/ControlPanels/sound_cdev.c \
     src/ControlPanels/mouse_cdev.c \
     src/ControlPanels/keyboard_cdev.c \

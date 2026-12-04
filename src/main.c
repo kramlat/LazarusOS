@@ -934,6 +934,9 @@ static void init_system71(void) {
         extern bool VFS_PopulateSystemFolder(void);
         if (VFS_PopulateSystemFolder()) {
             serial_puts("  System Folder populated\n");
+            /* APPC and cdev files in Control Panels are picked up as control panels */
+            extern int Cdev_ScanControlPanels(void);
+            Cdev_ScanControlPanels();
         }
 
         {
