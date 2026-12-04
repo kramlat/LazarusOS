@@ -1281,11 +1281,22 @@ $(BUILD_DIR)/marble_purple.ppat: resources/patterns/marble_purple.png scripts/mk
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mkppat.pl $< $@
 
-$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+# the Desktop Patterns control panel's extra colour tiles (ppat 129 up), drawn by scripts/gen_patterns.pl
+$(BUILD_DIR)/pats/.stamp: scripts/gen_patterns.pl scripts/mkppat.pl
+	@mkdir -p $(BUILD_DIR)/pats
+	@perl scripts/gen_patterns.pl $(BUILD_DIR)/pats
+	@touch $@
+
+# the About This Computer banner: PICT 128 in the System file (replaces the old branding)
+$(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl
+	@mkdir -p $(BUILD_DIR)
+	@perl scripts/mkpict.pl $< $@ 128
+
+$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/about_logo.pict scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
 	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

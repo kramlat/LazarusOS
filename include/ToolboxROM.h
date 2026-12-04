@@ -36,6 +36,7 @@
 #include "SoundManager/SoundManager.h"
 #include "SoundManager/SoundEffects.h"
 #include "PatternMgr/pattern_manager.h"
+#include "PatternMgr/pattern_resources.h"
 
 /* Declared only in ResourceManager.h, whose other prototypes disagree with
  * ResourceMgr.h; restated here so the ROM table sees them. */
@@ -198,7 +199,8 @@ typedef struct RomHost {
     X(void,   PM_GetBackPat,        (Pattern* pat),                          (pat)) \
     X(void,   PM_SetBackPat,        (const Pattern* pat),                    (pat)) \
     X(bool,   PM_GetColorPattern,   (uint32_t** patternData),                (patternData)) \
-    X(bool,   PM_GetColorPatternEx, (uint32_t** patternData, uint16_t* w, uint16_t* h), (patternData, w, h))
+    X(bool,   PM_GetColorPatternEx, (uint32_t** patternData, uint16_t* w, uint16_t* h), (patternData, w, h)) \
+    X(bool,   DecodePixPat,         (const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH), (d, n, out, outW, outH))
 
 typedef struct ToolboxROM {
     uint32_t magic;

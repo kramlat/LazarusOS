@@ -6,6 +6,8 @@
  */
 
 #include "Appearance/Appearance.h"
+#include "Finder/Icon/icon_port.h"
+#include "Finder/app_list.h"
 #include "SystemTypes.h"
 #include <string.h>
 #include "System71StdLib.h"
@@ -115,13 +117,6 @@ typedef struct {
 } MemSnapshot;
 
 /* --- String helpers (use QuickDraw widths, not char counts) --- */
-static void CenterPStringInRect(const Str255 s, const Rect* r, short baseline) {
-    short w = StringWidth((ConstStr255Param)s);
-    short x = r->left + ((r->right - r->left) - w) / 2;
-    MoveTo(x, baseline);
-    DrawString((ConstStr255Param)s);
-}
-
 static void RightAlignPStringAt(const Str255 s, short rightEdge, short baseline) {
     short w = StringWidth((ConstStr255Param)s);
     MoveTo(rightEdge - w, baseline);
@@ -257,37 +252,6 @@ static void GetMemorySnapshot(MemSnapshot* m)
  */
 
 /*
- * AboutWindow_UpdateFramebufferAddress - Recalculate baseAddr after window moves
- */
-static void AboutWindow_UpdateFramebufferAddress(void) {
-    if (!sAboutWin) return;
-
-    /* Get current window content position in global coordinates */
-    /* Use window's content region for accurate global position */
-    if (!sAboutWin->contRgn || !*(sAboutWin->contRgn)) return;
-
-    Rect contentGlobal = (*(sAboutWin->contRgn))->rgnBBox;
-    SInt16 contentTop = contentGlobal.top;
-    SInt16 contentLeft = contentGlobal.left;
-
-    /* Clamp to screen bounds to prevent wrapping */
-    extern QDGlobals qd;
-    if (contentTop < 0) contentTop = 0;
-    if (contentLeft < 0) contentLeft = 0;
-    if (contentTop >= qd.screenBits.bounds.bottom) contentTop = qd.screenBits.bounds.bottom - 1;
-    if (contentLeft >= qd.screenBits.bounds.right) contentLeft = qd.screenBits.bounds.right - 1;
-
-    /* Recalculate framebuffer offset */
-    uint32_t bytes_per_pixel = 4;
-    uint32_t offset = contentTop * fb_pitch + contentLeft * bytes_per_pixel;
-
-    /* Update baseAddr to new window position */
-    sAboutWin->port.portBits.baseAddr = (Ptr)framebuffer + offset;
-
-    serial_puts("[ABOUT] Updated baseAddr after window move\n");
-}
-
-/*
  * AboutWindow_CreateIfNeeded - Create About window if not already open
  */
 static void AboutWindow_CreateIfNeeded(void)
@@ -306,8 +270,8 @@ static void AboutWindow_CreateIfNeeded(void)
     /* Position window centered-ish on screen (classic About box position) */
     bounds.top = 70;
     bounds.left = 80;
-    bounds.bottom = bounds.top + 280;  /* Height: 280 pixels */
-    bounds.right = bounds.left + 540;  /* Width: 540 pixels */
+    bounds.bottom = bounds.top + 346;  /* banner, version block, application list */
+    bounds.right = bounds.left + 480;
 
     /* Create window with movable dialog box proc, close box enabled */
     GetLocalizedString(title, kSTRListFinderAbout, kStrAboutTitle);
@@ -329,50 +293,13 @@ static void AboutWindow_CreateIfNeeded(void)
         return;
     }
 
-    serial_puts("[ABOUT] CreateIfNeeded: Configuring direct framebuffer rendering\n");
-
-    /* Dispose of offscreenGWorld if it exists */
+    /* A normal window port: the Window Manager keeps its bounds, clip and visible regions consistent.
+     * (The old direct-framebuffer arrangement left the visible region in global coordinates while
+     * the port's bounds were local, so drawing was clipped to a shifted rectangle.) */
     if (sAboutWin->offscreenGWorld) {
-        serial_puts("[ABOUT] Disposing offscreenGWorld\n");
         DisposeGWorld((GWorldPtr)sAboutWin->offscreenGWorld);
         sAboutWin->offscreenGWorld = NULL;
     }
-
-    /* CRITICAL FIX: Configure direct framebuffer rendering
-     * Since baseAddr will point to window's position in framebuffer,
-     * bounds must be in local coordinates (0,0,width,height) NOT global coordinates.
-     * This prevents FM_DrawChicagoCharInternal from double-adjusting coordinates. */
-    Rect originalBounds = sAboutWin->port.portBits.bounds;
-    uint32_t bytes_per_pixel = 4;  /* ARGB32 */
-    uint32_t offset = originalBounds.top * fb_pitch + originalBounds.left * bytes_per_pixel;
-
-    serial_puts("[ABOUT] Configuring direct framebuffer rendering\n");
-
-    /* Set baseAddr to point to window's content area in framebuffer */
-    sAboutWin->port.portBits.baseAddr = (Ptr)framebuffer + offset;
-    sAboutWin->port.portBits.rowBytes = (fb_pitch | 0x8000);
-
-    /* Set bounds to LOCAL coordinates (0,0,width,height) since baseAddr is already offset
-     * This makes FM_DrawChicagoCharInternal treat it like an offscreen buffer at origin */
-    SInt16 width = originalBounds.right - originalBounds.left;
-    SInt16 height = originalBounds.bottom - originalBounds.top;
-
-    sAboutWin->port.portBits.bounds.left = 0;
-    sAboutWin->port.portBits.bounds.top = 0;
-    sAboutWin->port.portBits.bounds.right = width;
-    sAboutWin->port.portBits.bounds.bottom = height;
-
-    /* Ensure portRect also matches the content dimensions
-     * portRect should already be set correctly, but verify it matches */
-    if (sAboutWin->port.portRect.right != width || sAboutWin->port.portRect.bottom != height) {
-        serial_puts("[ABOUT] WARNING: portRect dimensions don't match, fixing\n");
-        sAboutWin->port.portRect.left = 0;
-        sAboutWin->port.portRect.top = 0;
-        sAboutWin->port.portRect.right = width;
-        sAboutWin->port.portRect.bottom = height;
-    }
-
-    serial_puts("[ABOUT] Direct framebuffer configured\n");
 
     serial_puts("[ABOUT] CreateIfNeeded COMPLETE\n");
     FINDER_LOG_DEBUG("AboutThisMac: Created window at 0x%08x, refCon=0x%08X\n",
@@ -458,6 +385,44 @@ Boolean AboutWindow_CloseIf(WindowPtr w)
     return true;
 }
 
+/* The banner: PICT 128 from the System file, decoded once into 0xAARRGGBB. */
+#include "PictLite.h"
+extern Handle GetResource(ResType theType, short theID);
+extern Size GetHandleSize(Handle h);
+static uint32_t gLogo[460 * 100];
+static uint8_t  gLogoIdx[460 * 100];
+static int      gLogoW, gLogoH, gLogoState;   /* 0 not tried, 1 ready, -1 missing */
+
+static void About_DrawLogo(short cx, short cy) {
+    if (gLogoState == 0) {
+        gLogoState = -1;
+        Handle h = GetResource(0x50494354 /* 'PICT' */, 128);
+        if (h) {
+            static PictLiteImage img;
+            img.idx = gLogoIdx;
+            if (PictLite_Decode((const uint8_t*)*h, (uint32_t)GetHandleSize(h), &img, sizeof gLogoIdx)) {
+                gLogoW = img.w; gLogoH = img.h;
+                for (int i = 0; i < gLogoW * gLogoH; i++) {
+                    const uint8_t* c = img.pal[gLogoIdx[i]];
+                    gLogo[i] = 0xFF000000u | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+                }
+                gLogoState = 1;
+            }
+        }
+    }
+    if (gLogoState != 1) {   /* no PICT: the name in text */
+        Str255 t; ToPStr("LazarusOS", t);
+        TextFont(0); TextSize(12); TextFace(1);
+        MoveTo((short)(cx - StringWidth(t) / 2), cy + 4); DrawString(t);
+        TextFace(0);
+        return;
+    }
+    short x0 = (short)(cx - gLogoW / 2), y0 = (short)(cy - gLogoH / 2);
+    for (int y = 0; y < gLogoH; y++)
+        for (int x = 0; x < gLogoW; x++)
+            IconPort_WritePixel(x0 + x, y0 + y, gLogo[y * gLogoW + x]);
+}
+
 /*
  * AboutWindow_HandleUpdate - Redraw About window contents
  *
@@ -468,8 +433,6 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
 {
     GrafPtr savedPort;
     MemSnapshot mem;
-    Rect box, bar, seg;
-    short wSys, wApp, wCac;  /* Memory segment widths for bar graph */
     UInt32 currentTicks;
     extern UInt32 TickCount(void);
 
@@ -485,8 +448,6 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
 
     serial_puts("[ABOUT] UPDATE: Before BeginUpdate\n");
 
-    /* Update baseAddr in case window was moved */
-    AboutWindow_UpdateFramebufferAddress();
 
     BeginUpdate(w);
 
@@ -523,205 +484,97 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
 
     serial_puts("[ABOUT] Drawing content\n");
 
-    /* Clear */
-    EraseRect(&contentRect);
+    /* The zinc face */
+    Appearance_PaintRectRGB(&contentRect, 0xFFD9D9D9u);
 
-    /* Get platform info for display */
-    const char *platform_name = platform_get_display_name();
     const char *model_string = platform_get_model_string();
-    const char *memory_gb = platform_format_memory_gb();
-
-    serial_puts("[ABOUT] About to draw title\n");
-
-    /* Title: Platform name (detected at boot) - Chicago (System), 12pt, centered */
-    Str255 title;
-    TextFont(0);            /* System (Chicago) */
-    TextSize(12);           /* Use 12pt to avoid scaling */
-    TextFace(0);            /* normal */
-    ToPStr(platform_name, title);
-
-    serial_puts("[ABOUT] Calling CenterPStringInRect\n");
-    CenterPStringInRect(title, &contentRect, contentRect.top + 20);
-    serial_puts("[ABOUT] Title drawn\n");
-
-    /* Version and Memory: "System 7 - X GB" - Chicago 11, normal */
-    Str255 ver;
-    char ver_buf[64];
-    snprintf(ver_buf, sizeof(ver_buf), "System 7.1 - %s", memory_gb);
-    TextSize(11);
-    TextFace(0);            /* normal */
-    ToPStr(ver_buf, ver);
-    CenterPStringInRect(ver, &contentRect, contentRect.top + 40);
-
-#if defined(__powerpc__) || defined(__powerpc64__)
-    long memPtrLong = 0;
-    if (Gestalt(gestaltMemoryMap, &memPtrLong) == noErr && memPtrLong != 0) {
-        long *memInfo = (long *)(uintptr_t)memPtrLong;
-        uint32_t range_count = (uint32_t)memInfo[0];
-        if (range_count > 0) {
-            uint32_t base_hi = (uint32_t)memInfo[1];
-            uint32_t base_lo = (uint32_t)memInfo[2];
-            uint32_t size_hi = (uint32_t)memInfo[3];
-            uint32_t size_lo = (uint32_t)memInfo[4];
-            uint64_t size_bytes = ((uint64_t)size_hi << 32) | size_lo;
-            uint32_t size_mb = (uint32_t)(size_bytes / (1024 * 1024));
-
-            char map_buf[80];
-            if (base_hi != 0) {
-                snprintf(map_buf, sizeof(map_buf), "FW range0: 0x%08x%08x (%u MB)", base_hi, base_lo, size_mb);
-            } else {
-                snprintf(map_buf, sizeof(map_buf), "FW range0: 0x%08x (%u MB)", base_lo, size_mb);
-            }
-            Str255 extra;
-            TextSize(10);
-            TextFace(0);
-            ToPStr(map_buf, extra);
-            CenterPStringInRect(extra, &contentRect, contentRect.top + 60);
-
-            char count_buf[40];
-            snprintf(count_buf, sizeof(count_buf), "Firmware ranges: %u", range_count);
-            ToPStr(count_buf, extra);
-            CenterPStringInRect(extra, &contentRect, contentRect.top + 72);
-        }
-    }
-#endif
-
-    /* Model info: model string - Chicago 10, normal */
-    if (model_string && model_string[0] != '\0') {
-        Str255 model_pstr;
-        TextSize(10);
-        ToPStr(model_string, model_pstr);
-        CenterPStringInRect(model_pstr, &contentRect, contentRect.top + 53);
-    }
-
-    /* Get current memory statistics */
+    (void)model_string;
     GetMemorySnapshot(&mem);
+    short W = contentRect.right;
 
-    /* Body text: Geneva 9 for labels/values */
-    TextFont(3);           /* Geneva */
-    TextSize(9);
-    TextFace(0);           /* normal */
-
-    /* Memory box */
-    box.top    = contentRect.top  + 60;
-    box.left   = contentRect.left + 20;
-    box.right  = contentRect.right - 20;
-    box.bottom = box.top + 152;
-    FrameRect(&box);
-
-    /* Labels left; values right aligned */
-    const short leftCol  = box.left  + 10;
-    const short rightCol = box.right - 70;
-
-    /* "Memory" label */
-    Str255 memLbl;
-    GetLocalizedString(memLbl, kSTRListFinderAbout, kStrMemoryLabel);
-    MoveTo(leftCol, box.top + 14);
-    DrawString(memLbl);
-    short y = box.top + 32;             /* first line baseline */
-    const short dy = 14;                 /* line spacing */
-
-    /* Built-in Memory */
-    Str255 l1, v1;
-    GetLocalizedString(l1, kSTRListFinderAbout, kStrBuiltInMemory);
-    MoveTo(leftCol, y);
-    DrawString(l1);
-    FormatKB_PStr(mem.totalRAM, v1);
-    RightAlignPStringAt(v1, rightCol, y);
-
-    /* Application Memory */
-    y += dy;
-    Str255 l2, v2;
-    GetLocalizedString(l2, kSTRListFinderAbout, kStrApplicationsLabel);
-    MoveTo(leftCol, y);
-    DrawString(l2);
-    FormatKB_PStr(mem.appUsed, v2);
-    RightAlignPStringAt(v2, rightCol, y);
-
-    /* Largest Unused Block */
-    y += dy;
-    Str255 l3, v3;
-    GetLocalizedString(l3, kSTRListFinderAbout, kStrLargestUnusedBlock);
-    MoveTo(leftCol, y);
-    DrawString(l3);
-    FormatKB_PStr(mem.largestFree, v3);
-    RightAlignPStringAt(v3, rightCol, y);
-
-    /* Bar rect under stats */
-    bar.left  = box.left + 10;
-    bar.right = box.right - 30;
-    bar.top   = box.top + 80;           /* looks right under three lines */
-    bar.bottom= bar.top + 12;
-    /* the boot sequence's progress bar: a black track in a thin bevel (dark top and left, light bottom and
-     * right), filled with lavender - memory in use from the left. Unused memory is the empty black. */
+    /* ---- the banner: the LazarusOS PICT (128 in the System file) in a sunken white frame ---- */
     {
-        Rect e;
-        SetRect(&e, bar.left, bar.top, bar.right, bar.top + 1);        Appearance_PaintRectRGB(&e, 0xFF4A4A4Au);
-        SetRect(&e, bar.left, bar.top, bar.left + 1, bar.bottom);      Appearance_PaintRectRGB(&e, 0xFF4A4A4Au);
-        SetRect(&e, bar.left, bar.bottom - 1, bar.right, bar.bottom);  Appearance_PaintRectRGB(&e, 0xFFE8E8E8u);
-        SetRect(&e, bar.right - 1, bar.top, bar.right, bar.bottom);    Appearance_PaintRectRGB(&e, 0xFFE8E8E8u);
-        SetRect(&e, bar.left + 1, bar.top + 1, bar.right - 1, bar.bottom - 1); Appearance_PaintRectRGB(&e, 0xFF000000u);
+        Rect fr; SetRect(&fr, 12, 12, W - 12, 12 + 107);
+        Appearance_PaintRectRGB(&fr, 0xFF6A6A6Au);
+        Rect in = fr; InsetRect(&in, 1, 1);
+        Appearance_PaintRectRGB(&in, 0xFFFFFFFFu);
+        About_DrawLogo((short)((fr.left + fr.right) / 2), (short)((fr.top + fr.bottom) / 2));
     }
 
-    /* Compute widths (clamped) */
-    UInt32 totalKB = mem.totalRAM >> 10;
-    UInt32 sysKB   = mem.systemUsed >> 10;
-    UInt32 appKB   = mem.appUsed >> 10;
-    UInt32 cacheKB = mem.diskCache >> 10;
-
-    if (totalKB <= 0) totalKB = 1;
-    UInt32 usedKB = sysKB + appKB + cacheKB;
-    if (usedKB > totalKB) usedKB = totalKB;
-
-    short wTotal = bar.right - bar.left;
-    wSys   = (short)((sysKB   * wTotal) / totalKB);
-    wApp   = (short)((appKB   * wTotal) / totalKB);
-    wCac   = (short)((cacheKB * wTotal) / totalKB);
-
-    /* Segments, inside the track: System the deepest lavender, Applications the boot bar's, cache the lightest */
-    seg = bar;
-    seg.top += 2; seg.bottom -= 2; seg.left += 2;
-    short innerRight = bar.right - 2;
-    seg.right = seg.left + wSys;
-    if (seg.right > innerRight) seg.right = innerRight;
-    if (seg.right > seg.left) Appearance_PaintRectRGB(&seg, 0xFF6F6BB8u);
-    seg.left = seg.right;
-    seg.right = seg.left + wApp;
-    if (seg.right > innerRight) seg.right = innerRight;
-    if (seg.right > seg.left) { Appearance_PaintRectRGB(&seg, 0xFF9D99D6u); Rect hl = seg; hl.bottom = hl.top + 1; Appearance_PaintRectRGB(&hl, 0xFFC4C1EAu); }
-    if (wCac > 0) {
-        seg.left = seg.right;
-        seg.right = seg.left + wCac;
-        if (seg.right > innerRight) seg.right = innerRight;
-        if (seg.right > seg.left) Appearance_PaintRectRGB(&seg, 0xFFB8B5E4u);
+    /* ---- the version block ---- */
+    TextFont(3); TextSize(10); TextFace(0); ForeColor(33);
+    {
+        Str255 ps;
+        const short lx = 14, vx = 150, rx = 290;
+        short y = 138;
+        const short dy = 15;
+        TextFace(1);
+        ToPStr("Version:", ps);            MoveTo(lx, y);           DrawString(ps);
+        ToPStr("Built-in Memory:", ps);    MoveTo(lx, y + dy);      DrawString(ps);
+        ToPStr("Virtual Memory:", ps);     MoveTo(lx, y + 2 * dy);  DrawString(ps);
+        ToPStr("Largest Unused Block:", ps); MoveTo(lx, y + 3 * dy); DrawString(ps);
+        TextFace(0);
+        ToPStr("LazarusOS 0.1", ps);       MoveTo(vx, y);           DrawString(ps);
+        ToPStr("LazarusOS ROM 1.0", ps);   MoveTo(rx, y);           DrawString(ps);
+        FormatKB_PStr(mem.totalRAM, ps);   MoveTo(vx, y + dy);      DrawString(ps);
+        ToPStr("Off", ps);                 MoveTo(vx, y + 2 * dy);  DrawString(ps);
+        FormatKB_PStr(mem.largestFree, ps); MoveTo(vx, y + 3 * dy); DrawString(ps);
+        ToPStr("(c) 2025 Kelsi Davis", ps);
+        RightAlignPStringAt(ps, W - 14, y + 3 * dy);
     }
-    ForeColor(33);   /* black */
 
-    /* Labels below bar */
-    TextFont(3);
-    TextSize(9);
-    Str255 sysS, appS, unusedS;
-    GetLocalizedString(sysS, kSTRListFinderAbout, kStrSystemLabel);
-    GetLocalizedString(appS, kSTRListFinderAbout, kStrApplicationsLabel);
-    GetLocalizedString(unusedS, kSTRListFinderAbout, kStrUnusedLabel);
-    MoveTo(bar.left,  bar.bottom + 12);
-    DrawString(sysS);
-    MoveTo(bar.left + 60, bar.bottom + 12);
-    DrawString(appS);
-    RightAlignPStringAt(unusedS, bar.right, bar.bottom + 12);
+    /* ---- the application list: name, size, and a bar of its share of memory ---- */
+    {
+        Rect box; SetRect(&box, 12, 204, W - 12 - 16, 204 + 5 * 22 + 2);
+        Appearance_PaintRectRGB(&box, 0xFF6A6A6Au);
+        Rect in = box; InsetRect(&in, 1, 1);
+        Appearance_PaintRectRGB(&in, 0xFFFFFFFFu);
 
-    /* Footer line - Geneva 10, move higher up */
-    Str255 cpy;
-    TextFont(3);           /* Geneva */
-    TextSize(10);          /* Slightly larger for visibility */
-    TextFace(0);           /* normal */
-    ToPStr("2025 Kelsi Davis", cpy);
-    /* Place below memory box - move higher to ensure visibility */
-    short cpyY = box.bottom + 18;
-    FINDER_LOG_DEBUG("Drawing footer at Y=%d: '2025 Kelsi Davis'\n", cpyY);
-    MoveTo(contentRect.left + ((contentRect.right - contentRect.left) - StringWidth((ConstStr255Param)cpy)) / 2, cpyY);
-    DrawString((ConstStr255Param)cpy);
-    FINDER_LOG_DEBUG("Footer drawn\n");
+        /* a vertical scroll bar down the right of the list (the list fits, so it is idle) */
+        Rect sb; SetRect(&sb, box.right, box.top, box.right + 16, box.bottom);
+        Appearance_PaintRectRGB(&sb, 0xFF6A6A6Au);
+        Rect sbi = sb; InsetRect(&sbi, 1, 1);
+        Appearance_PaintRectRGB(&sbi, 0xFFB4B4B4u);
+
+        const char* names[12];
+        int n = AppList_Running(names, 12);
+        UInt32 totalKB = mem.totalRAM >> 10; if (totalKB == 0) totalKB = 1;
+        const short sizeRight = 190, barL = 200, barR = box.right - 8;
+        short row = 0;
+        for (int i = -1; i < n && row < 5; i++, row++) {
+            short top = (short)(box.top + 1 + row * 22);
+            UInt32 kb;
+            Str255 nm;
+            if (i < 0) { ToPStr("LazarusOS", nm); kb = mem.systemUsed >> 10; }
+            else       { ToPStr(names[i], nm);    kb = (i == 0 ? (mem.appUsed >> 10) : 0); }
+            /* a small zinc square standing in for the application's icon */
+            Rect ic; SetRect(&ic, 20 - 8 + 0, top + 4, 20 + 8 + 0 - 0, top + 20);
+            ic.left = 18; ic.right = 34;
+            Appearance_PaintRectRGB(&ic, 0xFF6A6A6Au);
+            InsetRect(&ic, 1, 1);
+            Appearance_PaintRectRGB(&ic, i < 0 ? 0xFFF2B63Cu : 0xFFB8B5E4u);
+            TextFont(3); TextSize(10); TextFace(0); ForeColor(33);
+            MoveTo(40, top + 15); DrawString(nm);
+            Str255 kp;
+            FormatKB_PStr(kb << 10, kp);
+            RightAlignPStringAt(kp, sizeRight + 40, top + 15);
+            /* the bar: a bevelled black track, lavender fill */
+            Rect tr; SetRect(&tr, barL + 40, top + 5, barR, top + 17);
+            Appearance_PaintRectRGB(&tr, 0xFF4A4A4Au);
+            Rect tri = tr; InsetRect(&tri, 1, 1);
+            Appearance_PaintRectRGB(&tri, 0xFF000000u);
+            short fillW = (short)(((UInt32)(tri.right - tri.left) * kb) / totalKB);
+            if (kb > 0 && fillW < 2) fillW = 2;
+            if (fillW > tri.right - tri.left) fillW = tri.right - tri.left;
+            if (fillW > 0) {
+                Rect f = tri; f.right = f.left + fillW;
+                Appearance_PaintRectRGB(&f, 0xFF9D99D6u);
+                Rect hl = f; hl.bottom = hl.top + 1;
+                Appearance_PaintRectRGB(&hl, 0xFFC4C1EAu);
+            }
+        }
+        ForeColor(33);
+    }
 
     EndUpdate(w);
 

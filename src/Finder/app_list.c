@@ -71,6 +71,14 @@ static int open_entries(const AppListEntry** out) {
 }
 
 /* Items: 1 Hide Others, 2 Show All, 3 a rule, then one item per running application. */
+int AppList_Running(const char** names, int max) {
+    const AppListEntry* e[MAX_APPS];
+    int n = open_entries(e);
+    int k = 0;
+    for (int i = 0; i < n && k < max; i++) names[k++] = e[i]->name;
+    return k;
+}
+
 void AppList_UpdateMenu(void) {
     AppList_Init();
     MenuHandle m = GetMenuHandle(kAppMenuID);

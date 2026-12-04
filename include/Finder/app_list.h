@@ -20,6 +20,7 @@ typedef struct AppListEntry {
 void AppList_Register(const AppListEntry* entry);          /* the table keeps the pointer: pass static data */
 void AppList_Init(void);                                    /* registers the Finder and the built-in applications */
 void AppList_UpdateMenu(void);                              /* rebuild the Application menu's items from what is open */
+int  AppList_Running(const char** names, int max);          /* names of the running applications; returns the count */
 void AppList_Choose(short item);                            /* a choice made in the Application menu */
 const char* AppList_FrontmostName(void);                    /* the application that owns the front window */
 void AppList_Tick(void);                                    /* main loop: keep the menu bar's application name current */

@@ -752,6 +752,7 @@ bool VFS_PopulateSystemFolder(void) {
         "Apple Menu Items",
         "Control Panels",
         "Control Strip Modules",
+        "Desktop Pictures",           /* pictures for the Appearance Manager: PICT, PNG, ... files */
         "Extensions",
         "Fonts",
         "Preferences",
@@ -772,7 +773,22 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
         if (i == 2) stripModulesID = madeID;    /* "Control Strip Modules" */
-        if (i == 4) fontsID = madeID;           /* "Fonts" */
+        if (i == 5) fontsID = madeID;           /* "Fonts" */
+    }
+
+    /* "Appearance" (for the Appearance Manager) holds Themes and Sound Sets */
+    {
+        CatEntry existing;
+        DirID appID = 0;
+        if (VFS_Lookup(vref, systemID, "Appearance", &existing)) appID = existing.id;
+        else VFS_CreateFolder(vref, systemID, "Appearance", &appID);
+        if (appID) {
+            static const char* kSub[] = { "Themes", "Sound Sets" };
+            for (unsigned i = 0; i < 2; i++) {
+                DirID subID = 0;
+                if (!VFS_Lookup(vref, appID, kSub[i], &existing)) VFS_CreateFolder(vref, appID, kSub[i], &subID);
+            }
+        }
     }
 
     /* 'zsys'/'MACS' and 'FNDR'/'MACS' are the real type and creator pairs. */

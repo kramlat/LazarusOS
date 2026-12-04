@@ -1,11 +1,14 @@
 /*
- * RE-AGENT-BANNER
- * Desktop Patterns Control Panel (cdev)
- * System 7.1 Desktop Pattern Selector
+ * Desktop Patterns - control panel (an APPC)
  *
- * Control Panel for selecting desktop patterns.
- * Shows a grid of available patterns and allows the user to choose one.
- * Changes are applied immediately and saved to PRAM.
+ * One window: a large preview of the chosen pattern tiled across it, a scroll bar that
+ * flips through the patterns, "n/total" under the preview, and a "Set Desktop Pattern"
+ * button. The patterns are the 'PAT ' resources 16-47 (8x8, 1 bit), then the colour 'ppat'
+ * tiles in the System file: 128 (the marble) and 129 up (the tiles drawn by
+ * scripts/gen_patterns.pl). Nothing on the desktop changes until the button is pressed.
+ *
+ * Desktop Patterns is meant to be superseded by Desktop Pictures and then the Appearance
+ * Manager, so this stays a thin panel over the Pattern Manager.
  */
 
 #include "ControlPanels/DesktopPatterns.h"
@@ -15,436 +18,310 @@
 #include "WindowManager/WindowManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
-#include "QuickDraw/ColorQuickDraw.h"
-#include "ColorManager.h"
-#include "FontManager/FontManager.h"
-#include "FontManager/FontInternal.h"
-#include "DialogManager/DialogManager.h"
+#include "EventManager/EventManager.h"
+#include "Appearance/Appearance.h"
+#include "Finder/Icon/icon_port.h"
 #include "System71StdLib.h"
 #include <string.h>
-#include <stdlib.h>
 
-/* Layout constants */
-#define GRID_COLS 8
-#define GRID_ROWS 4
-#define CELL_W    32
-#define CELL_H    32
-#define CELL_PAD   8
-#define WINDOW_MARGIN 16
-
-/* External QuickDraw globals */
 extern QDGlobals qd;
+extern UInt32 TickCount(void);
+extern void TextFont(short font);
+extern void TextSize(short size);
+extern void TextFace(short face);
+extern short StringWidth(ConstStr255Param s);
+extern void HLock(Handle h);
+extern void HUnlock(Handle h);
+extern Size GetHandleSize(Handle h);
+extern void DisposeHandle(Handle h);
 
-/* Control button type */
 #define pushButProc 0
 
-/* Global state for the control panel */
-static WindowPtr gDesktopCdevWin = NULL;
-static GrafPtr gDesktopPrevPort = NULL;
-static ControlHandle gOKButton = NULL;
-static ControlHandle gCancelButton = NULL;
-static int16_t gSelectedPatID = 16;
-static Pattern gOriginalPattern;
-static RGBColor gOriginalColor;
-static DesktopPref gOriginalPref;
+/* the pattern list: PAT 16..47, ppat 128 (marble), ppat 129..(128+kExtraTiles) */
+#define kPatCount     32
+#define kExtraTiles   41
+#define kTotal        (kPatCount + 1 + kExtraTiles)
 
-/* Forward declarations */
-static void DrawPatternCell(int col, int row, int16_t patID, bool selected);
-static void DrawPatternGrid(void);
-static int16_t GetPatternIDAtPosition(Point pt);
-static void ApplySelectedPattern(void);
-static void RestoreOriginalPattern(void);
+/* layout, in the window's local coordinates */
+#define kPrevL   8
+#define kPrevT   8
+#define kPrevR   222
+#define kPrevB   206
+#define kBarT    230
+#define kBarB    246
+#define kBarL    8
+#define kBarR    222
+#define kArrowW  16
+#define kThumbW  18
 
-/*
- * OpenDesktopCdev - Open the Desktop Patterns control panel
- */
-void OpenDesktopCdev(void) {
-    serial_puts("[CDEV] OpenDesktopCdev start\n");
-    if (gDesktopCdevWin != NULL) {
-        /* Already open, bring to front */
-        serial_puts("[CDEV] Window already open, selecting\n");
-        SelectWindow(gDesktopCdevWin);
-        return;
+static WindowPtr     gWin = NULL;
+static GrafPtr       gPrevPort = NULL;
+static ControlHandle gSetButton = NULL;
+static int           gIndex = 0;                 /* the pattern shown */
+static DesktopPref   gPref;
+
+static uint32_t      gTile[512 * 512];           /* the decoded tile of the pattern shown */
+static uint16_t      gTileW = 8, gTileH = 8;
+static int           gZoom = 4;
+
+/* ---- the pattern list -------------------------------------------------------------- */
+
+static Boolean index_is_ppat(int i)  { return i >= kPatCount; }
+static int16_t index_to_id(int i)    { return (int16_t)(i < kPatCount ? 16 + i : (i == kPatCount ? 128 : 129 + (i - kPatCount - 1))); }
+
+static int index_from_pref(const DesktopPref* p) {
+    if (p->usePixPat) {
+        if (p->ppatID == 16 || p->ppatID == 128) return kPatCount;
+        if (p->ppatID >= 129 && p->ppatID < 129 + kExtraTiles) return kPatCount + 1 + (p->ppatID - 129);
+        return kPatCount;
     }
+    if (p->patID >= 16 && p->patID < 16 + kPatCount) return p->patID - 16;
+    return 0;
+}
 
-    serial_puts("[CDEV] Creating new desktop patterns window\n");
-    /* Calculate window size */
+/* Decode pattern i into gTile / gTileW / gTileH. */
+static void load_tile(int i) {
+    gTileW = gTileH = 8;
+    for (int k = 0; k < 64; k++) gTile[k] = 0xFFC0C0C0u;
+    if (!index_is_ppat(i)) {
+        Pattern pat;
+        if (PM_LoadPAT(index_to_id(i), &pat)) {
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                    gTile[y * 8 + x] = ((pat.pat[y] >> (7 - x)) & 1) ? 0xFF000000u : 0xFFFFFFFFu;
+        }
+    } else {
+        Handle h = PM_LoadPPAT(index_to_id(i));
+        if (h) {
+            HLock(h);
+            uint16_t w, hh;
+            if (DecodePixPat((const uint8_t*)*h, (size_t)GetHandleSize(h), gTile, &w, &hh)) { gTileW = w; gTileH = hh; }
+            HUnlock(h);
+            DisposeHandle(h);
+        }
+    }
+    /* small tiles are shown magnified so the preview reads at a glance */
+    gZoom = gTileW <= 8 ? 4 : (gTileW <= 32 ? 2 : 1);
+}
+
+/* ---- drawing ----------------------------------------------------------------------- */
+
+static void paint_box(short l, short t, short r, short b, uint32_t argb) {
+    Rect rc; SetRect(&rc, l, t, r, b); Appearance_PaintRectRGB(&rc, argb);
+}
+
+static void draw_preview(void) {
+    SetPort((GrafPtr)gWin);
+    for (int y = kPrevT + 1; y < kPrevB - 1; y++) {
+        int ty = (((y - kPrevT - 1) / gZoom) % gTileH);
+        const uint32_t* row = gTile + ty * gTileW;
+        for (int x = kPrevL + 1; x < kPrevR - 1; x++)
+            IconPort_WritePixel(x, y, row[((x - kPrevL - 1) / gZoom) % gTileW] | 0xFF000000u);
+    }
+    paint_box(kPrevL, kPrevT, kPrevR, kPrevT + 1, 0xFF000000u);
+    paint_box(kPrevL, kPrevB - 1, kPrevR, kPrevB, 0xFF000000u);
+    paint_box(kPrevL, kPrevT, kPrevL + 1, kPrevB, 0xFF000000u);
+    paint_box(kPrevR - 1, kPrevT, kPrevR, kPrevB, 0xFF000000u);
+}
+
+static void draw_counter(void) {
+    Rect r; SetRect(&r, kPrevR - 60, kPrevB + 2, kPrevR, kPrevB + 16);
+    EraseRect(&r);
+    char buf[16]; snprintf(buf, sizeof buf, "%d/%d", gIndex + 1, kTotal);
+    Str255 ps; c2pstrcpy(ps, buf);
+    TextFont(0); TextSize(9); TextFace(0); ForeColor(33);
+    MoveTo((short)(kPrevR - 2 - StringWidth(ps)), (short)(kPrevB + 13));
+    DrawString(ps);
+}
+
+static short thumb_left(void) {
+    short track = (kBarR - kArrowW) - (kBarL + kArrowW) - kThumbW;
+    return (short)(kBarL + kArrowW + (kTotal > 1 ? gIndex * track / (kTotal - 1) : 0));
+}
+
+static void draw_arrow(short l, Boolean left) {
+    paint_box(l, kBarT, l + kArrowW, kBarB, 0xFFD9D9D9u);
+    paint_box(l, kBarT, l + kArrowW, kBarT + 1, 0xFF6A6A6Au);
+    paint_box(l, kBarB - 1, l + kArrowW, kBarB, 0xFF6A6A6Au);
+    paint_box(left ? l : l + kArrowW - 1, kBarT, left ? l + 1 : l + kArrowW, kBarB, 0xFF6A6A6Au);
+    short cx = (short)(l + kArrowW / 2), cy = (short)((kBarT + kBarB) / 2);
+    for (int k = 0; k < 4; k++) {
+        short x = left ? (short)(cx - 2 + k) : (short)(cx + 2 - k);
+        paint_box(x, (short)(cy - k), (short)(x + 1), (short)(cy + k + 1), 0xFF303030u);
+    }
+}
+
+static void draw_bar(void) {
+    SetPort((GrafPtr)gWin);
+    short tl = kBarL + kArrowW, tr = kBarR - kArrowW;
+    paint_box(tl, kBarT, tr, kBarB, 0xFFB4B4B4u);                 /* the track */
+    paint_box(tl, kBarT, tr, kBarT + 1, 0xFF6A6A6Au);
+    paint_box(tl, kBarB - 1, tr, kBarB, 0xFF6A6A6Au);
+    draw_arrow(kBarL, true);
+    draw_arrow((short)(kBarR - kArrowW), false);
+    short t = thumb_left();                                  /* the thumb: raised, with grip lines */
+    paint_box(t, kBarT, (short)(t + kThumbW), kBarB, 0xFF6A6A6Au);
+    paint_box((short)(t + 1), kBarT + 1, (short)(t + kThumbW - 1), kBarB - 1, 0xFFE6E6E6u);
+    paint_box((short)(t + 1), kBarT + 1, (short)(t + kThumbW - 1), kBarT + 2, 0xFFFFFFFFu);
+    for (int k = 0; k < 3; k++) {
+        short gx = (short)(t + 6 + k * 3);
+        paint_box(gx, kBarT + 4, (short)(gx + 1), kBarB - 4, 0xFF6A6A6Au);
+    }
+    ForeColor(33);
+}
+
+static void draw_all(void) {
+    SetPort((GrafPtr)gWin);
+    Rect all = gWin->port.portRect;
+    EraseRect(&all);
+    draw_preview();
+    draw_counter();
+    draw_bar();
+    DrawControls(gWin);
+}
+
+static void select_index(int i) {
+    if (i < 0) i = 0;
+    if (i > kTotal - 1) i = kTotal - 1;
+    if (i == gIndex) return;
+    gIndex = i;
+    load_tile(gIndex);
+    draw_preview();
+    draw_counter();
+    draw_bar();
+}
+
+/* ---- the scroll bar ---------------------------------------------------------------- */
+
+static void track_bar(Point pt) {
+    short t = thumb_left();
+    if (pt.h < kBarL + kArrowW || pt.h >= kBarR - kArrowW) {
+        Boolean left = pt.h < kBarL + kArrowW;
+        UInt32 next = TickCount() + 20;
+        select_index(gIndex + (left ? -1 : 1));
+        while (StillDown()) {                                /* held: repeat after a pause */
+            Point m; GetMouse(&m);
+            Boolean on = left ? (m.h >= kBarL && m.h < kBarL + kArrowW) : (m.h >= kBarR - kArrowW && m.h < kBarR);
+            if (on && TickCount() >= next) { select_index(gIndex + (left ? -1 : 1)); next = TickCount() + 3; }
+        }
+    } else if (pt.h < t || pt.h >= t + kThumbW) {            /* the track: a page at a time */
+        select_index(gIndex + (pt.h < t ? -8 : 8));
+    } else {                                                 /* the thumb: drag */
+        short grab = (short)(pt.h - t);
+        short track = (kBarR - kArrowW) - (kBarL + kArrowW) - kThumbW;
+        while (StillDown()) {
+            Point m; GetMouse(&m);
+            int pos = m.h - grab - (kBarL + kArrowW);
+            if (pos < 0) pos = 0;
+            if (pos > track) pos = track;
+            select_index((pos * (kTotal - 1) + track / 2) / track);
+        }
+    }
+}
+
+/* ---- set the desktop --------------------------------------------------------------- */
+
+static void set_desktop_pattern(void) {
+    DesktopPref pref = gPref;
+    pref.usePixPat = index_is_ppat(gIndex);
+    if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
+    PM_SaveDesktopPref(&pref);
+    PM_ApplyDesktopPref(&pref);
+    gPref = pref;
+}
+
+/* ---- window ------------------------------------------------------------------------ */
+
+void OpenDesktopCdev(void) {
+    if (gWin) { SelectWindow(gWin); return; }
+
     Rect winRect;
-    winRect.top = 50;
-    winRect.left = 50;
-    winRect.bottom = winRect.top + 40 + (GRID_ROWS * (CELL_H + CELL_PAD)) + 60;
-    winRect.right = winRect.left + (GRID_COLS * (CELL_W + CELL_PAD)) + 32;
-
-    /* Create the window */
+    SetRect(&winRect, 50, 50, 50 + (kPrevR + kPrevL), 50 + 316);
     static Str255 winTitle;
     c2pstrcpy(winTitle, "Desktop Patterns");
-    gDesktopCdevWin = NewWindow(NULL, &winRect, winTitle,
-                                 true, documentProc, (WindowPtr)-1L, true, 0);
-    if (!gDesktopCdevWin) {
-        serial_puts("[CDEV] NewWindow failed\n");
-        return;
-    }
+    gWin = NewWindow(NULL, &winRect, winTitle, true, documentProc, (WindowPtr)-1L, true, 0);
+    if (!gWin) return;
 
-    serial_puts("[CDEV] Window created, setting port\n");
-    GetPort(&gDesktopPrevPort);
-    SetPort((GrafPtr)gDesktopCdevWin);
+    GetPort(&gPrevPort);
+    SetPort((GrafPtr)gWin);
+    ForeColor(33);
+    BackColor(30);
 
-    /* Ensure consistent black/white rendering for 1-bit patterns */
-    ForeColor(blackColor);
-    BackColor(whiteColor);
+    Rect b;
+    SetRect(&b, 31, 256, 31 + 170, 256 + 24);
+    static Str255 setTitle;
+    c2pstrcpy(setTitle, "Set Desktop Pattern");
+    gSetButton = NewControl(gWin, &b, setTitle, true, 0, 0, 1, pushButProc, 0);
 
-    /* Create OK and Cancel buttons - use LOCAL window coordinates */
-    Rect portRect = gDesktopCdevWin->port.portRect;
-    Rect buttonRect;
-    buttonRect.bottom = portRect.bottom - 20;
-    buttonRect.top = buttonRect.bottom - 20;
-    buttonRect.right = portRect.right - 20;
-    buttonRect.left = buttonRect.right - 80;
+    gPref = PM_GetSavedDesktopPref();
+    gIndex = index_from_pref(&gPref);
+    load_tile(gIndex);
 
-    serial_puts("[CDEV] Creating buttons\n");
-    static Str255 okTitle;
-    c2pstrcpy(okTitle, "OK");
-    gOKButton = NewControl(gDesktopCdevWin, &buttonRect, okTitle,
-                           true, 0, 0, 1, pushButProc, 0);
-
-    buttonRect.right = buttonRect.left - 10;
-    buttonRect.left = buttonRect.right - 80;
-    static Str255 cancelTitle;
-    c2pstrcpy(cancelTitle, "Cancel");
-    gCancelButton = NewControl(gDesktopCdevWin, &buttonRect, cancelTitle,
-                               true, 0, 0, 1, pushButProc, 0);
-
-    serial_puts("[CDEV] Loading preferences\n");
-    /* Save current pattern so we can restore on cancel */
-    gOriginalPref = PM_GetSavedDesktopPref();
-    serial_puts("[CDEV] Getting background pattern\n");
-    PM_GetBackPat(&gOriginalPattern);
-    serial_puts("[CDEV] Getting background color\n");
-    PM_GetBackColor(&gOriginalColor);
-
-    /* Align Color Manager state with the current desktop colors */
-    serial_puts("[CDEV] Initializing ColorManager\n");
-    if (ColorManager_Init() == noErr) {
-        ColorManager_SetBackground(&gOriginalColor);
-        ColorManager_CommitQuickDraw();
-    }
-    gSelectedPatID = gOriginalPref.patID;
-    if (gSelectedPatID < 16 || gSelectedPatID > 47) {
-        gSelectedPatID = 16;
-    }
-
-    serial_puts("[CDEV] Drawing pattern grid\n");
-    /* Draw the window contents */
-    DrawPatternGrid();
-    serial_puts("[CDEV] Drawing controls\n");
-    DrawControls(gDesktopCdevWin);
-    serial_puts("[CDEV] Showing window\n");
-    ShowWindow(gDesktopCdevWin);
-    serial_puts("[CDEV] OpenDesktopCdev complete\n");
+    draw_all();
+    ShowWindow(gWin);
 }
 
-/*
- * CloseDesktopCdev - Close the control panel
- */
 void CloseDesktopCdev(void) {
-    serial_puts("[CDC] Start\n");
-    if (gDesktopCdevWin) {
-        serial_puts("[CDC] Restoring port\n");
-        if (gDesktopPrevPort) {
-            SetPort(gDesktopPrevPort);
-            gDesktopPrevPort = NULL;
-        }
-        serial_puts("[CDC] About to dispose window\n");
-        DisposeWindow(gDesktopCdevWin);
-        serial_puts("[CDC] Window disposed\n");
-        gDesktopCdevWin = NULL;
-        gOKButton = NULL;
-        gCancelButton = NULL;
-
-        /* The control panel is closing, clear out any dirty Color Manager state */
-        serial_puts("[CDC] Cleaning up ColorManager\n");
-        if (ColorManager_IsAvailable()) {
-            serial_puts("[CDC] CM available, setting background\n");
-            ColorManager_SetBackground(&gOriginalColor);
-            serial_puts("[CDC] CM background set\n");
-            ColorManager_CommitQuickDraw();
-            serial_puts("[CDC] CM committed\n");
-            /* ColorManager_Shutdown(); */ /* DISABLED: Testing if this causes freeze */
-        }
-    }
-    serial_puts("[CDC] Complete\n");
+    if (!gWin) return;
+    if (gPrevPort) { SetPort(gPrevPort); gPrevPort = NULL; }
+    DisposeWindow(gWin);
+    gWin = NULL;
+    gSetButton = NULL;
 }
 
-/*
- * HandleDesktopCdevEvent - Handle events for the Desktop Patterns control panel
- */
-Boolean DesktopPatterns_HandleEvent(EventRecord *event) {
-    if (!event || !gDesktopCdevWin) {
-        return false;
-    }
-
-    WindowPtr whichWindow;
-    Point where;
-    ControlHandle control;
-    int16_t part;
+Boolean DesktopPatterns_HandleEvent(EventRecord* event) {
+    if (!event || !gWin) return false;
 
     switch (event->what) {
         case updateEvt:
-            serial_puts("[CDEV-EVT] Update event\n");
-            if ((WindowPtr)(uintptr_t)event->message != gDesktopCdevWin) {
-                return false;
-            }
-            BeginUpdate(gDesktopCdevWin);
-            SetPort((GrafPtr)gDesktopCdevWin);
-            DrawPatternGrid();
-            DrawControls(gDesktopCdevWin);
-            EndUpdate(gDesktopCdevWin);
+            if ((WindowPtr)(uintptr_t)event->message != gWin) return false;
+            BeginUpdate(gWin);
+            draw_all();
+            EndUpdate(gWin);
             return true;
 
-        case mouseDown:
-            serial_puts("[CDEV-EVT] Mouse down event\n");
-            part = FindWindow(event->where, &whichWindow);
-            if (whichWindow == gDesktopCdevWin) {
-                switch (part) {
-                    case inContent:
-                        SelectWindow(gDesktopCdevWin);
-                        SetPort((GrafPtr)gDesktopCdevWin);
-                        where = event->where;
-                        GlobalToLocal(&where);
-
-                        /* Check if click is on a control */
-                        part = FindControl(where, gDesktopCdevWin, &control);
-                        if (part && control) {
-                            serial_puts("[CDEV-EVT] Control found, tracking\n");
-                            if (TrackControl(control, where, NULL)) {
-                                serial_puts("[CDEV-EVT] Control tracked successfully\n");
-                                if (control == gOKButton) {
-                                    serial_puts("[OK] Button tracked\n");
-                                    /* Save and apply the selected pattern */
-                                    serial_puts("[OK] Calling ApplySelectedPattern\n");
-                                    ApplySelectedPattern();
-                                    serial_puts("[OK] ApplySelectedPattern done\n");
-                                    serial_puts("[OK] Calling CloseDesktopCdev\n");
-                                    CloseDesktopCdev();
-                                    serial_puts("[OK] CloseDesktopCdev done\n");
-                                } else if (control == gCancelButton) {
-                                    serial_puts("[CDEV-EVT] Cancel button clicked\n");
-                                    /* Restore original pattern and close */
-                                    RestoreOriginalPattern();
-                                    CloseDesktopCdev();
-                                }
-                            } else {
-                                serial_puts("[CDEV-EVT] Control tracking returned false\n");
-                            }
-                        } else {
-                            /* Check if click is on a pattern cell */
-                            int16_t patID = GetPatternIDAtPosition(where);
-                            if (patID != 0 && patID != gSelectedPatID) {
-                                gSelectedPatID = patID;
-                                serial_puts("[CDEV-EVT] Pattern selected\n");
-
-                                /* Apply pattern immediately for preview on the DESKTOP, not the window */
-                                Pattern pat;
-                                if (PM_LoadPAT(patID, &pat)) {
-                                    /* Switch to desktop port to apply pattern there */
-                                    GrafPtr savedPort;
-                                    GetPort(&savedPort);
-                                    if (gDesktopPrevPort) {
-                                        SetPort(gDesktopPrevPort);
-                                    } else {
-                                        SetPort(NULL);  /* Switch to main screen port */
-                                    }
-                                    PM_SetBackPat(&pat);
-                                    SetPort(savedPort);  /* Restore window port */
-                                }
-
-                                /* Redraw the grid to show new selection */
-                                DrawPatternGrid();
-                                DrawControls(gDesktopCdevWin);
-                            }
-                        }
-                        break;
-
-                    case inDrag:
-                        DragWindow(gDesktopCdevWin, event->where, &qd.screenBits.bounds);
-                        break;
-
-                    case inGoAway:
-                        serial_puts("[CDEV-EVT] Close button clicked, tracking go-away\n");
-                        if (TrackGoAway(gDesktopCdevWin, event->where)) {
-                            serial_puts("[CDEV-EVT] Go-away tracked, closing\n");
-                            RestoreOriginalPattern();
-                            CloseDesktopCdev();
-                        } else {
-                            serial_puts("[CDEV-EVT] Go-away tracking returned false\n");
-                        }
-                        break;
-                }
-            }
-            return true;
-
-        case activateEvt:
-            if ((WindowPtr)(uintptr_t)event->message == gDesktopCdevWin) {
-                /* Future: highlight controls if needed */
-                return true;
-            }
+        case keyDown:
+        case autoKey: {
+            if (FrontWindow() != gWin) return false;
+            char c = (char)(event->message & 0xFF);
+            if (c == 0x1C) { select_index(gIndex - 1); return true; }
+            if (c == 0x1D) { select_index(gIndex + 1); return true; }
             return false;
+        }
+
+        case mouseDown: {
+            WindowPtr w;
+            short part = FindWindow(event->where, &w);
+            if (w != gWin) return false;
+            switch (part) {
+                case inContent: {
+                    if (FrontWindow() != gWin) SelectWindow(gWin);
+                    SetPort((GrafPtr)gWin);
+                    Point where = event->where;
+                    GlobalToLocal(&where);
+                    ControlHandle control;
+                    if (FindControl(where, gWin, &control) && control) {
+                        if (TrackControl(control, where, NULL) && control == gSetButton) set_desktop_pattern();
+                    } else if (where.v >= kBarT && where.v < kBarB && where.h >= kBarL && where.h < kBarR) {
+                        track_bar(where);
+                    }
+                    break;
+                }
+                case inDrag:
+                    DragWindow(gWin, event->where, &qd.screenBits.bounds);
+                    break;
+                case inGoAway:
+                    if (TrackGoAway(gWin, event->where)) CloseDesktopCdev();
+                    break;
+            }
+            return true;
+        }
 
         default:
             break;
     }
-
     return false;
 }
 
-/*
- * DrawPatternCell - Draw a single pattern cell in the grid
- */
-static void DrawPatternCell(int col, int row, int16_t patID, bool selected) {
-    Rect cellRect;
-    cellRect.left = WINDOW_MARGIN + col * (CELL_W + CELL_PAD);
-    cellRect.top = 40 + row * (CELL_H + CELL_PAD);
-    cellRect.right = cellRect.left + CELL_W;
-    cellRect.bottom = cellRect.top + CELL_H;
-
-    /* Draw border */
-    if (selected) {
-        /* Highlight selected pattern */
-        PenSize(2, 2);
-        FrameRect(&cellRect);
-        PenSize(1, 1);
-    } else {
-        FrameRect(&cellRect);
-    }
-
-    /* Create interior rect for fill - don't modify the original */
-    Rect fillRect = cellRect;
-    InsetRect(&fillRect, 1, 1);
-
-    /* Fill with pattern */
-    Pattern pat;
-    if (LoadPATResource(patID, &pat)) {
-        FillRect(&fillRect, &pat);
-    } else {
-        /* Fallback: lightly shade missing pattern - pattern load failed */
-        Pattern fallback = qd.ltGray;
-        FillRect(&fillRect, &fallback);
-    }
-}
-
-/*
- * DrawPatternGrid - Draw the entire grid of patterns
- */
-static void DrawPatternGrid(void) {
-    serial_puts("[CDEV-GRID] DrawPatternGrid start\n");
-    if (!gDesktopCdevWin) {
-        serial_puts("[CDEV-GRID] No window, returning\n");
-        return;
-    }
-
-    SetPort((GrafPtr)gDesktopCdevWin);
-
-    /* Clear the window */
-    Rect winRect;
-    winRect = gDesktopCdevWin->port.portRect;
-    serial_puts("[CDEV-GRID] Erasing rect\n");
-    EraseRect(&winRect);
-
-    /* Draw title */
-    MoveTo(WINDOW_MARGIN, 25);
-    static Str255 titleStr;
-    c2pstrcpy(titleStr, "Select Desktop Pattern:");
-    serial_puts("[CDEV-GRID] Drawing title\n");
-    DrawString(titleStr);
-
-    /* Draw pattern grid */
-    /* Start with standard pattern IDs */
-    int16_t patID = 16;  /* Start with kDesktopPatternID */
-    serial_puts("[CDEV-GRID] Starting grid drawing loop\n");
-
-    for (int row = 0; row < GRID_ROWS; row++) {
-        for (int col = 0; col < GRID_COLS; col++) {
-            DrawPatternCell(col, row, patID, (patID == gSelectedPatID));
-            patID++;
-        }
-    }
-    serial_puts("[CDEV-GRID] DrawPatternGrid complete\n");
-}
-
-/*
- * GetPatternIDAtPosition - Determine which pattern was clicked
- */
-static int16_t GetPatternIDAtPosition(Point pt) {
-    /* Check if point is in grid area */
-    if (pt.h < WINDOW_MARGIN || pt.v < 40) {
-        return 0;
-    }
-
-    int col = (pt.h - WINDOW_MARGIN) / (CELL_W + CELL_PAD);
-    int row = (pt.v - 40) / (CELL_H + CELL_PAD);
-
-    if (col >= 0 && col < GRID_COLS && row >= 0 && row < GRID_ROWS) {
-        /* Check if click is actually within cell (not in padding) */
-        int cellX = WINDOW_MARGIN + col * (CELL_W + CELL_PAD);
-        int cellY = 40 + row * (CELL_H + CELL_PAD);
-
-        if (pt.h >= cellX && pt.h < cellX + CELL_W &&
-            pt.v >= cellY && pt.v < cellY + CELL_H) {
-            return 16 + (row * GRID_COLS) + col;
-        }
-    }
-
-    return 0;
-}
-
-/*
- * ApplySelectedPattern - Apply and save the selected pattern
- */
-static void ApplySelectedPattern(void) {
-    serial_puts("[ASP] Start\n");
-    if (gSelectedPatID == 0) {
-        serial_puts("[ASP] Invalid ID, returning\n");
-        return;
-    }
-
-    /* Update the preference */
-    serial_puts("[ASP] Creating pref\n");
-    DesktopPref pref = gOriginalPref;
-    pref.usePixPat = false;
-    pref.patID = gSelectedPatID;
-
-    /* Save to PRAM - this persists the user's choice */
-    serial_puts("[ASP] About to save pref\n");
-    PM_SaveDesktopPref(&pref);
-    serial_puts("[ASP] Pref saved\n");
-    gOriginalPref = pref;
-
-    serial_puts("[ASP] Done\n");
-    /* Don't apply pattern here - it's already being shown as preview on the desktop.
-     * Just save the preference and close the window. The Finder will update the
-     * desktop when it gets the notification. Applying here would try to set the
-     * pattern on the applet window's port, which causes issues. */
-}
-
-/*
- * RestoreOriginalPattern - Restore the original pattern (for cancel)
- */
-static void RestoreOriginalPattern(void) {
-    serial_puts("[CDEV] RestoreOriginalPattern start\n");
-    PM_SetBackPat(&gOriginalPattern);
-    PM_SetBackColor(&gOriginalColor);
-    serial_puts("[CDEV] Colors set, committing\n");
-    if (ColorManager_IsAvailable()) {
-        ColorManager_SetBackground(&gOriginalColor);
-        ColorManager_CommitQuickDraw();
-    }
-    serial_puts("[CDEV] RestoreOriginalPattern complete\n");
-}
-
-Boolean DesktopPatterns_IsWindow(WindowPtr window) {
-    return window != NULL && window == gDesktopCdevWin;
-}
-
-WindowPtr DesktopPatterns_GetWindow(void) {
-    return gDesktopCdevWin;
-}
+Boolean DesktopPatterns_IsWindow(WindowPtr window) { return window != NULL && window == gWin; }
+WindowPtr DesktopPatterns_GetWindow(void) { return gWin; }
