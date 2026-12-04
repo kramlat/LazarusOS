@@ -150,6 +150,9 @@ void Platform_GetWindowContentRect(WindowPtr window, Rect* contentRect);
 void Platform_GetWindowTitleBarRect(WindowPtr window, Rect* titleRect);
 void Platform_GetWindowCloseBoxRect(WindowPtr window, Rect* closeRect);
 void Platform_GetWindowZoomBoxRect(WindowPtr window, Rect* zoomRect);
+void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* shadeRect);   /* 12x12, 4 px left of the zoom box */
+void WindowShade_Toggle(WindowPtr window);                                  /* collapse to the title bar / restore */
+Boolean WindowShade_IsShaded(WindowPtr window);
 void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* growRect);
 
 /*

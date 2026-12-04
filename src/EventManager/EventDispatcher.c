@@ -472,6 +472,15 @@ Boolean HandleMouseDown(EventRecord* event)
             }
             return true;
 
+        case inShade:
+            /* Shade box clicked: collapse the window to its title bar, or open it again */
+            if (whichWindow) {
+                extern Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode);
+                extern void WindowShade_Toggle(WindowPtr window);
+                if (TrackBox(whichWindow, event->where, inShade)) WindowShade_Toggle(whichWindow);
+            }
+            return true;
+
         case inZoomIn:
         case inZoomOut:
             /* Zoom box clicked */

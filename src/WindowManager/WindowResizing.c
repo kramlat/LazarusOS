@@ -110,6 +110,40 @@ static ResizeState g_resizeState = {
  * Window Sizing Functions
  * ============================================================================ */
 
+static Boolean sShadeSizing;                        /* SizeWindow is collapsing a window: no minimum height */
+
+/* ---- window shade: a window collapsed to its title bar ------------------------------------------ */
+#define MAX_SHADED 16
+static struct { WindowPtr window; short savedHeight; } sShaded[MAX_SHADED];
+
+Boolean WindowShade_IsShaded(WindowPtr window) {
+    for (int i = 0; i < MAX_SHADED; i++) if (sShaded[i].window == window) return true;
+    return false;
+}
+
+void WindowShade_Toggle(WindowPtr window) {
+    if (!window) return;
+    short w = window->port.portRect.right - window->port.portRect.left;
+    short h = window->port.portRect.bottom - window->port.portRect.top;
+    for (int i = 0; i < MAX_SHADED; i++) {
+        if (sShaded[i].window == window) {                  /* open it again at the height it had */
+            short back = sShaded[i].savedHeight;
+            sShaded[i].window = NULL;
+            SizeWindow(window, w, back, true);
+            return;
+        }
+    }
+    for (int i = 0; i < MAX_SHADED; i++) {
+        if (!sShaded[i].window) {
+            sShaded[i].window = window; sShaded[i].savedHeight = h;
+            sShadeSizing = true;
+            SizeWindow(window, w, 0, true);                 /* the content goes; the frame shrinks to the title bar */
+            sShadeSizing = false;
+            return;
+        }
+    }
+}
+
 void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
     if (theWindow == NULL) return;
 
@@ -118,7 +152,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
 
     /* Validate new size */
     if (w < MIN_RESIZE_WIDTH) w = MIN_RESIZE_WIDTH;
-    if (h < MIN_RESIZE_HEIGHT) h = MIN_RESIZE_HEIGHT;
+    if (h < MIN_RESIZE_HEIGHT && !sShadeSizing) h = MIN_RESIZE_HEIGHT;      /* a shaded window has no content at all */
     if (w > MAX_RESIZE_WIDTH) w = MAX_RESIZE_WIDTH;
     if (h > MAX_RESIZE_HEIGHT) h = MAX_RESIZE_HEIGHT;
 

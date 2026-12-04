@@ -398,6 +398,9 @@ short Platform_WindowHitTest(WindowPtr window, Point pt) {
         if (PtInRect(pt, &closeBox)) return wInGoAway;
     }
 
+    /* Check the shade box (a window with a zoom box also has one) */
+    { Rect shadeBox; Platform_GetWindowShadeBoxRect(window, &shadeBox); if (window->spareFlag && PtInRect(pt, &shadeBox)) return wInShade; }
+
     /* Check zoom box */
     Platform_GetWindowZoomBoxRect(window, &zoomBox);
     if (window->spareFlag && PtInRect(pt, &zoomBox)) return wInZoomIn;
@@ -523,6 +526,13 @@ void Platform_GetWindowZoomBoxRect(WindowPtr window, Rect* rect) {
     rect->bottom = rect->top + 12;
 }
 
+void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* rect) {
+    if (!window || !rect) return;
+    Platform_GetWindowZoomBoxRect(window, rect);
+    rect->left  -= 16;                 /* 12 wide, 4 px of light margin between it and the zoom box */
+    rect->right -= 16;
+}
+
 void Platform_GetWindowFrameRect(WindowPtr window, Rect* rect) {
     if (!window || !rect) return;
 
@@ -584,6 +594,10 @@ void Platform_HighlightWindowPart(WindowPtr window, short partCode, Boolean high
         case inZoomIn:
         case inZoomOut:
             Platform_GetWindowZoomBoxRect(window, &partRect);
+            hasRect = true;
+            break;
+        case inShade:
+            Platform_GetWindowShadeBoxRect(window, &partRect);
             hasRect = true;
             break;
     }

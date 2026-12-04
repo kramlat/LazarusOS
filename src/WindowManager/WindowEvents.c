@@ -90,6 +90,9 @@ short FindWindow(Point thePoint, WindowPtr* theWindow) {
                         case wInGoAway:
                             WM_DEBUG("FindWindow: Hit close box");
                             return inGoAway;
+                        case wInShade:
+                            WM_DEBUG("FindWindow: Hit shade box");
+                            return inShade;
                         case wInZoomIn:
                             WM_DEBUG("FindWindow: Hit zoom box (zoom in)");
                             return inZoomIn;
@@ -146,6 +149,10 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
                 Platform_GetWindowCloseBoxRect(theWindow, &partRect);
                 validPart = true;
             }
+            break;
+        case inShade:
+            Platform_GetWindowShadeBoxRect(theWindow, &partRect);
+            validPart = true;
             break;
         case inZoomIn:
         case inZoomOut:

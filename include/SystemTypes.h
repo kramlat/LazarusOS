@@ -524,6 +524,7 @@ typedef WindowRecord* WindowPeek;
 #define wInGoAway      4
 #define wInZoomIn      5
 #define wInZoomOut     6
+#define wInShade       20   /* the window-shade box, left of the zoom box */
 
 /* FindWindow part codes */
 #define inDesk         0
@@ -535,6 +536,7 @@ typedef WindowRecord* WindowPeek;
 #define inGoAway       6
 #define inZoomIn       7
 #define inZoomOut      8
+#define inShade        20   /* the window-shade box: collapse the window to its title bar */
 
 /* Window update flags */
 typedef unsigned short WindowUpdateFlags;

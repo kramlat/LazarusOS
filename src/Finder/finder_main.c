@@ -806,6 +806,13 @@ static void HandleMouseDown(EventRecord *event)
             }
             break;
 
+        case inShade:
+            if (TrackBox(window, event->where, part)) {
+                extern void WindowShade_Toggle(WindowPtr window);
+                WindowShade_Toggle(window);
+            }
+            break;
+
         case inZoomIn:
         case inZoomOut:
             if (TrackBox(window, event->where, part)) {

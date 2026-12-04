@@ -280,12 +280,14 @@ static void AboutWindow_CreateIfNeeded(void)
 
     sAboutWin = NewWindow(NULL, &bounds, title,
                          1,  /* visible */
-                         movableDBoxProc,  /* Movable dialog box */
+                         documentProc,     /* a document window: shade, zoom and resize boxes, as in the zinc art */
                          (WindowPtr)-1,  /* Behind all windows initially */
                          1,  /* Has close box */
                          kAboutRefCon);
 
     serial_puts("[ABOUT] CreateIfNeeded: NewWindow returned\n");
+
+    if (sAboutWin) sAboutWin->spareFlag = 1;      /* the zoom box, and with it the shade box */
 
     if (!sAboutWin) {
         serial_puts("[ABOUT] CreateIfNeeded: FAILED - window is NULL\n");
@@ -575,6 +577,8 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         }
         ForeColor(33);
     }
+
+    { extern void DrawGrowIcon(WindowPtr window); DrawGrowIcon(w); }    /* the face above covers the frame's resize box: draw it again */
 
     EndUpdate(w);
 

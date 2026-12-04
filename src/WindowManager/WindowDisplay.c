@@ -257,6 +257,15 @@ static const uint8_t kZincZoomBox[12][12] = {   /* grey levels, from the zinc fr
     {0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x99},
 };
 
+/* The zinc window-shade box, 12x12 like the zoom box and 16 px to its left: a raised face with a bar across the
+ * top, the shape of a window rolled up to its title bar. */
+static uint32_t ZincShadePixel(int i, int j) {
+    if (i == 0 || j == 0 || i == 11 || j == 11) return 0xFF6A6A6Au;                 /* the outline */
+    if (j >= 3 && j <= 4 && i >= 2 && i <= 9) return 0xFF303030u;                    /* the bar */
+    int g = 0xEE - j * 6;                                                            /* the face, lighter at the top */
+    return 0xFF000000u | (uint32_t)(g << 16) | (uint32_t)(g << 8) | (uint32_t)g;
+}
+
 /* The zinc grow box, 16x16 in the content's bottom-right corner (where the scroll
  * bars meet): a light face with a dark left and top edge and two parallel
  * diagonal strokes, after the supplied frame art. Shared by the Window Manager's
@@ -850,6 +859,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                     Rect cb, zb;
                     Platform_GetWindowCloseBoxRect(window, &cb);
                     Platform_GetWindowZoomBoxRect(window, &zb);
+                    Rect sb; Platform_GetWindowShadeBoxRect(window, &sb);
                     int gap1L = window->goAwayFlag ? cb.left - 4 : 0,  gap1R = window->goAwayFlag ? cb.right + 4 : 0;
                     int gap2L = window->spareFlag ? zb.left - 4 : 0,   gap2R = window->spareFlag ? zb.right + 4 : 0;
                     for (int row = 5; row <= 14; row++) {
@@ -858,7 +868,8 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                         if (y < 0 || y >= (int)fb_height) continue;
                         for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
                             if (x < 0) continue;
-                            Boolean inGap = (x >= gap1L && x < gap1R) || (x >= gap2L && x < gap2R);
+                            Boolean inGap = (x >= gap1L && x < gap1R) || (x >= gap2L && x < gap2R) ||
+                                            (window->spareFlag && x >= sb.left - 4 && x < sb.right + 4);
                             WM_ChromePixel(x, y, inGap ? lightGrey : c);
                         }
                     }
@@ -1186,8 +1197,17 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
         }
     }
 
+    /* Draw the shade box beside it */
+    if (window->spareFlag && window->hilited) {
+        Rect sb;
+        Platform_GetWindowShadeBoxRect(window, &sb);
+        for (int j = 0; j < 12; j++)
+            for (int i = 0; i < 12; i++)
+                WM_ChromePixel(sb.left + i, sb.top + j, ZincShadePixel(i, j));
+    }
+
     /* Draw grow box: the zinc pattern in the content's corner */
-    if (window->windowKind >= 0) {  /* Document window */
+    if (window->windowKind >= 0 && !WindowShade_IsShaded(window)) {  /* Document window, not rolled up */
         Rect content;
         Platform_GetWindowContentRect(window, &content);
         for (int j = 0; j < 16; j++)
