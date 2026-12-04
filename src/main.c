@@ -987,7 +987,8 @@ static void init_system71(void) {
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 101, "spin-B");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 102, "spin-C");
-                UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 9, "window");   /* a Toolbox client in ring 3 */
+                { extern uint32_t ProcessMgr_StartShell(const void*, uint32_t, long, const char*);
+                  ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 10, "test-shell"); }   /* a supervised ring-3 shell: dies twice, then shows its window */
             }
         }
 
@@ -1845,6 +1846,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     while (1) {
         { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); }   /* module tickles; keeps the strip drawn on top */
+        { extern void ProcessMgr_Supervise(void); ProcessMgr_Supervise(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */
 

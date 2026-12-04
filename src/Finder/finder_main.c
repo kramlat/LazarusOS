@@ -716,6 +716,7 @@ static void DoActivate(WindowPtr w, Boolean becomingActive)
 static void DoBackgroundTasks(void)
 {
     /* Background tasks like checking for disk insertions */
+
 }
 
 /*

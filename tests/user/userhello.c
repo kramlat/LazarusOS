@@ -10,6 +10,7 @@
  *   7 - write into constant data (read-only): must fault
  *   8 - write to the stack and data, then exit 3: ordinary writes must work
  *   9 - a window: NewWindow, redraw on update events, drag by the title bar, close with the go-away box, then exit
+ *   10 - a test shell: faults on its first two starts (arg carries 1000 x restarts), then runs as the window app
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -77,7 +78,8 @@ static int spinner(long n) {
 }
 
 int user_main(long mode) {
-    if (mode >= 100) return spinner(mode - 100);
+    if (mode % 1000 == 10) { if (mode / 1000 < 2) return (int)*(volatile long*)0xFFFFFFFF82000000ull; return window_app(); }
+    if (mode >= 100 && mode < 1000) return spinner(mode - 100);
     if (mode == 9) return window_app();
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

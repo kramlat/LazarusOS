@@ -267,6 +267,16 @@ static Proc* g_curp = &g_procs[0];
 static uint32_t g_next_pid = 1;
 static int g_slice;
 
+/* The shell: the process of type FNDR / creator MACS (the Finder), or whatever stands in its place (At Ease ...). The
+ * Process Manager keeps one running: when it exits or faults it is started again, unless it dies too fast too often. */
+#define SHELL_DEATHS 5                 /* this many deaths ... */
+#define SHELL_WINDOW 600               /* ... within this many ticks (10 s) is a crash loop: stop restarting */
+static struct {
+    const void* pef; uint32_t len; long arg; char name[16];
+    uint32_t pid; int restarts; int dead, gaveUp;
+    uint32_t deathTick[SHELL_DEATHS]; int nd;
+} g_shell;
+
 static void reap(void) {
     for (int i = 1; i <= MAX_PROCS; i++) {
         Proc* p = &g_procs[i];
@@ -275,6 +285,7 @@ static void reap(void) {
         const char* h = "USER: process "; while (*h) b[n++] = *h++;
         b[n++] = (char)('0' + p->pid % 10); b[n++] = ' '; b[n++] = '('; for (const char* q = p->name; *q && n < 60; q++) b[n++] = *q; b[n++] = ')'; b[n] = 0;
         serial_puts(b); serial_puts(" ended, status "); serial_hex((uint64_t)(int64_t)p->status); serial_puts("\n");
+        if (g_shell.pid && p->pid == g_shell.pid) { g_shell.dead = 1; g_shell.pid = 0; }     /* the shell went: the supervisor will start it again */
         UserToolbox_ProcessExit(&p->tb);                                      /* its windows go with it */
         CloseConnection(&p->conn);
         as_free(&p->as);
@@ -396,4 +407,32 @@ int UserMode_RunFragment(const void* pef, uint32_t len, long arg) {
     int status = g_procs[slot].status;                               /* the slot keeps its pid and status until it is reused */
     if (g_procs[slot].state == P_ZOMBIE) { __asm__ volatile("cli"); reap(); __asm__ volatile("sti"); }
     return status;
+}
+
+/* Name the shell and start it. The shell is started with arg + 1000 * (times it has been restarted), so it can tell. */
+uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name) {
+    g_shell.pef = pef; g_shell.len = len; g_shell.arg = arg; g_shell.restarts = 0; g_shell.nd = 0; g_shell.dead = 0; g_shell.gaveUp = 0;
+    size_t n = 0; while (name && name[n] && n < 15) { g_shell.name[n] = name[n]; n++; } g_shell.name[n] = 0;
+    g_shell.pid = UserMode_Spawn(pef, len, arg, g_shell.name);
+    return g_shell.pid;
+}
+
+/* Called from the kernel's own loop: if the shell is gone, bring it back (with a guard against a crash loop). */
+void ProcessMgr_Supervise(void) {
+    if (!g_shell.pef || g_shell.gaveUp) return;
+    __asm__ volatile("cli"); reap(); __asm__ volatile("sti");          /* collect anything that has ended, including the shell */
+    if (!g_shell.dead) return;
+    g_shell.dead = 0;
+    uint32_t now = TickCount();
+    if (g_shell.nd == SHELL_DEATHS) { for (int i = 1; i < SHELL_DEATHS; i++) g_shell.deathTick[i - 1] = g_shell.deathTick[i]; g_shell.nd--; }
+    g_shell.deathTick[g_shell.nd++] = now;
+    if (g_shell.nd == SHELL_DEATHS && now - g_shell.deathTick[0] < SHELL_WINDOW) {
+        g_shell.gaveUp = 1;
+        serial_puts("PROCMGR: the shell keeps dying; not restarting it\n");
+        return;
+    }
+    g_shell.restarts++;
+    serial_puts("PROCMGR: the shell ended; starting it again\n");
+    g_shell.pid = UserMode_Spawn(g_shell.pef, g_shell.len, g_shell.arg + 1000L * g_shell.restarts, g_shell.name);
+    if (!g_shell.pid) { g_shell.dead = 1; }                            /* out of slots or memory: try again next time */
 }
