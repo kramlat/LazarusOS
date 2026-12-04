@@ -20,6 +20,8 @@ my $t = tempdir(CLEANUP => 1);
 make_path("$t/vol/System Folder");
 copy($kernel, "$t/vol/System Folder/Lazarus Kernel") or die "kernel: $!";
 copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
+# The Desktop Database: two hidden files at the volume root.
+run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).
 if (@forks) {
     open my $sf, '>', "$t/vol/System Folder/System" or die; close $sf;     # empty data fork
@@ -28,7 +30,7 @@ if (@forks) {
 }
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "
-  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' $t/vol $t/vol.img >/dev/null");
+  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
 run("truncate -s 16M $t/esp.img");

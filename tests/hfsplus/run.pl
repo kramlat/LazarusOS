@@ -52,5 +52,16 @@ for my $frag (0, 1) {
     check((defined $n && $n == length($rf) && $got eq $rf) ? 1 : 0, "rsrc frag=$frag: resource fork read back identical (" . length($rf) . " bytes)");
     my $d = `$tmp/hptest $t.img "/Doc" 2>/dev/null`; check(($d =~ /data fork $frag/) ? 1 : 0, "rsrc frag=$frag: data fork intact beside it");
 }
+# the Desktop Database: two hidden files at the root, BTFL/DMGR and DTFL/DMGR
+{
+    my $t = "$tmp/ddb"; make_path("$t/tree");
+    system("perl scripts/mkdesktopdb.pl $t/tree >/dev/null") == 0 or die "mkdesktopdb";
+    system("perl scripts/mkhfsplus.pl -s 8 -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/tree $t.img >/dev/null") == 0 or die "build";
+    my $fsck = `fsck.hfsplus -fn $t.img 2>&1`;
+    check(($fsck =~ /appears to be OK/) ? 1 : 0, "desktop database: fsck.hfsplus accepts the image") or print $fsck;
+    my $ls = `$tmp/hptest $t.img 2>/dev/null`;
+    check(($ls =~ /Desktop DB .*flags=0x4000 type=BTFL creator=DMGR data=512/) ? 1 : 0, "desktop database: Desktop DB is hidden, BTFL/DMGR");
+    check(($ls =~ /Desktop DF .*flags=0x4000 type=DTFL creator=DMGR data=512/) ? 1 : 0, "desktop database: Desktop DF is hidden, DTFL/DMGR");
+}
 print "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

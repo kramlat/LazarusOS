@@ -6,14 +6,16 @@
 #   mkhfsplus.pl [-s SIZE_MB] [-n VOLNAME] [-b "System Folder"] [-f BLOCKS] [-t PATH=TYPE/CREA]... DIR OUT.img
 #     -b  folder (path inside the volume) to bless: its CNID goes in finderInfo[0]
 #     -f  fragment file data into pieces of BLOCKS allocation blocks (exercises extents overflow)
+#     -i  path of a file or folder to make Finder-invisible (repeatable)
 #     -t  Finder type/creator for a file, e.g. -t "System Folder/System=zsys/MACS"
 use strict; use warnings; use utf8;
 use Getopt::Long qw(:config no_ignore_case);
 use File::Find (); use Encode ();
 
-my ($sizeMB, $volName, $bless, $frag, @types) = (16, 'Macintosh HD', undef, 0);
-GetOptions('s=i' => \$sizeMB, 'n=s' => \$volName, 'b=s' => \$bless, 'f=i' => \$frag, 't=s' => \@types) or die "bad options\n";
+my ($sizeMB, $volName, $bless, $frag, @types, @invisible) = (16, 'Macintosh HD', undef, 0);
+GetOptions('s=i' => \$sizeMB, 'n=s' => \$volName, 'b=s' => \$bless, 'f=i' => \$frag, 't=s' => \@types, 'i=s' => \@invisible) or die "bad options\n";
 my ($dir, $outFile) = @ARGV; die "usage: mkhfsplus.pl [options] DIR OUT.img\n" unless defined $outFile;
+my %invisible = map { $_ => 1 } @invisible;       # Finder-invisible items (fdFlags 0x4000)
 my %typeFor; for (@types) { /^(.*)=(.{4})\/(.{4})$/ or die "bad -t $_\n"; $typeFor{$1} = [$2, $3]; }
 
 my $BS = 4096;                                   # allocation block size
@@ -160,7 +162,7 @@ sub catalog_records {
             my $f = $fork{ $it->{id} } // { size => 0, blocks => 0, ext => [] };
             my $rf = $rfork{ $it->{id} } // { size => 0, blocks => 0, ext => [] };
             my $d = pack('nnNN NNNNN', 2, 2, 0, $it->{id}, $now, $now, $now, $now, 0) . $perm->(0x81A4)
-                  . $ty . $cr . pack('nNn', 0, 0, 0) . ("\0" x 16) . pack('NN', 0, 0)
+                  . $ty . $cr . pack('nNn', $invisible{ $it->{rel} } ? 0x4000 : 0, 0, 0) . ("\0" x 16) . pack('NN', 0, 0)
                   . $forkRec->($f->{size}, $f->{blocks}, [ @{ $f->{ext} }[0 .. 7] ]) . $forkRec->($rf->{size}, $rf->{blocks}, [ @{ $rf->{ext} }[0 .. 7] ]);
             push @recs, [ $key->($pid, $it->{name}), $d ];
             push @recs, $thread->($it->{id}, $pid, $it->{name}, 4);

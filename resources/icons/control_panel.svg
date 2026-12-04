@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="64" viewBox="0 0 60 64">
+  <!-- Default icon for control panels (types cdev and APPC) whose creator is not known: a grey
+       panel with a slider; the knob is the purple the Appearance defaults use. -->
+  <rect x="3" y="3" width="54" height="58" rx="9" ry="9" fill="#D2D2D2" stroke="#000" stroke-width="2"/>
+  <rect x="6" y="48.5" width="48" height="5" rx="2.5" fill="#5C5C5C" stroke="#4A4A4A" stroke-width="1"/>
+  <rect x="16" y="41" width="12" height="19" rx="3" ry="3" fill="#DD55FF" stroke="#4A4A4A" stroke-width="2.2"/>
+</svg>

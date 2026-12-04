@@ -12,7 +12,7 @@ static int rd(void* ctx, uint64_t off, void* buf, uint32_t len) {
 static void show(const HPEntry* e, int depth) {
     printf("%*s%s%s id=%u", depth * 2, "", e->name, e->isFolder ? "/" : "", e->id);
     if (e->isFolder) printf(" valence=%u", e->valence);
-    else printf(" type=%.4s creator=%.4s data=%llu rsrc=%llu",
+    else printf(" flags=0x%x type=%.4s creator=%.4s data=%llu rsrc=%llu", (unsigned)(e->finderInfo[2] >> 16),
                 (const char[]){ (char)(e->type >> 24), (char)(e->type >> 16), (char)(e->type >> 8), (char)e->type },
                 (const char[]){ (char)(e->creator >> 24), (char)(e->creator >> 16), (char)(e->creator >> 8), (char)e->creator },
                 (unsigned long long)e->dataFork.logicalSize, (unsigned long long)e->rsrcFork.logicalSize);
