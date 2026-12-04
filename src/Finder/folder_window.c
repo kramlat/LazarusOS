@@ -1279,15 +1279,22 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                     /* Dropped on desktop - create alias */
                     Boolean isFolder = item->isFolder;
 
-                    FINDER_LOG_DEBUG("FW: DROP TO DESKTOP detected - creating alias for '%s'\n", item->name);
+                    FINDER_LOG_DEBUG("FW: DROP TO DESKTOP detected - moving '%s' to the Desktop Folder\n", item->name);
 
-                    OSErr err = Desktop_AddAliasIcon(item->name, cur, item->fileID,
-                                                    state->vref, isFolder);
+                    /* The desktop is the volume's Desktop Folder: the item moves
+                     * there (it used to leave the original and put an alias on
+                     * the desktop, which is what the Option key is for). */
+                    extern OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id,
+                                                           const char* name, Point where, Boolean isFolder,
+                                                           UInt32 fileType, UInt32 creator);
+                    OSErr err = Desktop_AcceptDroppedItem(state->vref, state->currentDir, item->fileID,
+                                                          item->name, cur, isFolder,
+                                                          item->type, item->creator);
 
                     if (err == noErr) {
-                        FINDER_LOG_DEBUG("FW: Alias created successfully on desktop\n");
+                        FolderWindow_ContentsChanged(w);   /* the item is gone from this folder */
                     } else {
-                        FINDER_LOG_DEBUG("FW: ERROR: Desktop_AddAliasIcon failed with error %d\n", err);
+                        FINDER_LOG_DEBUG("FW: ERROR: moving to the desktop failed with error %d\n", err);
                     }
                 } else if (hitWindow == w && state->viewMode <= kViewByIcon) {
                     /* Dropped within the same folder window in icon view —

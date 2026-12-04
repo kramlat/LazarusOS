@@ -28,6 +28,7 @@
 #include "ResourceManager.h"
 #include "PatternMgr/pattern_manager.h"
 #include "FS/vfs.h"
+#include "FS/vfs_ops.h"
 #include "chicago_font.h"  /* For ChicagoCharInfo */
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_label.h"
@@ -132,6 +133,7 @@ static Boolean IsPositionOccupied(Point position);
 */
 static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short databaseRefNum);
 static Point SnapToGrid(Point p);
+static DirID Desktop_FolderDir(VRefNum vref);
 static void UpdateIconRect(short iconIndex, Rect *outRect);
 static short IconAtPoint(Point where);
 static void GhostXOR(const Rect* r);
@@ -943,6 +945,12 @@ OSErr InitializeDesktopDB(void)
     /* Register our DeskHook with Window Manager */
     SetDeskHook(Finder_DeskHook);
 
+    /* Show what is in the Desktop Folder */
+    {
+        extern void Desktop_SyncFromDesktopFolder(void);
+        Desktop_SyncFromDesktopFolder();
+    }
+
     return noErr;
 }
 
@@ -1393,7 +1401,9 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
 
         if (item->iconID != 0xFFFFFFFF) {
             VRefNum vref = VFS_GetBootVRef();
-            if (Trash_MoveNode(vref, HFS_ROOT_DIR_ID, item->iconID)) {
+            DirID itemParent = HFS_ROOT_DIR_ID;
+            VFS_GetParentDir(vref, item->iconID, &itemParent);   /* the Desktop Folder */
+            if (Trash_MoveNode(vref, itemParent, item->iconID)) {
                 FINDER_LOG_DEBUG("TrackIconDragSync: Successfully moved to trash\n");
 
                 /* Remove from desktop array */
@@ -1427,8 +1437,8 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
 
         /* Check if dropped on a folder window */
         Boolean droppedOnFolder = (hitWindow != NULL && partCode == inContent && IsFolderWindow(hitWindow));
-        DirID targetDir = HFS_ROOT_DIR_ID;  /* Default to desktop (root) */
         VRefNum vref = VFS_GetBootVRef();
+        DirID targetDir = Desktop_FolderDir(vref);  /* default: the desktop */
 
         if (droppedOnFolder) {
             /* Get actual folder window's DirID using public API */
@@ -1440,8 +1450,8 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
             } else {
                 FINDER_LOG_DEBUG("TrackIconDragSync: Could not get folder directory, treating as desktop drop\n");
                 droppedOnFolder = false;
-                targetDir = HFS_ROOT_DIR_ID;
                 vref = VFS_GetBootVRef();
+                targetDir = Desktop_FolderDir(vref);
             }
         }
 
@@ -1897,6 +1907,127 @@ OSErr Desktop_RemoveVolumeIcon(VRefNum vref) {
     return fnfErr; /* Not found */
 }
 
+/* ============================================================================
+ * The Desktop Folder
+ *
+ * Whatever sits on the desktop is really a file in the hidden "Desktop Folder"
+ * at the root of the volume - the desktop is that folder's window with no frame.
+ * Dropping an item on the desktop moves it into the folder; dragging a desktop
+ * icon into a window moves it out; the Trash empties the folder's items like
+ * any other. The desktop icons are a view of the folder, rebuilt at startup.
+ * ============================================================================ */
+
+static DirID Desktop_FolderDir(VRefNum vref) {
+    DirID d = 0;
+    if (VFS_EnsureDesktopFolder(vref, &d)) return d;
+    return HFS_ROOT_DIR_ID;   /* no folder (volume not ready): behave as before */
+}
+
+static Boolean Desktop_IsFileBackedType(DesktopItemType t) {
+    return t == kDesktopItemFile || t == kDesktopItemFolder ||
+           t == kDesktopItemApplication || t == kDesktopItemAlias;
+}
+
+/* First free spot in the columns down the right-hand side, under the volume. */
+static Point Desktop_NextFreePosition(void) {
+    const short stepV = 80, stepH = 90, top = 140;
+    short rows = (short)((fb_height - 160 - top) / stepV);
+    if (rows < 1) rows = 1;
+    for (short slot = 0; slot < 64; slot++) {
+        Point p;
+        p.h = (short)(fb_width - 100 - (slot / rows) * stepH);
+        p.v = (short)(top + (slot % rows) * stepV);
+        Boolean taken = false;
+        for (short i = 0; i < gDesktopIconCount; i++) {
+            if (gDesktopIcons[i].type == kDesktopItemTrash) continue;
+            if (abs(gDesktopIcons[i].position.h - p.h) < stepH / 2 &&
+                abs(gDesktopIcons[i].position.v - p.v) < stepV / 2) { taken = true; break; }
+        }
+        if (!taken) return p;
+    }
+    Point p;
+    p.h = (short)(fb_width - 100);
+    p.v = top;
+    return p;
+}
+
+/* Put an icon on the desktop for a file that already lives in the Desktop Folder. */
+OSErr Desktop_AddFileIcon(const char* name, Point position, FileID fileID,
+                          Boolean isFolder, UInt32 fileType, UInt32 creator) {
+    if (!name || gDesktopIconCount >= kMaxDesktopIcons) return paramErr;
+
+    for (short i = 0; i < gDesktopIconCount; i++) {         /* already there */
+        if (Desktop_IsFileBackedType(gDesktopIcons[i].type) && gDesktopIcons[i].iconID == fileID) {
+            return noErr;
+        }
+    }
+
+    DesktopItem* item = &gDesktopIcons[gDesktopIconCount];
+    memset(item, 0, sizeof(*item));
+    if (isFolder) {
+        item->type = kDesktopItemFolder;
+        item->data.folder.dirID = (long)fileID;
+    } else {
+        item->type = (fileType == 'APPL') ? kDesktopItemApplication : kDesktopItemFile;
+        item->data.file.fileType = fileType;
+        item->data.file.creator = creator;
+    }
+    item->iconID = fileID;
+    item->position = position;
+    item->movable = true;
+    size_t n = strlen(name);
+    if (n >= sizeof(item->name)) n = sizeof(item->name) - 1;
+    memcpy(item->name, name, n);
+    item->name[n] = '\0';
+    gDesktopIconCount++;
+    PostEvent(updateEvt, 0);
+    return noErr;
+}
+
+/* Rebuild the desktop's file icons from the Desktop Folder's contents. */
+void Desktop_SyncFromDesktopFolder(void) {
+    VRefNum vref = VFS_GetBootVRef();
+    DirID dir = Desktop_FolderDir(vref);
+    if (dir == HFS_ROOT_DIR_ID) return;
+
+    CatEntry entries[128];
+    int count = 0;
+    if (!VFS_Enumerate(vref, dir, entries, 128, &count)) return;
+    for (int i = 0; i < count; i++) {
+        if (entries[i].flags & kFinderFlagHidden) continue;
+        Desktop_AddFileIcon(entries[i].name, Desktop_NextFreePosition(), (FileID)entries[i].id,
+                            entries[i].kind == kNodeDir, entries[i].type, entries[i].creator);
+    }
+}
+
+/* An item dropped from a folder window onto the desktop: move it into the
+ * Desktop Folder and show its icon where it was dropped. */
+OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const char* name,
+                                Point where, Boolean isFolder, UInt32 fileType, UInt32 creator) {
+    DirID dir = Desktop_FolderDir(vref);
+    if (dir == HFS_ROOT_DIR_ID) return fnfErr;
+
+    char finalName[64];
+    strncpy(finalName, name, sizeof(finalName) - 1);
+    finalName[sizeof(finalName) - 1] = '\0';
+
+    CatEntry clash;
+    const char* newName = NULL;
+    if (VFS_Lookup(vref, dir, name, &clash)) {              /* same name already on the desktop */
+        char unique[32];
+        if (!VFS_GenerateUniqueName(vref, dir, name, unique)) return dupFNErr;
+        strncpy(finalName, unique, sizeof(finalName) - 1);
+        finalName[sizeof(finalName) - 1] = '\0';
+        newName = finalName;
+    }
+    if (!VFS_Move(vref, fromDir, id, dir, newName)) return ioErr;
+
+    Point p = where;
+    p.h = (short)(p.h - 20);
+    p.v = (short)(p.v - 16);
+    return Desktop_AddFileIcon(finalName, SnapToGrid(p), id, isFolder, fileType, creator);
+}
+
 /*
  * Desktop_AddAliasIcon - Add an alias icon to the desktop (PUBLIC API)
  * Creates a desktop alias/shortcut pointing to a file or folder
@@ -2325,6 +2456,14 @@ void OpenSelectedDesktopIcon(void)
         } else {
             FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Failed to create window\n");
         }
+    } else if (gDesktopIcons[gSelectedIcon].type == kDesktopItemFolder) {
+        /* A folder that lives in the Desktop Folder: open its window. */
+        unsigned char pTitle[64];
+        size_t len = strlen(gDesktopIcons[gSelectedIcon].name);
+        if (len > 63) len = 63;
+        pTitle[0] = (unsigned char)len;
+        memcpy(&pTitle[1], gDesktopIcons[gSelectedIcon].name, len);
+        FolderWindow_OpenFolder(VFS_GetBootVRef(), (DirID)gDesktopIcons[gSelectedIcon].data.folder.dirID, pTitle);
     } else if (gDesktopIcons[gSelectedIcon].type == kDesktopItemTrash) {
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening trash window\n");
 
