@@ -242,42 +242,90 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
 #define ZINC_BAR_BOTTOM 0xFFA4A4A4u   /* lighter edge below the bar */
 #define ZINC_EDGE       0xFF7A7A7Au   /* inner bevel line */
 
-static const uint8_t kZincZoomBox[12][12] = {   /* grey levels, from the zinc frame art */
-    {0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x99},
-    {0x95, 0x96, 0x9A, 0x9A, 0x9A, 0x95, 0x8E, 0x95, 0x9A, 0x9A, 0x95, 0x99},
-    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0x89, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x91, 0x6F, 0x6F, 0x6F, 0x62, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x8B, 0x52, 0x52, 0x52, 0x52, 0x52, 0x8F, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x9D, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xB2, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x9F, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0xB7, 0x97, 0x99},
-    {0x95, 0x99, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0xA3, 0x96, 0x99},
-    {0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x95, 0x99},
-};
+#define ZF_ARRAYS 1
+#include "WindowManager/zinc_frame.h"
 
-/* The zinc window-shade box, 12x12 like the zoom box and 16 px to its left: a raised face with a bar across the
- * top, the shape of a window rolled up to its title bar. */
-static uint32_t ZincShadePixel(int i, int j) {
-    if (i == 0 || j == 0 || i == 11 || j == 11) return 0xFF6A6A6Au;                 /* the outline */
-    if (j >= 3 && j <= 4 && i >= 2 && i <= 9) return 0xFF303030u;                    /* the bar */
-    int g = 0xEE - j * 6;                                                            /* the face, lighter at the top */
-    return 0xFF000000u | (uint32_t)(g << 16) | (uint32_t)(g << 8) | (uint32_t)g;
+/* ============================================================================
+ * The Zinc window frame, drawn from the supplied art (see scripts/gen_zinc_frame.pl)
+ *
+ * Any window size is built from the art's pieces: the top-left corner (with the close box), the stripe column
+ * repeated across the title bar, the top-right corner (shade and zoom boxes), the left and right border columns
+ * repeated down the sides, the bottom edge repeated along the bottom, and the bottom-right corner with the resize
+ * box. A window that is not in front has no title-bar buttons and a flat title bar, and its resize box is drawn in
+ * black and white without its grooves.
+ * ========================================================================== */
+static uint32_t ZF_Grey(uint8_t g) { return 0xFF000000u | ((uint32_t)g << 16) | ((uint32_t)g << 8) | g; }
+
+/* does this kind of window have the zinc frame? (modal dialog boxes are plain boxes) */
+static Boolean ZF_HasFrame(WindowPtr window) {
+    return !(window->windowProcID == dBoxProc || window->windowProcID == plainDBox || window->windowProcID == altDBoxProc);
 }
 
-/* The zinc grow box, 16x16 in the content's bottom-right corner (where the scroll
- * bars meet): a light face with a dark left and top edge and two parallel
- * diagonal strokes, after the supplied frame art. Shared by the Window Manager's
- * own chrome and DrawGrowIcon. */
-static uint32_t ZincGrowPixel(int i, int j) {
-    if (i == 0 || j == 0) return 0xFF6A6A6Au;
-    if (i >= 2 && j >= 2) {
-        int s = i + j;
-        if (s == 13 || s == 21) return 0xFF6A6A6Au;
-        if (s == 14 || s == 22) return 0xFFA8A8A8u;
+/* One pixel of the resize-box corner. An unfocused window's is black and white and has no grooves: the box's border in
+ * black, everything inside it white. */
+static uint8_t ZF_CornerGrey(Boolean active, int x, int y) {
+    uint8_t g = ZF_BR[y][x];
+    if (active) return g;
+    Boolean inside = (x >= 3 && x <= ZF_BR_W - 3 && y >= 2 && y <= ZF_BR_H - 4);
+    return inside ? 0xFF : (g < 0xA0 ? 0x00 : 0xFF);
+}
+
+/* the bottom-right corner: with the resize box, or (for a window that has none) just the border turning the corner */
+static void ZF_DrawCorner(const Rect* f, Boolean active, Boolean grow) {
+    int W = f->right - f->left, H = f->bottom - f->top;
+    if (!grow) {                                              /* the last six columns and rows of the art's corner */
+        for (int y = 0; y < ZF_BOTTOM; y++)
+            for (int x = 0; x < ZF_RIGHT; x++)
+                WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BR[ZF_BR_H - ZF_BOTTOM + y][ZF_BR_W - ZF_RIGHT + x]));
+        return;
     }
-    return 0xFFD9D9D9u;
+    for (int y = 0; y < ZF_BR_H; y++)
+        for (int x = 0; x < ZF_BR_W; x++)
+            WM_ChromePixel(f->left + W - ZF_BR_W + x, f->top + H - ZF_BR_H + y, ZF_Grey(ZF_CornerGrey(active, x, y)));
+}
+
+/* Draw the whole frame of a window with the zinc look. gapL/gapR (frame-relative, 0 = none) leave the title's room
+ * clear of stripes. */
+static void ZF_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR) {
+    int W = f->right - f->left, H = f->bottom - f->top;
+    Boolean active = window->hilited;
+    Boolean hasClose = window->goAwayFlag, hasZoom = window->spareFlag;
+    Boolean grow = (window->windowKind >= 0) && !WindowShade_IsShaded(window) && H >= ZF_BR_H + ZF_TOP;
+    if (W < ZF_TL_W + ZF_TR_W + 8) return;                    /* narrower than the art's two corners: nothing sensible to draw */
+
+    /* the sides */
+    for (int y = ZF_TOP; y < H - ZF_BOTTOM; y++) {
+        for (int x = 0; x < ZF_LEFT; x++)  WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(ZF_L[x]));
+        for (int x = 0; x < ZF_RIGHT; x++) WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + y, ZF_Grey(ZF_R[x]));
+    }
+
+    /* the title bar */
+    for (int y = 0; y < ZF_TOP; y++) {
+        for (int x = 0; x < W; x++) {
+            uint8_t g;
+            if (x < ZF_TL_W)               g = ZF_TL[y][x];
+            else if (x >= W - ZF_TR_W)     g = ZF_TR[y][x - (W - ZF_TR_W)];
+            else                           g = ZF_TS[y];
+            Boolean inBar = (y >= 3 && y <= 15);               /* the rows the stripes and the boxes live in */
+            if (inBar) {
+                int closeL = ZF_CLOSE_X, closeR = ZF_CLOSE_X + ZF_BOX;
+                int shadeL = W - ZF_SHADE_FROM_RIGHT, zoomL = W - ZF_ZOOM_FROM_RIGHT;
+                Boolean inClose = x >= closeL && x < closeR;
+                Boolean inShadeZoom = (x >= shadeL && x < shadeL + ZF_BOX) || (x >= zoomL && x < zoomL + ZF_BOX);
+                if (!active && x >= 4 && x < W - 4) g = 0xD9;                            /* no stripes, no buttons */
+                else if (active && ((inClose && !hasClose) || (inShadeZoom && !hasZoom))) g = 0xD9;
+                else if (active && gapR > gapL && x >= gapL && x < gapR) g = (x == gapL && y >= 4 && y <= 13) ? 0xA7 : 0xD9;   /* room for the title */
+            }
+            WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(g));
+        }
+    }
+
+    /* the bottom */
+    for (int y = 0; y < ZF_BOTTOM; y++) {
+        for (int x = 0; x < ZF_LEFT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BL[y][x]));
+        for (int x = ZF_LEFT; x < W - ZF_RIGHT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BM[y]));
+    }
+    ZF_DrawCorner(f, active, grow);
 }
 
 static void DrawWindowFrame(WindowPtr window);
@@ -693,442 +741,63 @@ static void DrawWindowFrame(WindowPtr window) {
 }
 
 static void DrawWindowFrame_Unclipped(WindowPtr window) {
-    extern void serial_puts(const char*);
-    extern void uart_flush(void);
-    serial_puts("[DRAWFRAME] enter\n");
-    uart_flush();
+    if (!window || !window->visible || !window->strucRgn || !*window->strucRgn) return;
 
-    if (!window) {
-        serial_puts("[DRAWFRAME] null window\n");
-        uart_flush();
-        return;
-    }
-
-    serial_puts("[DRAWFRAME] visible check\n");
-    uart_flush();
-    if (!window->visible) {
-        serial_puts("[DRAWFRAME] not visible\n");
-        uart_flush();
-        return;
-    }
-
-    serial_puts("[DRAWFRAME] strucRgn check\n");
-    uart_flush();
-    if (!window->strucRgn) {
-        serial_puts("[DRAWFRAME] no strucRgn\n");
-        uart_flush();
-        return;
-    }
-
-    if (!*window->strucRgn) {
-        serial_puts("[DRAWFRAME] *strucRgn NULL\n");
-        uart_flush();
-        return;
-    }
-
-    serial_puts("[DRAWFRAME] GetWMgrPort\n");
-    uart_flush();
-    extern void GetWMgrPort(GrafPtr* port);
     GrafPtr savePort, wmgrPort;
+    extern void GetWMgrPort(GrafPtr* port);
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
     SetPort(wmgrPort);
-    serial_puts("[DRAWFRAME] SetPort done\n");
-    uart_flush();
+    PenNormal();
 
-    serial_puts("[DRAWFRAME] pen setup\n");
-    uart_flush();
+    Rect frame = (*window->strucRgn)->rgnBBox;
 
-    /* Set up pen for drawing black frames */
-    extern void PenNormal(void);
-    extern void PenSize(short width, short height);
-    static const Pattern blackPat = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
-    PenNormal();  /* Reset pen to normal state */
-    serial_puts("[DRAWFRAME] PenPat\n");
-    uart_flush();
-    PenPat(&blackPat);  /* Use black pattern for frames */
-    serial_puts("[DRAWFRAME] PenSize\n");
-    uart_flush();
-    PenSize(1, 1);  /* 1-pixel pen */
-
-    serial_puts("[DRAWFRAME] get frame rect\n");
-    uart_flush();
-    /* Get window's global bounds from structure region - use explicit field copy to avoid struct assignment on ARM64 */
-    Rect frame;
-    Rect* srcRect = &((*window->strucRgn)->rgnBBox);
-    frame.top = srcRect->top;
-    frame.left = srcRect->left;
-    frame.bottom = srcRect->bottom;
-    frame.right = srcRect->right;
-
-    serial_puts("[DRAWFRAME] FrameRect\n");
-    uart_flush();
-
-    /* Draw the frame outline through the same gate as the rest of the chrome.
-     * This was a QuickDraw FrameRect while everything around it wrote pixels
-     * directly, so the outline obeyed one set of rules and the title bar and
-     * highlights obeyed another - and neither obeyed the windows in front. */
-    {
-        uint32_t frameBlack = ZINC_OUTLINE;
-        for (int x = frame.left; x < frame.right; x++) {
-            WM_ChromePixel(x, frame.top, frameBlack);
-            WM_ChromePixel(x, frame.bottom - 1, frameBlack);
-        }
-        for (int y = frame.top; y < frame.bottom; y++) {
-            WM_ChromePixel(frame.left, y, frameBlack);
-            WM_ChromePixel(frame.right - 1, y, frameBlack);
-        }
-    }
-    serial_puts("[DRAWFRAME] FrameRect done\n");
-    uart_flush();
-
-    serial_puts("[DRAWFRAME] 3D highlights\n");
-    uart_flush();
-    /* Add 3D black highlights for depth effect */
-    extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
-    if (framebuffer) {
-        uint32_t black = ZINC_EDGE;   /* the bevel lines, zinc not black */
-
-        /* Right side highlight: 2px wide, starting 1px down from top and extending to bottom */
-        int highlightStartY = frame.top + 1;
-        for (int y = highlightStartY; y < frame.bottom - 1 && y < (int)fb_height; y++) {
-            if (y >= 0) {
-                /* Draw 2 pixels on the right side (inside the frame) */
-                for (int dx = 1; dx <= 2; dx++) {
-                    int x = frame.right - 1 - dx;
-                    if (x >= 0 && x < (int)fb_width) {
-                        WM_ChromePixel(x, y, black);
-                    }
-                }
-            }
-        }
-
-        /* Bottom highlight: 2px thick */
-        for (int dy = 1; dy <= 2; dy++) {
-            int y = frame.bottom - 1 - dy;
-            if (y >= 0 && y < (int)fb_height) {
-                for (int x = frame.left + 1; x < frame.right - 3 && x < (int)fb_width; x++) {
-                    if (x >= 0) {
-                        WM_ChromePixel(x, y, black);
-                    }
-                }
-            }
-        }
+    if (!ZF_HasFrame(window)) {
+        /* A modal dialog box is a plain box: a one-pixel outline and a two-pixel shadow on the right and bottom. */
+        for (int x = frame.left; x < frame.right; x++) { WM_ChromePixel(x, frame.top, ZINC_OUTLINE); WM_ChromePixel(x, frame.bottom - 1, ZINC_OUTLINE); }
+        for (int y = frame.top; y < frame.bottom; y++) { WM_ChromePixel(frame.left, y, ZINC_OUTLINE); WM_ChromePixel(frame.right - 1, y, ZINC_OUTLINE); }
+        for (int y = frame.top + 1; y < frame.bottom - 1; y++)
+            for (int dx = 1; dx <= 2; dx++) WM_ChromePixel(frame.right - 1 - dx, y, ZINC_EDGE);
+        for (int dy = 1; dy <= 2; dy++)
+            for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 1 - dy, ZINC_EDGE);
+        SetPort(savePort);
+        return;
     }
 
-    serial_puts("[DRAWFRAME] title bar\n");
-    uart_flush();
-    /* Draw title bar BEFORE filling content area */
-
-    if (window->titleWidth > 0) {
-        WM_LOG_TRACE("WindowManager: titleWidth > 0, drawing title bar\n");
-        /* Title bar background should be INSIDE the frame, not overlap it */
-        Rect titleBar;
-        titleBar.left = frame.left + 1;    /* Inset from left frame edge */
-        titleBar.top = frame.top + 1;      /* Inset from top frame edge */
-        titleBar.right = frame.right - 2;  /* Inset 2px from right to not overlap frame */
-        titleBar.bottom = frame.top + 20;  /* Extends to separator line */
-
-        /* Fill title bar background */
-        extern void* framebuffer;
-        extern uint32_t fb_width, fb_height, fb_pitch;
-
-        if (window->hilited) {
-            /* Active window: solid light grey background with darker horizontal stripes */
-            if (framebuffer) {
-                uint32_t lightGrey = ZINC_BODY;
-                uint32_t darkGrey = ZINC_BAR;
-
-                /* Fill entire title bar with light grey */
-                for (int y = titleBar.top; y < titleBar.bottom && y < (int)fb_height; y++) {
-                    if (y >= 0) {
-                        for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                            if (x >= 0) {
-                                WM_ChromePixel(x, y, lightGrey);
-                            }
-                        }
-                    }
-                }
-
-                /* One solid bar with a lighter edge above and below (the zinc title bar):
-                 * rows 5..14 of the bar, the bar itself 8 rows. */
-                {
-                    /* The bars stop short of the close and zoom boxes, leaving a
-                     * light margin around each, as in the zinc art. */
-                    Rect cb, zb;
-                    Platform_GetWindowCloseBoxRect(window, &cb);
-                    Platform_GetWindowZoomBoxRect(window, &zb);
-                    Rect sb; Platform_GetWindowShadeBoxRect(window, &sb);
-                    int gap1L = window->goAwayFlag ? cb.left - 4 : 0,  gap1R = window->goAwayFlag ? cb.right + 4 : 0;
-                    int gap2L = window->spareFlag ? zb.left - 4 : 0,   gap2R = window->spareFlag ? zb.right + 4 : 0;
-                    for (int row = 5; row <= 14; row++) {
-                        uint32_t c = (row == 5) ? ZINC_BAR_TOP : (row == 14) ? ZINC_BAR_BOTTOM : darkGrey;
-                        int y = titleBar.top + row;
-                        if (y < 0 || y >= (int)fb_height) continue;
-                        for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                            if (x < 0) continue;
-                            Boolean inGap = (x >= gap1L && x < gap1R) || (x >= gap2L && x < gap2R) ||
-                                            (window->spareFlag && x >= sb.left - 4 && x < sb.right + 4);
-                            WM_ChromePixel(x, y, inGap ? lightGrey : c);
-                        }
-                    }
-                }
-
-                /* Draw 1px themed highlight border inside title bar */
-                uint32_t highlightColor = ZINC_EDGE;
-
-                /* Top border - 1px inside */
-                int y = titleBar.top;
-                if (y >= 0 && y < (int)fb_height) {
-                    for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                        if (x >= 0) WM_ChromePixel(x, y, highlightColor);
-                    }
-                }
-
-                /* Bottom border - 1px inside (at separator line) */
-                y = titleBar.bottom - 1;
-                if (y >= 0 && y < (int)fb_height) {
-                    for (int x = titleBar.left; x < titleBar.right && x < (int)fb_width; x++) {
-                        if (x >= 0) WM_ChromePixel(x, y, highlightColor);
-                    }
-                }
-
-                /* Left border - 1px inside */
-                int x = titleBar.left;
-                if (x >= 0 && x < (int)fb_width) {
-                    for (y = titleBar.top; y < titleBar.bottom && y < (int)fb_height; y++) {
-                        if (y >= 0) WM_ChromePixel(x, y, highlightColor);
-                    }
-                }
-
-                /* Right border - 1px inside */
-                x = titleBar.right - 1;
-                if (x >= 0 && x < (int)fb_width) {
-                    for (y = titleBar.top; y < titleBar.bottom && y < (int)fb_height; y++) {
-                        if (y >= 0) WM_ChromePixel(x, y, highlightColor);
-                    }
-                }
-            }
-        } else {
-            /* Inactive window: white background */
-            EraseRect(&titleBar);
+    /* The title, bold when the window is in front. It sits centred between the close box and the shade box, with the
+     * stripes stopping short of it (the art leaves four pixels, then a one-pixel cap). */
+    int W = frame.right - frame.left;
+    unsigned char* titleStr = NULL; short textWidth = 0; short textLeft = 0;
+    Boolean haveTitle = (window->titleHandle && *window->titleHandle);
+    if (haveTitle) {
+        extern short StringWidth(ConstStr255Param str);
+        extern void TextFace(short face);
+        HLock((Handle)window->titleHandle);
+        titleStr = (unsigned char*)*window->titleHandle;
+        if (titleStr[0] == 0 || titleStr[0] >= 128) haveTitle = false;
+        else {
+            TextFace(window->hilited ? 1 : 0);
+            textWidth = StringWidth(titleStr);
+            int stripeL = ZF_TL_W, stripeR = W - ZF_TR_W;                 /* the stripe region */
+            textLeft = (short)(frame.left + (stripeL + stripeR) / 2 - textWidth / 2);
+            if (textLeft < frame.left + stripeL + 5) textLeft = (short)(frame.left + stripeL + 5);
         }
-
-        /* Draw System 7 close box - 14x14 at left side
-         * Design: Black outline (left/top only for 3D), 1px theme highlight inside, grey fill */
-        if (framebuffer) {
-            /* Geometry comes from the platform rect so hit testing, press
-             * highlighting and this paint cannot drift apart. */
-            Rect closeBoxRect;
-            Platform_GetWindowCloseBoxRect(window, &closeBoxRect);
-            int boxLeft = closeBoxRect.left;
-            int boxTop = closeBoxRect.top;
-            int boxSize = closeBoxRect.right - closeBoxRect.left;
-
-            uint32_t black = ZINC_OUTLINE;
-            uint32_t grey = ZINC_BODY;   /* the box face */
-
-            /* The box border is a neutral zinc line, active or not. */
-            uint32_t highlightColor = window->hilited ? ZINC_EDGE : ZINC_BAR;
-
-            /* Draw black outline on LEFT and TOP only (3D effect) */
-            /* Top edge */
-            for (int x = boxLeft; x < boxLeft + boxSize - 1 && x < (int)fb_width; x++) {
-                if (x >= 0 && boxTop >= 0 && boxTop < (int)fb_height) {
-                    WM_ChromePixel(x, boxTop, black);
-                }
-            }
-            /* Left edge */
-            for (int y = boxTop; y < boxTop + boxSize - 1 && y < (int)fb_height; y++) {
-                if (y >= 0 && boxLeft >= 0 && boxLeft < (int)fb_width) {
-                    WM_ChromePixel(boxLeft, y, black);
-                }
-            }
-
-            /* Draw 1px themed highlight border (complete box around grey) */
-            /* Top highlight line */
-            int y = boxTop + 1;
-            if (y >= 0 && y < (int)fb_height) {
-                for (int x = boxLeft + 1; x < boxLeft + boxSize - 1 && x < (int)fb_width; x++) {
-                    if (x >= 0) WM_ChromePixel(x, y, highlightColor);
-                }
-            }
-            /* Left highlight line */
-            int x = boxLeft + 1;
-            if (x >= 0 && x < (int)fb_width) {
-                for (y = boxTop + 2; y < boxTop + boxSize - 2 && y < (int)fb_height; y++) {
-                    if (y >= 0) WM_ChromePixel(x, y, highlightColor);
-                }
-            }
-            /* Right highlight line */
-            x = boxLeft + boxSize - 2;
-            if (x >= 0 && x < (int)fb_width) {
-                for (y = boxTop + 1; y < boxTop + boxSize - 1 && y < (int)fb_height; y++) {
-                    if (y >= 0) WM_ChromePixel(x, y, highlightColor);
-                }
-            }
-            /* Bottom highlight line */
-            y = boxTop + boxSize - 2;
-            if (y >= 0 && y < (int)fb_height) {
-                for (x = boxLeft + 1; x < boxLeft + boxSize - 1 && x < (int)fb_width; x++) {
-                    if (x >= 0) WM_ChromePixel(x, y, highlightColor);
-                }
-            }
-
-            /* Fill interior with solid grey (reduced by 1px on bottom and right for shadow) */
-            for (y = boxTop + 2; y < boxTop + boxSize - 3 && y < (int)fb_height; y++) {
-                if (y >= 0) {
-                    for (x = boxLeft + 2; x < boxLeft + boxSize - 3 && x < (int)fb_width; x++) {
-                        if (x >= 0) WM_ChromePixel(x, y, grey);
-                    }
-                }
-            }
-
-            /* Draw black 3D shadow on bottom and right edges of grey */
-            /* Bottom shadow */
-            y = boxTop + boxSize - 3;
-            if (y >= 0 && y < (int)fb_height) {
-                for (x = boxLeft + 2; x < boxLeft + boxSize - 2 && x < (int)fb_width; x++) {
-                    if (x >= 0) WM_ChromePixel(x, y, black);
-                }
-            }
-            /* Right shadow */
-            x = boxLeft + boxSize - 3;
-            if (x >= 0 && x < (int)fb_width) {
-                for (y = boxTop + 2; y < boxTop + boxSize - 3 && y < (int)fb_height; y++) {
-                    if (y >= 0) WM_ChromePixel(x, y, black);
-                }
-            }
-
-            /* Draw light grey separator columns on either side of close box
-             * This separates the teal highlight from the dark grey horizontal stripes */
-            uint32_t lightGrey = ZINC_BODY;  /* Match title bar background */
-
-            /* Left separator column - same height as black outline */
-            int sepX = boxLeft - 1;
-            if (sepX >= 0 && sepX < (int)fb_width) {
-                for (y = boxTop; y < boxTop + boxSize - 1 && y < (int)fb_height; y++) {
-                    if (y >= 0) WM_ChromePixel(sepX, y, lightGrey);
-                }
-            }
-
-            /* Right separator column - right against the close box */
-            sepX = boxLeft + boxSize - 1;
-            if (sepX >= 0 && sepX < (int)fb_width) {
-                for (y = boxTop; y < boxTop + boxSize - 1 && y < (int)fb_height; y++) {
-                    if (y >= 0) WM_ChromePixel(sepX, y, lightGrey);
-                }
-            }
-        }
-
-        /* Draw title bar separator */
-        MoveTo(frame.left, frame.top + 20);
-        LineTo(frame.right - 1, frame.top + 20);
-
-        /* Draw window title with System 7 lozenge */
-        WM_LOG_TRACE("TITLE_DRAW: titleHandle=%p, *titleHandle=%p\n",
-                     window->titleHandle, window->titleHandle ? *window->titleHandle : NULL);
-
-        if (window->titleHandle && *window->titleHandle) {
-            /* CRITICAL: Lock handle before dereferencing to prevent heap compaction issues */
-            HLock((Handle)window->titleHandle);
-            unsigned char* titleStr = (unsigned char*)*window->titleHandle;
-            unsigned char titleLen = titleStr[0];
-
-            WM_LOG_TRACE("TITLE_DRAW: titleLen=%d\n", titleLen);
-
-            /* Basic validation: just check length is positive and not obviously corrupt */
-            if (titleLen > 0 && titleLen < 128) {
-                extern short StringWidth(ConstStr255Param str);
-                extern void TextFace(short face);
-                extern void PaintRoundRect(const Rect* r, short ovalWidth, short ovalHeight);
-                extern void FrameRoundRect(const Rect* r, short ovalWidth, short ovalHeight);
-                extern void InsetRect(Rect* r, short dh, short dv);
-
-                short textWidth = StringWidth(titleStr);
-
-                /* System 7 lozenge calculations (exact pixel metrics) */
-                short barTop = frame.top;
-                short barBottom = barTop + 20;
-                short barMidX = (frame.left + frame.right) / 2;
-                short textLeft = barMidX - textWidth / 2;
-                short textBaseline = barTop + 14;
-
-                /* Lozenge rect (before clipping) */
-                Rect loz;
-                loz.top = barTop + 3;
-                loz.bottom = barBottom - 3;
-                loz.left = textLeft - 10;
-                loz.right = textLeft + textWidth + 10;
-
-                /* Clip lozenge to avoid controls (4px clearance) */
-                short ctrlPad = 4;
-                Rect cbRect, zbRect;
-                Platform_GetWindowCloseBoxRect(window, &cbRect);
-                Platform_GetWindowZoomBoxRect(window, &zbRect);
-                short closeRight = cbRect.right;
-                short zoomLeft = zbRect.left;
-
-                if (loz.left < closeRight + ctrlPad) loz.left = closeRight + ctrlPad;
-                if (loz.right > zoomLeft - ctrlPad) loz.right = zoomLeft - ctrlPad;
-
-                if (window->hilited) {
-                    /* Active window: draw rectangular area behind text to cover stripes */
-
-                    /* Fill rectangular lozenge with grey at framebuffer level */
-                    if (framebuffer) {
-                        uint32_t lightGrey = ZINC_BODY;  /* Same as title bar background */
-
-                        /* Simple rectangular fill to cleanly cover stripes */
-                        for (int y = loz.top; y < loz.bottom; y++) {
-                            if (y >= 0 && y < (int)fb_height) {
-                                for (int x = loz.left; x < loz.right; x++) {
-                                    if (x >= 0 && x < (int)fb_width) {
-                                        WM_ChromePixel(x, y, lightGrey);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    /* Draw title text in normal black */
-                    WM_LOG_TRACE("*** CODE PATH B: DrawWindowFrame in WindowDisplay.c ***\n");
-                    WM_LOG_TRACE("TITLE: About to draw title, titleStr=%p\n", titleStr);
-                    PenPat(&qd.black);
-                    ForeColor(blackColor);  /* Ensure black text */
-                    TextFace(1);  /* bold: the zinc title */
-                    MoveTo(textLeft, textBaseline);
-                    WM_LOG_TRACE("TITLE: Calling DrawString now\n");
-                    DrawString(titleStr);
-                    WM_LOG_TRACE("TITLE: DrawString returned\n");
-                } else {
-                    /* Inactive window: no lozenge, gray text */
-                    PenPat(&qd.gray);
-                    ForeColor(8);  /* Gray color for inactive title */
-                    TextFace(0);  /* normal */
-                    MoveTo(textLeft, textBaseline);
-                    DrawString(titleStr);
-                    PenPat(&qd.black);  /* reset to black */
-                    ForeColor(blackColor);  /* reset to black */
-                }
-
-                WM_LOG_TRACE("TITLE_DRAW: Drew title at baseline %d\n", textBaseline);
-            } else {
-                WM_LOG_TRACE("TITLE_DRAW: titleLen %d out of range\n", titleLen);
-            }
-            /* Unlock handle after use */
-            HUnlock((Handle)window->titleHandle);
-        } else {
-            WM_LOG_TRACE("TITLE_DRAW: No titleHandle or empty\n");
-        }
-    } else {
-        serial_puts("[DRAWFRAME] no titleWidth\n");
-        uart_flush();
     }
+    int gapL = 0, gapR = 0;
+    if (haveTitle) { gapL = textLeft - frame.left - 4; gapR = textLeft - frame.left + textWidth + 3; if (gapR > W - ZF_TR_W) gapR = W - ZF_TR_W; if (gapL < ZF_TL_W) gapL = ZF_TL_W; }
 
-    serial_puts("[DRAWFRAME] done\n");
-    uart_flush();
+    ZF_DrawFrame(window, &frame, gapL, gapR);
+
+    if (haveTitle) {
+        extern void TextFace(short face);
+        if (window->hilited) { PenPat(&qd.black); ForeColor(blackColor); }
+        else                 { PenPat(&qd.gray);  ForeColor(8); }          /* a window behind has a grey title */
+        MoveTo(textLeft, (short)(frame.top + 14));
+        DrawString(titleStr);
+        PenPat(&qd.black); ForeColor(blackColor);
+    }
+    if (window->titleHandle && *window->titleHandle) HUnlock((Handle)window->titleHandle);
+
     SetPort(savePort);
 }
 
@@ -1185,35 +854,7 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
 
     /* Close box is drawn in DrawWindowFrame, not here */
 
-    /* Draw zoom box */
-    if (window->spareFlag && window->hilited) {
-        Rect zoomBox;
-        Platform_GetWindowZoomBoxRect(window, &zoomBox);
-        for (int j = 0; j < 12; j++) {
-            for (int i = 0; i < 12; i++) {
-                uint32_t g = kZincZoomBox[j][i];
-                WM_ChromePixel(zoomBox.left + i, zoomBox.top + j, 0xFF000000u | (g << 16) | (g << 8) | g);
-            }
-        }
-    }
-
-    /* Draw the shade box beside it */
-    if (window->spareFlag && window->hilited) {
-        Rect sb;
-        Platform_GetWindowShadeBoxRect(window, &sb);
-        for (int j = 0; j < 12; j++)
-            for (int i = 0; i < 12; i++)
-                WM_ChromePixel(sb.left + i, sb.top + j, ZincShadePixel(i, j));
-    }
-
-    /* Draw grow box: the zinc pattern in the content's corner */
-    if (window->windowKind >= 0 && !WindowShade_IsShaded(window)) {  /* Document window, not rolled up */
-        Rect content;
-        Platform_GetWindowContentRect(window, &content);
-        for (int j = 0; j < 16; j++)
-            for (int i = 0; i < 16; i++)
-                WM_ChromePixel(content.right - 16 + i, content.bottom - 16 + j, ZincGrowPixel(i, j));
-    }
+    /* The close, shade and zoom boxes and the resize box are part of the frame (ZF_DrawFrame). */
 
     /* Draw scroll bars if present */
     ControlHandle control = window->controlList;
@@ -1276,41 +917,36 @@ void DrawWindow(WindowPtr window) {
 
 void DrawGrowIcon(WindowPtr window) {
     if (!window || !window->visible || window->windowKind < 0) return;
+    if (WindowShade_IsShaded(window) || !ZF_HasFrame(window)) return;
 
-    WM_DEBUG("DrawGrowIcon: Drawing grow icon");
-
+    /* An application that has just painted its content calls this to put the resize box back. The part of the art's
+     * corner that lies over the content (its top 19 rows and left 21 columns) is drawn through QuickDraw into the
+     * window's port, so it lands in the window's offscreen buffer with the rest of the update; the part over the
+     * border is the frame's own and is not touched. */
     GrafPtr savePort;
     GetPort(&savePort);
     SetPort((GrafPtr)window);
 
-    /* Draw grow icon in bottom-right corner - use explicit field copy to avoid struct assignment on ARM64 */
-    Rect frame;
-    frame.top = window->port.portRect.top;
-    frame.left = window->port.portRect.left;
-    frame.bottom = window->port.portRect.bottom;
-    frame.right = window->port.portRect.right;
-    Rect growBox;
-    SetRect(&growBox, frame.right - 16, frame.bottom - 16,
-            frame.right, frame.bottom);
-
-    /* The zinc grow box, painted in runs of one colour through QuickDraw so it
-     * lands in the window's port like the rest of its update. */
+    short cw = (short)(window->port.portRect.right - window->port.portRect.left);
+    short ch = (short)(window->port.portRect.bottom - window->port.portRect.top);
+    short ox = (short)(window->port.portRect.left + cw - (ZF_BR_W - ZF_RIGHT));      /* the corner's left edge, in local coordinates */
+    short oy = (short)(window->port.portRect.top + ch - (ZF_BR_H - ZF_BOTTOM));
+    Boolean active = window->hilited;
     SInt32 savedFG = ((GrafPtr)window)->fgColor;
     PenNormal();
-    for (int j = 0; j < 16; j++) {
-        int i = 0;
-        while (i < 16) {
-            uint32_t c = ZincGrowPixel(i, j);
-            int run = i;
-            while (run < 16 && ZincGrowPixel(run, j) == c) run++;
+    for (int y = 0; y < ZF_BR_H - ZF_BOTTOM; y++) {
+        int x = 0;
+        while (x < ZF_BR_W - ZF_RIGHT) {
+            uint8_t g = ZF_CornerGrey(active, x, y);
+            int run = x;
+            while (run < ZF_BR_W - ZF_RIGHT && ZF_CornerGrey(active, run, y) == g) run++;
             Rect r;
-            SetRect(&r, (short)(growBox.left + i), (short)(growBox.top + j), (short)(growBox.left + run), (short)(growBox.top + j + 1));
-            Appearance_PaintRectRGB(&r, c);
-            i = run;
+            SetRect(&r, (short)(ox + x), (short)(oy + y), (short)(ox + run), (short)(oy + y + 1));
+            Appearance_PaintRectRGB(&r, ZF_Grey(g));
+            x = run;
         }
     }
     ((GrafPtr)window)->fgColor = savedFG;
-
     SetPort(savePort);
 }
 

@@ -1564,8 +1564,9 @@ typedef struct {
 
 static void FW_ScrollInfo(WindowPtr w, const FolderWindowState* s, FWScrollInfo* in) {
     short W = w->port.portRect.right, H = w->port.portRect.bottom;
-    SetRect(&in->vbar, (short)(W - kFWBarW), kFWInfoH, W, (short)(H - kFWBarW));
-    SetRect(&in->hbar, 0, (short)(H - kFWBarW), (short)(W - kFWBarW), H);
+    /* The resize box is the art's corner: 21 columns by 19 rows of the content's bottom-right. The bars stop short of it. */
+    SetRect(&in->vbar, (short)(W - kFWBarW), kFWInfoH, W, (short)(H - 19));
+    SetRect(&in->hbar, 0, (short)(H - kFWBarW), (short)(W - 21), H);
     in->viewW = W - kFWBarW;
     in->viewH = H - kFWBarW;
 

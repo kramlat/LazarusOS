@@ -846,21 +846,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
 
     /* Window port uses LOCAL coordinates (0,0,width,height)
      * portRect should contain ONLY the content area dimensions, excluding chrome */
-    const SInt16 kBorder = 1;
-    const SInt16 kTitleBar = 20;
-    const SInt16 kSeparator = 1;
-
-    /* A modal dialog box has no title bar, so its content fills the frame.
-     * dBoxProc, plainDBox and altDBoxProc are plain boxes; movableDBoxProc is
-     * the one dialog variant that keeps a title bar, and document windows
-     * always have one. The chrome above the content was subtracted
-     * unconditionally, so the Empty Trash confirmation - a dBoxProc - had its
-     * content start 21px below the top of its own frame, and nothing ever
-     * painted the strip that left. */
-    SInt16 kChromeTop = kTitleBar + kSeparator;
-    if (procID == dBoxProc || procID == plainDBox || procID == altDBoxProc) {
-        kChromeTop = kBorder;
-    }
+    short fl, ft, fr, fb;
+    WM_FrameInsets(procID, &fl, &ft, &fr, &fb);               /* the frame's insets: the art's, or a plain dialog box's */
 
     SInt16 fullWidth = clampedBounds.right - clampedBounds.left;
     SInt16 fullHeight = clampedBounds.bottom - clampedBounds.top;
@@ -868,10 +855,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
                  clampedBounds.left, clampedBounds.top, clampedBounds.right, clampedBounds.bottom,
                  fullWidth, fullHeight);
 
-    /* Content area is smaller than full window by the chrome dimensions
-     * Subtract 3px width (1px left border + 2px right for 3D effect) and extra height for bottom border */
-    SInt16 contentWidth = fullWidth - 3;  /* Subtract left border and right 3D highlight */
-    SInt16 contentHeight = fullHeight - kChromeTop - 2;  /* chrome above content, plus bottom border */
+    SInt16 contentWidth = fullWidth - fl - fr;
+    SInt16 contentHeight = fullHeight - ft - fb;
 
     SetRect(&window->port.portRect, 0, 0, contentWidth, contentHeight);
     WM_LOG_TRACE("[NEWWIN] portRect set to (0,0,%d,%d) from content w=%d h=%d\n",
@@ -901,8 +886,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
     extern uint32_t fb_width;
     extern uint32_t fb_pitch;
 
-    SInt16 contentLeft = clampedBounds.left + kBorder;
-    SInt16 contentTop = clampedBounds.top + kChromeTop;
+    SInt16 contentLeft = clampedBounds.left + fl;
+    SInt16 contentTop = clampedBounds.top + ft;
 
     /* Calculate framebuffer offset to window's content area */
     uint32_t bytes_per_pixel = 4;

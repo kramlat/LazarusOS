@@ -202,9 +202,9 @@ Point Platform_LocalToGlobalPoint(WindowPtr window, Point localPt) {
         Rect* globalBoundsPtr = &((*(window->strucRgn))->rgnBBox);
 
         /* Offset by content area position (skip border and title) */
-        const short kBorder = 1, kTitle = 20, kSeparator = 1;
-        globalPt.h = localPt.h + globalBoundsPtr->left + kBorder;
-        globalPt.v = localPt.v + globalBoundsPtr->top + kTitle + kSeparator;
+        short fl, ft, fr, fb; WM_FrameInsets(window->windowProcID, &fl, &ft, &fr, &fb);
+        globalPt.h = localPt.h + globalBoundsPtr->left + fl;
+        globalPt.v = localPt.v + globalBoundsPtr->top + ft;
     }
 
     return globalPt;
@@ -219,9 +219,9 @@ Point Platform_GlobalToLocalPoint(WindowPtr window, Point globalPt) {
         Rect* globalBoundsPtr = &((*(window->strucRgn))->rgnBBox);
 
         /* Offset by content area position (skip border and title) */
-        const short kBorder = 1, kTitle = 20, kSeparator = 1;
-        localPt.h = globalPt.h - (globalBoundsPtr->left + kBorder);
-        localPt.v = globalPt.v - (globalBoundsPtr->top + kTitle + kSeparator);
+        short fl, ft, fr, fb; WM_FrameInsets(window->windowProcID, &fl, &ft, &fr, &fb);
+        localPt.h = globalPt.h - (globalBoundsPtr->left + fl);
+        localPt.v = globalPt.v - (globalBoundsPtr->top + ft);
     }
 
     return localPt;
@@ -336,8 +336,8 @@ void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* rect) {
     rect->left = srcRect->left;
     rect->bottom = srcRect->bottom;
     rect->right = srcRect->right;
-    rect->left = rect->right - 15;
-    rect->top = rect->bottom - 15;
+    rect->left = rect->right - ZF_BR_W;      /* the art's bottom-right corner: the resize box with the border around it */
+    rect->top = rect->bottom - ZF_BR_H;
 }
 
 void Platform_IntersectRgn(RgnHandle src1, RgnHandle src2, RgnHandle dst) {
@@ -430,7 +430,7 @@ void Platform_GetWindowTitleBarRect(WindowPtr window, Rect* rect) {
     rect->left = srcRect->left;
     rect->bottom = srcRect->bottom;
     rect->right = srcRect->right;
-    rect->bottom = rect->top + 20;  /* Standard title bar height */
+    rect->bottom = rect->top + ZF_TOP;  /* the title bar and its separator: the art's top 19 rows */
 }
 
 void Platform_GetWindowContentRect(WindowPtr window, Rect* rect) {
@@ -461,38 +461,16 @@ void Platform_GetWindowContentRect(WindowPtr window, Rect* rect) {
         serial_puts(dbgbuf);
     }
 
-    /* Chrome dimensions */
-    const SInt16 kBorder = 1;
-    const SInt16 kTitleBar = 20;
-    const SInt16 kSeparator = 1;
+    /* The frame's insets: the zinc frame's, from the art (6 left, 19 top, 6 right, 6 bottom), or a plain dialog box's.
+     * A modal dialog box has no title bar, so its content starts just inside the border; movableDBoxProc is the one
+     * dialog variant that has a title bar, and document windows always do. */
+    short fl, ft, fr, fb;
+    WM_FrameInsets(window->windowProcID, &fl, &ft, &fr, &fb);
 
-    /*
-     * A modal dialog box has no title bar, so its content starts just inside
-     * the border. dBoxProc, plainDBox and altDBoxProc are all plain boxes;
-     * movableDBoxProc is the one dialog variant that does have a title bar, and
-     * document windows always do.
-     *
-     * This used to subtract the title bar unconditionally, so the Empty Trash
-     * confirmation - a dBoxProc - had its content start 21px below the top of
-     * its own frame. Nothing painted that strip, and the Finder window showed
-     * through the top of the dialog.
-     */
-    SInt16 chromeTop = kTitleBar + kSeparator;
-    switch (window->windowProcID) {
-        case dBoxProc:
-        case plainDBox:
-        case altDBoxProc:
-            chromeTop = kBorder;
-            break;
-        default:
-            break;
-    }
-
-    /* Content is inside the frame */
-    rect->left = strucRectPtr->left + kBorder;
-    rect->top = strucRectPtr->top + chromeTop;
-    rect->right = strucRectPtr->right - (kBorder + 1);  /* Right border is 2px */
-    rect->bottom = strucRectPtr->bottom - kBorder;
+    rect->left = strucRectPtr->left + fl;
+    rect->top = strucRectPtr->top + ft;
+    rect->right = strucRectPtr->right - fr;
+    rect->bottom = strucRectPtr->bottom - fb;
 }
 
 /*
@@ -507,30 +485,30 @@ void Platform_GetWindowContentRect(WindowPtr window, Rect* rect) {
 void Platform_GetWindowCloseBoxRect(WindowPtr window, Rect* rect) {
     if (!window || !rect) return;
 
-    /* 14x14, inset 10 from the left edge of the frame and 4 from the top. */
+    /* 13x13, 4 from the left edge of the frame and 3 from the top (the art's close box). */
     Platform_GetWindowTitleBarRect(window, rect);
-    rect->left  = rect->left + 10;
-    rect->top   = rect->top + 4;
-    rect->right = rect->left + 14;
-    rect->bottom = rect->top + 14;
+    rect->left  = rect->left + ZF_CLOSE_X;
+    rect->top   = rect->top + ZF_BOX_Y;
+    rect->right = rect->left + ZF_BOX;
+    rect->bottom = rect->top + ZF_BOX;
 }
 
 void Platform_GetWindowZoomBoxRect(WindowPtr window, Rect* rect) {
     if (!window || !rect) return;
 
-    /* 12x12, inset 8 from the right edge of the frame and 4 from the top. */
+    /* 13x13, 17 from the right edge of the frame and 3 from the top (the art's zoom box). */
     Platform_GetWindowTitleBarRect(window, rect);
-    rect->left   = rect->right - 20;
-    rect->top    = rect->top + 4;
-    rect->right  = rect->left + 12;
-    rect->bottom = rect->top + 12;
+    rect->left   = rect->right - ZF_ZOOM_FROM_RIGHT;
+    rect->top    = rect->top + ZF_BOX_Y;
+    rect->right  = rect->left + ZF_BOX;
+    rect->bottom = rect->top + ZF_BOX;
 }
 
 void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* rect) {
     if (!window || !rect) return;
     Platform_GetWindowZoomBoxRect(window, rect);
-    rect->left  -= 16;                 /* 12 wide, 4 px of light margin between it and the zoom box */
-    rect->right -= 16;
+    rect->left  = rect->left - (ZF_SHADE_FROM_RIGHT - ZF_ZOOM_FROM_RIGHT);       /* the art's shade box, 15 px left of the zoom box */
+    rect->right = rect->left + ZF_BOX;
 }
 
 void Platform_GetWindowFrameRect(WindowPtr window, Rect* rect) {

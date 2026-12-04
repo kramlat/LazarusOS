@@ -511,7 +511,7 @@ void OpenDesktopCdev(void) {
     if (gWin) { SelectWindow(gWin); return; }
 
     Rect winRect;
-    SetRect(&winRect, 60, 60, 60 + kWinW, 60 + kWinH + 26);
+    SetRect(&winRect, 60, 60, 60 + kWinW + 12, 60 + kWinH + 25);   /* the frame adds 6 + 6 across and 19 + 6 down */
     static Str255 winTitle;
     c2pstrcpy(winTitle, "Appearance");
     gWin = NewWindow(NULL, &winRect, winTitle, true, documentProc, (WindowPtr)-1L, true, 0);

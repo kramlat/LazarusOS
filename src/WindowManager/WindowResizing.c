@@ -217,22 +217,19 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
     if (oldStrucRgn && *(oldStrucRgn)) {
         Rect oldStrucRect = (**oldStrucRgn).rgnBBox;
 
-        /* Chrome dimensions */
-        const SInt16 kBorder = 1;
-        const SInt16 kTitleBar = 20;
-        const SInt16 kSeparator = 1;
-        const SInt16 kRightBorder = 2;
+        /* The frame's insets, from the art */
+        short fl, ft, fr, fb;
+        WM_FrameInsets(theWindow->windowProcID, &fl, &ft, &fr, &fb);
 
-        /* Calculate old content position */
-        SInt16 contentLeft = oldStrucRect.left + kBorder;
-        SInt16 contentTop = oldStrucRect.top + kTitleBar + kSeparator;
+        SInt16 contentLeft = oldStrucRect.left + fl;
+        SInt16 contentTop = oldStrucRect.top + ft;
 
         /* Calculate new structure rect (frame) with new dimensions */
         Rect newStrucRect;
         newStrucRect.left = oldStrucRect.left;
         newStrucRect.top = oldStrucRect.top;
-        newStrucRect.right = contentLeft + w + kRightBorder;
-        newStrucRect.bottom = contentTop + h + kBorder;
+        newStrucRect.right = contentLeft + w + fr;
+        newStrucRect.bottom = contentTop + h + fb;
 
         /* Calculate new content rect */
         Rect newContRect;
