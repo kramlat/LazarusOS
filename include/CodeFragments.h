@@ -35,6 +35,7 @@ typedef UInt8  CFragSymbolClass;
 typedef UInt32 CFragVersionNumber;
 
 #define kPowerPCCFragArch  0x70777063u   /* 'pwpc' */
+#define kLO64CFragArch     0x4C4F3634u   /* 'LO64': LazarusOS x86-64, the architecture of our own fragments */
 #define kMotorola68KCFragArch 0x6D36386Bu /* 'm68k' */
 #define kIsCompleteCFrag   0x00000001u   /* kIsCompleteCFrag: the fragment is a whole one */
 
@@ -86,6 +87,19 @@ OSErr CloseConnection(CFragConnectionID* connID);
 OSErr FindSymbol(CFragConnectionID connID, const char* symName, void** symAddr, CFragSymbolClass* symClass);
 OSErr CountSymbols(CFragConnectionID connID, SInt32* symCount);
 OSErr GetIndSymbol(CFragConnectionID connID, SInt32 symIndex, char* symName, void** symAddr, CFragSymbolClass* symClass);
+
+/* The 'cfrg' resource: the list of fragments a file holds, each with its architecture ('LO64' for ours),
+ * versions, usage, and where the container is (data fork or resource) with its offset and length. */
+enum { kIsLib = 0, kIsApp = 1, kIsDropIn = 2, kIsStub = 3 };          /* usage */
+enum { kOnDiskFlat = 1, kOnDiskSegmented = 2, kInMem = 3 };           /* where */
+typedef struct {
+    CFragArchitecture arch; UInt32 updateLevel, currentVersion, oldDefVersion;
+    UInt8 usage, where; UInt32 offset, length;                          /* length 0: to the end of the fork */
+    char name[64];                                                      /* NUL-terminated */
+} CFragMember;
+SInt32 CFM_CountCfrgMembers(const void* cfrg, UInt32 size);               /* -1 if the resource is malformed */
+OSErr  CFM_GetCfrgMember(const void* cfrg, UInt32 size, SInt32 index, CFragMember* out);
+OSErr  CFM_FindCfrgMember(const void* cfrg, UInt32 size, CFragArchitecture arch, CFragMember* out);   /* first member of that architecture */
 
 /* the toolkit's own libraries: a name and a table of exported symbols (addresses in this system) */
 typedef struct { const char* name; void* addr; CFragSymbolClass symClass; } CFMSymbol;

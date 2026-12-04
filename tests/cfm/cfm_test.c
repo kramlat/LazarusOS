@@ -54,6 +54,26 @@ int main(int argc, char** argv) {
     memcpy(bad, buf, n); bad[96 + 16 + 32 + 3] = 1;                     /* loader: relocation section count = 1 */
     CHECK(GetMemFragment(bad, (UInt32)n, "bad", 0, &x, NULL, msg) == cfragFragmentUsageErr);
 
+    /* a 'cfrg' resource with a 'pwpc' member and an 'LO64' one */
+    {
+        uint8_t r[256]; memset(r, 0, sizeof r);
+        r[11] = 1; r[29] = 2;                                           /* version 1, two members */
+        uint32_t off = 30;
+        const char* names[2] = { "PowerPC", "Lazarus" }; uint32_t archs[2] = { kPowerPCCFragArch, kLO64CFragArch };
+        for (int i = 0; i < 2; i++) {
+            uint8_t* m = r + off; uint32_t nl = (uint32_t)strlen(names[i]); uint32_t sz = (42 + 1 + nl + 3) & ~3u;
+            m[0] = archs[i] >> 24; m[1] = archs[i] >> 16; m[2] = archs[i] >> 8; m[3] = archs[i];
+            m[7] = 1; m[22] = kIsLib; m[23] = kOnDiskFlat; m[26] = 0x10 * (i + 1); m[31] = 0x40;   /* offset 0x1000 / 0x2000, length 0x40 */
+            m[40] = sz >> 8; m[41] = sz; m[42] = (uint8_t)nl; memcpy(m + 43, names[i], nl);
+            off += sz;
+        }
+        CHECK(CFM_CountCfrgMembers(r, off) == 2);
+        CFragMember m;
+        CHECK(CFM_FindCfrgMember(r, off, kLO64CFragArch, &m) == 0 && strcmp(m.name, "Lazarus") == 0 && m.offset == 0x2000 && m.length == 0x40 && m.where == kOnDiskFlat);
+        CHECK(CFM_FindCfrgMember(r, off, kMotorola68KCFragArch, &m) == cfragArchitectureErr);
+        CHECK(CFM_CountCfrgMembers(r, off - 4) == -1);                  /* truncated */
+    }
+
     printf(fails ? "%d FAILED\n" : "cfm: all checks passed\n", fails);
     return fails != 0;
 }

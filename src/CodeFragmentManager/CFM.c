@@ -273,3 +273,52 @@ OSErr CFM_GetImportedLibrary(CFragConnectionID connID, SInt32 index, char* name,
     if (resolved) *resolved = c->libResolved[index];
     return 0;
 }
+
+/* ---- the 'cfrg' resource -------------------------------------------------------------- */
+
+#define CFRG_HEADER 30      /* seven reserved/version longs (28 bytes) and the member count (u16) */
+#define CFRG_MEMBER 42      /* the fixed part of a member; the Pascal name follows, the whole padded to 4 */
+
+static const uint8_t* CfrgMember(const uint8_t* d, uint32_t size, int32_t index, uint32_t* memberSize) {
+    if (!d || size < CFRG_HEADER || be32(d + 8) != 1) return NULL;        /* version 1 */
+    uint32_t count = be16(d + 28), off = CFRG_HEADER;
+    if (index < 0 || (uint32_t)index >= count) return NULL;
+    for (int32_t i = 0;; i++) {
+        if (off + CFRG_MEMBER > size) return NULL;
+        uint32_t msize = be16(d + off + 40);
+        if (msize < CFRG_MEMBER + 1 || off + msize > size) return NULL;
+        if (i == index) { *memberSize = msize; return d + off; }
+        off += msize;
+    }
+}
+
+SInt32 CFM_CountCfrgMembers(const void* cfrg, UInt32 size) {
+    const uint8_t* d = (const uint8_t*)cfrg;
+    if (!d || size < CFRG_HEADER || be32(d + 8) != 1) return -1;
+    uint32_t count = be16(d + 28);
+    if (count == 0) return 0;
+    uint32_t msize; return CfrgMember(d, size, (int32_t)count - 1, &msize) ? (SInt32)count : -1;   /* all members must fit */
+}
+
+OSErr CFM_GetCfrgMember(const void* cfrg, UInt32 size, SInt32 index, CFragMember* out) {
+    uint32_t msize;
+    const uint8_t* m = CfrgMember((const uint8_t*)cfrg, size, index, &msize);
+    if (!m || !out) return cfragFragmentCorruptErr;
+    out->arch = be32(m); out->updateLevel = m[7]; out->currentVersion = be32(m + 8); out->oldDefVersion = be32(m + 12);
+    out->usage = m[22]; out->where = m[23]; out->offset = be32(m + 24); out->length = be32(m + 28);
+    uint32_t n = m[CFRG_MEMBER];
+    if (CFRG_MEMBER + 1 + n > msize) return cfragFragmentCorruptErr;
+    if (n > 63) n = 63;
+    memcpy(out->name, m + CFRG_MEMBER + 1, n); out->name[n] = 0;
+    return 0;
+}
+
+OSErr CFM_FindCfrgMember(const void* cfrg, UInt32 size, CFragArchitecture arch, CFragMember* out) {
+    SInt32 n = CFM_CountCfrgMembers(cfrg, size);
+    if (n < 0) return cfragFragmentCorruptErr;
+    for (SInt32 i = 0; i < n; i++) {
+        CFragMember m;
+        if (CFM_GetCfrgMember(cfrg, size, i, &m) == 0 && m.arch == arch) { if (out) *out = m; return 0; }
+    }
+    return cfragArchitectureErr;
+}
