@@ -525,7 +525,6 @@ C_SOURCES = \
     $(C_SOURCES_FINDER) \
     $(C_SOURCES_QUICKDRAW) \
     $(C_SOURCES_OSUTILS) \
-    $(C_SOURCES_SOUND) \
     $(C_SOURCES_MENU) \
     $(C_SOURCES_ICONS) \
     $(C_SOURCES_FONT) \
@@ -568,7 +567,10 @@ ifneq ($(PLATFORM),x86_64)
     C_SOURCES += $(C_SOURCES_MEMORY)
     C_SOURCES += $(C_SOURCES_TIME_MANAGER)   # on x86_64 the Time Manager is in the ROM
 endif
-C_SOURCES += $(C_SOURCES_COLORMANAGER)
+# On x86_64 the Color Manager and Sound Manager are in the Toolbox ROM.
+ifneq ($(PLATFORM),x86_64)
+    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND)
+endif
 
 C_SOURCES_INTEGRATION = \
     src/Integration/IntegrationTests.c
@@ -1187,6 +1189,7 @@ build-configurations:
 # (The kernel keeps its own copy for simple_resource_manager.c.)
 ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
               $(C_SOURCES_TIME_MANAGER) $(C_SOURCES_EXTENSIONS) \
+              $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom

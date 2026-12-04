@@ -20,6 +20,10 @@ extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNu
 extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
 extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
 extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
+extern void RGBForeColor(const RGBColor* color);
+extern void RGBBackColor(const RGBColor* color);
+extern uint8_t hal_inb(uint16_t port);
+extern void hal_outb(uint16_t port, uint8_t value);
 
 static const ToolboxROM *g_rom;
 
@@ -39,6 +43,8 @@ static const RomHost g_host = {
     .LMSetApplZone = LMSetApplZone, .LMSetMemTop = LMSetMemTop, .LMSetSysZone = LMSetSysZone,
     .FSClose = FSClose, .FSOpenRF = FSOpenRF, .FSRead = FSRead, .FSSetFPos = FSSetFPos,
     .RegisterControlType = RegisterControlType,
+    .RGBForeColor = RGBForeColor, .RGBBackColor = RGBBackColor,
+    .hal_inb = hal_inb, .hal_outb = hal_outb,
 };
 
 /* Called first thing from boot_main, before anything can allocate. */

@@ -32,6 +32,9 @@
 #include "ExtensionManager/DRVRLoader.h"
 #include "ExtensionManager/FKEYLoader.h"
 #include "ControlManager/ControlManager.h"
+#include "ColorManager.h"
+#include "SoundManager/SoundManager.h"
+#include "SoundManager/SoundEffects.h"
 
 /* Declared only in ResourceManager.h, whose other prototypes disagree with
  * ResourceMgr.h; restated here so the ROM table sees them. */
@@ -67,6 +70,12 @@ typedef struct RomHost {
     OSErr  (*FSSetFPos)(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
     /* Control Manager: extensions register control definitions with it. */
     void   (*RegisterControlType)(SInt16 procID, ControlDefProcPtr defProc);
+    /* QuickDraw: the Color Manager sets the port's colours through these. */
+    void   (*RGBForeColor)(const RGBColor* color);
+    void   (*RGBBackColor)(const RGBColor* color);
+    /* Hardware: port I/O for the sound drivers. */
+    uint8_t (*hal_inb)(uint16_t port);
+    void    (*hal_outb)(uint16_t port, uint8_t value);
 } RomHost;
 
 /* X(return type, name, (parameters), (arguments)) */
@@ -146,7 +155,18 @@ typedef struct RomHost {
     X(OSErr,  DRVRLoader_Initialize,             (void),                     ()) \
     X(SInt16, DRVRLoader_LoadAllDrivers,         (void),                     ()) \
     X(OSErr,  FKEYLoader_Initialize,             (void),                     ()) \
-    X(SInt16, FKEYLoader_LoadAllFKEYs,           (void),                     ())
+    X(SInt16, FKEYLoader_LoadAllFKEYs,           (void),                     ()) \
+    /* Color Manager */ \
+    X(OSErr,  ColorManager_Init,          (void),                            ()) \
+    X(Boolean, ColorManager_IsAvailable,  (void),                            ()) \
+    X(void,   ColorManager_SetBackground, (const RGBColor* color),           (color)) \
+    X(void,   ColorManager_CommitQuickDraw, (void),                          ()) \
+    /* Sound Manager */ \
+    X(OSErr,  SoundManagerInit,           (void),                            ()) \
+    X(OSErr,  SoundEffects_Play,          (SoundEffectId effect),            (effect)) \
+    X(OSErr,  SoundManager_PlayPCM,       (const uint8_t* data, uint32_t sizeBytes, uint32_t sampleRate, uint8_t channels, uint8_t bitsPerSample), (data, sizeBytes, sampleRate, channels, bitsPerSample)) \
+    X(void,   StartupChime,               (void),                            ()) \
+    X(void,   SysBeep,                    (short duration),                  (duration))
 
 typedef struct ToolboxROM {
     uint32_t magic;
