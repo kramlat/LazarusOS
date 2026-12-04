@@ -314,15 +314,19 @@ C_SOURCES_ICONS = \
     src/Finder/Icon/icon_label.c \
     src/trash_icons.c \
     src/color_icons.c \
-    src/Resources/Icons/hd_icon.c \
-    src/chicago_font_data.c
+    src/Resources/Icons/hd_icon.c
 
 C_SOURCES_FONT = \
     src/FontManager/FontManagerCore.c \
     src/FontManager/FontResourceLoader.c \
     src/FontManager/FontStyleSynthesis.c \
     src/FontManager/FontScaling.c \
-    src/test_fontmgr.c
+    src/test_fontmgr.c \
+    src/chicago_font_data.c \
+    src/chicago_font_extended_data.c \
+    src/chicago_accents_data.c \
+    src/TextEncoding/CJKEncoding.c \
+    src/FontManager/CJKFont.c
 
 C_SOURCES_PATTERN = \
     src/PatternMgr/pattern_manager.c \
@@ -359,11 +363,7 @@ C_SOURCES_CONTROL_MANAGER = \
     src/control_stubs.c
 
 C_SOURCES_LOCALE = \
-    src/LocaleManager/LocaleManager.c \
-    src/chicago_font_extended_data.c \
-    src/chicago_accents_data.c \
-    src/TextEncoding/CJKEncoding.c \
-    src/FontManager/CJKFont.c
+    src/LocaleManager/LocaleManager.c
 
 C_SOURCES_FS = \
     src/FS/hfs_diskio.c \
@@ -526,7 +526,6 @@ C_SOURCES = \
     $(C_SOURCES_OSUTILS) \
     $(C_SOURCES_MENU) \
     $(C_SOURCES_ICONS) \
-    $(C_SOURCES_FONT) \
     $(C_SOURCES_RESOURCES) \
     $(C_SOURCES_CONTROL_PANELS) \
     $(C_SOURCES_CONTROL_MANAGER) \
@@ -567,7 +566,7 @@ ifneq ($(PLATFORM),x86_64)
 endif
 # On x86_64 the Color Manager and Sound Manager are in the Toolbox ROM.
 ifneq ($(PLATFORM),x86_64)
-    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) $(C_SOURCES_QUICKDRAW)
+    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT)
 endif
 
 C_SOURCES_INTEGRATION = \
@@ -1188,7 +1187,7 @@ build-configurations:
 ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
               $(C_SOURCES_TIME_MANAGER) $(C_SOURCES_EXTENSIONS) \
               $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) \
-              $(C_SOURCES_QUICKDRAW) \
+              $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
@@ -1204,8 +1203,8 @@ build/toolbox.rom.elf: $(ROM_OBJECTS) rom/linker.ld
 
 # QuickDraw is large and shares data with the kernel, so it is not called through the
 # function table: the kernel links against the ROM's own symbols (the ROM sits at a
-# fixed address, as a classic ROM did). Only QuickDraw's and `qd` are exported.
-ROM_QD_OBJECTS = $(patsubst %.c,build/rom/%.o,$(C_SOURCES_QUICKDRAW))
+# fixed address, as a classic ROM did). QuickDraw's, the Font Manager's and `qd` are exported.
+ROM_QD_OBJECTS = $(patsubst %.c,build/rom/%.o,$(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT))
 
 build/rom_exports.txt: $(ROM_QD_OBJECTS) build/rom/rom/rom_main.o
 	@nm -g --defined-only $(ROM_QD_OBJECTS) | awk 'NF==3 && $$2 ~ /[TDBRVWC]/ {print $$3}' > $@

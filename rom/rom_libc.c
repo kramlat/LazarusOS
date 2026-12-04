@@ -58,3 +58,10 @@ int memcmp(const void *a, const void *b, size_t n) {
     for (; n; n--, x++, y++) if (*x != *y) return (int)*x - (int)*y;
     return 0;
 }
+
+/* C string to Pascal string (length byte first), truncated at 255. */
+void c2pstrcpy(unsigned char *pstr, const char *cstr) {
+    size_t n = 0;
+    while (cstr[n] && n < 255) { pstr[n + 1] = (unsigned char)cstr[n]; n++; }
+    pstr[0] = (unsigned char)n;
+}

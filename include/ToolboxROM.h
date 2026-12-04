@@ -77,10 +77,6 @@ typedef struct RomHost {
     void    (*hal_outb)(uint16_t port, uint8_t value);
     /* What QuickDraw (now in the ROM) needs from the kernel. */
     uint32_t (*pack_color)(uint8_t r, uint8_t g, uint8_t b);
-    void    (*DrawText)(const void* textBuf, short firstByte, short byteCount);   /* Font Manager */
-    void    (*TextFace)(Style face);
-    void    (*TextFont)(short font);
-    void    (*TextSize)(short size);
     void    (*GetMouse)(Point* mouseLoc);                                          /* Event Manager */
     void    (*InvalidateCursor)(void);                                             /* cursor repaint */
     void    (*InvalRect)(const Rect* r);                                           /* Window Manager */

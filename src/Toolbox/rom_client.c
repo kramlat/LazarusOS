@@ -23,10 +23,6 @@ extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
 extern uint8_t hal_inb(uint16_t port);
 extern void hal_outb(uint16_t port, uint8_t value);
 extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
-extern void DrawText(const void* textBuf, short firstByte, short byteCount);
-extern void TextFace(Style face);
-extern void TextFont(short font);
-extern void TextSize(short size);
 extern void GetMouse(Point* mouseLoc);
 extern void InvalidateCursor(void);
 extern void InvalRect(const Rect* r);
@@ -56,7 +52,6 @@ static const RomHost g_host = {
     .hal_inb = hal_inb, .hal_outb = hal_outb,
     .pack_color = pack_color,
     .vsnprintf = vsnprintf,
-    .DrawText = DrawText, .TextFace = TextFace, .TextFont = TextFont, .TextSize = TextSize,
     .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .InvalRect = InvalRect, .IsMenuTrackingNew = IsMenuTrackingNew,
     .atan2 = atan2, .cos = cos, .sin = sin,
 };

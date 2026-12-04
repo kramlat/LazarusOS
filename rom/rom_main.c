@@ -48,10 +48,6 @@ void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc) { g_host->Reg
 uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b) { return g_host->pack_color(r, g, b); }
 
 /* Kernel services QuickDraw reaches for. */
-void DrawText(const void* t, short first, short count) { g_host->DrawText(t, first, count); }
-void TextFace(Style f)                  { g_host->TextFace(f); }
-void TextFont(short f)                  { g_host->TextFont(f); }
-void TextSize(short s)                  { g_host->TextSize(s); }
 void GetMouse(Point* p)                 { g_host->GetMouse(p); }
 void InvalidateCursor(void)             { g_host->InvalidateCursor(); }
 void InvalRect(const Rect* r)           { g_host->InvalRect(r); }
