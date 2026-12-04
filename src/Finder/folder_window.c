@@ -1215,6 +1215,7 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
         { { 'cdev', 'APPC', 0, 0 },  "Control Panels", "a control panel, and control panels" },
         { { 'FFIL', 0, 0, 0 },       "Fonts",          "a font suitcase, and font suitcases" },
         { { 'LWFN', 'tfil', 0, 0 },  "Fonts",          "a font, and fonts" },
+        { { 'sdev', 0, 0, 0 },       "Control Strip Modules", "a Control Strip module, and Control Strip modules" },
     };
     enum { kNumPlacements = sizeof kPlacements / sizeof kPlacements[0] };
     DirID placeDir[kNumPlacements] = {0}; Boolean asked[kNumPlacements] = {false}, accepted[kNumPlacements] = {false};
@@ -1253,7 +1254,10 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
             if (!VFS_GenerateUniqueName(state->vref, dest, it->name, unique)) continue;
             newName = unique;
         }
-        if (VFS_Move(state->vref, state->currentDir, it->fileID, dest, newName)) moved++;
+        if (VFS_Move(state->vref, state->currentDir, it->fileID, dest, newName)) {
+            moved++;
+            if (it->type == 'sdev') { extern void ControlStrip_ModuleDropped(const char*); ControlStrip_ModuleDropped(newName ? newName : it->name); }   /* load it now */
+        }
     }
     return moved;
 }
