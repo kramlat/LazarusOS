@@ -1207,31 +1207,46 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
     Boolean dragSelected = state->items[draggedIndex].selected;
     int moved = 0;
 
-    /* Control panels (cdev, or APPC) dropped on the System Folder belong in its Control Panels folder:
-     * ask, once for the whole drop, whether to put them there. Cancel leaves them where they were. */
-    DirID controlPanelsDir = 0; Boolean askedCP = false, putInCP = false;
-    if (FW_IsSystemFolderDir(state->vref, targetDir)) {
-        CatEntry cp;
-        if (VFS_Lookup(state->vref, targetDir, "Control Panels", &cp) && cp.kind == kNodeDir) controlPanelsDir = (DirID)cp.id;
+    /* Things with a proper home dropped on the System Folder: control panels belong in Control Panels,
+     * fonts and font suitcases in Fonts. Ask, once per kind for the whole drop, whether to put them
+     * there for the user. Cancel leaves them where they were. */
+    typedef struct { uint32_t types[4]; const char* folder; const char* what; } Placement;
+    static const Placement kPlacements[] = {
+        { { 'cdev', 'APPC', 0, 0 },  "Control Panels", "a control panel, and control panels" },
+        { { 'FFIL', 0, 0, 0 },       "Fonts",          "a font suitcase, and font suitcases" },
+        { { 'LWFN', 'tfil', 0, 0 },  "Fonts",          "a font, and fonts" },
+    };
+    enum { kNumPlacements = sizeof kPlacements / sizeof kPlacements[0] };
+    DirID placeDir[kNumPlacements] = {0}; Boolean asked[kNumPlacements] = {false}, accepted[kNumPlacements] = {false};
+    Boolean toSystemFolder = FW_IsSystemFolderDir(state->vref, targetDir);
+    if (toSystemFolder) {
+        for (int k = 0; k < kNumPlacements; k++) {
+            CatEntry f;
+            if (VFS_Lookup(state->vref, targetDir, kPlacements[k].folder, &f) && f.kind == kNodeDir) placeDir[k] = (DirID)f.id;
+        }
     }
 
     for (short i = 0; i < state->itemCount; i++) {
         FolderItem* it = &state->items[i];
         if (!(i == draggedIndex || (dragSelected && it->selected))) continue;
         DirID dest = targetDir;
-        if (controlPanelsDir && (it->type == 'cdev' || it->type == 'APPC')) {
-            if (!askedCP) {
-                askedCP = true;
-                char msg[200];
-                snprintf(msg, sizeof msg, "\"%s\" is a control panel, and control panels belong in the Control Panels folder. "
-                                          "Would you like me to put it there for you?", it->name);
-                putInCP = Finder_Confirm(msg, "OK", "Cancel");
+        if (toSystemFolder) {
+            for (int k = 0; k < kNumPlacements; k++) {
+                Boolean mine = false;
+                for (int t = 0; t < 4 && kPlacements[k].types[t]; t++) if (it->type == kPlacements[k].types[t]) mine = true;
+                if (!mine || !placeDir[k]) continue;
+                if (!asked[k]) {
+                    asked[k] = true;
+                    char msg[240];
+                    snprintf(msg, sizeof msg, "\"%s\" is %s belong in the %s folder. Would you like me to put it there for you?",
+                             it->name, kPlacements[k].what, kPlacements[k].folder);
+                    accepted[k] = Finder_Confirm(msg, "OK", "Cancel");
+                }
+                if (accepted[k]) dest = placeDir[k]; else dest = 0;   /* Cancel: leave it where it was */
+                break;
             }
-            if (!putInCP) continue;
-            dest = controlPanelsDir;
+            if (!dest) continue;
         }
-
-        if (it->isFolder && FW_DirIsInside(state->vref, dest, it->fileID)) continue;   /* into itself */
         char unique[64]; const char* newName = NULL;
         CatEntry clash;
         if (VFS_Lookup(state->vref, dest, it->name, &clash)) {
