@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="68" height="64" viewBox="0 0 68 64">
+  <!-- LazarusOS font file (type 'tfil'): a document with a folded corner, a dark shadow
+       behind it, a purple "A" outlined in blue, and "tfil" beneath. -->
+  <polygon points="42,10 57,10 67,22 57,60 50,60" fill="#3A3A3A"/>
+  <path d="M3 2 H38 L52 14 V60 H3 Z" fill="#F2F2F2" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M38 2 V14 H52 Z" fill="#C8C8C8" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M15 40 L27.5 11 L40 40 M20 31 H35" fill="none" stroke="#1B1B7A" stroke-width="8" stroke-linejoin="miter"/>
+  <path d="M15 40 L27.5 11 L40 40 M20 31 H35" fill="none" stroke="#A020C0" stroke-width="3.6" stroke-linejoin="miter"/>
+  <g fill="none" stroke="#1A1A1A" stroke-width="2.2">
+    <path d="M10 46 V56 M8 49.5 H13"/>
+    <path d="M18 56 V48 Q18 45.5 21 45.5 M16 49.5 H21"/>
+    <path d="M26 49.5 V56 M26 46 V46.2"/>
+    <path d="M32 45 V56 H34"/>
+  </g>
+</svg>

@@ -193,7 +193,9 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     }
 
     if (fk->isFolder) {
-        out->fam = fk->isSystemFolder ? IconSys_SystemFolder() : IconSys_DefaultFolder();
+        out->fam = fk->isSystemFolder ? IconSys_SystemFolder()
+                 : fk->isFontsFolder  ? IconSys_FontsFolder()
+                 : fk->isAppleMenuFolder ? IconSys_AppleMenuFolder() : IconSys_DefaultFolder();
         out->selected = false;
         return true;
     }
@@ -202,6 +204,16 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
      * creator lookup, which maps creator 'MACS' to the Finder's icon. */
     if (fk->type == 'FNDR' || fk->type == 'GBLY') {   /* the Finder's file types */
         out->fam = IconSys_Finder();
+        out->selected = false;
+        return true;
+    }
+    if (fk->type == 'LWFN') {   /* PostScript (LaserWriter) font file */
+        out->fam = IconSys_FontLwfn();
+        out->selected = false;
+        return true;
+    }
+    if (fk->type == 'tfil') {   /* a font inside a suitcase */
+        out->fam = IconSys_FontFile();
         out->selected = false;
         return true;
     }

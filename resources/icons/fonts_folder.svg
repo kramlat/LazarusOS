@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="517" height="462" viewBox="-16 -16 517 462">
+  <!-- The Fonts folder: the folder icon with "ABC" on its face (outline widths use the
+       token 2 so scripts/gen_folder_icon.sh can scale them per icon size). -->
+  <path d="M30 4 H192 Q205 4 215 14 L262 60 Q270 66 282 66 H440 Q480 68 482 110 V110 H4 V40 Q4 4 30 4 Z"
+        fill="#00B0D6" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M4 110 H482 V395 Q482 418 458 418 H28 Q4 418 4 395 Z"
+        fill="#66E3FF" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <g fill="none" stroke="#383838" stroke-width="40" stroke-linejoin="miter">
+    <path d="M60 385 L125 190 L190 385 M82 325 H168"/>
+    <path d="M222 190 V385 M222 190 H268 Q312 190 312 238 Q312 285 268 285 H222 M268 285 Q324 285 324 335 Q324 385 272 385 H222"/>
+    <path d="M452 238 Q437 190 397 190 Q352 190 352 288 Q352 385 397 385 Q437 385 452 335"/>
+  </g>
+</svg>

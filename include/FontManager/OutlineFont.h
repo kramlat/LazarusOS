@@ -16,6 +16,9 @@ short OF_FamilyCount(void);
 const OutlineFamilyInfo* OF_FamilyAt(short index);
 int OF_IsOutlineFont(short fontID);
 
+/* Bit n set when the family has a real file for style n (0 regular, 1 bold, 2 italic, 3 bold italic). */
+unsigned OF_StyleMask(short fontID);
+
 /* Selects font/size/face for the calls below. Returns 0 if fontID is not an outline font. */
 int OF_Select(short fontID, short size, short face);
 

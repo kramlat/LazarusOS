@@ -687,6 +687,34 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
         return;
     }
 
+    /* A font suitcase's window: one virtual 'tfil' item per style the family holds */
+    if (((uint32_t)dirID & 0xFF000000u) == 0x40000000u) {
+        extern int FontSuitcase_ListStyles(short fontID, void* out, int max);
+        struct { char name[40]; unsigned styleMask; } entries[4];
+        int n = FontSuitcase_ListStyles((short)((uint32_t)dirID & 0xFFFFu), entries, 4);
+        state->itemCount = n;
+        state->items = n ? FW_AllocItems(n) : NULL;
+        if (!state->items) { state->itemCount = 0; return; }
+        for (int i = 0; i < n; i++) {
+            FolderItem* it = &state->items[i];
+            memset(it, 0, sizeof *it);
+            strncpy(it->name, entries[i].name, sizeof it->name - 1);
+            it->isFolder = false;
+            it->fileID = (FileID)(0x40000000u + (unsigned)i);
+            it->parentID = dirID;
+            it->type = 'tfil';
+            it->creator = 'DMOV';
+        }
+        state->scrollX = state->scrollY = 0;
+        for (int i = 0; i < state->itemCount; i++) {
+            Point p_ = FW_GridPosition(w, (short)i);
+            state->items[i].position.h = p_.h;
+            state->items[i].position.v = p_.v;
+        }
+        FW_DeselectAll(state);
+        return;
+    }
+
     /* Handle Applications folder with virtual apps */
     if (dirID == 18) {
         state->itemCount = 3;  /* SimpleText, TextEdit, MacPaint */
@@ -2244,6 +2272,8 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.creator = state->items[i].creator;
                 fk.isFolder = state->items[i].isFolder;
                 fk.isSystemFolder = FW_IsSystemFolder(&state->items[i]);
+                fk.isAppleMenuFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Apple Menu Items") == 0;
+                fk.isFontsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Fonts") == 0;
                 fk.isVolume = false;
                 fk.isTrash = false;
                 fk.isTrashFull = false;
@@ -2969,9 +2999,21 @@ static void FolderWindow_OpenFileNamed(FolderWindowState* state,
         SimpleText_OpenFile(fullPath);
         FINDER_LOG_DEBUG("FW: Opened file '%s' in SimpleText\n", name);
     } else if (itemType == 'FFIL') {
-        /* Font suitcase: show the family it holds */
+        /* Font suitcase: a container. It opens as a window of the fonts inside. */
+        extern bool FontSuitcase_FontID(const char* familyName, short* fontID);
+        extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title);
+        short fontID;
+        if (FontSuitcase_FontID(name, &fontID)) {
+            Str255 pTitle;
+            size_t len = strlen(name); if (len > 255) len = 255;
+            pTitle[0] = (unsigned char)len; memcpy(&pTitle[1], name, len);
+            WindowPtr sw = FolderWindow_OpenFolder(state->vref, (DirID)(0x40000000u + (uint16_t)fontID), pTitle);
+            if (sw) PostEvent(updateEvt, (UInt32)(uintptr_t)sw);
+        }
+    } else if (itemType == 'tfil') {
+        /* One font inside a suitcase: show it */
         extern bool FontSuitcase_Open(const char* familyName);
-        if (!FontSuitcase_Open(name)) FINDER_LOG_DEBUG("FW: no font family named '%s'\n", name);
+        FontSuitcase_Open(name);
     } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
         /* APPC / cdev: a control panel, opened as one rather than launched */
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);

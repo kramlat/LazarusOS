@@ -6,6 +6,10 @@
 /* Get default icon families */
 const IconFamily* IconSys_DefaultFolder(void);
 const IconFamily* IconSys_SystemFolder(void);
+const IconFamily* IconSys_FontsFolder(void);    /* the Fonts folder: ABC on a folder */
+const IconFamily* IconSys_FontLwfn(void);       /* a PostScript font file: type 'LWFN' */
+const IconFamily* IconSys_AppleMenuFolder(void); /* the Apple Menu Items folder: sun on a menu panel */
+const IconFamily* IconSys_FontFile(void);       /* one font inside a suitcase: type 'tfil' */
 const IconFamily* IconSys_FontSuitcase(void);   /* a font suitcase: type 'FFIL' */
 const IconFamily* IconSys_Finder(void);       /* the Finder application: a flat monitor */
 const IconFamily* IconSys_SystemFile(void);   /* the System file: a suitcase with the sun */

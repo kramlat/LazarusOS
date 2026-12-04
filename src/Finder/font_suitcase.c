@@ -12,7 +12,7 @@ extern QDGlobals qd;
 extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 #define MAX_SUITCASES 4
-typedef struct { WindowPtr window; short fontID; char name[40]; } Suitcase;
+typedef struct { WindowPtr window; short fontID; short face; char name[40]; } Suitcase;
 static Suitcase g_cases[MAX_SUITCASES];
 
 static const short kSizes[] = { 9, 12, 14, 18, 24 };
@@ -20,13 +20,53 @@ static const short kSizes[] = { 9, 12, 14, 18, 24 };
 static const char kSample[] = "Aa Bb Cc  The quick brown fox 0123 \xC3\xA9\xCE\xA9\xE6\x97\xA5";
 
 /* Family name -> classic font ID. "System" is the bitmap font, ID 0. */
-static int lookup(const char* name, short* id) {
+static int lookup_family(const char* name, short* id) {
     if (strcmp(name, "System") == 0) { *id = 0; return 1; }
     for (short i = 0; i < OF_FamilyCount(); i++) {
         const OutlineFamilyInfo* f = OF_FamilyAt(i);
         if (strcmp(f->name, name) == 0) { *id = f->id; return 1; }
     }
     return 0;
+}
+
+bool FontSuitcase_FontID(const char* familyName, short* fontID) { return familyName && lookup_family(familyName, fontID); }
+
+static const struct { const char* suffix; short face; } kStyleSuffix[] = {
+    { " Bold Italic", 3 }, { " Bold", 1 }, { " Italic", 2 },
+};
+
+/* "Liberation Mono Bold" -> family id + face. Plain family names give face 0. */
+static int lookup(const char* name, short* id, short* face) {
+    *face = 0;
+    if (lookup_family(name, id)) return 1;
+    size_t n = strlen(name);
+    for (unsigned i = 0; i < sizeof kStyleSuffix / sizeof kStyleSuffix[0]; i++) {
+        size_t sl = strlen(kStyleSuffix[i].suffix);
+        if (n > sl && strcmp(name + n - sl, kStyleSuffix[i].suffix) == 0) {
+            char base[40];
+            size_t bl = n - sl; if (bl >= sizeof base) bl = sizeof base - 1;
+            memcpy(base, name, bl); base[bl] = 0;
+            if (lookup_family(base, id)) { *face = kStyleSuffix[i].face; return 1; }
+        }
+    }
+    return 0;
+}
+
+int FontSuitcase_ListStyles(short fontID, FontSuitcaseEntry* out, int max) {
+    const char* family = NULL;
+    if (fontID == 0) family = "System";
+    else for (short i = 0; i < OF_FamilyCount(); i++) { const OutlineFamilyInfo* f = OF_FamilyAt(i); if (f->id == fontID) { family = f->name; break; } }
+    if (!family || max < 1) return 0;
+    unsigned have = fontID == 0 ? 1u : OF_StyleMask(fontID);
+    static const char* kSuffix[4] = { "", " Bold", " Italic", " Bold Italic" };
+    int n = 0;
+    for (int st = 0; st < 4 && n < max; st++) {
+        if (!(have & (1u << st))) continue;
+        snprintf(out[n].name, sizeof out[n].name, "%s%s", family, kSuffix[st]);
+        out[n].styleMask = (unsigned)st;
+        n++;
+    }
+    return n;
 }
 
 static Suitcase* find_window(WindowPtr w) {
@@ -47,7 +87,7 @@ static void draw(Suitcase* sc) {
     for (short i = 0; i < kSizeCount; i++) {
         short sz = size_for(sc->fontID, kSizes[i]);
         if (sc->fontID == 0 && i > 0) break;           /* the bitmap font has one size */
-        TextFont(sc->fontID); TextSize(sz);
+        TextFont(sc->fontID); TextSize(sz); TextFace(sc->face);
         FMetricRec m; GetFontMetrics(&m);
         y += (short)(m.ascent + 4);
         MoveTo(10, y); DrawTextUTF8(kSample, (short)strlen(kSample));
@@ -61,10 +101,10 @@ static void draw(Suitcase* sc) {
 }
 
 bool FontSuitcase_Open(const char* familyName) {
-    short id;
-    if (!familyName || !lookup(familyName, &id)) return false;
+    short id, face;
+    if (!familyName || !lookup(familyName, &id, &face)) return false;
     for (int i = 0; i < MAX_SUITCASES; i++) {
-        if (g_cases[i].window && g_cases[i].fontID == id) { SelectWindow(g_cases[i].window); return true; }
+        if (g_cases[i].window && g_cases[i].fontID == id && g_cases[i].face == face) { SelectWindow(g_cases[i].window); return true; }
     }
     Suitcase* sc = NULL;
     for (int i = 0; i < MAX_SUITCASES; i++) if (!g_cases[i].window) { sc = &g_cases[i]; break; }
@@ -78,12 +118,12 @@ bool FontSuitcase_Open(const char* familyName) {
     Rect bounds;
     short n = (short)(sc - g_cases);
     bounds.top = (short)(70 + n * 24); bounds.left = (short)(90 + n * 24);
-    bounds.bottom = (short)(bounds.top + height); bounds.right = (short)(bounds.left + 440);
+    bounds.bottom = (short)(bounds.top + height); bounds.right = (short)(bounds.left + 600);
     static Str255 title;
     c2pstrcpy(title, familyName);
     WindowPtr w = NewWindow(NULL, &bounds, title, true, documentProc, (WindowPtr)-1L, true, 0);
     if (!w) return true;
-    sc->window = w; sc->fontID = id;
+    sc->window = w; sc->fontID = id; sc->face = face;
     strncpy(sc->name, familyName, sizeof sc->name - 1); sc->name[sizeof sc->name - 1] = 0;
     GrafPtr keep; GetPort(&keep);
     SetPort((GrafPtr)w);

@@ -41,6 +41,8 @@ typedef struct {
     uint16_t flags;     /* custom icon, folder, volume, etc. */
     bool     isFolder;
     bool     isSystemFolder;  /* the volume's System Folder: sun-on-folder icon */
+    bool     isAppleMenuFolder; /* a folder named Apple Menu Items */
+    bool     isFontsFolder;   /* a folder named Fonts: folder with ABC on it */
     bool     isVolume;
     bool     isTrash;
     bool     isTrashFull;

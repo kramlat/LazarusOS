@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="517" height="462" viewBox="-16 -16 517 462">
+  <!-- The Apple Menu Items folder: the folder icon carrying a menu panel (purple highlight, grey
+       shadow) with the LazarusOS sun. Outline widths use the token 2 for per-size scaling. -->
+  <path d="M30 4 H192 Q205 4 215 14 L262 60 Q270 66 282 66 H440 Q480 68 482 110 V110 H4 V40 Q4 4 30 4 Z"
+        fill="#00B0D6" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M4 110 H482 V395 Q482 418 458 418 H28 Q4 418 4 395 Z"
+        fill="#66E3FF" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="328" y="160" width="84" height="160" fill="#878787"/>
+  <rect x="328" y="302" width="84" height="18" fill="#464646"/>
+  <rect x="66" y="160" width="262" height="160" fill="#C07AFF"/>
+  <polygon points="188.0,192.0 202.5,212.9 227.6,208.4 223.1,233.5 244.0,248.0 223.1,262.5 227.6,287.6 202.5,283.1 188.0,304.0 173.5,283.1 148.4,287.6 152.9,262.5 132.0,248.0 152.9,233.5 148.4,208.4 173.5,212.9" fill="#FFF000" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="188" cy="248" r="30" fill="#FF6A00" stroke="#000" stroke-width="6"/>
+  <rect x="157" y="236" width="28" height="20" rx="6" fill="#000"/>
+  <rect x="191" y="236" width="28" height="20" rx="6" fill="#000"/>
+  <path d="M184 242 H192" stroke="#000" stroke-width="5"/>
+  <path d="M170 262 Q188 280 206 262" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+</svg>

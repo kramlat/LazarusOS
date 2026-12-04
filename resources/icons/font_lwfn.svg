@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="68" height="64" viewBox="0 0 68 64">
+  <!-- LazarusOS PostScript font file (type 'LWFN'): the 'tfil' document with a blue "a"
+       outlined in red and "LWFN" beneath. -->
+  <polygon points="42,10 57,10 67,22 57,60 50,60" fill="#3A3A3A"/>
+  <path d="M3 2 H38 L52 14 V60 H3 Z" fill="#F2F2F2" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M38 2 V14 H52 Z" fill="#C8C8C8" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="butt">
+    <g stroke="#E0203A" stroke-width="8"><circle cx="25" cy="29" r="6.5"/><path d="M31.5 21 V40"/></g>
+    <g stroke="#3A1FE0" stroke-width="3.6"><circle cx="25" cy="29" r="6.5"/><path d="M31.5 21 V40"/></g>
+  </g>
+  <g fill="none" stroke="#1A1A1A" stroke-width="2.2">
+    <path d="M7 45 V56 H11.5"/>
+    <path d="M13.5 45 L16 56 L18.5 49 L21 56 L23.5 45"/>
+    <path d="M26 56 V45 H31 M26 50.5 H30"/>
+    <path d="M34 56 V45 L40 56 V45"/>
+  </g>
+</svg>

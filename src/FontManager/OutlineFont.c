@@ -88,6 +88,14 @@ static int of_find(short id) {
 
 int OF_IsOutlineFont(short id) { return of_find(id) >= 0; }
 
+unsigned OF_StyleMask(short id) {
+    int i = of_find(id);
+    unsigned m = 0;
+    if (i < 0) return 0;
+    for (int s = 0; s < 4; s++) if (kOFTable[i].style[s]) m |= 1u << s;
+    return m;
+}
+
 int OF_Select(short fontID, short size, short face) {
     int idx = of_find(fontID);
     if (idx < 0) return 0;
