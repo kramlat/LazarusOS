@@ -272,6 +272,23 @@ void InitResourceManager(void) {
     gResMgr.resFiles[0].refNum = 0;
     gResMgr.curResFile = 0;
 
+#ifdef TOOLBOX_ROM
+    /* The loader read the System file's resource fork from the boot volume's blessed System
+     * Folder and gave it to the ROM: that is the System resource file. */
+    {
+        extern const void *rom_boot_system_fork(uint32_t *size);
+        uint32_t forkSize = 0;
+        const void *fork = rom_boot_system_fork(&forkSize);
+        if (fork && forkSize >= sizeof(ResourceHeader)) {
+            gResMgr.resFiles[0].data = (UInt8*)(uintptr_t)fork;
+            gResMgr.resFiles[0].dataSize = forkSize;
+            gResMgr.resFiles[0].mapHandle = NULL;
+            serial_puts("[ResourceMgr] System resource file: the System file's resource fork from the boot volume\n");
+            goto parse_resources;
+        }
+    }
+#endif
+
     /* Try to open System resource file from mounted volume */
     ConstStr255Param systemName = PSTR("System");
     FileRefNum fileRef;

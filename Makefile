@@ -1264,9 +1264,9 @@ efi:
 # The disk image: a small FAT EFI partition with just the loader, and the HFS+ Volume partition
 # that holds the OS (blessed System Folder with "Lazarus Kernel" and "Toolbox ROM").
 DISK_IMG = build/disk.img
-$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) scripts/mkdisk.pl scripts/mkhfsplus.pl
+$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

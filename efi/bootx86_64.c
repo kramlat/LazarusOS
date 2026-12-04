@@ -185,6 +185,7 @@ typedef struct { uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, me
 typedef struct { uint32_t magic, version; uint64_t base, file_end, mem_end, table; } RomImageHeader;
 #define TOOLBOX_ROM_MAGIC   0x4D525A4Cu
 #define MB2_TAG_TOOLBOX_ROM 0x4C5A5201u
+#define MB2_TAG_SYSTEM_FORK 0x4C5A5202u
 
 /* ---- Multiboot2 info builder ---- */
 #define MB2_MAGIC 0x36d76289u
@@ -328,6 +329,23 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         if (HP_ReadFork(&g_vol, &re, false, 0, (void *)rh->base, want) != (int64_t)want) die("cannot read the Toolbox ROM", 0);
         say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
     }
+    /* 2c. The System file's resource fork (patterns, strings, ...): the System resource file the
+     * Toolbox's Resource Manager opens. Optional; without it the ROM uses its built-in set. */
+    uint64_t sysfork_addr = 0, sysfork_size = 0;
+    {
+        HPEntry se;
+        if (HP_LookupChild(&g_vol, blessed, "System", &se) && !se.isFolder && se.rsrcFork.logicalSize > 0) {
+            uint64_t sz = se.rsrcFork.logicalSize;
+            uint64_t a = 0xFFFFFFFFULL;
+            if ((st = BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)))
+                die("no memory for the System resource fork", st);
+            if (HP_ReadFork(&g_vol, &se, true, 0, (void *)a, sz) != (int64_t)sz) die("cannot read the System resource fork", 0);
+            sysfork_addr = a; sysfork_size = sz;
+            say("System resource fork: "); say_hex(sz); say(" bytes\n");
+        } else {
+            say("System file has no resource fork (the ROM will use its built-in resources)\n");
+        }
+    }
     uint64_t entry = eh->entry;
     say("entry "); say_hex(entry); say("\n");
 
@@ -361,6 +379,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     { const char name[] = "LazarusOS EFI"; char *t = mb2_tag(&mb, 2, 8 + sizeof name); memcpy(t + 8, name, sizeof name); }
     { const char cmd[] = ""; char *t = mb2_tag(&mb, 1, 8 + sizeof cmd); memcpy(t + 8, cmd, sizeof cmd); }
     { uint8_t *t = mb2_tag(&mb, MB2_TAG_TOOLBOX_ROM, 16); *(uint64_t *)(t + 8) = rh->base; }
+    if (sysfork_addr) { uint8_t *t = mb2_tag(&mb, MB2_TAG_SYSTEM_FORK, 24); *(uint64_t *)(t + 8) = sysfork_addr; *(uint64_t *)(t + 16) = sysfork_size; }
 
     if (fb_addr && fb_fmt < 3) {
         uint8_t *t = mb2_tag(&mb, 8, 38);

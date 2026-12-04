@@ -37,8 +37,10 @@ int main(int argc, char** argv) {
         if (!HP_LookupPath(&vol, argv[2], &e)) { printf("lookup %s failed\n", argv[2]); return 1; }
         show(&e, 0);
         if (!e.isFolder) {
-            char* buf = malloc(e.dataFork.logicalSize + 1);
-            int64_t n = HP_ReadFork(&vol, &e, false, 0, buf, e.dataFork.logicalSize);
+            bool rsrc = argc > 3 && strcmp(argv[3], "rsrc") == 0;      /* read the resource fork instead */
+            uint64_t want = rsrc ? e.rsrcFork.logicalSize : e.dataFork.logicalSize;
+            char* buf = malloc(want + 1);
+            int64_t n = HP_ReadFork(&vol, &e, rsrc, 0, buf, want);
             printf("read %lld bytes\n", (long long)n);
             if (n > 0) fwrite(buf, 1, (size_t)n, stdout);
             printf("\n");

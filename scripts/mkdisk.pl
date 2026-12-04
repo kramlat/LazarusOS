@@ -7,7 +7,7 @@
 # Needs: sfdisk, mkfs.fat, mtools (mmd, mcopy), dd, and scripts/mkhfsplus.pl. No root required.
 use strict; use warnings;
 use File::Temp qw(tempdir); use File::Path qw(make_path); use File::Copy qw(copy);
-my ($loader, $kernel, $rom, $out) = @ARGV; die "usage: mkdisk.pl LOADER KERNEL ROM OUT\n" unless defined $out;
+my ($loader, $kernel, $rom, $out, @forks) = @ARGV; die "usage: mkdisk.pl LOADER KERNEL ROM OUT [FORK.rsrc ...]\n" unless defined $out;
 my $ESP_SECTORS = 32768;      # 16 MiB
 my $VOL_MB      = $ENV{VOLUME_MB} || 96;
 my $VOL_SECTORS = $VOL_MB * 2048;
@@ -20,9 +20,14 @@ my $t = tempdir(CLEANUP => 1);
 make_path("$t/vol/System Folder");
 copy($kernel, "$t/vol/System Folder/Lazarus Kernel") or die "kernel: $!";
 copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
+# The System file: its resource fork is the System resource file (merged from the given forks).
+if (@forks) {
+    open my $sf, '>', "$t/vol/System Folder/System" or die; close $sf;     # empty data fork
+    run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { "-i $_" } @forks) . " >/dev/null");
+}
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "
-  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' $t/vol $t/vol.img >/dev/null");
+  . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
 run("truncate -s 16M $t/esp.img");

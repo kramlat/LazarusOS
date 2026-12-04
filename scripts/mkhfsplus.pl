@@ -37,6 +37,16 @@ sub scan {
     }
 }
 scan($dir, '');
+# NAME.rsrc next to NAME is NAME's resource fork, not a file of its own
+{
+    my %byRel = map { $_->{rel} => $_ } grep { !$_->{isDir} } @items;
+    my @keep;
+    for my $it (@items) {
+        if (!$it->{isDir} && $it->{rel} =~ /^(.*)\.rsrc$/ && $byRel{$1}) { $byRel{$1}{rsrc} = $it->{data}; next; }
+        push @keep, $it;
+    }
+    @items = @keep;
+}
 
 # ---------- CNIDs ----------
 my %cnid = ('' => 2); my $next = 16;
@@ -118,7 +128,7 @@ sub build_tree {
 my $bitmapBlocks = int(($totalBlocks + 8 * $BS - 1) / (8 * $BS));
 my $cursor = 1; my $allocStart = $cursor; $cursor += $bitmapBlocks;
 my $extStart = $cursor;                           # sized after we know the tree
-my %fork;                                         # file id -> [extents]
+my (%fork, %rfork);                                # file id -> data fork / resource fork allocation
 my @overflow;                                     # [fileID, startBlock, [extents]]
 
 # catalog needs file extents, and extents need the catalog size; allocate the metadata files at the
@@ -148,9 +158,10 @@ sub catalog_records {
         } else {
             my ($ty, $cr) = @{ $typeFor{ $it->{rel} } // ['????', '????'] };
             my $f = $fork{ $it->{id} } // { size => 0, blocks => 0, ext => [] };
+            my $rf = $rfork{ $it->{id} } // { size => 0, blocks => 0, ext => [] };
             my $d = pack('nnNN NNNNN', 2, 2, 0, $it->{id}, $now, $now, $now, $now, 0) . $perm->(0x81A4)
                   . $ty . $cr . pack('nNn', 0, 0, 0) . ("\0" x 16) . pack('NN', 0, 0)
-                  . $forkRec->($f->{size}, $f->{blocks}, [ @{ $f->{ext} }[0 .. 7] ]) . $forkRec->(0, 0, []);
+                  . $forkRec->($f->{size}, $f->{blocks}, [ @{ $f->{ext} }[0 .. 7] ]) . $forkRec->($rf->{size}, $rf->{blocks}, [ @{ $rf->{ext} }[0 .. 7] ]);
             push @recs, [ $key->($pid, $it->{name}), $d ];
             push @recs, $thread->($it->{id}, $pid, $it->{name}, 4);
         }
@@ -170,35 +181,44 @@ my $extNodes = 1;
 if ($frag) {                                     # estimate overflow records: extents beyond the 8th, 8 per record
     my $recs = 0;
     for my $it (grep { !$_->{isDir} } @items) {
-        my $n = int((length($it->{data}) + $BS - 1) / $BS); my $e = $n ? int(($n + $frag - 1) / $frag) : 0;
-        $recs += int(($e - 8 + 7) / 8) if $e > 8;
+        for my $d ($it->{data}, $it->{rsrc}) {
+            next unless defined $d;
+            my $n = int((length($d) + $BS - 1) / $BS); my $e = $n ? int(($n + $frag - 1) / $frag) : 0;
+            $recs += int(($e - 8 + 7) / 8) if $e > 8;
+        }
     }
     $extNodes = 1 + ($recs ? 1 + int($recs / 40) + ($recs > 40 ? 1 : 0) : 0);
 }
 my $catStart; { my $c = $cursor; $extStart = $c; $c += int($extNodes * $NODE / $BS); $catStart = $c; $c += int($catNodes * $NODE / $BS); $cursor = $c; }
 my $dataStart = $cursor;
 my $blk = $dataStart;
-for my $it (grep { !$_->{isDir} } @items) {
-    my $len = length $it->{data}; my $n = $len ? int(($len + $BS - 1) / $BS) : 0;
+
+my $alloc = sub {                                 # allocate one fork; extents beyond the 8th go to the overflow tree
+    my ($id, $data, $forkType) = @_;
+    my $len = length $data; my $n = $len ? int(($len + $BS - 1) / $BS) : 0;
     my @ext; my $left = $n;
     while ($left > 0) {
         my $chunk = ($frag && $left > $frag) ? $frag : $left;
         push @ext, [ $blk, $chunk ]; $blk += $chunk + ($frag ? 1 : 0); $left -= $chunk;
     }
-    $fork{ $it->{id} } = { size => $len, blocks => $n, ext => \@ext };
-    if (@ext > 8) {                               # extents beyond the eighth go to the overflow tree
+    if (@ext > 8) {
         my $start = 0; $start += $_->[1] for @ext[0 .. 7];
         my @rest = @ext[8 .. $#ext];
-        while (@rest) { my @grp = splice(@rest, 0, 8); push @overflow, [ $it->{id}, $start, \@grp ]; $start += $_->[1] for @grp; }
+        while (@rest) { my @grp = splice(@rest, 0, 8); push @overflow, [ $id, $start, \@grp, $forkType ]; $start += $_->[1] for @grp; }
     }
+    return { size => $len, blocks => $n, ext => \@ext };
+};
+for my $it (grep { !$_->{isDir} } @items) {
+    $fork{ $it->{id} } = $alloc->($it->{id}, $it->{data}, 0x00);
+    $rfork{ $it->{id} } = $alloc->($it->{id}, $it->{rsrc}, 0xFF) if defined $it->{rsrc} && length $it->{rsrc};
 }
 die "volume too small (need ", $blk + 1, " blocks of $totalBlocks)\n" if $blk + 1 > $totalBlocks;
 
 # ---------- trees ----------
 my ($catTree, $catTotal) = build_tree(catalog_records(), 516, 6, $catNodes);
 die "catalog grew beyond its reserved $catNodes nodes (needs $catTotal)\n" if $catTotal > $catNodes;
-my @ovRecs = map { my ($id, $sb, $ex) = @$_; my $d = ''; for my $i (0 .. 7) { $d .= $ex->[$i] ? pack('NN', @{ $ex->[$i] }) : pack('NN', 0, 0) };
-                   [ pack('nCCNN', 10, 0, 0, $id, $sb), $d ] } sort { $a->[0] <=> $b->[0] or $a->[1] <=> $b->[1] } @overflow;
+my @ovRecs = map { my ($id, $sb, $ex, $ft) = @$_; my $d = ''; for my $i (0 .. 7) { $d .= $ex->[$i] ? pack('NN', @{ $ex->[$i] }) : pack('NN', 0, 0) };
+                   [ pack('nCCNN', 10, $ft, 0, $id, $sb), $d ] } sort { $a->[0] <=> $b->[0] or $a->[3] <=> $b->[3] or $a->[1] <=> $b->[1] } @overflow;
 my ($extTree, $extTotal) = build_tree(\@ovRecs, 10, 2, $extNodes);
 die "extents tree outgrew its node\n" if $extTotal > $extNodes;
 
@@ -210,11 +230,15 @@ for my $i (0 .. $#$extTree) { put(($extStart * $BS) + $i * $NODE, $extTree->[$i]
 for my $it (grep { !$_->{isDir} } @items) {
     my $f = $fork{ $it->{id} }; my $pos = 0;
     for my $e (@{ $f->{ext} }) { my $len = $e->[1] * $BS; my $piece = substr($it->{data}, $pos, $len); put($e->[0] * $BS, $piece); $pos += $len; }
+    if (my $rf = $rfork{ $it->{id} }) {
+        $pos = 0;
+        for my $e (@{ $rf->{ext} }) { my $len = $e->[1] * $BS; put($e->[0] * $BS, substr($it->{rsrc}, $pos, $len)); $pos += $len; }
+    }
 }
 # allocation bitmap
 my @bits = (0) x ($bitmapBlocks * $BS * 8);
 $bits[$_] = 1 for 0 .. ($dataStart - 1), ($totalBlocks - 1);
-for my $f (values %fork) { for my $e (@{ $f->{ext} }) { $bits[$_] = 1 for $e->[0] .. ($e->[0] + $e->[1] - 1); } }
+for my $f (values %fork, values %rfork) { for my $e (@{ $f->{ext} }) { $bits[$_] = 1 for $e->[0] .. ($e->[0] + $e->[1] - 1); } }
 my $used = scalar grep { $_ } @bits[0 .. $totalBlocks - 1];
 put($allocStart * $BS, pack('B*', join('', @bits)));
 # volume header

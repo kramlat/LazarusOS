@@ -40,7 +40,7 @@ static void rom_panic(const char *why) {
     for (;;) __asm__ volatile("cli; hlt");
 }
 
-static const RomHost g_host = {
+static RomHost g_host = {
     .version = TOOLBOX_ROM_VERSION,
     .serial_puts = serial_puts,
     .serial_putchar = serial_putchar,
@@ -60,6 +60,13 @@ static const RomHost g_host = {
 void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     if (magic != MULTIBOOT2_BOOTLOADER_MAGIC || !mb2_info) rom_panic("not booted by the LazarusOS loader");
     struct multiboot_tag *tag = (struct multiboot_tag *)((uint8_t *)mb2_info + 8);
+    /* The System file's resource fork, if the loader found one, goes to the ROM before it starts. */
+    for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
+        if (t->type == MB2_TAG_SYSTEM_FORK) {
+            g_host.system_fork = (const void *)(uintptr_t)*(uint64_t *)((uint8_t *)t + 8);
+            g_host.system_fork_size = (uint32_t)*(uint64_t *)((uint8_t *)t + 16);
+        }
+    }
     while (tag->type != 0 /* END */) {
         if (tag->type == MB2_TAG_TOOLBOX_ROM) {
             const RomImageHeader *h = (const RomImageHeader *)(uintptr_t)*(uint64_t *)((uint8_t *)tag + 8);

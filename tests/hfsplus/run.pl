@@ -38,5 +38,19 @@ scenario('basic', '', sub { my $d = shift; make_path("$d/System Folder"); wfile(
 scenario('fragmented', '-f 1', sub { my $d = shift; wfile("$d/big", rnd(150000)); wfile("$d/small", rnd(5000)); });   # >8 extents: overflow tree
 scenario('many', '', sub { my $d = shift; make_path("$d/Docs"); for my $i (1 .. 400) { wfile(sprintf("$d/Docs/File number %04d with a fairly long name to fill nodes", $i), "content $i\n") } });
 scenario('unicode', '', sub { my $d = shift; wfile("$d/caf\x{e9}", "latin1\n"); { my $p = "$d/\x{65e5}\x{672c}\x{8a9e}"; utf8::encode($p); make_path($p); } wfile("$d/\x{65e5}\x{672c}\x{8a9e}/\x{3053}\x{3093}.txt", "japanese\n"); wfile("$d/\x{3b1}\x{3b2}\x{3b3}", "greek\n"); });
+# resource forks: NAME.rsrc beside NAME; one small, one big and fragmented (overflow records for fork type 0xFF)
+for my $frag (0, 1) {
+    my $t = "$tmp/rsrc$frag"; make_path("$t/tree");
+    wfile("$t/tree/Doc", "data fork $frag\n"); my $rf = rnd($frag ? 90000 : 3000); wfile("$t/tree/Doc.rsrc", $rf);
+    wfile("$t/tree/Plain", "no resource fork\n");
+    system("perl scripts/mkhfsplus.pl -s 16 " . ($frag ? "-f 1 " : "") . "$t/tree $t.img > /dev/null") == 0 or die "build";
+    my $fsck = `fsck.hfsplus -fn $t.img 2>&1`;
+    check(($fsck =~ /appears to be OK/) ? 1 : 0, "rsrc frag=$frag: fsck.hfsplus accepts the image") or print $fsck;
+    my $text = `$tmp/hptest $t.img "/Doc" rsrc 2>/dev/null`;
+    my ($n) = $text =~ /^read (\d+) bytes$/m; my $idx = defined $n ? index($text, "read $n bytes\n") : -1;
+    my $got = $idx >= 0 ? substr($text, $idx + length("read $n bytes\n"), $n) : '';
+    check((defined $n && $n == length($rf) && $got eq $rf) ? 1 : 0, "rsrc frag=$frag: resource fork read back identical (" . length($rf) . " bytes)");
+    my $d = `$tmp/hptest $t.img "/Doc" 2>/dev/null`; check(($d =~ /data fork $frag/) ? 1 : 0, "rsrc frag=$frag: data fork intact beside it");
+}
 print "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

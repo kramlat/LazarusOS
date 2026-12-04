@@ -51,6 +51,7 @@ void   Gestalt_SetInitBit(int bit);     /* not in Gestalt.h; callers declare it 
 #define TOOLBOX_ROM_VERSION   1u
 #define TOOLBOX_ROM_BASE      0x3000000ull         /* where the ROM is linked and loaded (48 MiB) */
 #define MB2_TAG_TOOLBOX_ROM   0x4C5A5201u          /* private Multiboot2 tag: u64 header address */
+#define MB2_TAG_SYSTEM_FORK   0x4C5A5202u          /* private Multiboot2 tag: u64 address, u64 size of the System file's resource fork */
 
 /* Services the kernel lends to the ROM (the ROM must not link against the kernel). */
 typedef struct RomHost {
@@ -86,6 +87,11 @@ typedef struct RomHost {
     double  (*sin)(double x);
     /* Formatting: the ROM's snprintf is built on the kernel's vsnprintf. */
     int     (*vsnprintf)(char* str, size_t size, const char* format, __builtin_va_list args);
+    /* The System file's resource fork, read by the loader from the blessed System Folder of the
+     * boot volume (NULL if the volume has none). The Resource Manager opens it as the System
+     * resource file. Appended last: the ROM reaches earlier fields by fixed offset. */
+    const void* system_fork;
+    uint32_t    system_fork_size;
 } RomHost;
 
 /* X(return type, name, (parameters), (arguments)) */

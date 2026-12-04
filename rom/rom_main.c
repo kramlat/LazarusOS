@@ -93,6 +93,13 @@ uint32_t g_total_memory_kb;       /* set by the kernel before InitMemoryManager 
 
 static void rom_init(const RomHost *host) { g_host = host; }
 
+/* The System file's resource fork handed over by the loader (see ToolboxROM.h), or NULL. */
+const void *rom_boot_system_fork(uint32_t *size) {
+    if (!g_host || !g_host->system_fork) return 0;
+    *size = g_host->system_fork_size;
+    return g_host->system_fork;
+}
+
 /* ---- the table ---- */
 static const ToolboxROM rom_table = {
     .magic = TOOLBOX_ROM_MAGIC,
