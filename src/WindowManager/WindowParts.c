@@ -720,16 +720,8 @@ void WM_CleanupWindowParts(WindowPtr window) {
 Boolean WM_WindowHasZoomBox(WindowPtr window) {
     if (window == NULL) return false;
 
-    /* Determine zoom box capability from window definition procedure */
-    Handle wdef = window->windowDefProc;
-    if (wdef == (Handle)WM_StandardWindowDefProc) {
-        /* Check against the window's port for procID inference */
-        /* In a full implementation, the procID would be stored */
-        /* For now, assume document windows have zoom boxes */
-        return true;
-    }
-
-    return false;
+    /* Only the zoom procIDs have one; NewWindow records that in spareFlag. */
+    return window->spareFlag != 0;
 }
 
 Boolean WM_WindowHasGrowBox(WindowPtr window) {

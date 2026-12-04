@@ -412,6 +412,8 @@ WindowPtr GetNewCWindow(short windowID, void* wStorage, WindowPtr behind) {
 
 void CloseWindow(WindowPtr theWindow) {
     extern void CleanupFolderWindow(WindowPtr w);
+    extern void WM_ReleaseWindowStateData(WindowPtr window);
+    WM_ReleaseWindowStateData(theWindow);
 
     WM_LOG_DEBUG("CloseWindow: ENTRY, window=0x%08x\n", (unsigned int)P2UL(theWindow));
     if (theWindow == NULL) {
@@ -514,6 +516,8 @@ void CloseWindow(WindowPtr theWindow) {
 
 void DisposeWindow(WindowPtr theWindow) {
     extern void serial_puts(const char *str);
+    extern void WM_ReleaseWindowStateData(WindowPtr window);
+    WM_ReleaseWindowStateData(theWindow);
 
     serial_puts("[WM] DisposeWindow: ENTRY\n");
 
@@ -806,6 +810,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
     /* Set window definition procedure based on procID */
     window->windowDefProc = Platform_GetWindowDefProc(procID);
     window->windowProcID = procID;   /* the variant, which the WDEF pointer loses */
+    /* spareFlag is the classic "has a zoom box" flag: only the zoom variants. */
+    window->spareFlag = (procID == zoomDocProc || procID == zoomNoGrow);
     window->dataHandle = NULL;
 
     /* Set window title */

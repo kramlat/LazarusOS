@@ -45,10 +45,7 @@ static void Local_StartResizeFeedback(void);
 /* static void Local_UpdateResizeFeedback(long newSize); */
 static void Local_EndResizeFeedback(void);
 WindowStateData* WM_GetWindowStateData(WindowPtr window);
-static WindowStateData* WM_CreateWindowStateData(WindowPtr window);
-static void WM_CalculateStandardState(WindowPtr window, Rect* stdState);
 static void WM_UpdateWindowUserState(WindowPtr window);
-static Boolean Local_ValidateStateChecksum(WindowStateData* stateData);
 static void Local_UpdateStateChecksum(WindowStateData* stateData);
 static long Local_CalculateStateChecksum(WindowStateData* stateData);
 static void Local_AnimateZoom(WindowPtr window, const Rect* fromBounds, const Rect* toBounds);
@@ -71,7 +68,12 @@ static void Local_GenerateResizeUpdateEvents(WindowPtr window, short oldWidth, s
 #define ZOOM_ANIMATION_STEPS       8     /* Steps in zoom animation */
 #define ZOOM_ANIMATION_DELAY       16    /* Delay between steps (ms) */
 
-/* Window state data for zooming */
+/* Window state data for zooming.
+ *
+ * All rectangles are GLOBAL FRAME rects (the structure region, title bar
+ * included) - the same space MoveWindow positions in. They used to be saved
+ * from port.portRect, which is local (0,0,w,h), so zooming back "restored" the
+ * window to the top-left corner of the screen. */
 typedef struct WindowStateData {
     Rect userState;             /* User-defined size and position */
     Rect stdState;              /* Standard (zoomed) size and position */
@@ -79,6 +81,7 @@ typedef struct WindowStateData {
     Boolean hasUserState;       /* True if user state is valid */
     Boolean hasStdState;        /* True if standard state is valid */
     long stateChecksum;         /* Checksum for state validation */
+    WindowStdStateProc stdProc; /* Optional: computes the window's standard state */
 } WindowStateData;
 
 /* Resize tracking state */
@@ -605,84 +608,142 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
  * Window Zooming
  * ============================================================================ */
 
+/* Where a zoomed window may go: the screen under the menu bar, with a margin. */
+static void Local_ZoomWorkArea(Rect* work) {
+    /* The framebuffer is the screen. Platform_GetScreenBounds reports a fixed
+     * 640x480 "logical" size, which on a 1024x768 display left zoomed windows
+     * filling only the top-left corner. */
+    extern uint32_t fb_width, fb_height;
+    Rect screen;
+    if (fb_width > 0 && fb_height > 0) {
+        SetRect(&screen, 0, 0, (short)fb_width, (short)fb_height);
+    } else {
+        Platform_GetScreenBounds(&screen);
+    }
+    short menuBar = 20;
+    WindowManagerState* wmState = GetWindowManagerState();
+    if (wmState && wmState->menuBarHeight > 0) menuBar = wmState->menuBarHeight;
+    const short margin = 3;
+    work->left = screen.left + margin;
+    work->top = screen.top + menuBar + margin;
+    work->right = screen.right - margin;
+    work->bottom = screen.bottom - margin;
+}
+
+/* Clamp a frame to the work area: shrink if it is too big, then slide it back on screen. */
+static void Local_FitFrame(Rect* f, const Rect* work) {
+    short w = f->right - f->left, h = f->bottom - f->top;
+    short ww = work->right - work->left, wh = work->bottom - work->top;
+    if (w > ww) w = ww;
+    if (h > wh) h = wh;
+    if (f->left + w > work->right) f->left = work->right - w;
+    if (f->top + h > work->bottom) f->top = work->bottom - h;
+    if (f->left < work->left) f->left = work->left;
+    if (f->top < work->top) f->top = work->top;
+    f->right = f->left + w;
+    f->bottom = f->top + h;
+}
+
+static Boolean Local_SameRect(const Rect* a, const Rect* b) {
+    return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
+}
+
+void WM_SetWindowStdStateProc(WindowPtr window, WindowStdStateProc proc) {
+    WindowStateData* sd = WM_GetWindowStateData(window);
+    if (!sd) return;
+    sd->stdProc = proc;
+    Local_UpdateStateChecksum(sd);
+}
+
+/* How much of a window's frame is chrome: frame size minus content size. */
+void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh) {
+    Rect frame, content;
+    Platform_GetWindowFrameRect(window, &frame);
+    Platform_GetWindowContentRect(window, &content);
+    *dw = (short)((frame.right - frame.left) - (content.right - content.left));
+    *dh = (short)((frame.bottom - frame.top) - (content.bottom - content.top));
+}
+
+/* Reflow folder contents after any size change (grow and zoom share this). */
+static void Local_ReflowAfterResize(WindowPtr theWindow) {
+    Boolean isFolderWindow = (theWindow->refCon == 0x4449534b || theWindow->refCon == 0x54525348);  /* 'DISK' or 'TRSH' */
+    if (isFolderWindow) {
+        extern short FolderWindow_GetViewMode(WindowPtr w);
+        extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+        if (FolderWindow_GetViewMode(theWindow) <= 1) {
+            FolderWindow_CleanUp(theWindow, false);
+        }
+    }
+}
+
+/*
+ * ZoomWindow - toggle between the user's size and the standard size.
+ *
+ * The direction comes from where the window is now, not from partCode: if the
+ * frame is exactly the standard state we last applied, go back to the user
+ * state; otherwise remember where we are as the user state and go to standard.
+ * That also covers the window having been dragged or resized since - it is
+ * then no longer "zoomed" and the next click zooms out again, as on a real Mac.
+ *
+ * The standard state is the largest reasonable size (the work area) unless the
+ * window registered a stdProc - the Finder uses one to fit its icons.
+ */
 void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front) {
+    (void)partCode;
     if (theWindow == NULL) return;
 
-    WM_DEBUG("ZoomWindow: Zooming window, partCode = %d, front = %s",
-             partCode, front ? "true" : "false");
-
-    /* Check if window supports zooming */
     if (!WM_WindowHasZoomBox(theWindow)) {
         WM_DEBUG("ZoomWindow: Window does not support zooming");
         return;
     }
 
-    /* Get or create window state data */
     WindowStateData* stateData = WM_GetWindowStateData(theWindow);
     if (stateData == NULL) {
         WM_DEBUG("ZoomWindow: Failed to get window state data");
         return;
     }
 
-    /* Determine zoom direction */
-    Boolean shouldZoomOut = (partCode == inZoomOut) ||
-                           (partCode == inZoomIn && stateData->isZoomed);
+    Rect cur;
+    Platform_GetWindowFrameRect(theWindow, &cur);
 
-    Rect targetBounds;
-    if (shouldZoomOut) {
-        /* Zoom out to user state */
-        if (stateData->hasUserState) {
-            targetBounds = stateData->userState;
-        } else {
-            /* Use current bounds as user state */
-            /* [WM-009] Provenance: IM:Windows p.2-13 */
-            targetBounds = theWindow->port.portRect;
-        }
+    Rect target;
+    if (stateData->isZoomed && stateData->hasStdState && Local_SameRect(&cur, &stateData->stdState)) {
+        target = stateData->userState;
         stateData->isZoomed = false;
-        WM_DEBUG("ZoomWindow: Zooming out to user state");
     } else {
-        /* Zoom in to standard state */
-        if (!stateData->hasStdState) {
-            /* Calculate standard state */
-            WM_CalculateStandardState(theWindow, &stateData->stdState);
-            stateData->hasStdState = true;
-        }
-        targetBounds = stateData->stdState;
-        stateData->isZoomed = true;
-        WM_DEBUG("ZoomWindow: Zooming in to standard state");
-    }
-
-    /* Save current state as appropriate */
-    if (!shouldZoomOut && !stateData->hasUserState) {
-        /* [WM-009] Provenance: IM:Windows p.2-13 */
-        stateData->userState = theWindow->port.portRect;
+        stateData->userState = cur;
         stateData->hasUserState = true;
+
+        Rect work;
+        Local_ZoomWorkArea(&work);
+        target = cur;
+        if (!stateData->stdProc || !stateData->stdProc(theWindow, &work, &target)) {
+            target = work;
+        }
+        Local_FitFrame(&target, &work);
+
+        stateData->stdState = target;
+        stateData->hasStdState = true;
+        stateData->isZoomed = true;
     }
 
-    /* Perform zoom animation */
     if (Platform_IsZoomAnimationEnabled()) {
-        /* [WM-009] Provenance: IM:Windows p.2-13 */
-        Local_AnimateZoom(theWindow, &theWindow->port.portRect, &targetBounds);
+        Local_AnimateZoom(theWindow, &cur, &target);
     }
 
-    /* Apply final size and position */
-    short newWidth = targetBounds.right - targetBounds.left;
-    short newHeight = targetBounds.bottom - targetBounds.top;
+    /* MoveWindow positions the frame; SizeWindow takes the content size. */
+    short chromeW, chromeH;
+    WM_GetWindowChromeSize(theWindow, &chromeW, &chromeH);
+    MoveWindow(theWindow, target.left, target.top, false);
+    SizeWindow(theWindow, (short)((target.right - target.left) - chromeW),
+               (short)((target.bottom - target.top) - chromeH), true);
+    Local_ReflowAfterResize(theWindow);
 
-    MoveWindow(theWindow, targetBounds.left, targetBounds.top, false);
-    extern void serial_puts(const char *str);
-    serial_puts("[ZW] >>> Calling SizeWindow from ZoomWindow\n");
-    SizeWindow(theWindow, newWidth, newHeight, true);
-
-    /* Bring to front if requested */
     if (front) {
         SelectWindow(theWindow);
     }
 
-    /* Update state checksum */
     Local_UpdateStateChecksum(stateData);
-
-    WM_DEBUG("ZoomWindow: Zoom operation completed");
 }
 
 /* ============================================================================
@@ -876,96 +937,48 @@ static void Local_EndResizeFeedback(void) {
  * Window State Management
  * ============================================================================ */
 
+/*
+ * Zoom state lives in a small table keyed by window. It used to hang off the
+ * window's auxiliary record, but windows are not given one at creation, so the
+ * lookup always failed and every call allocated a fresh record: the saved user
+ * size and the standard-state hook were lost between clicks, and each call
+ * leaked a block. Entries are released when the window goes away
+ * (WM_ReleaseWindowStateData, called from CloseWindow/DisposeWindow).
+ */
+#define MAX_ZOOM_STATES 64
+static struct {
+    WindowPtr window;
+    WindowStateData data;
+} g_zoomStates[MAX_ZOOM_STATES];
+
 WindowStateData* WM_GetWindowStateData(WindowPtr window) {
     if (window == NULL) return NULL;
 
-    /* Try to get state data from auxiliary window record */
-    AuxWinHandle auxWin;
-    if (GetAuxWin(window, &auxWin)) {
-        if (*auxWin != NULL) {
-            /* Check if dataHandle contains our state data */
-            if ((**auxWin).dialogCItem != NULL) {
-                /* Verify this is our state data */
-                WindowStateData* stateData = (WindowStateData*)((**auxWin).dialogCItem);
-                if (Local_ValidateStateChecksum(stateData)) {
-                    return stateData;
-                }
-            }
+    for (int i = 0; i < MAX_ZOOM_STATES; i++) {
+        if (g_zoomStates[i].window == window) return &g_zoomStates[i].data;
+    }
+    for (int i = 0; i < MAX_ZOOM_STATES; i++) {
+        if (g_zoomStates[i].window == NULL) {
+            g_zoomStates[i].window = window;
+            WindowStateData* sd = &g_zoomStates[i].data;
+            memset(sd, 0, sizeof(*sd));
+            Platform_GetWindowFrameRect(window, &sd->userState);
+            sd->hasUserState = true;
+            Local_UpdateStateChecksum(sd);
+            return sd;
         }
     }
-
-    /* Create new state data */
-    WindowStateData* stateData = WM_CreateWindowStateData(window);
-    if (stateData && auxWin && *auxWin) {
-        (**auxWin).dialogCItem = (Handle)stateData;
-    }
-
-    return stateData;
+    return NULL;   /* more than MAX_ZOOM_STATES windows: zoom is simply unavailable */
 }
 
-static WindowStateData* WM_CreateWindowStateData(WindowPtr window) {
-    WindowStateData* stateData = (WindowStateData*)NewPtrClear(sizeof(WindowStateData));
-    if (stateData == NULL) return NULL;
-
-    /* Initialize with current window bounds */
-    /* [WM-009] Provenance: IM:Windows p.2-13 */
-    stateData->userState = window->port.portRect;
-    stateData->hasUserState = true;
-    stateData->hasStdState = false;
-    stateData->isZoomed = false;
-
-    Local_UpdateStateChecksum(stateData);
-
-    WM_DEBUG("WM_CreateWindowStateData: Created new window state data");
-    return stateData;
-}
-
-static void WM_CalculateStandardState(WindowPtr window, Rect* stdState) {
-    if (window == NULL || stdState == NULL) return;
-
-    WM_DEBUG("WM_CalculateStandardState: Calculating standard state");
-
-    /* Get screen bounds */
-    Rect screenBounds;
-    Platform_GetScreenBounds(&screenBounds);
-
-    extern void serial_puts(const char *str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
-    char dbgbuf[256];
-    snprintf(dbgbuf, sizeof(dbgbuf), "[ZW] screenBounds=(%d,%d,%d,%d)\n",
-            screenBounds.left, screenBounds.top, screenBounds.right, screenBounds.bottom);
-    serial_puts(dbgbuf);
-
-    /* Calculate standard size (80% of screen, centered) */
-    short screenWidth = screenBounds.right - screenBounds.left;
-    short screenHeight = screenBounds.bottom - screenBounds.top;
-    short stdWidth = (screenWidth * 4) / 5;
-    short stdHeight = (screenHeight * 4) / 5;
-
-    /* Center on screen */
-    short leftMargin = (screenWidth - stdWidth) / 2;
-    short topMargin = (screenHeight - stdHeight) / 2;
-
-    WM_SetRect(stdState,
-              screenBounds.left + leftMargin,
-              screenBounds.top + topMargin,
-              screenBounds.left + leftMargin + stdWidth,
-              screenBounds.top + topMargin + stdHeight);
-
-    /* Adjust for menu bar */
-    /* [WM-011] Provenance: IM:Toolbox Essentials p.3-8 - menu bar height is 20 pixels */
-    WindowManagerState* wmState = GetWindowManagerState();
-    if (wmState && wmState->menuBarHeight > 0) {
-        stdState->top += wmState->menuBarHeight;
+void WM_ReleaseWindowStateData(WindowPtr window) {
+    if (window == NULL) return;
+    for (int i = 0; i < MAX_ZOOM_STATES; i++) {
+        if (g_zoomStates[i].window == window) {
+            g_zoomStates[i].window = NULL;
+            return;
+        }
     }
-
-    WM_DEBUG("WM_CalculateStandardState: Standard state = (%d, %d, %d, %d)",
-             stdState->left, stdState->top, stdState->right, stdState->bottom);
-
-    snprintf(dbgbuf, sizeof(dbgbuf), "[ZW] stdState=(%d,%d,%d,%d) size=%dx%d\n",
-            stdState->left, stdState->top, stdState->right, stdState->bottom,
-            stdState->right - stdState->left, stdState->bottom - stdState->top);
-    serial_puts(dbgbuf);
 }
 
 static void WM_UpdateWindowUserState(WindowPtr window) {
@@ -975,18 +988,11 @@ static void WM_UpdateWindowUserState(WindowPtr window) {
     /* Update user state only if window is not currently zoomed */
     if (!stateData->isZoomed) {
         /* [WM-009] Provenance: IM:Windows p.2-13 */
-        stateData->userState = window->port.portRect;
+        Platform_GetWindowFrameRect(window, &stateData->userState);
         stateData->hasUserState = true;
         Local_UpdateStateChecksum(stateData);
         WM_DEBUG("WM_UpdateWindowUserState: Updated user state");
     }
-}
-
-static Boolean Local_ValidateStateChecksum(WindowStateData* stateData) {
-    if (stateData == NULL) return false;
-
-    long checksum = Local_CalculateStateChecksum(stateData);
-    return (checksum == stateData->stateChecksum);
 }
 
 static void Local_UpdateStateChecksum(WindowStateData* stateData) {

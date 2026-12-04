@@ -439,6 +439,22 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate);
 void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front);
 
 /*
+ * Standard state hook. A window may register a proc that decides how big the
+ * window should be when zoomed (the Finder fits its icons). `work` is the area
+ * a zoomed window may occupy; `wanted` arrives holding the current global frame
+ * (title bar included) and should leave holding the wanted one - it is clamped
+ * to `work` afterwards. Return false to fall back to the full work area.
+ */
+typedef Boolean (*WindowStdStateProc)(WindowPtr window, const Rect* work, Rect* wanted);
+void WM_SetWindowStdStateProc(WindowPtr window, WindowStdStateProc proc);
+
+/* Frame size minus content size: what the title bar and borders cost. */
+void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh);
+
+/* Forget a window's zoom state (called when it is closed or disposed). */
+void WM_ReleaseWindowStateData(WindowPtr window);
+
+/*
  * GrowWindow - Track mouse for window resizing
  *
  * Tracks the mouse while the user resizes a window by dragging the grow box.

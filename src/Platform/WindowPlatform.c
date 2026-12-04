@@ -400,7 +400,7 @@ short Platform_WindowHitTest(WindowPtr window, Point pt) {
 
     /* Check zoom box */
     Platform_GetWindowZoomBoxRect(window, &zoomBox);
-    if (PtInRect(pt, &zoomBox)) return wInZoomIn;
+    if (window->spareFlag && PtInRect(pt, &zoomBox)) return wInZoomIn;
 
     /* Check grow box */
     Platform_GetWindowGrowBoxRect(window, &growBox);

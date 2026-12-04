@@ -400,6 +400,71 @@ static void FW_DeselectAll(FolderWindowState* state) {
     state->anchorID = 0;
 }
 
+/* ============================================================================
+ * Zoom: the standard state of a folder window is "show every icon".
+ *
+ * Icon view picks the grid (columns x rows) that holds all the items inside the
+ * work area and whose window is closest to 4:3; if even the whole work area is
+ * too small the window simply takes all of it and the rest scrolls. List view
+ * is as wide as its columns and as tall as its rows.
+ * ============================================================================ */
+
+#define kFWRightMargin   10
+#define kFWInfoBarHeight 20   /* the "n items, k in disk" line */
+
+extern void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh);
+extern void WM_SetWindowStdStateProc(WindowPtr window,
+                                     Boolean (*proc)(WindowPtr, const Rect*, Rect*));
+
+static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted) {
+    FolderWindowState* state = GetFolderState(w);
+    if (!state) return false;
+
+    short chromeW, chromeH;
+    WM_GetWindowChromeSize(w, &chromeW, &chromeH);
+    short availW = (short)((work->right - work->left) - chromeW);
+    short availH = (short)((work->bottom - work->top) - chromeH);
+    short items = state->itemCount < 1 ? 1 : state->itemCount;
+    short cw, ch;
+
+    if (state->viewMode <= kViewByIcon) {
+        short maxCols = (short)((availW - kFWLeftMargin - kFWRightMargin) / kFWGridPitchH);
+        short maxRows = (short)((availH - kFWTopMargin - kFWInfoBarHeight) / kFWGridPitchV);
+        if (maxCols < 1) maxCols = 1;
+        if (maxRows < 1) maxRows = 1;
+
+        short bestCols = 0;
+        long bestScore = 0;
+        for (short cols = 1; cols <= maxCols; cols++) {
+            short rows = (short)((items + cols - 1) / cols);
+            if (rows > maxRows) continue;
+            long wpx = kFWLeftMargin + (long)cols * kFWGridPitchH + kFWRightMargin;
+            long hpx = kFWTopMargin + (long)rows * kFWGridPitchV + kFWInfoBarHeight;
+            long score = wpx * 3 - hpx * 4;
+            if (score < 0) score = -score;
+            if (!bestCols || score < bestScore) { bestCols = cols; bestScore = score; }
+        }
+        if (!bestCols) {                       /* does not all fit: take everything */
+            bestCols = maxCols;
+            cw = availW;
+            ch = availH;
+        } else {
+            short rows = (short)((items + bestCols - 1) / bestCols);
+            cw = (short)(kFWLeftMargin + bestCols * kFWGridPitchH + kFWRightMargin);
+            ch = (short)(kFWTopMargin + rows * kFWGridPitchV + kFWInfoBarHeight);
+        }
+    } else {
+        cw = (short)(kListLeftMargin + kListIconSize + kListNameColWidth + kListSizeColWidth +
+                     kListKindColWidth + kListLabelColWidth + kListDateColWidth +
+                     kListScrollBarWidth);
+        ch = (short)(kListHeaderHeight + items * kListRowHeight + kFWInfoBarHeight);
+    }
+
+    wanted->right = (short)(wanted->left + cw + chromeW);
+    wanted->bottom = (short)(wanted->top + ch + chromeH);
+    return true;
+}
+
 FolderWindowState* GetFolderState(WindowPtr w) {
         FINDER_LOG_DEBUG("GetFolderState: ENTRY\n");
     if (!w) {
@@ -420,6 +485,7 @@ FolderWindowState* GetFolderState(WindowPtr w) {
         if (gFolderWindows[i].window == NULL) {
             FINDER_LOG_DEBUG("GetFolderState: Creating new slot %d, refCon=0x%08x\n", i, (unsigned int)w->refCon);
             gFolderWindows[i].window = w;
+            WM_SetWindowStdStateProc(w, FolderWindow_StdState);
             gFolderWindows[i].state.items = NULL;
             gFolderWindows[i].state.itemCount = 0;
             gFolderWindows[i].state.anchorID = 0;
@@ -844,7 +910,7 @@ WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param ti
         sCascadeOffset = 0;
     }
 
-    WindowPtr w = NewWindow(NULL, &r, title, true, 0 /* documentProc */, (WindowPtr)-1, true, 'DISK');
+    WindowPtr w = NewWindow(NULL, &r, title, true, zoomDocProc, (WindowPtr)-1, true, 'DISK');
 
     if (!w) {
         FINDER_LOG_DEBUG("FolderWindow_OpenFolder: Failed to create window\n");
