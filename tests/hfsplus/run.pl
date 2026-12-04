@@ -1,0 +1,42 @@
+#!/usr/bin/perl
+# Builds HFS+ images with scripts/mkhfsplus.pl, checks them with fsck.hfsplus, then reads every
+# file back through the C reader (tests/hfsplus/hfsplus_test.c) and compares the bytes.
+use strict; use warnings; use utf8;
+use File::Temp qw(tempdir); use File::Path qw(make_path); use File::Compare;
+binmode(STDOUT, ':utf8');
+my $root = `git rev-parse --show-toplevel`; chomp $root; chdir $root;
+my $tmp = tempdir(CLEANUP => 1);
+system("cc -Wall -Wextra -O1 -idirafter include -I src/FS/hfsplus -o $tmp/hptest tests/hfsplus/hfsplus_test.c src/FS/hfsplus/hfsplus.c") == 0 or die "cc failed\n";
+my ($pass, $fail) = (0, 0);
+sub check { my ($ok, $what) = @_; if ($ok) { $pass++; print "ok   $what\n" } else { $fail++; print "FAIL $what\n" } }
+sub wfile { my ($p, $d) = @_; utf8::encode($p); open my $f, '>:raw', $p or die "$p: $!"; print $f $d; close $f }
+sub rnd { my $n = shift; my $s = ''; $s .= chr(int(rand(256))) for 1 .. $n; $s }
+
+sub scenario {
+    my ($name, $opts, $populate) = @_;
+    my $t = "$tmp/$name"; make_path("$t/tree"); $populate->("$t/tree");
+    system("perl scripts/mkhfsplus.pl -s 16 $opts $t/tree $t.img > /dev/null") == 0 or do { check(0, "$name: build"); return };
+    my $fsck = `fsck.hfsplus -fn $t.img 2>&1`;
+    check(($fsck =~ /appears to be OK/) ? 1 : 0, "$name: fsck.hfsplus accepts the image") or print $fsck;
+    # every regular file, read back by its path
+    my @files = split /\n/, `cd $t/tree && find . -type f`;
+    my $bad = 0;
+    for my $f (@files) {
+        (my $p = $f) =~ s{^\.}{};
+        my $out = "$t/out.bin";
+        my $text = `$tmp/hptest $t.img "$p" 2>/dev/null`;
+        # hptest prints the file bytes after the "read N bytes" line
+        my ($n) = $text =~ /^read (\d+) bytes$/m;
+        open my $fh, '<:raw', "$t/tree/$f"; local $/; my $want = <$fh>; close $fh;
+        my $idx = index($text, "read $n bytes\n"); my $got = $idx >= 0 ? substr($text, $idx + length("read $n bytes\n"), $n) : '';
+        $bad++ unless defined $n && $n == length($want) && $got eq $want;
+    }
+    check(($bad == 0 && scalar(@files) > 0) ? 1 : 0, "$name: " . scalar(@files) . " files read back identical");
+}
+
+scenario('basic', '', sub { my $d = shift; make_path("$d/System Folder"); wfile("$d/Read Me", "hello\n"); wfile("$d/System Folder/System", "KERNEL"); });
+scenario('fragmented', '-f 1', sub { my $d = shift; wfile("$d/big", rnd(150000)); wfile("$d/small", rnd(5000)); });   # >8 extents: overflow tree
+scenario('many', '', sub { my $d = shift; make_path("$d/Docs"); for my $i (1 .. 400) { wfile(sprintf("$d/Docs/File number %04d with a fairly long name to fill nodes", $i), "content $i\n") } });
+scenario('unicode', '', sub { my $d = shift; wfile("$d/caf\x{e9}", "latin1\n"); { my $p = "$d/\x{65e5}\x{672c}\x{8a9e}"; utf8::encode($p); make_path($p); } wfile("$d/\x{65e5}\x{672c}\x{8a9e}/\x{3053}\x{3093}.txt", "japanese\n"); wfile("$d/\x{3b1}\x{3b2}\x{3b3}", "greek\n"); });
+print "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);
