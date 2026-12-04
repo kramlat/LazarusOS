@@ -10,6 +10,7 @@
 #include "usb_core.h"
 #include "Platform/include/serial.h"
 #include <stdint.h>
+#include "dma.h"
 
 #define EHCI_CLASS_CODE 0x0C
 #define EHCI_SUBCLASS   0x03
@@ -89,7 +90,7 @@ bool ehci_init_x86(void) {
             pci_write_config_dword(
                 devices[i].bus, devices[i].slot, devices[i].func, 0x04, cmd);
 
-            uintptr_t base = (uintptr_t)devices[i].bar_addrs[0];
+            uintptr_t base = DMA(devices[i].bar_addrs[0]);
             serial_printf("[EHCI] MMIO base=0x%08x size=0x%08x\n",
                           (uint32_t)base, devices[i].bar_sizes[0]);
             usb_core_x86_register_controller(USB_CTRL_EHCI, base, true);

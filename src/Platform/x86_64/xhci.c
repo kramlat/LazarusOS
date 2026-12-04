@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <limits.h>
+#include "dma.h"
 
 extern uint32_t fb_width;
 extern uint32_t fb_height;
@@ -413,7 +414,7 @@ static void xhci_cmd_ring_enqueue_noop(void) {
 
     if (g_cmd_ring_index >= 31) {
         xhci_trb_t *link = &g_cmd_ring[g_cmd_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&g_cmd_ring[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&g_cmd_ring[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -440,7 +441,7 @@ static bool xhci_poll_cmd_complete(uintptr_t rt_base, uint8_t *out_slot_id) {
                     g_evt_cycle ^= 1;
                 }
 
-                uintptr_t erdp_addr = (uintptr_t)&g_evt_ring[g_evt_ring_index];
+                uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
                 mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
 #if UINTPTR_MAX > 0xFFFFFFFFu
                 mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
@@ -455,7 +456,7 @@ static bool xhci_poll_cmd_complete(uintptr_t rt_base, uint8_t *out_slot_id) {
                     g_evt_ring_index = 0;
                     g_evt_cycle ^= 1;
                 }
-                uintptr_t erdp = (uintptr_t)&g_evt_ring[g_evt_ring_index];
+                uintptr_t erdp = DMA(&g_evt_ring[g_evt_ring_index]);
                 mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp & 0xFFFFFFFFu) | (1u << 3));
 #if UINTPTR_MAX > 0xFFFFFFFFu
                 mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp >> 32));
@@ -486,7 +487,7 @@ static bool xhci_poll_transfer_complete(uintptr_t rt_base, uint8_t slot_id) {
                     g_evt_ring_index = 0;
                     g_evt_cycle ^= 1;
                 }
-                uintptr_t erdp_addr = (uintptr_t)&g_evt_ring[g_evt_ring_index];
+                uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
                 mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
 #if UINTPTR_MAX > 0xFFFFFFFFu
                 mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
@@ -502,7 +503,7 @@ static bool xhci_poll_transfer_complete(uintptr_t rt_base, uint8_t slot_id) {
                     g_evt_ring_index = 0;
                     g_evt_cycle ^= 1;
                 }
-                uintptr_t erdp = (uintptr_t)&g_evt_ring[g_evt_ring_index];
+                uintptr_t erdp = DMA(&g_evt_ring[g_evt_ring_index]);
                 mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp & 0xFFFFFFFFu) | (1u << 3));
 #if UINTPTR_MAX > 0xFFFFFFFFu
                 mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp >> 32));
@@ -527,7 +528,7 @@ static void xhci_cmd_ring_enqueue_enable_slot(void) {
 
     if (g_cmd_ring_index >= 31) {
         xhci_trb_t *link = &g_cmd_ring[g_cmd_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&g_cmd_ring[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&g_cmd_ring[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -572,11 +573,11 @@ static void xhci_build_contexts(uint8_t slot_id, uint8_t port, uint32_t portsc) 
     uint16_t mps = xhci_ep0_mps(portsc);
     ep0[0] = 0;
     ep0[1] = (4u << 3) | (3u << 1) | ((uint32_t)mps << 16); /* EP type=control, CErr=3, MPS */
-    ep0[2] = (uint32_t)(((uintptr_t)&g_ep0_ring[slot_index][0] & 0xFFFFFFFEu) | 1u); /* DCS=1 */
+    ep0[2] = (uint32_t)((DMA(&g_ep0_ring[slot_index][0]) & 0xFFFFFFFEu) | 1u); /* DCS=1 */
     ep0[3] = 0;
 
     /* Device context placeholder */
-    g_dcbaa[slot_id] = (uint64_t)(uintptr_t)&g_dev_ctx[slot_index][0];
+    g_dcbaa[slot_id] = (uint64_t)DMA(&g_dev_ctx[slot_index][0]);
 }
 
 static void xhci_build_hid_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_t interval,
@@ -597,7 +598,7 @@ static void xhci_build_hid_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_t
     /* EP context: interrupt IN (type 7). */
     ep[0] = ((uint32_t)interval << 16);
     ep[1] = (7u << 3) | (3u << 1) | ((uint32_t)mps << 16); /* EP type=7, CErr=3, MPS */
-    ep[2] = (uint32_t)(((uintptr_t)ring & 0xFFFFFFFEu) | 1u); /* DCS=1 */
+    ep[2] = (uint32_t)((DMA(ring) & 0xFFFFFFFEu) | 1u); /* DCS=1 */
     ep[3] = 0;
 }
 
@@ -618,7 +619,7 @@ static void xhci_build_bulk_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_
 
     ep[0] = 0;
     ep[1] = ((uint32_t)type << 3) | (3u << 1) | ((uint32_t)mps << 16); /* EP type, CErr=3, MPS */
-    ep[2] = (uint32_t)(((uintptr_t)ring & 0xFFFFFFFEu) | 1u); /* DCS=1 */
+    ep[2] = (uint32_t)((DMA(ring) & 0xFFFFFFFEu) | 1u); /* DCS=1 */
     ep[3] = 0;
 }
 
@@ -627,7 +628,7 @@ static bool xhci_address_device(uintptr_t base, uint32_t dboff, uintptr_t rt_bas
     xhci_build_contexts(slot_id, port, portsc);
 
     xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
-    uintptr_t ictx = (uintptr_t)&g_input_ctx[0];
+    uintptr_t ictx = DMA(&g_input_ctx[0]);
     trb->dword0 = (uint32_t)(ictx & 0xFFFFFFFFu);
     trb->dword1 = 0;
     trb->dword2 = 0;
@@ -647,7 +648,7 @@ static bool xhci_address_device(uintptr_t base, uint32_t dboff, uintptr_t rt_bas
 
 static bool xhci_configure_endpoint(uintptr_t base, uint32_t dboff, uintptr_t rt_base, uint8_t slot_id) {
     xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
-    uintptr_t ictx = (uintptr_t)&g_input_ctx[0];
+    uintptr_t ictx = DMA(&g_input_ctx[0]);
     trb->dword0 = (uint32_t)(ictx & 0xFFFFFFFFu);
     trb->dword1 = 0;
     trb->dword2 = 0;
@@ -848,7 +849,7 @@ static bool xhci_ep0_get_device_descriptor(uintptr_t base, uint32_t dboff, uintp
     };
 
     xhci_ep0_enqueue_setup(slot_id, &setup);
-    xhci_ep0_enqueue_data_in(slot_id, (uintptr_t)&g_ep0_buf[slot_id - 1][0], 18);
+    xhci_ep0_enqueue_data_in(slot_id, DMA(&g_ep0_buf[slot_id - 1][0]), 18);
     xhci_ep0_enqueue_status(slot_id);
     xhci_ep0_ring_doorbell(base, dboff, slot_id);
 
@@ -879,7 +880,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
 
     memset(g_ep0_tmp_buf, 0, sizeof(g_ep0_tmp_buf));
     xhci_ep0_enqueue_setup(slot_id, &setup);
-    xhci_ep0_enqueue_data_in(slot_id, (uintptr_t)&g_ep0_tmp_buf[0], 9);
+    xhci_ep0_enqueue_data_in(slot_id, DMA(&g_ep0_tmp_buf[0]), 9);
     xhci_ep0_enqueue_status(slot_id);
     xhci_ep0_ring_doorbell(base, dboff, slot_id);
 
@@ -899,7 +900,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
         setup.wLength = total;
         memset(g_ep0_tmp_buf, 0, sizeof(g_ep0_tmp_buf));
         xhci_ep0_enqueue_setup(slot_id, &setup);
-        xhci_ep0_enqueue_data_in(slot_id, (uintptr_t)&g_ep0_tmp_buf[0], total);
+        xhci_ep0_enqueue_data_in(slot_id, DMA(&g_ep0_tmp_buf[0]), total);
         xhci_ep0_enqueue_status(slot_id);
         xhci_ep0_ring_doorbell(base, dboff, slot_id);
 
@@ -1286,7 +1287,7 @@ static void xhci_hid_enqueue_interrupt_in(xhci_hid_dev_t *dev, uintptr_t buf, ui
     /* Insert Link TRB to wrap around before writing data at end of ring */
     if (dev->ring_index >= 31) {
         xhci_trb_t *link = &dev->ring[dev->ring_index];
-        link->dword0 = (uint32_t)((uintptr_t)&dev->ring[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&dev->ring[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) |
@@ -1317,7 +1318,7 @@ static void xhci_msc_enqueue_out(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t le
 
     if (dev->out_ring_index >= 31) {
         xhci_trb_t *link = &MSC_OUT_RING(dev)[dev->out_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_OUT_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_OUT_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1337,7 +1338,7 @@ static void xhci_msc_enqueue_in(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t len
 
     if (dev->in_ring_index >= 31) {
         xhci_trb_t *link = &MSC_IN_RING(dev)[dev->in_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_IN_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_IN_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1357,7 +1358,7 @@ static void xhci_uasp_enqueue_cmd(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t l
 
     if (dev->uasp_cmd_ring_index >= 31) {
         xhci_trb_t *link = &MSC_UASP_CMD_RING(dev)[dev->uasp_cmd_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_UASP_CMD_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_UASP_CMD_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1377,7 +1378,7 @@ static void xhci_uasp_enqueue_data_in(xhci_msc_dev_t *dev, uintptr_t buf, uint32
 
     if (dev->uasp_data_in_ring_index >= 31) {
         xhci_trb_t *link = &MSC_UASP_DATA_IN_RING(dev)[dev->uasp_data_in_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_UASP_DATA_IN_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_UASP_DATA_IN_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1397,7 +1398,7 @@ static void xhci_uasp_enqueue_data_out(xhci_msc_dev_t *dev, uintptr_t buf, uint3
 
     if (dev->uasp_data_out_ring_index >= 31) {
         xhci_trb_t *link = &MSC_UASP_DATA_OUT_RING(dev)[dev->uasp_data_out_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_UASP_DATA_OUT_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_UASP_DATA_OUT_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1417,7 +1418,7 @@ static void xhci_uasp_enqueue_status(xhci_msc_dev_t *dev, uintptr_t buf, uint32_
 
     if (dev->uasp_status_ring_index >= 31) {
         xhci_trb_t *link = &MSC_UASP_STATUS_RING(dev)[dev->uasp_status_ring_index++];
-        link->dword0 = (uint32_t)((uintptr_t)&MSC_UASP_STATUS_RING(dev)[0] & 0xFFFFFFFFu);
+        link->dword0 = (uint32_t)(DMA(&MSC_UASP_STATUS_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
         link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
@@ -1452,7 +1453,7 @@ static int xhci_poll_transfer_event(uintptr_t rt_base, uint8_t *out_slot) {
         g_evt_ring_index = 0;
         g_evt_cycle ^= 1;
     }
-    uintptr_t erdp_addr = (uintptr_t)&g_evt_ring[g_evt_ring_index];
+    uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
     mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
 #if UINTPTR_MAX > 0xFFFFFFFFu
     mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
@@ -1508,7 +1509,7 @@ static void xhci_hid_submit(uintptr_t base, uint32_t dboff, xhci_hid_dev_t *dev)
         return;
     }
 
-    xhci_hid_enqueue_interrupt_in(dev, (uintptr_t)dev->buf, dev->mps);
+    xhci_hid_enqueue_interrupt_in(dev, DMA(dev->buf), dev->mps);
     mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->ep_id);
     dev->pending = true;
     dev->pending_tick = TickCount();
@@ -1550,10 +1551,10 @@ static bool xhci_msc_bulk_transfer(xhci_msc_dev_t *dev, uintptr_t base, uint32_t
         return false;
     }
     if (in) {
-        xhci_msc_enqueue_in(dev, (uintptr_t)buf, len);
+        xhci_msc_enqueue_in(dev, DMA(buf), len);
         mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->bulk_in_ep_id);
     } else {
-        xhci_msc_enqueue_out(dev, (uintptr_t)buf, len);
+        xhci_msc_enqueue_out(dev, DMA(buf), len);
         mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->bulk_out_ep_id);
     }
     return xhci_poll_transfer_complete(rt_base, dev->slot);
@@ -1564,7 +1565,7 @@ static bool xhci_uasp_transfer_cmd(xhci_msc_dev_t *dev, uintptr_t base, uint32_t
     if (!dev || !dev->configured || !dev->uasp_cmd_out_ep_id) {
         return false;
     }
-    xhci_uasp_enqueue_cmd(dev, (uintptr_t)buf, len);
+    xhci_uasp_enqueue_cmd(dev, DMA(buf), len);
     mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->uasp_cmd_out_ep_id);
     return xhci_poll_transfer_complete(rt_base, dev->slot);
 }
@@ -1578,13 +1579,13 @@ static bool xhci_uasp_transfer_data(xhci_msc_dev_t *dev, uintptr_t base, uint32_
         if (!dev->uasp_data_in_ep_id) {
             return false;
         }
-        xhci_uasp_enqueue_data_in(dev, (uintptr_t)buf, len);
+        xhci_uasp_enqueue_data_in(dev, DMA(buf), len);
         mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->uasp_data_in_ep_id);
     } else {
         if (!dev->uasp_data_out_ep_id) {
             return false;
         }
-        xhci_uasp_enqueue_data_out(dev, (uintptr_t)buf, len);
+        xhci_uasp_enqueue_data_out(dev, DMA(buf), len);
         mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->uasp_data_out_ep_id);
     }
     return xhci_poll_transfer_complete(rt_base, dev->slot);
@@ -1595,7 +1596,7 @@ static bool xhci_uasp_transfer_status(xhci_msc_dev_t *dev, uintptr_t base, uint3
     if (!dev || !dev->configured || !dev->uasp_status_in_ep_id) {
         return false;
     }
-    xhci_uasp_enqueue_status(dev, (uintptr_t)buf, len);
+    xhci_uasp_enqueue_status(dev, DMA(buf), len);
     mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->uasp_status_in_ep_id);
     return xhci_poll_transfer_complete(rt_base, dev->slot);
 }
@@ -1941,7 +1942,7 @@ static bool xhci_msc_get_max_lun(xhci_msc_dev_t *dev, uintptr_t base, uint32_t d
 
     memset(g_ep0_buf[slot_id - 1], 0, sizeof(g_ep0_buf[slot_id - 1]));
     xhci_ep0_enqueue_setup(slot_id, &setup);
-    xhci_ep0_enqueue_data_in(slot_id, (uintptr_t)&g_ep0_buf[slot_id - 1][0], 1);
+    xhci_ep0_enqueue_data_in(slot_id, DMA(&g_ep0_buf[slot_id - 1][0]), 1);
     xhci_ep0_enqueue_status(slot_id);
     xhci_ep0_ring_doorbell(base, dboff, slot_id);
 
@@ -2941,7 +2942,7 @@ bool xhci_init_x86(void) {
             pci_write_config_dword(
                 devices[i].bus, devices[i].slot, devices[i].func, 0x04, cmd);
 
-            uintptr_t base = (uintptr_t)devices[i].bar_addrs[0];
+            uintptr_t base = DMA(devices[i].bar_addrs[0]);
             serial_printf("[XHCI] MMIO base=0x%08x size=0x%08x\n",
                           (uint32_t)base, devices[i].bar_sizes[0]);
             usb_core_x86_register_controller(USB_CTRL_XHCI, base, true);
@@ -2978,11 +2979,11 @@ bool xhci_init_x86(void) {
             g_xhci_dboff = dboff;
             g_xhci_rt_base = base + rtsoff;
             /* Program DCBAA */
-            mmio_write32(op_base, XHCI_DCBAAP_LO, (uint32_t)((uintptr_t)&g_dcbaa[0] & 0xFFFFFFFFu));
+            mmio_write32(op_base, XHCI_DCBAAP_LO, (uint32_t)(DMA(&g_dcbaa[0]) & 0xFFFFFFFFu));
             mmio_write32(op_base, XHCI_DCBAAP_HI, 0);
 
             /* Program command ring */
-            uintptr_t cmd_ring_ptr = (uintptr_t)&g_cmd_ring[0];
+            uintptr_t cmd_ring_ptr = DMA(&g_cmd_ring[0]);
             mmio_write32(op_base, XHCI_CRCR_LO, (uint32_t)(cmd_ring_ptr & 0xFFFFFFFFu) | XHCI_TRB_CYCLE);
 #if UINTPTR_MAX > 0xFFFFFFFFu
             mmio_write32(op_base, XHCI_CRCR_HI, (uint32_t)(cmd_ring_ptr >> 32));
@@ -2991,14 +2992,14 @@ bool xhci_init_x86(void) {
 #endif
 
             /* Event ring (interrupter 0) */
-            g_erst[0].seg_base = (uint64_t)(uintptr_t)&g_evt_ring[0];
+            g_erst[0].seg_base = (uint64_t)DMA(&g_evt_ring[0]);
             g_erst[0].seg_size = (uint32_t)(sizeof(g_evt_ring) / sizeof(g_evt_ring[0]));
 
             uintptr_t rt_base = base + rtsoff;
             mmio_write32(rt_base, XHCI_RT_ERSTSZ, 1);
-            mmio_write32(rt_base, XHCI_RT_ERSTBA_LO, (uint32_t)((uintptr_t)&g_erst[0] & 0xFFFFFFFFu));
+            mmio_write32(rt_base, XHCI_RT_ERSTBA_LO, (uint32_t)(DMA(&g_erst[0]) & 0xFFFFFFFFu));
             mmio_write32(rt_base, XHCI_RT_ERSTBA_HI, 0);
-            mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)((uintptr_t)&g_evt_ring[0] & 0xFFFFFFFFu));
+            mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(DMA(&g_evt_ring[0]) & 0xFFFFFFFFu));
             mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
 
             /* Enable interrupter (IE bit) */

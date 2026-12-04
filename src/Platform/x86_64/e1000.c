@@ -2,6 +2,7 @@
 #include "pci.h"
 #include "Platform/include/serial.h"
 #include <string.h>
+#include "dma.h"
 
 /* ============== REGISTERS ================ */
 
@@ -66,11 +67,11 @@ static uint16_t tx_idx = 0;
 /* =============== MMIO ===================== */
 
 static inline void mmio_write(uint32_t base, uint32_t reg, uint32_t val) {
-    *(volatile uint32_t*)(uintptr_t)(base + reg) = val;
+    *(volatile uint32_t*)DMA((base + reg)) = val;
 }
 
 static inline uint32_t mmio_read(uint32_t base, uint32_t reg) {
-    return *(volatile uint32_t*)(uintptr_t)(base + reg);
+    return *(volatile uint32_t*)DMA((base + reg));
 }
 
 /* ============== NET STRUCTS =============== */
@@ -132,7 +133,7 @@ static uint16_t checksum(void* data, int len) {
 static void e1000_send(e1000_t* dev, void* data, uint16_t len) {
     memcpy(tx_buf[tx_idx], data, len);
 
-    tx_ring[tx_idx].addr   = (uint64_t)(uintptr_t)tx_buf[tx_idx];
+    tx_ring[tx_idx].addr   = (uint64_t)DMA(tx_buf[tx_idx]);
     tx_ring[tx_idx].length = len;
     tx_ring[tx_idx].cmd    = 0x0B; /* EOP | IFCS | RS */
     tx_ring[tx_idx].status = 0;
@@ -244,17 +245,17 @@ int e1000_init(e1000_t* dev, pci_device_t* pci) {
 
     /* Setup RX ring */
     for (int i = 0; i < RX_RING_SIZE; i++) {
-        rx_ring[i].addr = (uint64_t)(uintptr_t)rx_buf[i];
+        rx_ring[i].addr = (uint64_t)DMA(rx_buf[i]);
         rx_ring[i].status = 0;
     }
 
-    mmio_write(dev->mmio_base, E1000_REG_RDBAL, (uint32_t)(uintptr_t)rx_ring);
+    mmio_write(dev->mmio_base, E1000_REG_RDBAL, (uint32_t)DMA(rx_ring));
     mmio_write(dev->mmio_base, E1000_REG_RDLEN, RX_RING_SIZE * sizeof(rx_desc_t));
     mmio_write(dev->mmio_base, E1000_REG_RDH, 0);
     mmio_write(dev->mmio_base, E1000_REG_RDT, RX_RING_SIZE - 1);
 
     /* Setup TX ring */
-    mmio_write(dev->mmio_base, E1000_REG_TDBAL, (uint32_t)(uintptr_t)tx_ring);
+    mmio_write(dev->mmio_base, E1000_REG_TDBAL, (uint32_t)DMA(tx_ring));
     mmio_write(dev->mmio_base, E1000_REG_TDLEN, TX_RING_SIZE * sizeof(tx_desc_t));
     mmio_write(dev->mmio_base, E1000_REG_TDH, 0);
     mmio_write(dev->mmio_base, E1000_REG_TDT, 0);

@@ -8,6 +8,7 @@
 #include "usb_core.h"
 #include "Platform/include/serial.h"
 #include <string.h>
+#include "dma.h"
 
 #define MAX_USB_CONTROLLERS 4
 
