@@ -26,18 +26,8 @@ static const Cursor* gCrosshairCursor = NULL;
 static const Cursor* gWatchCursor = NULL;
 
 #define CURSOR_DIM 16
-#define CURSOR_CENTER 7.5f
-#define WATCH_SPIN_STEPS 12
-
-static const float kWatchCosLUT[WATCH_SPIN_STEPS] = {
-    1.000000f, 0.866025f, 0.500000f, 0.000000f, -0.500000f, -0.866025f,
-   -1.000000f, -0.866025f, -0.500000f, -0.000000f, 0.500000f, 0.866025f
-};
-
-static const float kWatchSinLUT[WATCH_SPIN_STEPS] = {
-    0.000000f, 0.500000f, 0.866025f, 1.000000f, 0.866025f, 0.500000f,
-    0.000000f, -0.500000f, -0.866025f, -1.000000f, -0.866025f, -0.500000f
-};
+#include "watch_cursors.h"          /* the watch's spin frames: WATCH_FRAME_COUNT, kWatchFrameData */
+#define WATCH_SPIN_STEPS WATCH_FRAME_COUNT
 
 static const Cursor kArrowCursorResource = {
     .data = {
@@ -87,21 +77,18 @@ static const Cursor kCrosshairCursorResource = {
     .hotSpot = {5, 5}
 };
 
-static const Cursor kWatchCursorResource = {
-    .data = {
-        0x3F00, 0x3F00, 0x3F00, 0x3F00,
-        0x4080, 0x8440, 0x8440, 0x8460,
-        0x9C60, 0x8040, 0x8040, 0x4080,
-        0x3F00, 0x3F00, 0x3F00, 0x3F00
-    },
-    .mask = {
-        0x3F00, 0x3F00, 0x3F00, 0x3F00,
-        0x7F80, 0xFFC0, 0xFFC0, 0xFFC0,
-        0xFFC0, 0xFFC0, 0xFFC0, 0x7F80,
-        0x3F00, 0x3F00, 0x3F00, 0x3F00
-    },
-    .hotSpot = {8, 8}
-};
+/* The watch cursor is the first spin frame; the rest come from the same table. */
+static void CursorManager_LoadWatchFrame(int frame, Cursor* dest) {
+    memset(dest, 0, sizeof(Cursor));
+    for (int row = 0; row < CURSOR_DIM; ++row) {
+        dest->data[row] = kWatchFrameData[frame].data[row];
+        dest->mask[row] = kWatchFrameData[frame].mask[row];
+    }
+    dest->hotSpot.v = kWatchFrameData[frame].hotV;
+    dest->hotSpot.h = kWatchFrameData[frame].hotH;
+}
+
+static Cursor kWatchCursorResource;   /* filled from frame 0 by InitStandardCursors */
 
 typedef struct {
     Cursor currentImage;
@@ -184,51 +171,11 @@ static void CursorManager_SetCursorInternal(const Cursor* crsr, Boolean watchAct
     InvalidateCursor();
 }
 
+/* The spin animation is the authentic watch frames, in order. */
 static void CursorManager_BuildWatchFrames(void) {
-    if (!gWatchCursor) {
-        return;
+    for (int frame = 0; frame < WATCH_SPIN_STEPS; ++frame) {
+        CursorManager_LoadWatchFrame(frame, &gCursorState.watchFrames[frame]);
     }
-
-    const Cursor* base = gWatchCursor;
-    CursorManager_CopyCursor(base, &gCursorState.watchFrames[0]);
-
-    for (int frame = 1; frame < WATCH_SPIN_STEPS; ++frame) {
-        Cursor* dest = &gCursorState.watchFrames[frame];
-        memset(dest, 0, sizeof(Cursor));
-        /* Explicit field copy to avoid ARM64 struct assignment hang */
-        dest->hotSpot.h = base->hotSpot.h;
-        dest->hotSpot.v = base->hotSpot.v;
-
-        float cosTheta = kWatchCosLUT[frame];
-        float sinTheta = kWatchSinLUT[frame];
-
-        for (int y = 0; y < CURSOR_DIM; ++y) {
-            for (int x = 0; x < CURSOR_DIM; ++x) {
-                float dx = (float)x - CURSOR_CENTER;
-                float dy = (float)y - CURSOR_CENTER;
-
-                float srcXf = cosTheta * dx + sinTheta * dy + CURSOR_CENTER;
-                float srcYf = -sinTheta * dx + cosTheta * dy + CURSOR_CENTER;
-
-                int srcX = (int)((srcXf >= 0.0f) ? (srcXf + 0.5f) : (srcXf - 0.5f));
-                int srcY = (int)((srcYf >= 0.0f) ? (srcYf + 0.5f) : (srcYf - 0.5f));
-
-                if (srcX < 0 || srcX >= CURSOR_DIM || srcY < 0 || srcY >= CURSOR_DIM) {
-                    continue;
-                }
-
-                UInt16 maskBit = cursor_get_bit(base->mask[srcY], srcX);
-                if (!maskBit) {
-                    continue;
-                }
-
-                cursor_set_bit(&dest->mask[y], x, 1);
-                UInt16 dataBit = cursor_get_bit(base->data[srcY], srcX);
-                cursor_set_bit(&dest->data[y], x, dataBit);
-            }
-        }
-    }
-
     gCursorState.watchFramesReady = true;
 }
 
@@ -237,6 +184,7 @@ static OSErr InitStandardCursors(void) {
     gArrowCursor = &kArrowCursorResource;
     gIBeamCursor = &kIBeamCursorResource;
     gCrosshairCursor = &kCrosshairCursorResource;
+    CursorManager_LoadWatchFrame(0, &kWatchCursorResource);
     gWatchCursor = &kWatchCursorResource;
 
     /* Explicit field copy to avoid ARM64 struct assignment hang */

@@ -54,6 +54,7 @@ old_builds/
 System_Resources_Extracted/
 resources/*
 !resources/icons/
+!resources/cursors/
 !resources/strings/
 resources/strings/*
 !resources/strings/*.json

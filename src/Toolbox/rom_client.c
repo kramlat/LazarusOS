@@ -15,6 +15,11 @@ extern void serial_putchar(char c);
 extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char *fmt, ...);
 extern uint32_t g_total_memory_kb;
 
+extern OSErr FSClose(FileRefNum refNum);
+extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
+extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
+extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
+
 static const ToolboxROM *g_rom;
 
 static void rom_panic(const char *why) {
@@ -31,6 +36,7 @@ static const RomHost g_host = {
     .serial_logf = serial_logf,
     .LMGetApplZone = LMGetApplZone, .LMGetMemTop = LMGetMemTop, .LMGetSysZone = LMGetSysZone,
     .LMSetApplZone = LMSetApplZone, .LMSetMemTop = LMSetMemTop, .LMSetSysZone = LMSetSysZone,
+    .FSClose = FSClose, .FSOpenRF = FSOpenRF, .FSRead = FSRead, .FSSetFPos = FSSetFPos,
 };
 
 /* Called first thing from boot_main, before anything can allocate. */

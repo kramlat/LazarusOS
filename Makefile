@@ -635,8 +635,11 @@ ifeq ($(PHASE2_TESTS),1)
     CFLAGS += -DPHASE2_TESTS=1
 endif
 
+# On x86_64 the Resource Manager is in the Toolbox ROM, not the kernel.
 ifeq ($(ENABLE_RESOURCES),1)
+  ifneq ($(PLATFORM),x86_64)
     C_SOURCES += $(C_SOURCES_RESOURCE_MGR)
+  endif
 endif
 
 ifeq ($(ENABLE_FILEMGR_EXTRA),1)
@@ -1172,7 +1175,9 @@ build-configurations:
 -include $(DEPS)
 
 # ---- Toolbox ROM (x86_64): managers built as a flat image embedded in the EFI loader ----
-ROM_SOURCES = $(C_SOURCES_MEMORY) rom/rom_main.c rom/rom_libc.c
+# patterns_rsrc.c is the shipped pattern resources: resource data belongs in the ROM.
+# (The kernel keeps its own copy for simple_resource_manager.c.)
+ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
 

@@ -21,6 +21,14 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
+
+/* Declared only in ResourceManager.h, whose other prototypes disagree with
+ * ResourceMgr.h; restated here so the ROM table sees them. */
+SInt16 OpenResFile(ConstStr255Param fileName);
+SInt16 OpenResMemory(const unsigned char* data, UInt32 size);
+void   CloseResMemory(SInt16 refNum);
+void   GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
 
 #define TOOLBOX_ROM_MAGIC     0x4D525A4Cu          /* 'LZRM' little-endian */
 #define TOOLBOX_ROM_VERSION   1u
@@ -40,6 +48,11 @@ typedef struct RomHost {
     void   (*LMSetApplZone)(UInt32 v);
     void   (*LMSetMemTop)(UInt32 v);
     void   (*LMSetSysZone)(UInt32 v);
+    /* File Manager: the Resource Manager reads resource forks through these. */
+    OSErr  (*FSClose)(FileRefNum refNum);
+    OSErr  (*FSOpenRF)(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
+    OSErr  (*FSRead)(FileRefNum refNum, UInt32* count, void* buffer);
+    OSErr  (*FSSetFPos)(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
 } RomHost;
 
 /* X(return type, name, (parameters), (arguments)) */
@@ -63,7 +76,30 @@ typedef struct RomHost {
     X(void*,  realloc,       (void *p, size_t n),        (p, n)) \
     X(void,   MemoryManager_CheckSuspectBlock, (const char *tag), (tag)) \
     X(bool,   MemoryManager_IsHeapPointer,     (const void *p),   (p)) \
-    X(OSErr,  MemoryManager_MapToM68K,         (struct M68KAddressSpace *as), (as))
+    X(OSErr,  MemoryManager_MapToM68K,         (struct M68KAddressSpace *as), (as)) \
+    /* Resource Manager */ \
+    X(void,   InitResourceManager, (void),                                   ()) \
+    X(SInt16, OpenResFile,         (ConstStr255Param fileName),              (fileName)) \
+    X(SInt16, OpenResMemory,       (const unsigned char* data, UInt32 size), (data, size)) \
+    X(void,   CloseResFile,        (SInt16 refNum),                          (refNum)) \
+    X(void,   CloseResMemory,      (SInt16 refNum),                          (refNum)) \
+    X(void,   UseResFile,          (SInt16 refNum),                          (refNum)) \
+    X(SInt16, CurResFile,          (void),                                   ()) \
+    X(OSErr,  ResError,            (void),                                   ()) \
+    X(Handle, GetResource,         (ResType t, ResID id),                    (t, id)) \
+    X(Handle, Get1Resource,        (ResType t, ResID id),                    (t, id)) \
+    X(Handle, GetIndResource,      (ResType t, SInt16 i),                    (t, i)) \
+    X(Handle, Get1IndResource,     (ResType t, SInt16 i),                    (t, i)) \
+    X(SInt16, CountResources,      (ResType t),                              (t)) \
+    X(SInt16, Count1Resources,     (ResType t),                              (t)) \
+    X(void,   LoadResource,        (Handle h),                               (h)) \
+    X(void,   ReleaseResource,     (Handle h),                               (h)) \
+    X(void,   RemoveResource,      (Handle h),                               (h)) \
+    X(void,   WriteResource,       (Handle h),                               (h)) \
+    X(void,   AddResource,         (Handle h, ResType t, ResID id, ConstStr255Param name), (h, t, id, name)) \
+    X(void,   GetResInfo,          (Handle h, ResID* id, ResType* t, char* name), (h, id, t, name)) \
+    X(Size,   GetResourceSizeOnDisk, (Handle h),                             (h)) \
+    X(void,   GetIndString,        (StringPtr s, SInt16 listID, SInt16 index), (s, listID, index))
 
 typedef struct ToolboxROM {
     uint32_t magic;
