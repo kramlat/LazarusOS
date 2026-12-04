@@ -123,12 +123,16 @@ static void CalibrateFrequencyAccurate(void) {
         uint64_t startCounter = PlatformCounterNow();
 
         /* Bit 5 of port 0x61 is channel 2's output: it goes high at terminal
-         * count. Bound the wait so a machine that never raises it cannot hang
-         * the boot. */
-        uint32_t guard = 0;
+         * count. Bound the wait in TSC cycles, not loop iterations: each port
+         * read costs anywhere from a fraction of a microsecond to a VM exit, so
+         * an iteration cap meant minutes of hang on hardware or a virtual machine
+         * whose channel 2 never raises the bit. 50 ms is expected; give up at
+         * 6e8 cycles (0.1-0.6 s for any TSC from 1 to 6 GHz). */
+        Boolean pitOK = true;
         while (!(hal_inb(0x61) & 0x20)) {
-            if (++guard > 100000000u) {
+            if (PlatformCounterNow() - startCounter > 600000000ULL) {
                 serial_puts("[TimeBase] PIT calibration timed out\n");
+                pitOK = false;
                 break;
             }
         }
@@ -138,13 +142,24 @@ static void CalibrateFrequencyAccurate(void) {
         /* Leave the gate as we found it */
         hal_outb(0x61, (uint8_t)(port61 & ~0x01));
 
-        if (guard <= 100000000u && endCounter > startCounter) {
+        if (pitOK && endCounter > startCounter) {
             uint64_t delta = endCounter - startCounter;
             /* freq = delta / (count / PIT_HZ) = delta * PIT_HZ / count.
              * Divide first to keep the intermediate away from 64-bit overflow. */
             freq = udiv64(delta, count) * PIT_HZ;
             serial_puts("[TimeBase] TSC frequency calibrated from PIT\n");
         }
+    }
+#endif
+
+#ifdef __x86_64__
+    /* Nothing measured it (no CPUID leaf, PIT channel 2 silent). The TickCount fallback below
+     * is circular and cannot work, and the old 1 MHz default made every tick-based delay a
+     * few thousand times too short. A typical TSC runs at 2 GHz: within 2x of nearly every
+     * machine, which keeps delays and timeouts sane. */
+    if (freq == 0) {
+        freq = 2000000000ULL;
+        serial_puts("[TimeBase] could not measure the TSC; assuming 2 GHz\n");
     }
 #endif
 
