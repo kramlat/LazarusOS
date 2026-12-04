@@ -20,21 +20,20 @@ extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNu
 extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
 extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
 extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
-extern void RGBForeColor(const RGBColor* color);
-extern void RGBBackColor(const RGBColor* color);
 extern uint8_t hal_inb(uint16_t port);
-extern void InvalRect(const Rect* r);
-extern void UpdateBackgroundPattern(const Pattern* pat);
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
-extern QDGlobals qd;
-
-/* Host copies of the two `qd` fields the Pattern Manager reads. */
-static void host_get_screen_bounds(Rect* r) {
-    r->left = qd.screenBits.bounds.left;   r->top = qd.screenBits.bounds.top;
-    r->right = qd.screenBits.bounds.right; r->bottom = qd.screenBits.bounds.bottom;
-}
-static void host_get_gray_pattern(Pattern* p) { *p = qd.gray; }
 extern void hal_outb(uint16_t port, uint8_t value);
+extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+extern void DrawText(const void* textBuf, short firstByte, short byteCount);
+extern void TextFace(Style face);
+extern void TextFont(short font);
+extern void TextSize(short size);
+extern void GetMouse(Point* mouseLoc);
+extern void InvalidateCursor(void);
+extern void InvalRect(const Rect* r);
+extern Boolean IsMenuTrackingNew(void);
+extern double atan2(double y, double x);
+extern double cos(double x);
+extern double sin(double x);
 
 static const ToolboxROM *g_rom;
 
@@ -54,12 +53,12 @@ static const RomHost g_host = {
     .LMSetApplZone = LMSetApplZone, .LMSetMemTop = LMSetMemTop, .LMSetSysZone = LMSetSysZone,
     .FSClose = FSClose, .FSOpenRF = FSOpenRF, .FSRead = FSRead, .FSSetFPos = FSSetFPos,
     .RegisterControlType = RegisterControlType,
-    .RGBForeColor = RGBForeColor, .RGBBackColor = RGBBackColor,
     .hal_inb = hal_inb, .hal_outb = hal_outb,
-    .InvalRect = InvalRect, .UpdateBackgroundPattern = UpdateBackgroundPattern,
     .pack_color = pack_color,
     .vsnprintf = vsnprintf,
-    .GetScreenBounds = host_get_screen_bounds, .GetGrayPattern = host_get_gray_pattern,
+    .DrawText = DrawText, .TextFace = TextFace, .TextFont = TextFont, .TextSize = TextSize,
+    .GetMouse = GetMouse, .InvalidateCursor = InvalidateCursor, .InvalRect = InvalRect, .IsMenuTrackingNew = IsMenuTrackingNew,
+    .atan2 = atan2, .cos = cos, .sin = sin,
 };
 
 /* Called first thing from boot_main, before anything can allocate. */
@@ -89,4 +88,12 @@ ROM_EXPORTS(ROM_THUNK)
 void InitMemoryManager(void) {
     *g_rom->total_memory_kb = g_total_memory_kb;   /* the ROM only logs it, but keep it truthful */
     g_rom->memory_init();
+}
+
+/* Tell the ROM where the display is (QuickDraw draws through it). Call after the
+ * boot-info has been parsed and before anything draws. */
+void rom_client_sync_display(void) {
+    extern void* framebuffer;
+    extern uint32_t fb_width, fb_height, fb_pitch;
+    if (g_rom && g_rom->set_framebuffer) g_rom->set_framebuffer(framebuffer, fb_width, fb_height, fb_pitch);
 }

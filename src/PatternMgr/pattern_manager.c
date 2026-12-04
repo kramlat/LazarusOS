@@ -21,18 +21,13 @@
 /* Forward declarations */
 extern void InvalRect(const Rect* r);
 
-/* The two things the Pattern Manager reads from QuickDraw's `qd` global. In the
- * Toolbox ROM there is no `qd` to link against, so they come from the host. */
-#ifdef TOOLBOX_ROM
-extern void Rom_GetScreenBounds(Rect* r);
-extern void Rom_GetGrayPattern(Pattern* p);
-#else
+/* The two things the Pattern Manager reads from QuickDraw's `qd` global. */
+extern QDGlobals qd;
 static void Rom_GetScreenBounds(Rect* r) {
     r->left = qd.screenBits.bounds.left;   r->top = qd.screenBits.bounds.top;
     r->right = qd.screenBits.bounds.right; r->bottom = qd.screenBits.bounds.bottom;
 }
 static void Rom_GetGrayPattern(Pattern* p) { memcpy(p, &qd.gray, sizeof(Pattern)); }
-#endif
 
 /* Global Pattern Manager state */
 static struct {

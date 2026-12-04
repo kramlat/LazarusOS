@@ -251,7 +251,11 @@ uint8_t fb_blue_size = 0;
 uint32_t g_total_memory_kb = 8 * 1024;  /* Default 8MB if not detected */
 
 /* QuickDraw globals structure */
-QDGlobals qd;
+#if !defined(__x86_64__)
+QDGlobals qd;     /* on x86_64 QuickDraw's globals live in the Toolbox ROM */
+#else
+extern QDGlobals qd;
+#endif
 
 /* Pack RGB color according to framebuffer format */
 uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b) {
@@ -1480,6 +1484,9 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 #if defined(__i386__) || defined(__x86_64__)
     /* Parse Multiboot2 information */
     parse_multiboot2(magic, mb2_info);
+#if defined(__x86_64__)
+    { extern void rom_client_sync_display(void); rom_client_sync_display(); }
+#endif
 #else
     (void)magic;
     (void)mb2_info;

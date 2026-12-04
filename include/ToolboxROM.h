@@ -72,18 +72,22 @@ typedef struct RomHost {
     OSErr  (*FSSetFPos)(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
     /* Control Manager: extensions register control definitions with it. */
     void   (*RegisterControlType)(SInt16 procID, ControlDefProcPtr defProc);
-    /* QuickDraw: the Color Manager sets the port's colours through these. */
-    void   (*RGBForeColor)(const RGBColor* color);
-    void   (*RGBBackColor)(const RGBColor* color);
     /* Hardware: port I/O for the sound drivers. */
     uint8_t (*hal_inb)(uint16_t port);
     void    (*hal_outb)(uint16_t port, uint8_t value);
-    /* QuickDraw: what the Pattern Manager needs. */
-    void    (*InvalRect)(const Rect* r);
-    void    (*UpdateBackgroundPattern)(const Pattern* pat);
+    /* What QuickDraw (now in the ROM) needs from the kernel. */
     uint32_t (*pack_color)(uint8_t r, uint8_t g, uint8_t b);
-    void    (*GetScreenBounds)(Rect* r);          /* qd.screenBits.bounds */
-    void    (*GetGrayPattern)(Pattern* p);        /* qd.gray */
+    void    (*DrawText)(const void* textBuf, short firstByte, short byteCount);   /* Font Manager */
+    void    (*TextFace)(Style face);
+    void    (*TextFont)(short font);
+    void    (*TextSize)(short size);
+    void    (*GetMouse)(Point* mouseLoc);                                          /* Event Manager */
+    void    (*InvalidateCursor)(void);                                             /* cursor repaint */
+    void    (*InvalRect)(const Rect* r);                                           /* Window Manager */
+    Boolean (*IsMenuTrackingNew)(void);                                            /* Menu Manager */
+    double  (*atan2)(double y, double x);                                          /* math */
+    double  (*cos)(double x);
+    double  (*sin)(double x);
     /* Formatting: the ROM's snprintf is built on the kernel's vsnprintf. */
     int     (*vsnprintf)(char* str, size_t size, const char* format, __builtin_va_list args);
 } RomHost;
@@ -199,6 +203,8 @@ typedef struct ToolboxROM {
     void     (*rom_init)(const RomHost *host);    /* call once, before anything else */
     uint32_t *total_memory_kb;                    /* kernel stores the detected RAM here */
     void     (*memory_init)(void);                /* the ROM's own InitMemoryManager body */
+    /* Tell the ROM where the display is. Called once the loader's framebuffer is parsed. */
+    void     (*set_framebuffer)(void* base, uint32_t width, uint32_t height, uint32_t pitch);
 #define ROM_FIELD(ret, name, params, args) ret (*name) params;
     ROM_EXPORTS(ROM_FIELD)
 #undef ROM_FIELD

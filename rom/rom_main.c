@@ -45,14 +45,43 @@ extern void* memmove(void*, const void*, size_t);
 void BlockMove(const void* src, void* dst, long n)           { if (n > 0) memmove(dst, src, (size_t)n); }
 
 void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc) { g_host->RegisterControlType(procID, defProc); }
-void RGBForeColor(const RGBColor* c)   { g_host->RGBForeColor(c); }
-void RGBBackColor(const RGBColor* c)   { g_host->RGBBackColor(c); }
-void InvalRect(const Rect* r)                    { g_host->InvalRect(r); }
-void UpdateBackgroundPattern(const Pattern* p)   { g_host->UpdateBackgroundPattern(p); }
 uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b) { return g_host->pack_color(r, g, b); }
-void Rom_GetScreenBounds(Rect* r)                { g_host->GetScreenBounds(r); }
-void Rom_GetGrayPattern(Pattern* p)              { g_host->GetGrayPattern(p); }
+
+/* Kernel services QuickDraw reaches for. */
+void DrawText(const void* t, short first, short count) { g_host->DrawText(t, first, count); }
+void TextFace(Style f)                  { g_host->TextFace(f); }
+void TextFont(short f)                  { g_host->TextFont(f); }
+void TextSize(short s)                  { g_host->TextSize(s); }
+void GetMouse(Point* p)                 { g_host->GetMouse(p); }
+void InvalidateCursor(void)             { g_host->InvalidateCursor(); }
+void InvalRect(const Rect* r)           { g_host->InvalRect(r); }
+Boolean IsMenuTrackingNew(void)         { return g_host->IsMenuTrackingNew(); }
+double atan2(double y, double x)        { return g_host->atan2(y, x); }
+double cos(double x)                    { return g_host->cos(x); }
+double sin(double x)                    { return g_host->sin(x); }
+double sqrt(double x)                   { double r; __asm__("sqrtsd %1, %0" : "=x"(r) : "x"(x)); return r; }
+int abs(int v)                          { return v < 0 ? -v : v; }
+
+/* The display, as the loader reported it. QuickDraw draws through these. */
+void*    framebuffer;
+uint32_t fb_width, fb_height, fb_pitch;
+static void rom_set_framebuffer(void* base, uint32_t w, uint32_t h, uint32_t pitch) {
+    framebuffer = base; fb_width = w; fb_height = h; fb_pitch = pitch;
+}
+
+/* QuickDraw's globals live here: the ROM owns them and the kernel links to them. */
+QDGlobals qd;
+
 void uart_flush(void)                            { }   /* the serial path is synchronous */
+
+void serial_printf(const char* fmt, ...) {
+    char buf[256];
+    __builtin_va_list ap;
+    __builtin_va_start(ap, fmt);
+    g_host->vsnprintf(buf, sizeof buf, fmt, ap);
+    __builtin_va_end(ap);
+    if (g_host) g_host->serial_puts(buf);
+}
 
 int snprintf(char* str, size_t size, const char* fmt, ...) {
     __builtin_va_list ap;
@@ -76,6 +105,7 @@ static const ToolboxROM rom_table = {
     .rom_init = rom_init,
     .total_memory_kb = &g_total_memory_kb,
     .memory_init = InitMemoryManager,
+    .set_framebuffer = rom_set_framebuffer,
 #define ROM_INIT(ret, name, params, args) .name = name,
     ROM_EXPORTS(ROM_INIT)
 #undef ROM_INIT

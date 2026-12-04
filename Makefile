@@ -523,7 +523,6 @@ C_SOURCES = \
     $(C_SOURCES_CORE) \
     $(C_SOURCES_SYS71) \
     $(C_SOURCES_FINDER) \
-    $(C_SOURCES_QUICKDRAW) \
     $(C_SOURCES_OSUTILS) \
     $(C_SOURCES_MENU) \
     $(C_SOURCES_ICONS) \
@@ -568,7 +567,7 @@ ifneq ($(PLATFORM),x86_64)
 endif
 # On x86_64 the Color Manager and Sound Manager are in the Toolbox ROM.
 ifneq ($(PLATFORM),x86_64)
-    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN)
+    C_SOURCES += $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) $(C_SOURCES_QUICKDRAW)
 endif
 
 C_SOURCES_INTEGRATION = \
@@ -795,11 +794,11 @@ $(shell mkdir -p $(BUILD_DIR); \
         printf '%s' '$(CFLAGS)' | cmp -s - $(CFLAGS_STAMP) 2>/dev/null || \
         printf '%s' '$(CFLAGS)' > $(CFLAGS_STAMP))
 
-$(KERNEL): $(OBJECTS) $(LINKER_SCRIPT) | $(BUILD_DIR)
+$(KERNEL): $(OBJECTS) $(LINKER_SCRIPT) $(if $(filter x86_64,$(PLATFORM)),build/rom_exports.elf) | $(BUILD_DIR)
 	@echo "LD $(KERNEL)"
 
 ifeq ($(PLATFORM),x86_64)
-	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -nostdlib -static -o $(KERNEL) $(OBJECTS)
+	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -Wl,--just-symbols=build/rom_exports.elf -nostdlib -static -o $(KERNEL) $(OBJECTS)
 endif
 
 ifeq ($(PLATFORM),arm64)
@@ -1189,6 +1188,7 @@ build-configurations:
 ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) \
               $(C_SOURCES_TIME_MANAGER) $(C_SOURCES_EXTENSIONS) \
               $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) \
+              $(C_SOURCES_QUICKDRAW) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
@@ -1201,6 +1201,19 @@ build/rom/%.o: %.c $(CFLAGS_STAMP)
 build/toolbox.rom.elf: $(ROM_OBJECTS) rom/linker.ld
 	@echo "ROM LD $@"
 	@$(CC) -nostdlib -static -no-pie -Wl,-T,rom/linker.ld -o $@ $(ROM_OBJECTS)
+
+# QuickDraw is large and shares data with the kernel, so it is not called through the
+# function table: the kernel links against the ROM's own symbols (the ROM sits at a
+# fixed address, as a classic ROM did). Only QuickDraw's and `qd` are exported.
+ROM_QD_OBJECTS = $(patsubst %.c,build/rom/%.o,$(C_SOURCES_QUICKDRAW))
+
+build/rom_exports.txt: $(ROM_QD_OBJECTS) build/rom/rom/rom_main.o
+	@nm -g --defined-only $(ROM_QD_OBJECTS) | awk 'NF==3 && $$2 ~ /[TDBRVWC]/ {print $$3}' > $@
+	@echo qd >> $@
+	@sort -u -o $@ $@
+
+build/rom_exports.elf: build/toolbox.rom.elf build/rom_exports.txt
+	@objcopy --keep-global-symbols=build/rom_exports.txt $< $@
 
 $(ROM_BIN): build/toolbox.rom.elf
 	@objcopy -O binary $< $@
