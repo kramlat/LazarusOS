@@ -18,8 +18,9 @@ extern void serial_puts(const char* s);
 extern uint32_t g_total_memory_kb;
 extern uint32_t TickCount(void);
 extern void syscall_entry(void);
-extern int  user_enter(uint64_t entry, uint64_t user_rsp, uint64_t arg, uint64_t cr3);
-extern void user_return(int status) __attribute__((noreturn));
+extern void switch_context(uint64_t* old_rsp, uint64_t new_rsp);
+extern void proc_trampoline(void);
+extern void enter_user(uint64_t entry, uint64_t user_rsp, uint64_t arg) __attribute__((noreturn));
 extern uint64_t syscall_kstack_top;
 
 #define USER_BASE   0x0000008000000000ull
@@ -34,7 +35,7 @@ static int g_smap;                                              /* CR4.SMAP is o
 
 /* The user side calls the system by its classic Toolbox names: a process links against "InterfaceLib" and its
  * source is the Mac OS source (TickCount, DebugStr, SysBeep, ExitToShell...), each name a stub in the system page. */
-enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_COUNT = 5 };
+enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_SYSTEMTASK = 5, SYS_COUNT = 6 };
 
 static void serial_hex(uint64_t v) {
     char b[19] = "0x"; for (int i = 0; i < 16; i++) b[2 + i] = "0123456789ABCDEF"[(v >> ((15 - i) * 4)) & 15]; b[18] = 0; serial_puts(b);
@@ -44,7 +45,8 @@ static void serial_hex(uint64_t v) {
 typedef struct { uint64_t pa; uint32_t pages; } PageRun;
 typedef struct { uint64_t* pml4; uint64_t pml4_phys; uint64_t next_va; PageRun runs[96]; int nruns; } UserSpace;   /* runs: every page the process owns */
 static uint64_t kernel_pml4_phys;
-static UserSpace* g_cur;
+static UserSpace* g_cur;        /* the running process's address space (NULL when the kernel itself is running) */
+static void proc_exit(int status) __attribute__((noreturn));
 
 /* pages for a process, remembered so that all of them go back when it ends */
 static uint64_t as_pages(UserSpace* as, size_t pages) {
@@ -124,8 +126,8 @@ static int user_range_ok(uint64_t va, uint64_t len) {
 long syscall_dispatch(long* f) {
     long nr = f[0], a0 = f[1];
     switch (nr) {
-        case SYS_EXITTOSHELL: user_return(0);                                   /* void ExitToShell(void) */
-        case SYS_LZEXIT:      user_return((int)a0);                             /* void LZExit(int status): a Lazarus extension */
+        case SYS_EXITTOSHELL: proc_exit(0);                                   /* void ExitToShell(void) */
+        case SYS_LZEXIT:      proc_exit((int)a0);                             /* void LZExit(int status): a Lazarus extension */
         case SYS_DEBUGSTR: {                                                    /* void DebugStr(ConstStr255Param s): a Pascal string */
             if (!user_range_ok((uint64_t)a0, 1)) return -14;                    /* EFAULT */
             if (g_smap) __asm__ volatile("stac" ::: "memory");
@@ -140,6 +142,7 @@ long syscall_dispatch(long* f) {
             return 0;
         }
         case SYS_TICKCOUNT:   return (long)TickCount();                          /* UInt32 TickCount(void) */
+        case SYS_SYSTEMTASK:  { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* void SystemTask(void): give up the rest of the slice */
         case SYS_SYSBEEP:     return 0;                                         /* void SysBeep(short duration): not routed yet */
         default:              return -38;                                       /* ENOSYS */
     }
@@ -151,7 +154,7 @@ void user_fault(uint64_t vector, uint64_t err, uint64_t rip) {
     serial_puts("USER: fault, vector "); serial_hex(vector); serial_puts(" err "); serial_hex(err);
     serial_puts(" rip "); serial_hex(rip); if (vector == 14) { serial_puts(" cr2 "); serial_hex(cr2); }
     serial_puts(" - process killed\n");
-    user_return(-1000 - (int)vector);
+    proc_exit(-1000 - (int)vector);
 }
 
 static inline void wrmsr_(uint32_t msr, uint64_t v) { __asm__ volatile("wrmsr" : : "c"(msr), "a"((uint32_t)v), "d"((uint32_t)(v >> 32))); }
@@ -195,7 +198,7 @@ static void pm_setup(void) {
 /* the system page: one stub per call, `mov eax, n; syscall; ret`, read-only and executable for the process */
 /* a user fragment imports these from "InterfaceLib"; the kernel keeps its own InterfaceLib under another registry name, so
  * each fragment gets the table for the space it loads into (see UserMode_RunFragment). */
-static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit" };
+static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask" };
 static CFMSymbol g_sysSyms[SYS_COUNT];
 
 static int map_system_page(UserSpace* as) {
@@ -205,36 +208,159 @@ static int map_system_page(UserSpace* as) {
         uint8_t* s = p + i * 8;
         s[0] = 0xB8; s[1] = (uint8_t)i; s[2] = s[3] = s[4] = 0; s[5] = 0x0F; s[6] = 0x05; s[7] = 0xC3;
     }
+    {   /* where user_main returns to: ExitToShell(). A process whose main simply returns ends cleanly. */
+        uint8_t* e = p + 0x100;
+        e[0] = 0xB8; e[1] = SYS_EXITTOSHELL; e[2] = e[3] = e[4] = 0; e[5] = 0x0F; e[6] = 0x05; e[7] = 0xEB; e[8] = 0xFE;
+    }
     if (!as_map(as, USER_BASE, pa, F_U)) return 0;                       /* user, present, NOT writable */
     as->next_va = USER_BASE + PAGE;
     for (int i = 0; i < SYS_COUNT; i++) { g_sysSyms[i].name = kSysNames[i]; g_sysSyms[i].addr = (void*)(uintptr_t)(USER_BASE + i * 8); g_sysSyms[i].symClass = kCodeCFragSymbol; }
     return 1;
 }
 
-/* Load a fragment (a PEF container in kernel memory) into a new address space and run its user_main(arg) in ring 3.
- * Returns what the process exited with (sys_exit's status), or -1000 - vector if it faulted, or -1 if it could not start. */
-int UserMode_RunFragment(const void* pef, uint32_t len, long arg) {
-    static UserSpace space;
-    pm_setup();
-    memset(&space, 0, sizeof space);
-    size_t freeBefore = PhysPages_FreeCount();
-    if (!as_new(&space) || !map_system_page(&space)) { as_free(&space); return -1; }
-    g_cur = &space;
+/* ---- processes and the scheduler ------------------------------------------------------------------ */
+/*
+ * Each user process has its own address space and its own kernel stack. The kernel (the Toolbox, the Finder,
+ * the event loop) is process 0 and is cooperative: it hands the CPU over in Proc_Yield. A ring-3 process is
+ * preempted by the timer after a few ticks, or gives the CPU up with SystemTask, or ends with ExitToShell /
+ * LZExit / a fault. Scheduling is round robin over the processes that are ready; nothing preempts the kernel.
+ */
+enum { P_FREE = 0, P_READY, P_RUNNING, P_ZOMBIE };
+#define MAX_PROCS 8
+#define KSTACK_PAGES 4
+#define SLICE_TICKS 3
+typedef struct {
+    uint64_t krsp;                  /* the saved kernel stack pointer while it is not running */
+    uint64_t kstack_pa, kstack_top;
+    int      state, status;
+    uint32_t pid;
+    int      user;                  /* 0 = the kernel itself */
+    UserSpace as;
+    CFragConnectionID conn;
+    uint64_t entry, user_rsp, arg;
+    char     name[16];
+} Proc;
+static Proc g_procs[MAX_PROCS + 1] = { [0] = { .state = P_RUNNING, .name = "kernel" } };     /* [0] is the kernel */
+static Proc* g_curp = &g_procs[0];
+static uint32_t g_next_pid = 1;
+static int g_slice;
 
-    CFMLoadTarget tgt = { cfm_user_alloc, &space, g_sysSyms, SYS_COUNT, cfm_user_protect };
-    CFragConnectionID id = 0; char msg[256] = ""; void* main_ = NULL;
-    if (GetMemFragmentEx(pef, len, "user", 0, &tgt, &id, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); g_cur = NULL; as_free(&space); return -1; }
+static void reap(void) {
+    for (int i = 1; i <= MAX_PROCS; i++) {
+        Proc* p = &g_procs[i];
+        if (p->state != P_ZOMBIE || p == g_curp) continue;
+        char b[96]; int n = 0;
+        const char* h = "USER: process "; while (*h) b[n++] = *h++;
+        b[n++] = (char)('0' + p->pid % 10); b[n++] = ' '; b[n++] = '('; for (const char* q = p->name; *q && n < 60; q++) b[n++] = *q; b[n++] = ')'; b[n] = 0;
+        serial_puts(b); serial_puts(" ended, status "); serial_hex((uint64_t)(int64_t)p->status); serial_puts("\n");
+        CloseConnection(&p->conn);
+        as_free(&p->as);
+        PhysPages_Free(p->kstack_pa, KSTACK_PAGES);
+        p->state = P_FREE;
+    }
+}
+
+static void schedule(void) {
+    Proc* prev = g_curp; Proc* next = NULL;
+    int start = (int)(prev - g_procs);
+    for (int k = 1; k <= MAX_PROCS + 1; k++) {                      /* round robin, starting after the running one */
+        Proc* c = &g_procs[(start + k) % (MAX_PROCS + 1)];
+        if (c->state == P_READY) { next = c; break; }
+    }
+    if (!next || next == prev) { if (prev->state == P_READY) prev->state = P_RUNNING; return; }
+    if (prev->state == P_RUNNING) prev->state = P_READY;
+    next->state = P_RUNNING;
+    g_curp = next; g_slice = 0;
+    if (next->user) {
+        tss_set_rsp0(next->kstack_top);                             /* interrupts and faults from its ring 3 land on its own stack */
+        syscall_kstack_top = next->kstack_top;
+        g_cur = &next->as;
+        __asm__ volatile("mov %0, %%cr3" : : "r"(next->as.pml4_phys) : "memory");
+    } else {
+        g_cur = NULL;
+        __asm__ volatile("mov %0, %%cr3" : : "r"(kernel_pml4_phys) : "memory");
+    }
+    switch_context(&prev->krsp, next->krsp);
+    reap();                                                         /* resumed: whoever ended meanwhile can be cleaned up */
+}
+
+static void proc_exit(int status) {
+    g_curp->status = status;
+    g_curp->state = P_ZOMBIE;
+    schedule();
+    for (;;) __asm__ volatile("hlt");                               /* not reached: the kernel is always ready */
+}
+
+void proc_first_run(void) {
+    reap();
+    enter_user(g_curp->entry, g_curp->user_rsp, g_curp->arg);
+}
+
+/* the kernel's side: Proc_Yield (the Process Manager) calls this from the main loop */
+void Sched_Yield(void) {
+    if (g_curp != &g_procs[0]) return;
+    reap();
+    __asm__ volatile("cli");
+    schedule();
+    __asm__ volatile("sti");
+}
+/* a process gives up the rest of its slice (SystemTask) */
+void Sched_YieldProcess(void) { schedule(); }
+/* the timer fired while a process was in ring 3 */
+void Sched_Tick(void) {
+    if (g_curp == &g_procs[0]) return;
+    if (++g_slice >= SLICE_TICKS) schedule();
+}
+int Sched_ProcessCount(void) { int n = 0; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state != P_FREE) n++; return n; }
+
+/* Load a fragment (a PEF container in kernel memory) into a new address space as a new ring-3 process, ready to run.
+ * Returns its process ID, or 0 if it could not be created. */
+uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* name) {
+    pm_setup();
+    if (!PhysPages_IsReady()) return 0;
+    Proc* p = NULL;
+    for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state == P_FREE) { p = &g_procs[i]; break; }
+    if (!p) return 0;
+    memset(p, 0, sizeof *p);
+    if (!as_new(&p->as) || !map_system_page(&p->as)) { as_free(&p->as); return 0; }
+
+    CFMLoadTarget tgt = { cfm_user_alloc, &p->as, g_sysSyms, SYS_COUNT, cfm_user_protect };
+    char msg[256] = ""; void* main_ = NULL;
+    if (GetMemFragmentEx(pef, len, name, 0, &tgt, &p->conn, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); as_free(&p->as); return 0; }
     void* entry = NULL;
-    if (FindSymbol(id, "user_main", &entry, NULL) != 0) { serial_puts("USER: no user_main\n"); g_cur = NULL; CloseConnection(&id); as_free(&space); return -1; }
+    if (FindSymbol(p->conn, "user_main", &entry, NULL) != 0) { serial_puts("USER: no user_main\n"); CloseConnection(&p->conn); as_free(&p->as); return 0; }
 
     uint64_t stack_va = 0;
-    space.next_va += PAGE;                                               /* an unmapped guard page below the stack */
-    if (!as_alloc(&space, 16 * PAGE, &stack_va, F_U | F_W | g_nx)) { g_cur = NULL; CloseConnection(&id); as_free(&space); return -1; }
+    p->as.next_va += PAGE;                                           /* an unmapped guard page below the stack */
+    void* stack_pa = as_alloc(&p->as, 16 * PAGE, &stack_va, F_U | F_W | g_nx);
+    if (!stack_pa) { CloseConnection(&p->conn); as_free(&p->as); return 0; }
+    *(uint64_t*)((uint8_t*)stack_pa + 16 * PAGE - 8) = USER_BASE + 0x100;   /* user_main's return address */
 
-    int status = user_enter((uint64_t)(uintptr_t)entry, stack_va + 16 * PAGE - 8, (uint64_t)arg, space.pml4_phys);
-    g_cur = NULL;
-    CloseConnection(&id);
-    as_free(&space);                                                     /* every page the process had goes back to the pool */
-    if (PhysPages_FreeCount() != freeBefore) serial_puts("USER: warning: pages leaked\n");
+    p->kstack_pa = PhysPages_Alloc(KSTACK_PAGES);
+    if (!p->kstack_pa) { CloseConnection(&p->conn); as_free(&p->as); return 0; }
+    p->kstack_top = p->kstack_pa + KSTACK_PAGES * PAGE;              /* the pool is identity mapped: its physical address works as a pointer */
+    uint64_t* f = (uint64_t*)(uintptr_t)(p->kstack_top - 8 - 48);    /* six saved registers, then the return address */
+    for (int i = 0; i < 6; i++) f[i] = 0;
+    f[6] = (uint64_t)(uintptr_t)proc_trampoline;
+    p->krsp = (uint64_t)(uintptr_t)f;
+
+    p->entry = (uint64_t)(uintptr_t)entry; p->user_rsp = stack_va + 16 * PAGE - 8; p->arg = (uint64_t)arg;
+    p->pid = g_next_pid++; p->user = 1;
+    { size_t n = 0; while (name && name[n] && n < 15) { p->name[n] = name[n]; n++; } p->name[n] = 0; }
+    p->state = P_READY;
+    return p->pid;
+}
+
+/* Run a fragment to completion (the kernel waits, yielding so the process and everything else run) and return its status. */
+int UserMode_RunFragment(const void* pef, uint32_t len, long arg) {
+    uint32_t pid = UserMode_Spawn(pef, len, arg, "test");
+    if (!pid) return -1;
+    int slot = -1; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].pid == pid) slot = i;
+    for (;;) {
+        Sched_Yield();
+        if (g_procs[slot].pid != pid || g_procs[slot].state == P_FREE || g_procs[slot].state == P_ZOMBIE) break;
+    }
+    int status = g_procs[slot].status;                               /* the slot keeps its pid and status until it is reused */
+    if (g_procs[slot].state == P_ZOMBIE) { __asm__ volatile("cli"); reap(); __asm__ volatile("sti"); }
     return status;
 }

@@ -107,3 +107,4 @@ void gdt_init(void) {
 }
 
 uint64_t tss_rsp0_top(void) { return g_tss.rsp[0]; }
+void tss_set_rsp0(uint64_t top) { g_tss.rsp[0] = top; }      /* each process's own kernel stack */

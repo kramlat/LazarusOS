@@ -13,6 +13,7 @@ void gdt_init(void);
 
 /* The top of the kernel stack the CPU switches to when an interrupt or fault arrives from ring 3. */
 uint64_t tss_rsp0_top(void);
+void tss_set_rsp0(uint64_t top);
 
 #define GDT_KCODE 0x08
 #define GDT_KDATA 0x10

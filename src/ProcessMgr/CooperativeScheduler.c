@@ -181,6 +181,9 @@ ProcessID Proc_New(const char* name, void* entry, void* arg,
 void Proc_Yield(void) {
     ProcessCB* next;
 
+    /* ring-3 processes run whenever the kernel yields (see Platform/x86_64/usermode.c) */
+    { extern void Sched_Yield(void); Sched_Yield(); }
+
     if (!gSchedulerInitialized || !gCurrentProcess) {
         return;
     }

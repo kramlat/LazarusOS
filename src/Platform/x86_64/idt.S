@@ -58,6 +58,7 @@ irq\n:
 irq_common:
     PUSH_VOLATILE                   /* 9 regs + irq number = 80 bytes; entry rsp was 8 mod 16 -> aligned */
     movq 72(%rsp), %rdi             /* irq number */
+    movq 88(%rsp), %rsi             /* the interrupted code segment: RPL 3 = a user process was running */
     movq %rsp, %rax                 /* keep the old rsp on the (re-aligned) stack: no callee-saved reg clobbered */
     andq $-16, %rsp
     subq $8, %rsp

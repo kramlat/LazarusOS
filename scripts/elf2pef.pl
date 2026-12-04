@@ -4,13 +4,14 @@
 #
 #   elf2pef.pl [--import-lib NAME] [--import SYMBOL=LIB]... [--name FRAG] [--cfrg OUT.cfrg] IN.so OUT.pef
 #
-# The object must be linked  -shared -nostdlib -fPIC -fno-plt  with  -z separate-code -z max-page-size=4096 -z norelro -Bsymbolic,
-# so it has no relocations but RELATIVE, 64-bit absolute (R_X86_64_64) and GLOB_DAT/JUMP_SLOT ones.
-# x86-64 position-independent code addresses its data relative to the instruction pointer, so the text and
-# data segments cannot move apart: the whole loaded image becomes ONE PEF section (section 0, code), and
-# every address inside it is relocated against that section (RelocBySectC). Undefined symbols become
-# imports, all from --import-lib (default InterfaceLib) unless --import says otherwise; the dynamic
-# symbols that are defined become exports. A relocation word is 8 bytes (the LO64 variant of PEF).
+# The object must be linked  -shared -nostdlib -fPIC -fno-plt  with  -z separate-code -z max-page-size=4096 -z norelro
+# -Bsymbolic, so it has no relocations but RELATIVE, 64-bit absolute (R_X86_64_64) and GLOB_DAT/JUMP_SLOT ones, and
+# every loadable segment (code, constants, data) starts on its own page. x86-64 position-independent code addresses
+# its data relative to the instruction pointer, so the segments cannot move apart: each becomes a PEF section whose
+# defaultAddress is its link-time address, and the loader places them in one contiguous block (see CFM.c), giving each
+# its own page protection. Words that hold addresses inside the image are relocated by the block's base (RelocBySectC).
+# Undefined symbols become imports, all from --import-lib (default InterfaceLib) unless --import says otherwise;
+# the dynamic symbols that are defined become exports. A relocation word is 8 bytes (the LO64 variant of PEF).
 use strict; use warnings;
 
 my ($defLib, $name, $cfrgOut) = ('InterfaceLib', undef, undef); my %symLib; my @args;

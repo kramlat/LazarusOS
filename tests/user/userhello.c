@@ -9,6 +9,7 @@
  *   6 - write into the program's own code (read-only): must fault
  *   7 - write into constant data (read-only): must fault
  *   8 - write to the stack and data, then exit 3: ordinary writes must work
+ *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
 
@@ -21,7 +22,18 @@ static int counter;                                  /* .bss */
 static int table[4] = { 1, 2, 3, 4 };                /* .data */
 static const unsigned char hello[] = "\x18USER: hello from ring 3\n";
 
+static int spinner(long n) {
+    unsigned char msg[3] = { 2, (unsigned char)('A' + n), '\n' };
+    for (int round = 0; round < 3; round++) {
+        UInt32 t0 = TickCount();
+        while (TickCount() - t0 < 12) { }                /* a busy wait: only the timer can take the CPU from this */
+        DebugStr((ConstStr255Param)msg);
+    }
+    return 0;
+}
+
 int user_main(long mode) {
+    if (mode >= 100) return spinner(mode - 100);
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
         case 1: return (int)*(volatile long*)0xFFFFFFFF82000000ull;

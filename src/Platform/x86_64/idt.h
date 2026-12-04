@@ -5,7 +5,7 @@
 
 void idt_init(void);
 void idt_enable_interrupts(void);
-void irq_dispatch(uint64_t irq);
+void irq_dispatch(uint64_t irq, uint64_t cs);
 /* Called from the exception stubs in idt.S; reports the fault and halts. */
 void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint64_t cs);
 typedef void (*irq_handler_t)(uint8_t irq);

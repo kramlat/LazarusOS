@@ -164,7 +164,9 @@ void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint
     SystemFault((uint32_t)vector, (uint32_t)eip);
 }
 
-void irq_dispatch(uint64_t irq) {
+extern void Sched_Tick(void);
+
+void irq_dispatch(uint64_t irq, uint64_t cs) {
     /* Announce each line once, then never again.
      *
      * This previously also logged every 1000th interrupt, forever. serial_puts
@@ -183,6 +185,7 @@ void irq_dispatch(uint64_t irq) {
         g_irq_handlers[irq]((uint8_t)irq);
     }
     pic_send_eoi((uint8_t)irq);
+    if (irq == 0 && (cs & 3) == 3) Sched_Tick();       /* the timer fired in ring 3: the running process may have used its slice */
 }
 
 void irq_register_handler(uint8_t irq, irq_handler_t handler) {

@@ -1,29 +1,44 @@
 /*
- * usermode.S - entering ring 3, and the SYSCALL entry point
+ * usermode.S - switching between processes, entering ring 3, and the SYSCALL entry point
  *
- * user_enter(entry, user_rsp, arg, cr3): switches to the process's page tables and drops to ring 3 with an
- * iretq; it "returns" (as an int) when the process makes the exit system call or faults, through user_return.
- * syscall_entry is LSTAR: SYSCALL arrives with rcx = user rip, r11 = user rflags, rax = the call number, and
+ * Every process has its own kernel stack; switch_context moves between them. A new process starts in
+ * proc_trampoline -> proc_first_run -> enter_user (an iretq to ring 3). syscall_entry is LSTAR: SYSCALL arrives with rcx = user rip, r11 = user rflags, rax = the call number, and
  * the arguments in rdi, rsi, rdx, r10, r8, r9 (the Linux register convention). Interrupts stay off
  * (SFMASK clears IF) for the whole call; the kernel stack is the dedicated one below.
  */
     .section .text
     .code64
 
-    .globl user_enter
-user_enter:
+    /* switch_context(&old_rsp, new_rsp): save the callee-saved registers on this stack, record its pointer, run on the other
+     * stack. A new process's stack is built so the final ret lands in proc_trampoline. */
+    .globl switch_context
+switch_context:
     pushq %rbx
     pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
     pushq %r15
-    movq %rsp, kctx_rsp(%rip)
-    movq %cr3, %rax
-    movq %rax, kctx_cr3(%rip)
+    movq %rsp, (%rdi)
+    movq %rsi, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
+
+    .globl proc_trampoline
+proc_trampoline:
+    call proc_first_run             /* C: reaps, then enter_user - does not return */
+    ud2
+
+    /* enter_user(entry, user_rsp, arg): drop to ring 3 with an iretq. The kernel stack this runs on is the process's own. */
+    .globl enter_user
+enter_user:
     movq %rdi, %r8                  /* entry */
     movq %rdx, %rdi                 /* the process's first argument */
-    movq %rcx, %cr3                 /* its address space (the kernel half is the same in all of them) */
     movw $0x1B, %ax                 /* ring-3 data selector for ds/es */
     movw %ax, %ds
     movw %ax, %es
@@ -47,23 +62,6 @@ user_enter:
     xorl %r14d, %r14d
     xorl %r15d, %r15d
     iretq
-
-    .globl user_return
-user_return:                         /* edi = status; never returns to its caller, returns from user_enter */
-    movq kctx_cr3(%rip), %rax
-    movq %rax, %cr3
-    movq kctx_rsp(%rip), %rsp
-    movw $0x10, %ax
-    movw %ax, %ds
-    movw %ax, %es
-    movl %edi, %eax
-    popq %r15
-    popq %r14
-    popq %r13
-    popq %r12
-    popq %rbp
-    popq %rbx
-    ret
 
     .globl syscall_entry
 syscall_entry:
@@ -93,8 +91,6 @@ syscall_entry:
     .align 8
     .globl syscall_kstack_top
 syscall_kstack_top: .quad 0
-kctx_rsp: .quad 0
-kctx_cr3: .quad 0
 usr_rsp:  .quad 0
 
     .section .note.GNU-stack,"",@progbits

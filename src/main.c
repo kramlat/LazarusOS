@@ -973,6 +973,11 @@ static void init_system71(void) {
                     int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), mode);
                     char b[96]; snprintf(b, sizeof b, "USER: test %ld (%s) -> status %d\n", mode, what[mode], st); serial_puts(b);
                 }
+                /* Three processes at once - two busy-waiting spinners the timer must take the CPU from - while the desktop comes up. */
+                extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
+                UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");
+                UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 101, "spin-B");
+                UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 102, "spin-C");
             }
         }
 
