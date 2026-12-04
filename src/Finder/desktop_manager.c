@@ -367,7 +367,7 @@ static int Desktop_LabelOffsetForItem(const DesktopItem* item)
         case kDesktopItemTrash:
             return 48;
         case kDesktopItemVolume:
-            return 34;
+            return 48;   /* the drive enclosure is a full-height icon, like the Trash */
         default:
             return kIconH;
     }
