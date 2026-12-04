@@ -1264,9 +1264,13 @@ efi:
 # The disk image: a small FAT EFI partition with just the loader, and the HFS+ Volume partition
 # that holds the OS (blessed System Folder with "Lazarus Kernel" and "Toolbox ROM").
 DISK_IMG = build/disk.img
-$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+$(BUILD_DIR)/marble_purple.ppat: resources/patterns/marble_purple.png scripts/mkppat.pl
 	@mkdir -p $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc
+	@perl scripts/mkppat.pl $< $@
+
+$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+	@mkdir -p $(BUILD_DIR)
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

@@ -36,7 +36,8 @@ static struct {
     Pattern backPat;
     Handle  backPixPat;    /* Opaque PixPat; format handled inside QuickDraw */
     RGBColor backColor;
-    uint32_t colorPattern[64];  /* Decoded PPAT8 pixels */
+    uint32_t colorPattern[128 * 128];  /* decoded tile, row by row (up to 128x128) */
+    uint16_t patW, patH;               /* the tile's real size */
     bool hasColorPattern;
 } gPM;
 
@@ -87,16 +88,21 @@ void PM_SetBackPixPat(Handle pixPatHandle) {
 
     gPM.backPixPat = pixPatHandle; /* Caller transfers ownership to PM */
 
-    /* Try to decode as PPAT8 */
-    /* GetHandleSize is broken in our stub implementation, so use a fixed size for ppat */
-    Size sz = 156;  /* Need 152 bytes for pattern 304, plus some buffer */
+    Size sz = GetHandleSize(pixPatHandle);
     HLock(pixPatHandle);
     const uint8_t* data = (const uint8_t*)*pixPatHandle;
 
     extern void serial_puts(const char* str);
     serial_puts("PM_SetBackPixPat: called\n");
 
-    if (DecodePPAT8(data, sz, gPM.colorPattern)) {
+    if (sz > 0 && DecodePixPat(data, (size_t)sz, gPM.colorPattern, &gPM.patW, &gPM.patH)) {
+        gPM.hasColorPattern = true;                       /* a real ppat: tile at its own size */
+        serial_puts("PM_SetBackPixPat: ppat tile decoded\n");
+        Pattern whitePat;
+        memset(&whitePat, 0x00, sizeof(whitePat));
+        UpdateBackgroundPattern(&whitePat);
+    } else if (DecodePPAT8(data, sz > 156 ? 156 : (size_t)sz, gPM.colorPattern)) {
+        gPM.patW = gPM.patH = 8;                          /* the older 8x8 resources */
         gPM.hasColorPattern = true;
         serial_puts("PM_SetBackPixPat: Successfully decoded color pattern\n");
         /* Don't call BackPat() - pattern only applies to desktop, not windows */
@@ -216,6 +222,15 @@ bool PM_LoadPAT(int16_t id, Pattern *out) {
 
 Handle PM_LoadPPAT(int16_t id) {
     return LoadPPATResource(id);
+}
+
+/* The tile and its real size (a power of two, 8..128 on each side). */
+bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h) {
+    if (gPM.hasColorPattern && patternData && w && h) {
+        *patternData = gPM.colorPattern; *w = gPM.patW; *h = gPM.patH;
+        return true;
+    }
+    return false;
 }
 
 /* Get color pattern data if available */

@@ -23,7 +23,8 @@ copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
 # The System file: its resource fork is the System resource file (merged from the given forks).
 if (@forks) {
     open my $sf, '>', "$t/vol/System Folder/System" or die; close $sf;     # empty data fork
-    run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { "-i $_" } @forks) . " >/dev/null");
+    # arguments "r:TYPE:ID:NAME:FILE" add one resource; anything else is a fork to import
+    run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { /^r:(.*)$/ ? "-r '$1'" : "-i $_" } @forks) . " >/dev/null");
 }
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "

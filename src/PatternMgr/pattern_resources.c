@@ -183,6 +183,71 @@ static bool DecodeNativePPAT(const uint8_t* data, size_t size, uint32_t outRGBA[
     return false;
 }
 
+/* Decodes a classic 'ppat' resource (PixPat header, PixMap, pixel data, color table) of any
+ * power-of-two tile size up to 128x128 and depth 1/2/4/8 (indexed, via the color table), 16 or
+ * 32 (direct color). Pixels come out as pack_color() values in out[w*h]. Returns false if the
+ * resource is not that layout, so the caller can try the older decoders. */
+#define PIXPAT_MAX 128
+bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH) {
+    if (n < 28) return false;
+    uint16_t patType = ReadBE16(d);
+    if (patType == 0) {                                                   /* old style: the 8x8 1-bit pat1Data, black on white */
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+            out[y * 8 + x] = (d[20 + y] >> (7 - x)) & 1 ? pack_color(0, 0, 0) : pack_color(255, 255, 255);
+        *outW = 8; *outH = 8;
+        return true;
+    }
+    if (n < 28 + 50 || (patType != 1 && patType != 2)) return false;      /* 1 = indexed color, 2 = RGB (direct) */
+    uint32_t mapOff = (uint32_t)ReadBE16(d + 2) << 16 | ReadBE16(d + 4);
+    uint32_t dataOff = (uint32_t)ReadBE16(d + 6) << 16 | ReadBE16(d + 8);
+    if (mapOff + 50 > n || dataOff > n) return false;
+    const uint8_t* pm = d + mapOff;
+    uint16_t rowBytes = ReadBE16(pm + 4) & 0x3FFF;
+    int top = (int16_t)ReadBE16(pm + 6), left = (int16_t)ReadBE16(pm + 8);
+    int bottom = (int16_t)ReadBE16(pm + 10), right = (int16_t)ReadBE16(pm + 12);
+    int w = right - left, h = bottom - top;
+    uint16_t pixelSize = ReadBE16(pm + 32);
+    uint32_t tableOff = (uint32_t)ReadBE16(pm + 42) << 16 | ReadBE16(pm + 44);
+    if (w < 1 || h < 1 || w > PIXPAT_MAX || h > PIXPAT_MAX || (w & (w - 1)) || (h & (h - 1))) return false;
+    if (patType == 2 && pixelSize < 16) return false;                      /* an RGB pattern is direct color */
+    if (pixelSize != 1 && pixelSize != 2 && pixelSize != 4 && pixelSize != 8 && pixelSize != 16 && pixelSize != 32) return false;
+    if ((uint32_t)dataOff + (uint32_t)rowBytes * (uint32_t)h > n || rowBytes * 8u < (uint32_t)w * pixelSize) return false;
+
+    /* indexed depths need the color table: ctSeed u32, ctFlags u16, ctSize u16 (entries-1), then
+     * {value u16, red u16, green u16, blue u16} entries */
+    const uint8_t* clut = NULL; uint32_t clutCount = 0;
+    if (pixelSize <= 8) {
+        if (tableOff == 0 || tableOff + 8 > n) return false;
+        clutCount = (uint32_t)ReadBE16(d + tableOff + 6) + 1;
+        if (tableOff + 8 + clutCount * 8 > n) return false;
+        clut = d + tableOff + 8;
+    }
+    for (int y = 0; y < h; y++) {
+        const uint8_t* row = d + dataOff + (uint32_t)y * rowBytes;
+        for (int x = 0; x < w; x++) {
+            uint8_t r, g, b;
+            if (pixelSize <= 8) {
+                int bit = x * pixelSize;
+                uint32_t idx = (row[bit >> 3] >> (8 - pixelSize - (bit & 7))) & ((1u << pixelSize) - 1);
+                if (pixelSize == 8) idx = row[x];
+                /* entries carry their own value field; a direct index is the normal case */
+                const uint8_t* e = NULL;
+                for (uint32_t k = 0; k < clutCount; k++) if (ReadBE16(clut + 8 * k) == idx) { e = clut + 8 * k; break; }
+                if (!e) { if (idx >= clutCount) return false; e = clut + 8 * idx; }
+                r = e[2]; g = e[4]; b = e[6];                                   /* high bytes of the 16-bit components */
+            } else if (pixelSize == 16) {
+                uint16_t v = ReadBE16(row + 2 * x);
+                r = (uint8_t)(((v >> 10) & 31) * 255 / 31); g = (uint8_t)(((v >> 5) & 31) * 255 / 31); b = (uint8_t)((v & 31) * 255 / 31);
+            } else {
+                r = row[4 * x + 1]; g = row[4 * x + 2]; b = row[4 * x + 3];     /* xRGB */
+            }
+            out[y * w + x] = pack_color(r, g, b);
+        }
+    }
+    *outW = (uint16_t)w; *outH = (uint16_t)h;
+    return true;
+}
+
 /* Decode PPAT8 format into RGBA pixels */
 bool DecodePPAT8(const uint8_t* p, size_t n, uint32_t outRGBA[64]) {
     extern void serial_puts(const char* str);

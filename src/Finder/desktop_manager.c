@@ -896,7 +896,7 @@ OSErr InitializeDesktopDB(void)
     serial_puts("Desktop: Testing different ppat patterns\n");
 
     /* Try custom PPAT8 patterns that we know have color data */
-    int16_t ppat_ids[] = {304}; /* Pattern 304 - BluePixel custom pattern */
+    int16_t ppat_ids[] = {128}; /* ppat 128: the selected background, a 64x64 marbled tile at its actual size */
     int num_ppats = sizeof(ppat_ids) / sizeof(ppat_ids[0]);
 
     bool found_working = false;

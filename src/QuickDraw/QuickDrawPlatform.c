@@ -1080,11 +1080,12 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
 
     /* Handle erase mode with Pattern Manager color patterns */
     if (mode == erase) {
-        extern bool PM_GetColorPattern(uint32_t** patternData);
+        extern bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h);
         uint32_t* colorPattern = NULL;
+        uint16_t patW = 8, patH = 8;
 
-        if (PM_GetColorPattern(&colorPattern)) {
-            /* Use color pattern - tile 8x8 across region bounds */
+        if (PM_GetColorPatternEx(&colorPattern, &patW, &patH)) {
+            /* Use color pattern - tile it at its own size across region bounds */
             int left = (r.left < 0) ? 0 : r.left;
             int top = (r.top < 0) ? 0 : r.top;
             int right = (r.right > fb_width) ? fb_width : r.right;
@@ -1093,9 +1094,9 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             for (int y = top; y < bottom; y++) {
                 for (int x = left; x < right; x++) {
                     /* Get pattern pixel (8x8 tile) using absolute screen position */
-                    int patRow = y & 7;
-                    int patCol = x & 7;
-                    uint32_t patColor = colorPattern[patRow * 8 + patCol];
+                    int patRow = y & (patH - 1);                  /* tile sides are powers of two */
+                    int patCol = x & (patW - 1);
+                    uint32_t patColor = colorPattern[patRow * patW + patCol];
 
                     /* Extract RGB from ARGB */
                     uint8_t red = (patColor >> 16) & 0xFF;
