@@ -111,14 +111,18 @@ static IconFamily gDocIF = {
     .hasSmall = true
 };
 
+/* The Trash: a dark can with a light outline; full, its lid leans against the side
+ * and papers stick out of the top. From resources/icons/trash_{empty,full}.svg. */
 static IconFamily gTrashEmptyIF = {
-    .large = {32, 32, kIconColor32, icon_TrashEmpty_mask, icon_TrashEmpty_image, icon_TrashEmpty_color},
-    .hasSmall = false
+    .large = {32, 32, kIconColor32, gTrashEmpty32_ARGB_mask1, gTrashEmpty32_ARGB_img1, gTrashEmpty32_ARGB},
+    .small = {16, 16, kIconColor32, gTrashEmpty16_ARGB_mask1, gTrashEmpty16_ARGB_img1, gTrashEmpty16_ARGB},
+    .hasSmall = true
 };
 
 static IconFamily gTrashFullIF = {
-    .large = {32, 32, kIconColor32, icon_TrashFull_mask, icon_TrashFull_image, icon_TrashFull_color},
-    .hasSmall = false
+    .large = {32, 32, kIconColor32, gTrashFull32_ARGB_mask1, gTrashFull32_ARGB_img1, gTrashFull32_ARGB},
+    .small = {16, 16, kIconColor32, gTrashFull16_ARGB_mask1, gTrashFull16_ARGB_img1, gTrashFull16_ARGB},
+    .hasSmall = true
 };
 
 /* Additional System 7.1 Icons */

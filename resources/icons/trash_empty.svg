@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="48" viewBox="0 0 40 48">
+  <!-- LazarusOS Trash (empty), redrawn from the supplied image: a dark can with a
+       light outline, a handled lid and three ribs. -->
+  <rect x="15" y="2" width="10" height="5" rx="1" fill="none" stroke="#E6E6E6" stroke-width="2"/>
+  <rect x="4" y="6.5" width="32" height="5" rx="1" fill="#262626" stroke="#E6E6E6" stroke-width="2"/>
+  <path d="M7 12 H33 L31 45.5 H9 Z" fill="#262626" stroke="#E6E6E6" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M14 17 V40 M20 17 V40 M26 17 V40" stroke="#E6E6E6" stroke-width="2" stroke-linecap="round"/>
+</svg>
