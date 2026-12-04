@@ -10,7 +10,7 @@
  * This runs inside a fault handler, so it uses nothing that could be the thing
  * that broke: no QuickDraw, no Memory Manager, no heap, no Toolbox ROM calls.
  * It writes pixels straight to the framebuffer from a built-in bitmap and a
- * 5x7 hex font, and it never returns.
+ * 5x7 hex font, plays the death chime over the PC speaker, and never returns.
  */
 #include "crash.h"
 #include "sadsun.h"           /* kSadSun[32]: the 32x32 1-bit sad sun */
@@ -55,6 +55,82 @@ static void draw_hex32(uint32_t value, int centreX, int y, int s) {
     }
 }
 
+
+/* ---- The death chime: "Taps" over the PC speaker --------------------------
+ * Programmed straight into the timer chip (channel 2 -> speaker, port 0x61),
+ * timed by the TSC after calibrating it against that same chip - no interrupts,
+ * no sound driver, nothing a fault could have broken.
+ *
+ * Taps is built only from C, E and G (G in a lower and a higher octave). THE
+ * NOTE ORDER AND RHYTHM BELOW ARE UNVERIFIED: written from memory, then not
+ * confirmed against a score or recording. Check kTaps against the real thing.
+ * Durations are in sixteenths of a beat step; kStep is how long one lasts. */
+static inline void io_out8(uint16_t port, uint8_t v) { __asm__ volatile("outb %0,%1" :: "a"(v), "Nd"(port)); }
+static inline uint8_t io_in8(uint16_t port) { uint8_t v; __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(port)); return v; }
+static inline uint64_t rdtsc64(void) { uint32_t lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return ((uint64_t)hi << 32) | lo; }
+
+#define NOTE_G3 196
+#define NOTE_C4 262
+#define NOTE_E4 330
+#define NOTE_G4 392
+
+typedef struct { uint16_t hz; uint8_t sixteenths; } TapsNote;
+static const TapsNote kTaps[] = {
+    /* day is done      */ {NOTE_G3, 3}, {NOTE_G3, 1}, {NOTE_C4, 12},
+    /* gone the sun     */ {NOTE_G3, 3}, {NOTE_G3, 1}, {NOTE_C4, 12},
+    /* from the lake    */ {NOTE_G3, 3}, {NOTE_C4, 1}, {NOTE_E4, 12},
+    /* from the hills   */ {NOTE_G3, 3}, {NOTE_C4, 1}, {NOTE_E4, 12},
+    /* from the sky     */ {NOTE_G3, 3}, {NOTE_C4, 1}, {NOTE_E4, 12},
+    /* all is well      */ {NOTE_E4, 3}, {NOTE_E4, 1}, {NOTE_G4, 12},
+    /* safely rest      */ {NOTE_E4, 3}, {NOTE_C4, 1}, {NOTE_E4, 12},
+    /* God is nigh      */ {NOTE_G3, 3}, {NOTE_C4, 1}, {NOTE_C4, 24},
+};
+#define kStepMs 120      /* one sixteenth: unhurried, ~16 s for the whole call */
+
+static uint64_t g_tscPerMs;
+
+/* Count TSC ticks across a 10 ms one-shot of PIT channel 2. */
+static void chime_calibrate(void) {
+    io_out8(0x61, (uint8_t)(io_in8(0x61) & 0xFC));      /* gate low, speaker off */
+    io_out8(0x43, 0xB0);                                /* ch2, lo/hi, mode 0, binary */
+    io_out8(0x42, 11932 & 0xFF);                        /* 1193182 Hz / 100 = 10 ms */
+    io_out8(0x42, 11932 >> 8);
+    uint64_t t0 = rdtsc64();
+    io_out8(0x61, (uint8_t)((io_in8(0x61) & 0xFC) | 1)); /* gate high: count */
+    for (uint32_t guard = 0; guard < 50000000u && !(io_in8(0x61) & 0x20); guard++) {}
+    uint64_t t1 = rdtsc64();
+    g_tscPerMs = (t1 - t0) / 10;
+    if (g_tscPerMs < 1000) g_tscPerMs = 1000000;        /* implausible: assume ~1 GHz */
+}
+
+static void chime_wait_ms(uint32_t ms) {
+    uint64_t end = rdtsc64() + g_tscPerMs * ms;
+    while (rdtsc64() < end) { __asm__ volatile("pause"); }
+}
+
+static void chime_tone(uint32_t hz) {
+    uint32_t div = 1193182u / hz;
+    io_out8(0x43, 0xB6);                                /* ch2, lo/hi, mode 3 (square), binary */
+    io_out8(0x42, (uint8_t)(div & 0xFF));
+    io_out8(0x42, (uint8_t)(div >> 8));
+    io_out8(0x61, (uint8_t)(io_in8(0x61) | 3));         /* gate + speaker on */
+}
+
+static void chime_silence(void) { io_out8(0x61, (uint8_t)(io_in8(0x61) & 0xFC)); }
+
+static void taps_play(void) {
+    chime_calibrate();
+    for (unsigned i = 0; i < sizeof kTaps / sizeof kTaps[0]; i++) {
+        uint32_t ms = (uint32_t)kTaps[i].sixteenths * kStepMs;
+        uint32_t gap = ms > 400 ? 60 : 15;              /* a breath between notes */
+        chime_tone(kTaps[i].hz);
+        chime_wait_ms(ms - gap);
+        chime_silence();
+        chime_wait_ms(gap);
+    }
+    chime_silence();
+}
+
 void SadSun_Crash(uint32_t code1, uint32_t code2) {
     __asm__ volatile("cli");
 
@@ -91,6 +167,9 @@ void SadSun_Crash(uint32_t code1, uint32_t code2) {
         draw_hex32(code1, cx, top + iconH + gap, s);
         draw_hex32(code2, cx, top + iconH + gap + textH + rowGap, s);
     }
+
+    taps_play();
+    serial_puts("SAD SUN: chime done\n");
 
     for (;;) __asm__ volatile("hlt");
 }
