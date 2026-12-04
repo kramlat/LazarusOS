@@ -6,6 +6,7 @@
  */
 
 #include "Appearance/Appearance.h"
+#include "ControlManager/ControlManager.h"
 #include "Finder/Icon/icon_port.h"
 #include "Finder/app_list.h"
 #include "SystemTypes.h"
@@ -532,11 +533,9 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         Rect in = box; InsetRect(&in, 1, 1);
         Appearance_PaintRectRGB(&in, 0xFFFFFFFFu);
 
-        /* a vertical scroll bar down the right of the list (the list fits, so it is idle) */
+        /* a vertical scroll bar down the right of the list: the system's zinc scroll bar (the list fits, so it is disabled) */
         Rect sb; SetRect(&sb, box.right, box.top, box.right + 16, box.bottom);
-        Appearance_PaintRectRGB(&sb, 0xFF6A6A6Au);
-        Rect sbi = sb; InsetRect(&sbi, 1, 1);
-        Appearance_PaintRectRGB(&sbi, 0xFFB4B4B4u);
+        ZincScrollBar_Draw((GrafPtr)w, &sb, true, 0, 0, 1, 1, 0);
 
         const char* names[12];
         int n = AppList_Running(names, 12);

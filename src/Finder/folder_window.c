@@ -31,6 +31,7 @@
 #include "Finder/finder.h"
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "ControlManager/ControlManager.h"   /* ZincScrollBar_* */
 #include "Appearance/Appearance.h"
 #include "FS/vfs_ops.h"
 #include "FS/hfs_types.h"
@@ -111,7 +112,8 @@ typedef struct FolderItem {
 #define kListKindColWidth  110  /* Width of the Kind column */
 #define kListLabelColWidth  60  /* Width of the Label column */
 #define kListDateColWidth   80  /* Width of the Date column */
-#define kListScrollBarWidth 15  /* Width of vertical scrollbar track */
+#define kListScrollBarWidth 16  /* Width of the list view's vertical scroll bar: the zinc scroll bar's 16 px */
+#define kListBarCorner      19  /* the resize box's height: the list's bar stops above it */
 #define kFWInfoH            18  /* the info header ("n items / in disk / available") across the top */
 
 /* Folder window state (per window) */
@@ -1041,6 +1043,52 @@ static void FW_LabelRect(FolderWindowState* state, short i, Rect* out)
     out->bottom = state->items[i].position.v + 42;
 }
 
+static void FW_RedrawNow(WindowPtr w);
+/* A click in the list view's scroll bar. The bar is the zinc scroll bar (ZincScrollBar_*) in rows: arrows step one row,
+ * the track pages, the thumb drags; the action repeats while the button stays down. */
+static void FW_ListBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
+    extern void ProcessModernInput(void);
+    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+    short top = (short)(w->port.portRect.top + kFWInfoH + kListHeaderHeight);
+    short visibleRows = (short)((w->port.portRect.bottom - w->port.portRect.top - kFWInfoH - kListHeaderHeight) / kListRowHeight);
+    if (visibleRows < 1) visibleRows = 1;
+    long maxScroll = s->itemCount > visibleRows ? s->itemCount - visibleRows : 0;
+    Rect bar;
+    SetRect(&bar, (short)(w->port.portRect.right - kListScrollBarWidth), top, w->port.portRect.right, (short)(w->port.portRect.bottom - kListBarCorner));
+
+    short part = ZincScrollBar_HitTest(&bar, true, s->scrollOffset, maxScroll, visibleRows, s->itemCount, pt);
+    if (part == 0) return;
+    long startScroll = s->scrollOffset, ratio = ZincScrollBar_DragRatio(&bar, true, maxScroll, visibleRows, s->itemCount);
+    Point startPt = pt;
+    UInt32 nextAction = 0;
+    Boolean first = true;
+    s->barPressed = 3; s->barPart = part;
+
+    while ((gCurrentButtons & 1) != 0) {
+        ProcessModernInput();
+        Point cur; GetMouse(&cur); GlobalToLocalWindow(w, &cur);
+        long target = s->scrollOffset;
+        if (part == 5) {
+            target = startScroll + ((cur.v - startPt.v) * ratio) / 1024;
+        } else {
+            UInt32 now = TickCount();
+            short under = ZincScrollBar_HitTest(&bar, true, s->scrollOffset, maxScroll, visibleRows, s->itemCount, cur);
+            s->barPart = (under == part) ? part : 0;
+            if (under == part && (first || now >= nextAction)) {
+                long step = (part == 1 || part == 2) ? 1 : (visibleRows > 1 ? visibleRows - 1 : 1);
+                target = s->scrollOffset + ((part == 1 || part == 3) ? -step : step);
+                nextAction = now + (first ? 15 : 3);
+                first = false;
+            }
+        }
+        if (target < 0) target = 0;
+        if (target > maxScroll) target = maxScroll;
+        if (target != s->scrollOffset) { s->scrollOffset = (short)target; FW_RedrawNow(w); }
+    }
+    s->barPressed = 0; s->barPart = 0;
+    FW_RedrawNow(w);
+}
+
 static short FW_IconAtPoint(WindowPtr w, Point localPt) {
     FolderWindowState* state = GetFolderState(w);
     if (!state || !state->items) return -1;
@@ -1057,41 +1105,9 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
         short visibleRows = contentHeight / kListRowHeight;
         if (visibleRows < 1) visibleRows = 1;
 
-        /* Check if click is in scrollbar area */
-        if (localPt.h >= right - kListScrollBarWidth && state->itemCount > visibleRows) {
-            short sbTop = top + kListHeaderHeight;
-            /* Up arrow click */
-            if (localPt.v >= sbTop && localPt.v < sbTop + kListScrollBarWidth) {
-                if (state->scrollOffset > 0) {
-                    state->scrollOffset--;
-                    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
-                }
-            }
-            /* Down arrow click */
-            else if (localPt.v >= bottom - kListScrollBarWidth && localPt.v < bottom) {
-                short maxScroll = state->itemCount - visibleRows;
-                if (state->scrollOffset < maxScroll) {
-                    state->scrollOffset++;
-                    PostEvent(updateEvt, (UInt32)(uintptr_t)w);
-                }
-            }
-            /* Page up/down in track area */
-            else {
-                short trackTop = sbTop + kListScrollBarWidth;
-                short trackBottom = bottom - kListScrollBarWidth;
-                short trackMid = (trackTop + trackBottom) / 2;
-                short maxScroll = state->itemCount - visibleRows;
-                if (localPt.v < trackMid) {
-                    /* Page up */
-                    state->scrollOffset -= visibleRows;
-                    if (state->scrollOffset < 0) state->scrollOffset = 0;
-                } else {
-                    /* Page down */
-                    state->scrollOffset += visibleRows;
-                    if (state->scrollOffset > maxScroll) state->scrollOffset = maxScroll;
-                }
-                PostEvent(updateEvt, (UInt32)(uintptr_t)w);
-            }
+        /* A click in the scroll bar: arrows step a row, the track pages, the thumb drags (see FW_ListBarClick) */
+        if (localPt.h >= right - kListScrollBarWidth && localPt.v >= top + kListHeaderHeight && localPt.v < bottom - kListBarCorner) {
+            FW_ListBarClick(w, state, localPt);
             return -1;  /* Scrollbar click, not an item */
         }
 
@@ -2067,70 +2083,13 @@ static void FolderWindow_DrawListHeader(const Rect* portRect, short viewMode) {
  */
 static void FolderWindow_DrawListScrollbar(WindowPtr w, FolderWindowState* state,
                                             short visibleRows) {
-    short right = w->port.portRect.right;
-    short top = w->port.portRect.top + kFWInfoH + kListHeaderHeight;
-    short bottom = w->port.portRect.bottom;
-    short sbLeft = right - kListScrollBarWidth;
-
-    /* Scrollbar track background */
-    Rect trackRect;
-    SetRect(&trackRect, sbLeft, top, right, bottom);
-    Pattern ltGray;
-    for (int i = 0; i < 8; i++) ltGray.pat[i] = (i & 1) ? 0xAA : 0x55;
-    FillRect(&trackRect, &ltGray);
-    FrameRect(&trackRect);
-
-    /* Up arrow area */
-    Rect upArrow;
-    SetRect(&upArrow, sbLeft, top, right, top + kListScrollBarWidth);
-    Pattern whitePat;
-    for (int i = 0; i < 8; i++) whitePat.pat[i] = 0x00;
-    FillRect(&upArrow, &whitePat);
-    FrameRect(&upArrow);
-    /* Draw up triangle */
-    short midX = sbLeft + kListScrollBarWidth / 2;
-    MoveTo(midX, top + 3);
-    LineTo(sbLeft + 3, top + kListScrollBarWidth - 4);
-    LineTo(right - 4, top + kListScrollBarWidth - 4);
-    LineTo(midX, top + 3);
-
-    /* Down arrow area */
-    Rect downArrow;
-    SetRect(&downArrow, sbLeft, bottom - kListScrollBarWidth, right, bottom);
-    FillRect(&downArrow, &whitePat);
-    FrameRect(&downArrow);
-    /* Draw down triangle */
-    MoveTo(midX, bottom - 4);
-    LineTo(sbLeft + 3, bottom - kListScrollBarWidth + 3);
-    LineTo(right - 4, bottom - kListScrollBarWidth + 3);
-    LineTo(midX, bottom - 4);
-
-    /* Thumb (proportional) */
-    if (state->itemCount > visibleRows && visibleRows > 0) {
-        short trackHeight = bottom - top - 2 * kListScrollBarWidth;
-        short thumbHeight = (visibleRows * trackHeight) / state->itemCount;
-        if (thumbHeight < 16) thumbHeight = 16;
-        if (thumbHeight > trackHeight) thumbHeight = trackHeight;
-
-        short maxScroll = state->itemCount - visibleRows;
-        if (maxScroll < 1) maxScroll = 1;
-        short thumbTop = top + kListScrollBarWidth +
-                         (state->scrollOffset * (trackHeight - thumbHeight)) / maxScroll;
-
-        Rect thumbRect;
-        SetRect(&thumbRect, sbLeft + 1, thumbTop, right - 1, thumbTop + thumbHeight);
-        FillRect(&thumbRect, &whitePat);
-        FrameRect(&thumbRect);
-
-        /* Thumb grip lines */
-        short gripY = thumbTop + thumbHeight / 2;
-        MoveTo(sbLeft + 4, gripY - 2);
-        LineTo(right - 5, gripY - 2);
-        MoveTo(sbLeft + 4, gripY);
-        LineTo(right - 5, gripY);
-        MoveTo(sbLeft + 4, gripY + 2);
-        LineTo(right - 5, gripY + 2);
-    }
+    /* The same zinc scroll bar every other scroll bar in the system is: ZincScrollBar_Draw. It scrolls by rows. */
+    Rect bar;
+    SetRect(&bar, (short)(w->port.portRect.right - kListScrollBarWidth), (short)(w->port.portRect.top + kFWInfoH + kListHeaderHeight),
+            w->port.portRect.right, (short)(w->port.portRect.bottom - kListBarCorner));
+    short pressed = state->barPressed == 3 ? state->barPart : 0;
+    long maxScroll = state->itemCount > visibleRows ? state->itemCount - visibleRows : 0;
+    ZincScrollBar_Draw((GrafPtr)w, &bar, true, state->scrollOffset, maxScroll, visibleRows, state->itemCount, pressed);
 }
 
 static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {

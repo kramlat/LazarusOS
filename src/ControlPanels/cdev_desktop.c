@@ -19,6 +19,7 @@
 #include "QuickDrawConstants.h"
 #include "EventManager/EventManager.h"
 #include "Appearance/Appearance.h"
+#include "ControlManager/ControlManager.h"
 #include "Finder/Icon/icon_port.h"
 #include "FS/vfs.h"
 #include "System71StdLib.h"
@@ -248,38 +249,13 @@ static void draw_counter(void) {
     text_at((short)(kPrevR - 2 - text_w(buf)), (short)(kPrevB + 13), buf, 0);
 }
 
-static short thumb_left(void) {
-    short track = (kBarR - kArrowW) - (kBarL + kArrowW) - kThumbW;
-    return (short)(kBarL + kArrowW + (kTotal > 1 ? gIndex * track / (kTotal - 1) : 0));
-}
-
-static void draw_arrow(short l, short top, short bottom, Boolean left) {
-    paint_box(l, top, l + kArrowW, bottom, 0xFFD9D9D9u);
-    paint_box(l, top, l + kArrowW, top + 1, 0xFF6A6A6Au);
-    paint_box(l, bottom - 1, l + kArrowW, bottom, 0xFF6A6A6Au);
-    paint_box(left ? l : l + kArrowW - 1, top, left ? l + 1 : l + kArrowW, bottom, 0xFF6A6A6Au);
-    short cx = (short)(l + kArrowW / 2), cy = (short)((top + bottom) / 2);
-    for (int k = 0; k < 4; k++) {
-        short x = left ? (short)(cx - 2 + k) : (short)(cx + 2 - k);
-        paint_box(x, (short)(cy - k), (short)(x + 1), (short)(cy + k + 1), 0xFF303030u);
-    }
-}
+/* The pattern scroll bar is the system's zinc scroll bar, like every other one (ZincScrollBar_*). */
+static short gBarPressed;
+static void bar_rect(Rect* r) { SetRect(r, kBarL, kBarT, kBarR, kBarB); }
 
 static void draw_bar(void) {
-    short tl = kBarL + kArrowW, tr = kBarR - kArrowW;
-    paint_box(tl, kBarT, tr, kBarB, 0xFFB4B4B4u);
-    paint_box(tl, kBarT, tr, kBarT + 1, 0xFF6A6A6Au);
-    paint_box(tl, kBarB - 1, tr, kBarB, 0xFF6A6A6Au);
-    draw_arrow(kBarL, kBarT, kBarB, true);
-    draw_arrow((short)(kBarR - kArrowW), kBarT, kBarB, false);
-    short t = thumb_left();
-    paint_box(t, kBarT, (short)(t + kThumbW), kBarB, 0xFF6A6A6Au);
-    paint_box((short)(t + 1), kBarT + 1, (short)(t + kThumbW - 1), kBarB - 1, 0xFFE6E6E6u);
-    paint_box((short)(t + 1), kBarT + 1, (short)(t + kThumbW - 1), kBarT + 2, 0xFFFFFFFFu);
-    for (int k = 0; k < 3; k++) {
-        short gx = (short)(t + 6 + k * 3);
-        paint_box(gx, kBarT + 4, (short)(gx + 1), kBarB - 4, 0xFF6A6A6Au);
-    }
+    Rect r; bar_rect(&r);
+    ZincScrollBar_Draw((GrafPtr)gWin, &r, false, gIndex, kTotal - 1, 1, kTotal, gBarPressed);
 }
 
 /* ---- the tabs ----------------------------------------------------------------------- */
@@ -332,14 +308,8 @@ static void draw_tab_themes(void) {
         text_at((short)(l + (cellW - text_w(gThemeNames[i])) / 2), (short)(top + cellH + 12), gThemeNames[i], 0);
         add_hit(l, top, (short)(l + cellW), (short)(top + cellH + 20), kHitThemeCell0 + i, true);
     }
-    /* the strip's scroll bar: every theme fits, so the thumb fills the track */
-    short sl = 14, sr = (short)(14 + 2 * cellW + 4);
-    paint_box(sl, 186, sr, 202, 0xFFB4B4B4u);
-    paint_box(sl, 186, sr, 187, 0xFF6A6A6Au);
-    paint_box(sl, 201, sr, 202, 0xFF6A6A6Au);
-    draw_arrow(sl, 186, 202, true);
-    draw_arrow((short)(sr - kArrowW), 186, 202, false);
-    paint_box((short)(sl + kArrowW), 187, (short)(sr - kArrowW), 201, 0xFFE6E6E6u);
+    /* the strip's scroll bar: every theme fits, so it has nothing to scroll and is drawn disabled */
+    { Rect sbr; SetRect(&sbr, 14, 186, 14 + 2 * cellW + 4, 202); ZincScrollBar_Draw((GrafPtr)gWin, &sbr, false, 0, 0, 1, 1, 0); }
     char buf[64]; snprintf(buf, sizeof buf, "Current Theme: %s", gThemeNames[gCurrentTheme]);
     text_at(16, 224, buf, 1);
     text_at(16, 242, "To create a new theme, modify the settings in the", 0);
@@ -432,29 +402,33 @@ static void select_index(int i) {
 }
 
 static void track_bar(Point pt) {
-    short t = thumb_left();
-    if (pt.h < kBarL + kArrowW || pt.h >= kBarR - kArrowW) {
-        Boolean left = pt.h < kBarL + kArrowW;
-        UInt32 next = TickCount() + 20;
-        select_index(gIndex + (left ? -1 : 1));
-        while (StillDown()) {
-            Point m; GetMouse(&m);
-            Boolean on = left ? (m.h >= kBarL && m.h < kBarL + kArrowW) : (m.h >= kBarR - kArrowW && m.h < kBarR);
-            if (on && TickCount() >= next) { select_index(gIndex + (left ? -1 : 1)); next = TickCount() + 3; }
+    Rect bar; bar_rect(&bar);
+    long maxScroll = kTotal - 1;
+    short part = ZincScrollBar_HitTest(&bar, false, gIndex, maxScroll, 1, kTotal, pt);
+    if (part == 0) return;
+    long startIndex = gIndex, ratio = ZincScrollBar_DragRatio(&bar, false, maxScroll, 1, kTotal);
+    Point startPt = pt;
+    UInt32 nextAction = 0; Boolean first = true;
+    gBarPressed = part; draw_bar();
+    while (StillDown()) {
+        Point m; GetMouse(&m);
+        int target = gIndex;
+        if (part == 5) {
+            target = (int)(startIndex + ((m.h - startPt.h) * ratio) / 1024);
+        } else {
+            short under = ZincScrollBar_HitTest(&bar, false, gIndex, maxScroll, 1, kTotal, m);
+            short was = gBarPressed; gBarPressed = (under == part) ? part : 0;
+            if (was != gBarPressed) draw_bar();
+            UInt32 now = TickCount();
+            if (under == part && (first || now >= nextAction)) {
+                int step = (part == 1 || part == 2) ? 1 : 8;
+                target = gIndex + ((part == 1 || part == 3) ? -step : step);
+                nextAction = now + (first ? 20 : 3); first = false;
+            }
         }
-    } else if (pt.h < t || pt.h >= t + kThumbW) {
-        select_index(gIndex + (pt.h < t ? -8 : 8));
-    } else {
-        short grab = (short)(pt.h - t);
-        short track = (kBarR - kArrowW) - (kBarL + kArrowW) - kThumbW;
-        while (StillDown()) {
-            Point m; GetMouse(&m);
-            int pos = m.h - grab - (kBarL + kArrowW);
-            if (pos < 0) pos = 0;
-            if (pos > track) pos = track;
-            select_index((pos * (kTotal - 1) + track / 2) / track);
-        }
+        select_index(target);
     }
+    gBarPressed = 0; draw_bar();
 }
 
 static void set_desktop_pattern(void) {
