@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="517" height="462" viewBox="-16 -16 517 462">
+  <!-- Redrawn from the supplied folder icon: dark-cyan tab, light-cyan body, black outline. -->
+  <path d="M30 4 H192 Q205 4 215 14 L262 60 Q270 66 282 66 H440 Q480 68 482 110 V110 H4 V40 Q4 4 30 4 Z"
+        fill="#00B0D6" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M4 110 H482 V395 Q482 418 458 418 H28 Q4 418 4 395 Z"
+        fill="#66E3FF" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+</svg>
