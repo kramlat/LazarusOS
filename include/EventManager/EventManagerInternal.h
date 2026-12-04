@@ -40,7 +40,7 @@ const char* GetModernInputPlatform(void);
 SInt16 GenerateSystemEventEx(SInt16 eventType, SInt16 eventSubtype, void* eventData, WindowPtr targetWindow);
 
 // Process Manager Event Integration
-OSErr Proc_PostEvent(EventKind what, UInt32 message);
+OSErr Proc_PostEvent(EventKind what, unsigned long message);
 Boolean Proc_GetNextEvent(EventMask eventMask, EventRecord* theEvent);
 Boolean Proc_EventAvail(EventMask eventMask, EventRecord* theEvent);
 void Event_InitQueue(void);

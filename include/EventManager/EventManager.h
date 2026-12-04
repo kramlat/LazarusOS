@@ -29,8 +29,8 @@
 
 /* Post an event carrying explicit modifier flags. Proc_ is the Process
  * Manager's implementation; the unprefixed name forwards to it. */
-OSErr Proc_PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifiers);
-OSErr PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifiers);
+OSErr Proc_PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
+OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
 
 #include "SystemTypes.h"
 
@@ -130,7 +130,7 @@ Boolean EventAvail(EventMask eventMask, EventRecord* theEvent);
  * @param evtMessage Event message
  * @return Error code (0 = success, 1 = not enabled)
  */
-OSErr PostEvent(EventMask evtType, UInt32 evtMessage);
+OSErr PostEvent(EventMask evtType, unsigned long evtMessage);
 
 /**
  * Post an event with queue element return

@@ -153,7 +153,7 @@ Boolean WaitNextEvent(UInt16 eventMask, EventRecord *theEvent, UInt32 sleep, Rgn
  * Trap: 0xA02F
 
  */
-OSErr PostEvent(UInt16 eventNum, UInt32 eventMsg);
+OSErr PostEvent(UInt16 eventNum, unsigned long eventMsg);
 
 /*
  * FlushEvents - Remove events from the event queue

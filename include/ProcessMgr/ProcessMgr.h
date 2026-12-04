@@ -161,7 +161,7 @@ OSErr SameProcess(const ProcessSerialNumber* psn1, const ProcessSerialNumber* ps
 /* Process-aware event functions that integrate with the scheduler */
 Boolean Proc_GetNextEvent(EventMask mask, EventRecord* evt);
 Boolean Proc_EventAvail(EventMask mask, EventRecord* evt);
-OSErr Proc_PostEvent(EventMask evtType, UInt32 evtMessage);
+OSErr Proc_PostEvent(EventMask evtType, unsigned long evtMessage);
 
 /* Event queue management */
 void Event_InitQueue(void);
@@ -171,7 +171,7 @@ void Event_DumpQueue(void);
 /* Standard event functions - canonical implementations */
 Boolean GetNextEvent(EventMask mask, EventRecord* evt);
 Boolean EventAvail(EventMask mask, EventRecord* evt);
-OSErr PostEvent(EventMask evtType, UInt32 evtMessage);
+OSErr PostEvent(EventMask evtType, unsigned long evtMessage);
 void FlushEvents(EventMask whichMask, EventMask stopMask);
 
 /* Keyboard modifier state */

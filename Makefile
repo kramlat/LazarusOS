@@ -92,7 +92,7 @@ COMMON_CFLAGS = -DSYS71_PROVIDE_FINDER_TOOLBOX=1 \
 # Platform-specific compiler flags (EFI-capable platforms only)
 ifeq ($(PLATFORM),x86_64)
     # x86_64, UEFI, long mode
-    CFLAGS  = $(COMMON_CFLAGS) -m64 -mno-red-zone -DX86_64   # interrupts run on the kernel stack: no red zone
+    CFLAGS  = $(COMMON_CFLAGS) -m64 -mcmodel=kernel -mno-red-zone -DX86_64   # interrupts run on the kernel stack: no red zone
     ASFLAGS =
     LDFLAGS = -nostdlib -no-pie
     ifeq ($(strip $(GESTALT_MACHINE_TYPE)),)
@@ -1293,7 +1293,7 @@ $(BUILD_DIR)/pats/.stamp: scripts/gen_patterns.pl scripts/mkppat.pl
 # AppearanceLib: the Appearance Manager as a shared library file (System Folder:Extensions), an LO64 PEF made by
 # scripts/elf2pef.pl from the same source the ROM builds. The object is position independent and its calls into the
 # toolkit (QuickDraw, the VFS, a few libc functions) are imports from InterfaceLib. Stopgap until the system builds its own.
-LIB_CFLAGS = $(filter-out -fno-pic -fno-pie -MMD -MP,$(CFLAGS)) -fPIC -fno-plt -DTOOLBOX_ROM=1
+LIB_CFLAGS = $(filter-out -fno-pic -fno-pie -MMD -MP -mcmodel=kernel,$(CFLAGS)) -fPIC -fno-plt -DTOOLBOX_ROM=1
 $(BUILD_DIR)/lib/AppearanceLib.o: src/Appearance/Appearance.c include/Appearance/Appearance.h $(CFLAGS_STAMP)
 	@mkdir -p $(BUILD_DIR)/lib
 	@$(CC) $(LIB_CFLAGS) -c $< -o $@

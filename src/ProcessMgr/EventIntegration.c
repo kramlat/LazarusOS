@@ -150,7 +150,7 @@ Boolean Proc_EventAvail(EventMask mask, EventRecord* evt) {
  * NOTE: This is a process-aware version that unblocks waiting processes.
  * It can be called in addition to the standard PostEvent.
  */
-OSErr Proc_PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifiers) {
+OSErr Proc_PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers) {
     EventRecord evt;
 
     if (gQueueCount >= EVENT_QUEUE_SIZE) {
@@ -190,7 +190,7 @@ OSErr Proc_PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifie
  * reports no modifiers at all and the menu equivalent never fires. The input
  * layer knows the state at each keystroke and passes it in.
  */
-OSErr Proc_PostEvent(EventMask what, UInt32 message) {
+OSErr Proc_PostEvent(EventMask what, unsigned long message) {
     return Proc_PostEventWithModifiers(what, message, GetModifiers());
 }
 
@@ -447,11 +447,11 @@ Boolean EventAvail(EventMask mask, EventRecord* evt) {
 }
 
 /* Override the canonical PostEvent */
-OSErr PostEvent(EventMask what, UInt32 message) {
+OSErr PostEvent(EventMask what, unsigned long message) {
     return Proc_PostEvent(what, message);
 }
 
-OSErr PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifiers) {
+OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers) {
     return Proc_PostEventWithModifiers(what, message, modifiers);
 }
 

@@ -460,7 +460,7 @@ void ProcessModernInput(void)
                      * in the next. Masking the char to 16 bits let it bleed
                      * into the key-code byte. */
                     SInt32 message = (SInt32)(charCode & 0xFF) | ((SInt32)(keyCode & 0xFF) << 8);
-                    extern OSErr PostEventWithModifiers(EventMask what, UInt32 message, UInt16 modifiers);
+                    extern OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
                     PostEventWithModifiers(isPressed ? keyDown : keyUp, message, modifiers);
                 }
             }

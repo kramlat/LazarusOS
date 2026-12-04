@@ -1764,7 +1764,7 @@ void SendBehind(WindowPtr window, WindowPtr behindWindow) {
  */
 void WM_SetActiveWindow(WindowPtr window)
 {
-    extern OSErr PostEventWithModifiers(EventMask what, UInt32 message,
+    extern OSErr PostEventWithModifiers(EventMask what, unsigned long message,
                                         UInt16 modifiers);
     extern void WM_OnActivate(WindowPtr w);
     extern void WM_OnDeactivate(WindowPtr w);

@@ -106,7 +106,7 @@ typedef struct Pattern {
 // Event Record
 typedef struct EventRecord {
     UInt16   what;
-    UInt32   message;
+    unsigned long message;   /* pointer-sized: a window pointer travels in an update event */
     UInt32   when;
     Point    where;
     UInt16   modifiers;
@@ -494,7 +494,7 @@ typedef struct WindowRecord {
     ControlHandle controlList;
     struct WindowRecord* nextWindow;
     Handle        windowPic;
-    SInt32        refCon;
+    long          refCon;        /* pointer-sized */
     RgnHandle     visRgn;
     GWorldPtr     offscreenGWorld;  /* Offscreen buffer for double-buffering */
     SInt16        windowProcID;     /* procID NewWindow was given - see below */
@@ -589,7 +589,7 @@ typedef struct DialogTemplate {
     Boolean  filler1;
     Boolean  goAwayFlag;
     Boolean  filler2;
-    SInt32   refCon;
+    long     refCon;
     SInt16   itemsID;
     Str255   title;
 } DialogTemplate;
@@ -616,7 +616,7 @@ typedef struct ListRec {
     Point         mouseLoc;
     void*         lClickLoop;
     Cell          lastClick;
-    SInt32        refCon;
+    long          refCon;
     Handle        listDefProc;
     Handle        userHandle;
     Rect          dataBounds;
