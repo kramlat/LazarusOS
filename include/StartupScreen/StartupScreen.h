@@ -134,4 +134,7 @@ Boolean IsStartupAnimating(void);
 void EnableStartupDebugMode(Boolean enable);
 void DumpStartupScreenState(void);
 
+/* The "Welcome to Macintosh." screen, drawn through QuickDraw (BootScreen.c). */
+void BootScreen_Show(void);
+
 #endif /* STARTUP_SCREEN_H */

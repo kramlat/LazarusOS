@@ -513,7 +513,8 @@ C_SOURCES_APPS = \
     src/Apps/MacPaint/MacPaint_Main.c
 
 C_SOURCES_STARTUP = \
-    src/StartupScreen/StartupScreen.c
+    src/StartupScreen/StartupScreen.c \
+    src/StartupScreen/BootScreen.c
 
 # Source files
 C_SOURCES = \

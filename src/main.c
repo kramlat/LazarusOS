@@ -887,20 +887,12 @@ static void init_system71(void) {
     MenuBitsPool_Init(4, 160 * 1024);  /* 4 buffers × 160KB = 640KB pool */
     serial_puts("  Menu Bits Pool initialized (4 × 160KB buffers)\n");
 
-    /* Startup Screen - show "Welcome to Macintosh" */
-    serial_puts("  InitStartupScreen...\n");
-    extern OSErr InitStartupScreen(const void* config);
-    extern OSErr ShowWelcomeScreen(void);
-    extern OSErr SetStartupPhase(int phase);
-    extern void HideStartupScreen(void);
-    if (InitStartupScreen(NULL) == noErr) {
-        serial_puts("  Startup Screen initialized\n");
-        serial_puts("  ShowWelcomeScreen...\n");
-        ShowWelcomeScreen();
-        serial_puts("  Welcome screen displayed\n");
-    } else {
-        serial_puts("  Startup Screen FAILED\n");
-    }
+    /* Boot screen - "Welcome to Macintosh.", drawn through QuickDraw. The desktop
+     * paints over it when the Finder starts, so nothing needs to hide it. */
+    serial_puts("  BootScreen...\n");
+    extern void BootScreen_Show(void);
+    BootScreen_Show();
+    serial_puts("  Boot screen displayed\n");
 
     /* Storage HAL (ATA/IDE Driver) */
     extern OSErr hal_storage_init(void);
@@ -1146,10 +1138,6 @@ static void init_system71(void) {
         serial_puts("  WARNING: Speech Manager initialization failed\n");
     }
 
-    /* Hide startup screen before starting Finder */
-    serial_puts("  Hiding startup screen...\n");
-    HideStartupScreen();
-    serial_puts("  Startup screen hidden\n");
 
     /* Initialize Finder */
     serial_puts("  Initializing Finder...\n");

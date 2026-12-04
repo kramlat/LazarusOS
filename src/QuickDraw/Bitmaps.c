@@ -270,6 +270,11 @@ static Boolean ClipAndAlignRects(const BitMap *srcBits, const BitMap *dstBits,
                                  Rect *srcRect, Rect *dstRect) {
     SInt16 delta;
 
+    /* A copy between rectangles of different sizes is a scaling copy. */
+    const Boolean isScaling =
+        (srcRect->right - srcRect->left) != (dstRect->right - dstRect->left) ||
+        (srcRect->bottom - srcRect->top) != (dstRect->bottom - dstRect->top);
+
     if (srcRect->left < srcBits->bounds.left) {
         delta = srcBits->bounds.left - srcRect->left;
         srcRect->left += delta;
@@ -312,6 +317,13 @@ static Boolean ClipAndAlignRects(const BitMap *srcBits, const BitMap *dstBits,
         delta = dstRect->bottom - dstBits->bounds.bottom;
         srcRect->bottom -= delta;
         dstRect->bottom -= delta;
+    }
+
+    /* Forcing both rectangles to the smaller size is right for a plain copy but
+     * it flattened every scaling copy to 1:1, so CopyBits could never scale. */
+    if (isScaling) {
+        return (srcRect->right > srcRect->left && srcRect->bottom > srcRect->top &&
+                dstRect->right > dstRect->left && dstRect->bottom > dstRect->top);
     }
 
     SInt16 widthSrc = srcRect->right - srcRect->left;
