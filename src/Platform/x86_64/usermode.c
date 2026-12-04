@@ -12,6 +12,7 @@
 #include <string.h>
 #include "gdt.h"
 #include "CodeFragments.h"
+#include "MemoryMgr/PhysicalPages.h"
 
 extern void serial_puts(const char* s);
 extern uint32_t g_total_memory_kb;
@@ -27,30 +28,38 @@ extern uint64_t syscall_kstack_top;
 #define F_P 1ull
 #define F_W 2ull
 #define F_U 4ull
+#define F_NX (1ull << 63)                                        /* no-execute (only when the CPU has it: see g_nx) */
+static uint64_t g_nx;                                           /* F_NX if EFER.NXE is on, else 0 */
+static int g_smap;                                              /* CR4.SMAP is on: the kernel brackets its own reads of user memory with stac/clac */
 
 /* The user side calls the system by its classic Toolbox names: a process links against "InterfaceLib" and its
  * source is the Mac OS source (TickCount, DebugStr, SysBeep, ExitToShell...), each name a stub in the system page. */
 enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_COUNT = 5 };
 
-/* ---- physical pages: a bump allocator over a reserved range ---------------------------------- */
-static uint64_t pm_next, pm_end;
 static void serial_hex(uint64_t v) {
     char b[19] = "0x"; for (int i = 0; i < 16; i++) b[2 + i] = "0123456789ABCDEF"[(v >> ((15 - i) * 4)) & 15]; b[18] = 0; serial_puts(b);
 }
-static uint64_t pm_alloc(size_t pages) {
-    if (!pm_end || pm_next + pages * PAGE > pm_end) return 0;
-    uint64_t p = pm_next; pm_next += pages * PAGE;
-    memset((void*)(uintptr_t)p, 0, pages * PAGE);                         /* identity-mapped: the kernel reaches it directly */
-    return p;
-}
 
 /* ---- address spaces ------------------------------------------------------------------------------- */
-typedef struct { uint64_t* pml4; uint64_t pml4_phys; uint64_t next_va; } UserSpace;
+typedef struct { uint64_t pa; uint32_t pages; } PageRun;
+typedef struct { uint64_t* pml4; uint64_t pml4_phys; uint64_t next_va; PageRun runs[96]; int nruns; } UserSpace;   /* runs: every page the process owns */
 static uint64_t kernel_pml4_phys;
 static UserSpace* g_cur;
 
+/* pages for a process, remembered so that all of them go back when it ends */
+static uint64_t as_pages(UserSpace* as, size_t pages) {
+    if (as->nruns >= (int)(sizeof as->runs / sizeof as->runs[0])) return 0;
+    uint64_t pa = PhysPages_Alloc(pages);
+    if (pa) { as->runs[as->nruns].pa = pa; as->runs[as->nruns].pages = (uint32_t)pages; as->nruns++; }
+    return pa;
+}
+static void as_free(UserSpace* as) {
+    for (int i = 0; i < as->nruns; i++) PhysPages_Free(as->runs[i].pa, as->runs[i].pages);
+    memset(as, 0, sizeof *as);
+}
+
 static UserSpace* as_new(UserSpace* as) {
-    uint64_t p = pm_alloc(1);
+    uint64_t p = as_pages(as, 1);
     if (!p) return NULL;
     as->pml4_phys = p; as->pml4 = (uint64_t*)(uintptr_t)p;
     uint64_t* k = (uint64_t*)(uintptr_t)kernel_pml4_phys;
@@ -58,21 +67,21 @@ static UserSpace* as_new(UserSpace* as) {
     as->next_va = USER_BASE;
     return as;
 }
-static uint64_t* as_table(uint64_t* parent, unsigned idx) {
-    if (!(parent[idx] & F_P)) { uint64_t t = pm_alloc(1); if (!t) return NULL; parent[idx] = t | F_P | F_W | F_U; }
+static uint64_t* as_table(UserSpace* as, uint64_t* parent, unsigned idx) {
+    if (!(parent[idx] & F_P)) { uint64_t t = as_pages(as, 1); if (!t) return NULL; parent[idx] = t | F_P | F_W | F_U; }
     return (uint64_t*)(uintptr_t)(parent[idx] & ~0xFFFull);
 }
 static int as_map(UserSpace* as, uint64_t va, uint64_t pa, uint64_t flags) {
-    uint64_t* l3 = as_table(as->pml4, (va >> 39) & 511); if (!l3) return 0;
-    uint64_t* l2 = as_table(l3, (va >> 30) & 511);       if (!l2) return 0;
-    uint64_t* l1 = as_table(l2, (va >> 21) & 511);       if (!l1) return 0;
+    uint64_t* l3 = as_table(as, as->pml4, (va >> 39) & 511); if (!l3) return 0;
+    uint64_t* l2 = as_table(as, l3, (va >> 30) & 511);       if (!l2) return 0;
+    uint64_t* l1 = as_table(as, l2, (va >> 21) & 511);       if (!l1) return 0;
     l1[(va >> 12) & 511] = pa | flags | F_P;
     return 1;
 }
 /* memory for the process: contiguous pages, mapped at the next free user address (read-write) */
 static void* as_alloc(UserSpace* as, size_t bytes, uint64_t* va, uint64_t flags) {
     size_t pages = (bytes + PAGE - 1) / PAGE; if (!pages) pages = 1;
-    uint64_t pa = pm_alloc(pages);
+    uint64_t pa = as_pages(as, pages);
     if (!pa) return NULL;
     uint64_t v = as->next_va;
     for (size_t i = 0; i < pages; i++) if (!as_map(as, v + i * PAGE, pa + i * PAGE, flags)) return NULL;
@@ -80,7 +89,24 @@ static void* as_alloc(UserSpace* as, size_t bytes, uint64_t* va, uint64_t flags)
     *va = v;
     return (void*)(uintptr_t)pa;
 }
-static void* cfm_user_alloc(void* ctx, size_t bytes, uint64_t* loadAddr) { return as_alloc((UserSpace*)ctx, bytes, loadAddr, F_U | F_W); }
+/* a fragment's block starts read-write and no-execute; once it is relocated each section gets its real protection */
+static void* cfm_user_alloc(void* ctx, size_t bytes, uint64_t* loadAddr) { return as_alloc((UserSpace*)ctx, bytes, loadAddr, F_U | F_W | g_nx); }
+static void as_protect(UserSpace* as, uint64_t va, size_t bytes, uint64_t flags) {
+    for (uint64_t a = va & ~(PAGE - 1); a < va + bytes; a += PAGE) {
+        uint64_t* l3 = (uint64_t*)(uintptr_t)(as->pml4[(a >> 39) & 511] & ~0xFFFull);
+        uint64_t* l2 = (uint64_t*)(uintptr_t)(l3[(a >> 30) & 511] & ~0xFFFull);
+        uint64_t* l1 = (uint64_t*)(uintptr_t)(l2[(a >> 21) & 511] & ~0xFFFull);
+        uint64_t e = l1[(a >> 12) & 511];
+        l1[(a >> 12) & 511] = (e & 0x7FFFFFFFFFFFF000ull) | flags | F_P;
+    }
+}
+static void cfm_user_protect(void* ctx, uint64_t va, size_t bytes, int kind) {
+    switch (kind) {
+        case 0:  as_protect((UserSpace*)ctx, va, bytes, F_U); break;                       /* code: read + execute */
+        case 3:  as_protect((UserSpace*)ctx, va, bytes, F_U | g_nx); break;                /* constant data: read only */
+        default: as_protect((UserSpace*)ctx, va, bytes, F_U | F_W | g_nx); break;          /* data: read + write */
+    }
+}
 
 /* is [va, va+len) in the user region and mapped there with the user bit? (checked before the kernel touches it) */
 static int user_range_ok(uint64_t va, uint64_t len) {
@@ -102,9 +128,14 @@ long syscall_dispatch(long* f) {
         case SYS_LZEXIT:      user_return((int)a0);                             /* void LZExit(int status): a Lazarus extension */
         case SYS_DEBUGSTR: {                                                    /* void DebugStr(ConstStr255Param s): a Pascal string */
             if (!user_range_ok((uint64_t)a0, 1)) return -14;                    /* EFAULT */
+            if (g_smap) __asm__ volatile("stac" ::: "memory");
             unsigned n = *(const volatile uint8_t*)a0;
+            if (g_smap) __asm__ volatile("clac" ::: "memory");
             if (!user_range_ok((uint64_t)a0 + 1, n ? n : 1)) return -14;
-            char buf[257]; memcpy(buf, (const void*)(a0 + 1), n); buf[n] = 0;
+            char buf[257];
+            if (g_smap) __asm__ volatile("stac" ::: "memory");                    /* the kernel reads user memory on purpose */
+            memcpy(buf, (const void*)(a0 + 1), n); buf[n] = 0;
+            if (g_smap) __asm__ volatile("clac" ::: "memory");
             serial_puts(buf);
             return 0;
         }
@@ -134,13 +165,30 @@ void UserMode_Init(void) {
     wrmsr_(0xC0000081, (0x10ull << 48) | (0x08ull << 32));               /* STAR: sysret base 0x10 (cs 0x20, ss 0x18), syscall cs 0x08 */
     wrmsr_(0xC0000082, (uint64_t)(uintptr_t)syscall_entry);              /* LSTAR */
     wrmsr_(0xC0000084, 0x700);                                           /* SFMASK: clear TF, IF, DF on entry */
+
+    /* CPU protections: NX (the no-execute page bit), SMEP (the kernel never executes user pages) and SMAP (it only
+     * reads or writes them inside a stac/clac bracket), each if the CPU has it. */
+    {
+        uint32_t a, b, c, d;
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0x80000000u), "c"(0));
+        int nx = 0;
+        if (a >= 0x80000001u) { __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0x80000001u), "c"(0)); nx = (d >> 20) & 1; }
+        if (nx) { wrmsr_(0xC0000080, rdmsr_(0xC0000080) | (1ull << 11)); g_nx = F_NX; }                 /* EFER.NXE */
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7u), "c"(0));
+        uint64_t cr4; __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
+        int smep = (b >> 7) & 1, smap = (b >> 20) & 1;
+        if (smep) cr4 |= 1ull << 20;
+        if (smap) { cr4 |= 1ull << 21; g_smap = 1; }
+        __asm__ volatile("mov %0, %%cr4" : : "r"(cr4));
+        serial_puts("USER: protections:"); serial_puts(nx ? " NX" : " (no NX)"); serial_puts(smep ? " SMEP" : " (no SMEP)"); serial_puts(smap ? " SMAP\n" : " (no SMAP)\n");
+    }
 }
 
 /* the user pages: 64 MiB at 256 MiB, above the kernel and the ROM. Decided on first use - the RAM size is not known when the CPU is set up. */
 static void pm_setup(void) {
-    if (pm_end) return;
+    if (PhysPages_IsReady()) return;
     uint64_t have = (uint64_t)g_total_memory_kb * 1024;
-    if (have >= 0x20000000ull) { pm_next = 0x10000000ull; pm_end = 0x14000000ull; }
+    if (have >= 0x20000000ull) PhysPages_Init(0x10000000ull, 0x4000000ull);
     else serial_puts("USER: not enough RAM for user mode\n");
 }
 
@@ -151,7 +199,7 @@ static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "Ti
 static CFMSymbol g_sysSyms[SYS_COUNT];
 
 static int map_system_page(UserSpace* as) {
-    uint64_t pa = pm_alloc(1); if (!pa) return 0;
+    uint64_t pa = as_pages(as, 1); if (!pa) return 0;
     uint8_t* p = (uint8_t*)(uintptr_t)pa;
     for (int i = 0; i < SYS_COUNT; i++) {
         uint8_t* s = p + i * 8;
@@ -169,21 +217,24 @@ int UserMode_RunFragment(const void* pef, uint32_t len, long arg) {
     static UserSpace space;
     pm_setup();
     memset(&space, 0, sizeof space);
-    if (!as_new(&space) || !map_system_page(&space)) return -1;
+    size_t freeBefore = PhysPages_FreeCount();
+    if (!as_new(&space) || !map_system_page(&space)) { as_free(&space); return -1; }
     g_cur = &space;
 
-    CFMLoadTarget tgt = { cfm_user_alloc, &space, g_sysSyms, SYS_COUNT };
+    CFMLoadTarget tgt = { cfm_user_alloc, &space, g_sysSyms, SYS_COUNT, cfm_user_protect };
     CFragConnectionID id = 0; char msg[256] = ""; void* main_ = NULL;
-    if (GetMemFragmentEx(pef, len, "user", 0, &tgt, &id, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); g_cur = NULL; return -1; }
+    if (GetMemFragmentEx(pef, len, "user", 0, &tgt, &id, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); g_cur = NULL; as_free(&space); return -1; }
     void* entry = NULL;
-    if (FindSymbol(id, "user_main", &entry, NULL) != 0) { serial_puts("USER: no user_main\n"); g_cur = NULL; return -1; }
+    if (FindSymbol(id, "user_main", &entry, NULL) != 0) { serial_puts("USER: no user_main\n"); g_cur = NULL; CloseConnection(&id); as_free(&space); return -1; }
 
     uint64_t stack_va = 0;
     space.next_va += PAGE;                                               /* an unmapped guard page below the stack */
-    if (!as_alloc(&space, 16 * PAGE, &stack_va, F_U | F_W)) { g_cur = NULL; return -1; }
+    if (!as_alloc(&space, 16 * PAGE, &stack_va, F_U | F_W | g_nx)) { g_cur = NULL; CloseConnection(&id); as_free(&space); return -1; }
 
     int status = user_enter((uint64_t)(uintptr_t)entry, stack_va + 16 * PAGE - 8, (uint64_t)arg, space.pml4_phys);
     g_cur = NULL;
     CloseConnection(&id);
+    as_free(&space);                                                     /* every page the process had goes back to the pool */
+    if (PhysPages_FreeCount() != freeBefore) serial_puts("USER: warning: pages leaked\n");
     return status;
 }

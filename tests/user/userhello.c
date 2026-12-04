@@ -5,6 +5,10 @@
  *   2 - read the kernel's low identity map: must fault
  *   3 - write to the read-only system page: must fault
  *   4 - pass the kernel a bad pointer: DebugStr must refuse it, not crash the kernel
+ *   5 - run code from the stack (no-execute): must fault
+ *   6 - write into the program's own code (read-only): must fault
+ *   7 - write into constant data (read-only): must fault
+ *   8 - write to the stack and data, then exit 3: ordinary writes must work
  */
 #include "SystemTypes.h"
 
@@ -13,6 +17,8 @@ extern void   LZExit(int status);
 extern void   DebugStr(ConstStr255Param s);
 extern UInt32 TickCount(void);
 
+static int counter;                                  /* .bss */
+static int table[4] = { 1, 2, 3, 4 };                /* .data */
 static const unsigned char hello[] = "\x18USER: hello from ring 3\n";
 
 int user_main(long mode) {
@@ -22,6 +28,10 @@ int user_main(long mode) {
         case 2: return (int)*(volatile long*)0x10000ull;
         case 3: *(volatile char*)0x8000000000ull = 1; return 0;
         case 4: DebugStr((ConstStr255Param)0xFFFFFFFF82000000ull); LZExit(9);
+        case 5: { volatile unsigned char code[1] = { 0xC3 }; ((void (*)(void))code)(); return 0; }
+        case 6: *(volatile unsigned char*)user_main = 0x90; return 0;
+        case 7: *(volatile unsigned char*)hello = 0x90; return 0;
+        case 8: { volatile int local[64]; for (int i = 0; i < 64; i++) local[i] = i; counter += local[63]; table[2] += counter; LZExit(table[2] - 63); }
     }
     ExitToShell();
     return 0;

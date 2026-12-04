@@ -4,7 +4,7 @@
 #
 #   elf2pef.pl [--import-lib NAME] [--import SYMBOL=LIB]... [--name FRAG] [--cfrg OUT.cfrg] IN.so OUT.pef
 #
-# The object must be linked  -shared -nostdlib -fPIC -fno-plt  with  -z noseparate-code -z norelro -Bsymbolic,
+# The object must be linked  -shared -nostdlib -fPIC -fno-plt  with  -z separate-code -z max-page-size=4096 -z norelro -Bsymbolic,
 # so it has no relocations but RELATIVE, 64-bit absolute (R_X86_64_64) and GLOB_DAT/JUMP_SLOT ones.
 # x86-64 position-independent code addresses its data relative to the instruction pointer, so the text and
 # data segments cannot move apart: the whole loaded image becomes ONE PEF section (section 0, code), and
@@ -28,16 +28,21 @@ die "not an ELF64 little-endian x86-64 object\n" unless substr($elf, 0, 4) eq "\
 my ($etype, $emach) = unpack('vv', substr($elf, 16, 4)); die "not a shared object\n" unless $etype == 3 && $emach == 62;
 my ($phoff, $shoff) = unpack('QQ', substr($elf, 32, 16)); my ($phentsize, $phnum, $shentsize, $shnum, $shstrndx) = unpack('vvvvv', substr($elf, 54, 10));
 
-# ---- the loaded image: every PT_LOAD flattened at its virtual address
-my ($imgSize, $fileEnd, @loads) = (0, 0);
+# ---- the loadable segments: one PEF section each (code, constant data, data), at their link-time addresses
+my @seg;                                                    # { vaddr, memsz, filesz, kind, data }
 for my $i (0 .. $phnum - 1) {
     my ($type, $flags, $off, $vaddr, $paddr, $filesz, $memsz) = unpack('VVQQQQQ', substr($elf, $phoff + $i * $phentsize, 56));
-    next unless $type == 1; push @loads, [$vaddr, $off, $filesz, $memsz];
-    $imgSize = $vaddr + $memsz if $vaddr + $memsz > $imgSize; $fileEnd = $vaddr + $filesz if $vaddr + $filesz > $fileEnd;
+    next unless $type == 1;
+    my $kind = ($flags & 1) ? 0 : (($flags & 2) ? 1 : 3);   # executable -> code, writable -> data, else constant
+    push @seg, { vaddr => $vaddr, memsz => $memsz, filesz => $filesz, kind => $kind, data => substr($elf, $off, $filesz) };
 }
-die "no loadable segments\n" unless @loads;
-my $image = "\0" x $fileEnd; substr($image, $_->[0], $_->[2]) = substr($elf, $_->[1], $_->[2]) for @loads;
-$imgSize = ($imgSize + 15) & ~15;
+die "no loadable segments\n" unless @seg;
+for my $i (1 .. $#seg) {                                    # protection works in pages: no two segments may share one
+    my ($p, $q) = @seg[$i - 1, $i];
+    die sprintf("segments %d and %d share a page; link with -z separate-code -z max-page-size=4096\n", $i - 1, $i)
+        if (($p->{vaddr} + $p->{memsz} - 1) >> 12) >= ($q->{vaddr} >> 12);
+}
+sub seg_of { my $v = shift; for my $i (0 .. $#seg) { return $i if $v >= $seg[$i]{vaddr} && $v < $seg[$i]{vaddr} + $seg[$i]{memsz} } return -1 }
 
 # ---- sections: find .dynsym, .dynstr, .rela.dyn, .rela.plt
 my @sec;
@@ -57,9 +62,11 @@ if ($dynsym && $dynstr) {
     }
 }
 
-# ---- relocations: word offset => { kind => 'sect' | 'import', index/symbol }
+# ---- relocations: word address => { kind => 'sect' | 'import', sym }
 my (%rel, %impIndex, @imports);
 sub import_of { my $s = shift; unless (exists $impIndex{$s}) { $impIndex{$s} = scalar @imports; push @imports, $s } return $impIndex{$s} }
+sub patch { my ($addr, $bytes) = @_; my $i = seg_of($addr); die sprintf("relocation at 0x%x is outside every segment\n", $addr) if $i < 0;
+            my $o = $addr - $seg[$i]{vaddr}; die "relocation in .bss\n" if $o + 8 > length $seg[$i]{data}; substr($seg[$i]{data}, $o, 8) = $bytes }
 for my $rs (grep { $_->{type} == 4 } @sec) {               # SHT_RELA
     for my $i (0 .. $rs->{size} / 24 - 1) {
         my ($off, $info, $addend) = unpack('QQq', substr($elf, $rs->{off} + $i * 24, 24));
@@ -67,18 +74,17 @@ for my $rs (grep { $_->{type} == 4 } @sec) {               # SHT_RELA
         my $S = $syms[$sym];
         die sprintf("unsupported relocation type %d at 0x%x\n", $type, $off) unless $type == 8 || $type == 1 || $type == 6 || $type == 7;
         my $defined = ($type != 8 && $S && $S->{shndx} != 0);
-        if ($type == 8 || $defined) {                       # an address inside the image
+        if ($type == 8 || $defined) {                       # an address inside the image: link-time address + the load bias
             my $t = $type == 8 ? $addend : $S->{value} + ($type == 1 ? $addend : 0);
-            substr($image, $off, 8) = pack('Q<', $t); $rel{$off} = { kind => 'sect' };
+            patch($off, pack('Q<', $t)); $rel{$off} = { kind => 'sect' };
         } else {                                            # an imported symbol (+ addend for R_X86_64_64)
             die "relocation against the null symbol\n" unless $S && $S->{name} ne '';
-            substr($image, $off, 8) = pack('q<', $type == 1 ? $addend : 0);
+            patch($off, pack('q<', $type == 1 ? $addend : 0));
             $rel{$off} = { kind => 'import', sym => $S->{name} };
             import_of($S->{name});
         }
     }
 }
-die "image too large for a 32-bit offset\n" if $imgSize > 0x7FFFFFFF;
 
 # ---- the imports, grouped by library
 my %libOf = map { $_ => ($symLib{$_} // $defLib) } @imports;
@@ -86,26 +92,32 @@ my @libs; my %seen; for my $s (@imports) { my $l = $libOf{$s}; unless ($seen{$l}
 my @order; my %newIndex;                                    # symbols ordered by library; old index -> new index
 for my $l (@libs) { for my $s (@imports) { next unless $libOf{$s} eq $l; $newIndex{$s} = scalar @order; push @order, $s } }
 
-# ---- the relocation instructions (16-bit chunks), in offset order
-my @ins; my $pos = 0; my @offs = sort { $a <=> $b } keys %rel;
-sub emit_pos { my $to = shift; return if $to == $pos;
-    if ($to > $pos && $to - $pos <= 4096) { push @ins, 0x8000 | ($to - $pos - 1) }      # IncrPosition
-    else { push @ins, 0xA000 | (($to >> 16) & 0x3FF), $to & 0xFFFF }                    # SetPosition
-    $pos = $to }
-for (my $i = 0; $i < @offs; ) {
-    my $o = $offs[$i]; emit_pos($o);
-    if ($rel{$o}{kind} eq 'sect') {
-        my $run = 1; $run++ while $i + $run < @offs && $offs[$i + $run] == $o + 8 * $run && $rel{$offs[$i + $run]}{kind} eq 'sect' && $run < 512;
-        push @ins, 0x4000 | (0x0 << 9) | ($run - 1);                                      # RelocBySectC run
-        $pos += 8 * $run; $i += $run;
-    } else {
-        my $idx = $newIndex{$rel{$o}{sym}};
-        if ($idx < 512) { push @ins, 0x6000 | (0x0 << 9) | $idx }                          # SmByImport
-        else { push @ins, 0xA400 | (($idx >> 16) & 0x3FF), $idx & 0xFFFF }                  # LgByImport
-        $pos += 8; $i++;
+# ---- the relocation instructions (16-bit chunks), one stream per section, offsets within the section
+my (@relHdr, @allIns);                                       # a header per section that has relocations
+for my $si (0 .. $#seg) {
+    my @offs = sort { $a <=> $b } grep { seg_of($_) == $si } keys %rel; next unless @offs;
+    my @ins; my $pos = 0;
+    my $emit_pos = sub { my $to = shift; return if $to == $pos;
+        if ($to > $pos && $to - $pos <= 4096) { push @ins, 0x8000 | ($to - $pos - 1) }       # IncrPosition
+        else { push @ins, 0xA000 | (($to >> 16) & 0x3FF), $to & 0xFFFF }                     # SetPosition
+        $pos = $to };
+    for (my $i = 0; $i < @offs; ) {
+        my $o = $offs[$i] - $seg[$si]{vaddr}; $emit_pos->($o);
+        if ($rel{$offs[$i]}{kind} eq 'sect') {
+            my $run = 1; $run++ while $i + $run < @offs && $offs[$i + $run] == $offs[$i] + 8 * $run && $rel{$offs[$i + $run]}{kind} eq 'sect' && $run < 512;
+            push @ins, 0x4000 | (0x0 << 9) | ($run - 1);                                      # RelocBySectC run
+            $pos += 8 * $run; $i += $run;
+        } else {
+            my $idx = $newIndex{$rel{$offs[$i]}{sym}};
+            if ($idx < 512) { push @ins, 0x6000 | (0x0 << 9) | $idx }                          # SmByImport
+            else { push @ins, 0xA400 | (($idx >> 16) & 0x3FF), $idx & 0xFFFF }                  # LgByImport
+            $pos += 8; $i++;
+        }
     }
+    push @relHdr, [$si, scalar @ins, scalar @allIns * 2];   # section, chunk count, byte offset of its first instruction
+    push @allIns, @ins;
 }
-my $relBytes = join '', map { pack('n', $_) } @ins;
+my $relBytes = join '', map { pack('n', $_) } @allIns;
 
 # ---- the loader section
 my $strings = ''; my %nameAt;
@@ -113,25 +125,32 @@ sub add_str { my $s = shift; $nameAt{$s} //= do { my $o = length $strings; $stri
 my @libEntries; my $first = 0;
 for my $l (@libs) { my $n = grep { $libOf{$_} eq $l } @order; push @libEntries, pack('NNNNNCCn', add_str($l), 0, 0, $n, $first, 0, 0, 0); $first += $n }
 my $impSyms = join '', map { my $cls = 0; pack('N', ($cls << 24) | add_str($_)) } @order;
-my @exports = sort { $a->{name} cmp $b->{name} } grep { $_->{shndx} != 0 && ($_->{info} >> 4) == 1 && $_->{name} ne '' } @syms;   # global defined
+my @exports = sort { $a->{name} cmp $b->{name} } grep { $_->{shndx} != 0 && ($_->{info} >> 4) == 1 && $_->{name} ne '' && seg_of($_->{value}) >= 0 } @syms;   # global defined
 my %exName; for my $e (@exports) { $exName{$e->{name}} = length $strings; $strings .= $e->{name} }                              # export names: length-delimited
 my $power = 0;
-my $libOff = 56; my $impOff = $libOff + 24 * @libs; my $relHdrOff = $impOff + length $impSyms; my $relInsOff = $relHdrOff + 12;
+my $relHdrBytes = join '', map { pack('nnNN', $_->[0], 0, $_->[1], $_->[2]) } @relHdr;
+my $libOff = 56; my $impOff = $libOff + 24 * @libs; my $relHdrOff = $impOff + length $impSyms; my $relInsOff = $relHdrOff + length $relHdrBytes;
 my $stringsOff = $relInsOff + length $relBytes;
 my $hashOff = $stringsOff + length $strings; $hashOff += (4 - $hashOff % 4) % 4;
-my $loader = pack('N6', 0, 0, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0) . pack('N4', scalar @libs, scalar @order, 1, $relInsOff) . pack('N4', $stringsOff, $hashOff, $power, scalar @exports);
-$loader .= join('', @libEntries) . $impSyms . pack('nnNN', 0, 0, scalar @ins, 0) . $relBytes . $strings;
+my $loader = pack('N6', 0, 0, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0) . pack('N4', scalar @libs, scalar @order, scalar @relHdr, $relInsOff) . pack('N4', $stringsOff, $hashOff, $power, scalar @exports);
+$loader .= join('', @libEntries) . $impSyms . $relHdrBytes . $relBytes . $strings;
 $loader .= "\0" x ($hashOff - length $loader);
 $loader .= pack('N', (scalar(@exports) << 18) | 0) . join('', map { pack('N', length($_->{name}) << 16) } @exports)
-         . join('', map { my $cls = (($_->{info} & 0xF) == 2) ? 0 : 1; pack('NNn', ($cls << 24) | $exName{$_->{name}}, $_->{value}, 0) } @exports);
+         . join('', map { my $si = seg_of($_->{value}); my $cls = (($_->{info} & 0xF) == 2) ? 0 : 1;
+                          pack('NNn', ($cls << 24) | $exName{$_->{name}}, $_->{value} - $seg[$si]{vaddr}, $si) } @exports);
 
-# ---- the container
-my $secOff = 40 + 2 * 28;
-my $hdr = 'Joy!peff' . 'LO64' . pack('N', 1) . pack('N4', 0, 0, 0, 0) . pack('nnN', 2, 1, 0);
-my $s0 = pack('NNNNNN', 0xFFFFFFFF, 0, $imgSize, length $image, length $image, $secOff) . pack('CCCC', 0, 4, 4, 0);
-my $s1 = pack('NNNNNN', 0xFFFFFFFF, 0, length $loader, length $loader, length $loader, $secOff + length $image) . pack('CCCC', 4, 4, 2, 0);
-open my $o, '>:raw', $out or die "$out: $!"; print $o $hdr, $s0, $s1, $image, $loader; close $o;
-printf STDERR "%s: image %d bytes, %d relocated words, %d imports from %s, %d exports\n", $out, $imgSize, scalar @offs, scalar @order, join(',', @libs), scalar @exports;
+# ---- the container: the segments' sections (at their link-time addresses as defaultAddress), then the loader
+my $nseg = scalar @seg; my $secOff = 40 + ($nseg + 1) * 28;
+my $hdr = 'Joy!peff' . 'LO64' . pack('N', 1) . pack('N4', 0, 0, 0, 0) . pack('nnN', $nseg + 1, $nseg, 0);
+my ($sh, $body) = ('', ''); my $o = $secOff; my $span = 0;
+for my $sg (@seg) {
+    $sh .= pack('NNNNNN', 0xFFFFFFFF, $sg->{vaddr}, $sg->{memsz}, length $sg->{data}, length $sg->{data}, $o) . pack('CCCC', $sg->{kind}, 4, 12, 0);
+    $body .= $sg->{data}; $o += length $sg->{data};
+    $span = $sg->{vaddr} + $sg->{memsz} if $sg->{vaddr} + $sg->{memsz} > $span;
+}
+$sh .= pack('NNNNNN', 0xFFFFFFFF, 0, length $loader, length $loader, length $loader, $o) . pack('CCCC', 4, 4, 2, 0);
+open my $o_fh, '>:raw', $out or die "$out: $!"; print $o_fh $hdr, $sh, $body, $loader; close $o_fh;
+printf STDERR "%s: %d sections spanning %d bytes, %d relocated words, %d imports from %s, %d exports\n", $out, $nseg, $span, scalar(keys %rel), scalar @order, join(',', @libs) || 'none', scalar @exports;
 
 # ---- the 'cfrg' resource body: one 'LO64' library member covering the whole data fork
 if ($cfrgOut) {

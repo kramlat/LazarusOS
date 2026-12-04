@@ -240,6 +240,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/e1000.c \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
+    src/MemoryMgr/PhysicalPages.c \
     src/Platform/x86_64/usermode.c \
     src/Platform/x86_64/idt.c \
     src/Platform/x86_64/crash.c \
@@ -1299,7 +1300,7 @@ $(BUILD_DIR)/lib/AppearanceLib.o: src/Appearance/Appearance.c include/Appearance
 	@mkdir -p $(BUILD_DIR)/lib
 	@$(CC) $(LIB_CFLAGS) -c $< -o $@
 $(BUILD_DIR)/lib/AppearanceLib.so: $(BUILD_DIR)/lib/AppearanceLib.o
-	@$(CC) -shared -nostdlib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
 $(BUILD_DIR)/lib/AppearanceLib.pef: $(BUILD_DIR)/lib/AppearanceLib.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name AppearanceLib --cfrg $(BUILD_DIR)/lib/AppearanceLib.cfrg $< $@
 
@@ -1308,7 +1309,7 @@ $(BUILD_DIR)/lib/UserHello.o: tests/user/userhello.c $(CFLAGS_STAMP)
 	@mkdir -p $(BUILD_DIR)/lib
 	@$(CC) $(LIB_CFLAGS) -c $< -o $@
 $(BUILD_DIR)/lib/UserHello.so: $(BUILD_DIR)/lib/UserHello.o
-	@$(CC) -shared -nostdlib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
 $(BUILD_DIR)/lib/UserHello.pef: $(BUILD_DIR)/lib/UserHello.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name UserHello $< $@
 $(OBJ_DIR)/userhello_blob.o: $(BUILD_DIR)/lib/UserHello.pef

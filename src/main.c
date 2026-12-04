@@ -968,8 +968,8 @@ static void init_system71(void) {
             {
                 extern int UserMode_RunFragment(const void*, uint32_t, long);
                 extern const char userhello_pef[], userhello_pef_end[];
-                static const char* const what[] = { "hello", "read kernel (high)", "read kernel (low)", "write read-only page", "bad pointer to DebugStr" };
-                for (long mode = 0; mode < 5; mode++) {
+                static const char* const what[] = { "hello", "read kernel (high)", "read kernel (low)", "write read-only page", "bad pointer to DebugStr", "execute the stack", "write own code", "write constant data", "ordinary writes" };
+                for (long mode = 0; mode < 9; mode++) {
                     int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), mode);
                     char b[96]; snprintf(b, sizeof b, "USER: test %ld (%s) -> status %d\n", mode, what[mode], st); serial_puts(b);
                 }

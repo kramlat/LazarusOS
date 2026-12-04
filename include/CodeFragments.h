@@ -93,10 +93,12 @@ OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, C
 /* Loading into another address space (a user process): sections come from alloc, which returns a pointer the
  * loader can write through and sets *loadAddr to the address the fragment will see. Init routines are not run
  * and main/exports are reported as loadAddr-based addresses. */
-typedef struct CFMSymbol CFMSymbol_fwd;
 typedef struct CFMLoadTarget {
     void* (*alloc)(void* ctx, size_t bytes, uint64_t* loadAddr); void* ctx;
     const void* syms; SInt32 symCount;        /* the CFMSymbol table "InterfaceLib" means for this fragment (its system-call stubs) */
+    /* called once the fragment is relocated, for each of its sections: kind 0 = code (execute), 3 = constant data
+     * (read only), 1/2 = data (read-write); the section's pages are [loadAddr, loadAddr + bytes), page-aligned. */
+    void (*protect)(void* ctx, uint64_t loadAddr, size_t bytes, int kind);
 } CFMLoadTarget;
 OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
                        CFragConnectionID* connID, void** mainAddr, char* errMessage);

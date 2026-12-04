@@ -42,7 +42,7 @@ typedef struct { const char* name; const CFMSymbol* syms; SInt32 count; } Regist
 static Registered gRegistry[MAX_REGISTRY];
 static int gRegistryCount;
 
-typedef struct { uint8_t* base; uint64_t addr; uint32_t size; int kind; } Section;   /* base: where the loader writes; addr: the address the fragment sees (they differ when loading into another address space) */
+typedef struct { uint8_t* base; uint64_t addr; uint32_t size; uint32_t defaultAddr; int kind; } Section;   /* base: where the loader writes; addr: the address the fragment sees (they differ when loading into another address space) */
 
 typedef struct {
     Boolean       used;
@@ -61,6 +61,8 @@ typedef struct {
     void*         initAddr;                  /* the init and term routines: plain function pointers (LO64) */
     void*         termAddr;
     Boolean       initialized;
+    uint8_t*      region;                    /* the one block a fragment with link-time section addresses is placed in */
+    uint64_t      regionAddr;
     Boolean       hasTarget;                 /* loaded into another address space through a CFMLoadTarget */
     CFMLoadTarget target;
 } Connection;
@@ -92,7 +94,8 @@ static void SetMsg(char* msg, const char* text) {
 }
 
 static void FreeConn(Connection* c) {
-    for (int i = 0; i < c->sectionCount; i++) if (c->sections[i].base && !c->hasTarget) CFM_FREE(c->sections[i].base);
+    if (c->region) { if (!c->hasTarget) CFM_FREE(c->region); }
+    else for (int i = 0; i < c->sectionCount; i++) if (c->sections[i].base && !c->hasTarget) CFM_FREE(c->sections[i].base);
     if (c->loader) CFM_FREE(c->loader);
     memset(c, 0, sizeof *c);
 }
@@ -223,7 +226,7 @@ static void ByImport(Rel* r, uint32_t index) {
 }
 static uint64_t SectionBase(Rel* r, uint32_t index) {
     if (index >= (uint32_t)r->c->sectionCount || !r->c->sections[index].base) { r->err = cfragNoSectionErr; return 0; }
-    return r->c->sections[index].addr;
+    return r->c->sections[index].addr - r->c->sections[index].defaultAddr;   /* what a section-relative word is added to */
 }
 
 static void RunRel(Rel* r, uint32_t from, uint32_t to, int nested);
@@ -305,8 +308,8 @@ static OSErr Relocate(Connection* c) {
         Rel r; memset(&r, 0, sizeof r);
         r.c = c; r.base = c->sections[sec].base; r.size = c->sections[sec].size;
         r.ins = L + c->relocInstrOff + first; r.count = chunks;
-        r.sectC = (c->sectionCount > 0 && c->sections[0].base) ? c->sections[0].addr : 0;
-        r.sectD = (c->sectionCount > 1 && c->sections[1].base) ? c->sections[1].addr : 0;
+        r.sectC = (c->sectionCount > 0 && c->sections[0].base) ? c->sections[0].addr - c->sections[0].defaultAddr : 0;
+        r.sectD = (c->sectionCount > 1 && c->sections[1].base) ? c->sections[1].addr - c->sections[1].defaultAddr : 0;
         RunRel(&r, 0, chunks, 0);
         if (r.err) return r.err;
     }
@@ -324,8 +327,38 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     }
     c->sectionCount = (int)sectionCount;
     int loaderSection = -1;
+
+    /* Sections with link-time addresses (defaultAddress) that do not overlap are placed as one contiguous block, each at
+     * block + defaultAddress, so code that reaches its data relative to the instruction pointer keeps working and each
+     * section can have its own page protection. Containers whose sections all say 0 get a block each, as before. */
+    uint64_t spanEnd = 0; int contiguous = 0;
+    {
+        int nonzero = 0, overlap = 0;
+        for (unsigned i = 0; i < sectionCount; i++) {
+            const uint8_t* s = d + PEF_HEADER + i * PEF_SECTION; int k = s[24];
+            if (k != 0 && k != 1 && k != 2 && k != 3 && k != 6) continue;
+            uint32_t def = be32(s + 4), tot = be32(s + 8); if (!tot) continue;
+            if (def) nonzero = 1;
+            for (unsigned j = 0; j < i; j++) {
+                const uint8_t* t = d + PEF_HEADER + j * PEF_SECTION; int kj = t[24];
+                if (kj != 0 && kj != 1 && kj != 2 && kj != 3 && kj != 6) continue;
+                uint32_t dj = be32(t + 4), tj = be32(t + 8); if (!tj) continue;
+                if (def < dj + tj && dj < def + tot) overlap = 1;
+            }
+            if ((uint64_t)def + tot > spanEnd) spanEnd = (uint64_t)def + tot;
+        }
+        contiguous = nonzero && !overlap && spanEnd > 0 && spanEnd < 0x40000000u;
+    }
+    if (contiguous) {
+        uint64_t loadAddr = 0;
+        spanEnd = (spanEnd + 4095) & ~4095ull;
+        uint8_t* block = c->hasTarget ? (uint8_t*)c->target.alloc(c->target.ctx, (size_t)spanEnd, &loadAddr) : (uint8_t*)CFM_ALLOC(spanEnd);
+        if (block && !c->hasTarget) loadAddr = (uint64_t)(uintptr_t)block;
+        if (!block) { SetMsg(msg, "out of memory"); return cfragNoClientMemErr; }
+        c->region = block; c->regionAddr = loadAddr;
+    }
     for (unsigned i = 0; i < sectionCount; i++) {
-        const uint8_t* s = d + PEF_HEADER + i * PEF_SECTION;
+        const uint8_t* s = d + PEF_HEADER + i * PEF_SECTION; const uint8_t* s_ = s;
         uint32_t totalSize = be32(s + 8), unpackedSize = be32(s + 12), packedSize = be32(s + 16), off = be32(s + 20);
         int kind = s[24];
         c->sections[i].kind = kind;
@@ -340,18 +373,22 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
         if (kind == 5 || kind == 7 || kind == 8) continue;           /* debug, exception, traceback: not instantiated */
         if (kind != 0 && kind != 1 && kind != 2 && kind != 3 && kind != 6) continue;
         if (totalSize == 0) continue;
-        uint64_t loadAddr = 0;
-        uint8_t* mem = c->hasTarget ? (uint8_t*)c->target.alloc(c->target.ctx, totalSize, &loadAddr) : (uint8_t*)CFM_ALLOC(totalSize);
-        if (mem && !c->hasTarget) loadAddr = (uint64_t)(uintptr_t)mem;
+        uint64_t loadAddr = 0; uint32_t defAddr = be32(s_ + 4);
+        uint8_t* mem;
+        if (contiguous) { mem = c->region + defAddr; loadAddr = c->regionAddr + defAddr; }
+        else {
+            mem = c->hasTarget ? (uint8_t*)c->target.alloc(c->target.ctx, totalSize, &loadAddr) : (uint8_t*)CFM_ALLOC(totalSize);
+            if (mem && !c->hasTarget) loadAddr = (uint64_t)(uintptr_t)mem;
+        }
         if (!mem) { SetMsg(msg, "out of memory"); return cfragNoClientMemErr; }
         if (kind == 2) {                                              /* packed data: unpack into the zeroed section */
-            if (!Unpack(d + off, packedSize, mem, totalSize)) { if (!c->hasTarget) CFM_FREE(mem); SetMsg(msg, "bad packed data"); return cfragFragmentCorruptErr; }
+            if (!Unpack(d + off, packedSize, mem, totalSize)) { if (!c->hasTarget && !contiguous) CFM_FREE(mem); SetMsg(msg, "bad packed data"); return cfragFragmentCorruptErr; }
         } else {
             uint32_t copy = unpackedSize < totalSize ? unpackedSize : totalSize;
             if (copy > packedSize) copy = packedSize;
             memcpy(mem, d + off, copy);
         }
-        c->sections[i].base = mem; c->sections[i].addr = loadAddr; c->sections[i].size = totalSize;
+        c->sections[i].base = mem; c->sections[i].addr = loadAddr; c->sections[i].size = totalSize; c->sections[i].defaultAddr = contiguous ? defAddr : 0;
     }
     if (loaderSection < 0 || c->loaderSize < LOADER_HEADER) { SetMsg(msg, "no loader section"); return cfragFragmentCorruptErr; }
 
@@ -394,6 +431,10 @@ static OSErr ParsePEF(Connection* c, const uint8_t* d, uint32_t n, char* msg) {
     }
     OSErr rerr = Relocate(c);
     if (rerr) { SetMsg(msg, rerr == cfragUnresolvedErr ? gUnresolved : "relocation failed"); return rerr; }
+    if (contiguous && c->hasTarget && c->target.protect)                       /* now the pages can take their final protection */
+        for (int i = 0; i < c->sectionCount; i++)
+            if (c->sections[i].base && c->sections[i].size)
+                c->target.protect(c->target.ctx, c->sections[i].addr, c->sections[i].size, c->sections[i].kind);
     return 0;
 }
 
