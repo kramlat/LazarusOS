@@ -647,8 +647,11 @@ ifeq ($(ENABLE_FILEMGR_EXTRA),1)
     C_SOURCES += $(C_SOURCES_FILEMGR_EXTRA)
 endif
 
+# On x86_64 the Gestalt Manager is in the Toolbox ROM, not the kernel.
 ifeq ($(ENABLE_GESTALT),1)
+  ifneq ($(PLATFORM),x86_64)
     C_SOURCES += $(C_SOURCES_GESTALT)
+  endif
     CFLAGS += -DENABLE_GESTALT=1
 endif
 
@@ -1178,7 +1181,7 @@ build-configurations:
 # ---- Toolbox ROM (x86_64): managers built as a flat image embedded in the EFI loader ----
 # patterns_rsrc.c is the shipped pattern resources: resource data belongs in the ROM.
 # (The kernel keeps its own copy for simple_resource_manager.c.)
-ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
+ROM_SOURCES = $(C_SOURCES_MEMORY) $(C_SOURCES_RESOURCE_MGR) $(C_SOURCES_GESTALT) src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
 ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES))
 ROM_BIN     = build/toolbox.rom
 
