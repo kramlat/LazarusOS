@@ -205,6 +205,11 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
+    if (fk->type == 'FFIL') {   /* font suitcase (creator 'DMOV') */
+        out->fam = IconSys_FontSuitcase();
+        out->selected = false;
+        return true;
+    }
     if (fk->type == 'zsys') {
         out->fam = IconSys_SystemFile();
         out->selected = false;

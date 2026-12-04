@@ -105,6 +105,12 @@ static IconFamily gFinderIF = {
     .hasSmall = true
 };
 
+static IconFamily gFontSuitcaseIF = {
+    .large = {32, 32, kIconColor32, gFontSuitcase32_ARGB_mask1, gFontSuitcase32_ARGB_img1, gFontSuitcase32_ARGB},
+    .small = {16, 16, kIconColor32, gFontSuitcase16_ARGB_mask1, gFontSuitcase16_ARGB_img1, gFontSuitcase16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gFolderIF = {
     .large = {32, 32, kIconColor32, gFolder32_ARGB_mask1, gFolder32_ARGB_img1, gFolder32_ARGB},
     .small = {16, 16, kIconColor32, gFolder16_ARGB_mask1, gFolder16_ARGB_img1, gFolder16_ARGB},
@@ -260,6 +266,7 @@ const IconFamily* IconSys_DefaultFolder(void) { return &gFolderIF; }
 const IconFamily* IconSys_SystemFolder(void)  { return &gSystemFolderIF; }
 const IconFamily* IconSys_SystemFile(void)    { return &gSystemFileIF; }
 const IconFamily* IconSys_Finder(void)        { return &gFinderIF; }
+const IconFamily* IconSys_FontSuitcase(void)  { return &gFontSuitcaseIF; }
 const IconFamily* IconSys_DefaultVolume(void) { return &gVolumeIF; }
 const IconFamily* IconSys_DefaultDoc(void)    { return &gDocIF; }
 const IconFamily* IconSys_TrashEmpty(void)    { return &gTrashEmptyIF; }

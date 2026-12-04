@@ -154,6 +154,11 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
+    extern Boolean FontSuitcase_HandleEvent(EventRecord* event);
+    if (FontSuitcase_HandleEvent(event)) {
+        return true;
+    }
+
     if (DateTimePanel_HandleEvent(event)) {
         return true;
     }

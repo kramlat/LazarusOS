@@ -758,7 +758,7 @@ bool VFS_PopulateSystemFolder(void) {
         "Shutdown Items",
         "Startup Items",
     };
-    DirID controlPanelsID = 0;
+    DirID controlPanelsID = 0, fontsID = 0;
 
     for (unsigned i = 0; i < sizeof(kSystemFolders) / sizeof(kSystemFolders[0]); i++) {
         CatEntry existing;
@@ -770,6 +770,7 @@ bool VFS_PopulateSystemFolder(void) {
             madeID = 0;
         }
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
+        if (i == 3) fontsID = madeID;           /* "Fonts" */
     }
 
     /* 'zsys'/'MACS' and 'FNDR'/'MACS' are the real type and creator pairs. */
@@ -784,6 +785,24 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (!VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) {
             VFS_CreateFile(vref, systemID, "Scrapbook File", 'scrp', 'MACS', &madeID);
+        }
+    }
+
+    /* One font suitcase per family the Toolbox ROM carries: type 'FFIL', creator 'DMOV'.
+     * Opening one shows the family (see Finder/font_suitcase.h). */
+    if (fontsID) {
+        extern short OF_FamilyCount(void);
+        extern const struct OutlineFamilyInfo* OF_FamilyAt(short index);
+        struct OutlineFamilyInfo { short id; const char* name; };
+        CatEntry existing; FileID madeID = 0;
+        if (!VFS_Lookup(vref, fontsID, "System", &existing)) {
+            VFS_CreateFile(vref, fontsID, "System", 'FFIL', 'DMOV', &madeID);
+        }
+        for (short i = 0; i < OF_FamilyCount(); i++) {
+            const struct OutlineFamilyInfo* f = OF_FamilyAt(i);
+            if (f && !VFS_Lookup(vref, fontsID, f->name, &existing)) {
+                VFS_CreateFile(vref, fontsID, f->name, 'FFIL', 'DMOV', &madeID);
+            }
         }
     }
 

@@ -130,6 +130,10 @@ emit_mono() {
   echo
   emit_svg gFinder16_ARGB 16 resources/icons/finder.svg 4
   echo
+  emit_svg gFontSuitcase32_ARGB 32 resources/icons/font_suitcase.svg 3
+  echo
+  emit_svg gFontSuitcase16_ARGB 16 resources/icons/font_suitcase.svg 4
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"

@@ -183,6 +183,7 @@ C_SOURCES_FINDER = \
     src/Finder/finder_alias.c \
     src/Finder/alias_manager.c \
     src/Finder/trash_folder.c \
+    src/Finder/font_suitcase.c \
     src/Finder/AboutThisMac.c \
     src/Finder/GetInfo.c \
     src/Finder/Find.c

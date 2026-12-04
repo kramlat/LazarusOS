@@ -1584,7 +1584,11 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
      * Note: We check this BEFORE isDoubleClick flag because we need to handle
      * the second click of a double-click specially */
     Boolean couldBeDoubleClick = isSameIcon && withinDblTime;
-    Boolean isRealDoubleClick = couldBeDoubleClick && isDoubleClick;
+    /* Timing and icon decide it. Also requiring the event system's click-count flag meant a
+     * double-click only opened an item if that flag happened to be set - and it is not set
+     * reliably (the desktop already ignores it for the same reason), so the second click was
+     * treated as "waiting for confirmation" that never came. */
+    Boolean isRealDoubleClick = couldBeDoubleClick || (isSameIcon && isDoubleClick);
 
     FINDER_LOG_DEBUG("FW: hit index %d, same=%d, dt=%d, threshold=%d, couldBeDbl=%d, realDbl=%d\n",
                  hitIndex, isSameIcon, (int)timeSinceLast, (int)GetDblTime(), couldBeDoubleClick, isRealDoubleClick);
@@ -2964,6 +2968,10 @@ static void FolderWindow_OpenFileNamed(FolderWindowState* state,
         /* Load file content into SimpleText window */
         SimpleText_OpenFile(fullPath);
         FINDER_LOG_DEBUG("FW: Opened file '%s' in SimpleText\n", name);
+    } else if (itemType == 'FFIL') {
+        /* Font suitcase: show the family it holds */
+        extern bool FontSuitcase_Open(const char* familyName);
+        if (!FontSuitcase_Open(name)) FINDER_LOG_DEBUG("FW: no font family named '%s'\n", name);
     } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
         /* APPC / cdev: a control panel, opened as one rather than launched */
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);

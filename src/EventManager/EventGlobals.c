@@ -9,7 +9,7 @@
 #include "EventManager/EventLogging.h"
 
 /* Double-click timing: ~500ms at 60 Hz (Classic Mac OS standard) */
-UInt32 gDoubleTimeTicks = 30;
+UInt32 gDoubleTimeTicks = 40;   /* about two thirds of a second */
 
 /* Double-click pixel slop: 6 pixels max distance */
 UInt16 gDoubleClickSlop = 6;

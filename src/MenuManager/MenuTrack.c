@@ -861,6 +861,7 @@ long TrackMenu(short menuID, Point *startPt) {
     /* ADD SAFETY TIMEOUT: Prevent infinite tracking loop */
     Boolean tracking = true;
     Boolean buttonWasReleased = false;
+    Boolean secondPress = false;   /* a press after the menu was armed; it commits when released */
     int updateCount = 0;
     int buttonCheckCount = 0;
 
@@ -970,15 +971,22 @@ long TrackMenu(short menuID, Point *startPt) {
                     buttonWasReleased = true;
                     serial_puts("TrackMenu: Button released, menu armed for selection\n");
                 }
+            } else if (secondPress && (TickCount() - releaseStartTick) >= RELEASE_DEBOUNCE) {
+                /* The press that started after the menu was armed has ended: that is
+                 * the choice. Judging it at the press closed the menu the instant a
+                 * drag began anywhere but over an item. */
+                commitSelection = true;
+                secondPress = false;
+                serial_puts("TrackMenu: Second press released\n");
             }
         } else {
             releaseStartTick = 0;  /* button down again - restart release timing */
         }
 
         /* After the menu is armed, the next press makes the selection. */
-        if (buttonWasReleased && buttonState) {
-            serial_puts("TrackMenu: Second click detected\n");
-            commitSelection = true;
+        if (buttonWasReleased && buttonState && !secondPress) {
+            serial_puts("TrackMenu: Second press started (choice is made on release)\n");
+            secondPress = true;
         }
 
         if (commitSelection) {
