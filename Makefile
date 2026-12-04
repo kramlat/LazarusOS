@@ -92,7 +92,7 @@ COMMON_CFLAGS = -DSYS71_PROVIDE_FINDER_TOOLBOX=1 \
 # Platform-specific compiler flags (EFI-capable platforms only)
 ifeq ($(PLATFORM),x86_64)
     # x86_64, UEFI, long mode
-    CFLAGS  = $(COMMON_CFLAGS) -m64 -DX86_64
+    CFLAGS  = $(COMMON_CFLAGS) -m64 -mno-red-zone -DX86_64   # interrupts run on the kernel stack: no red zone
     ASFLAGS =
     LDFLAGS = -nostdlib -no-pie
     ifeq ($(strip $(GESTALT_MACHINE_TYPE)),)
@@ -323,7 +323,8 @@ C_SOURCES_FONT = \
     src/FontManager/FontStyleSynthesis.c \
     src/FontManager/FontScaling.c \
     src/test_fontmgr.c \
-    src/FontManager/UnicodeFont.c
+    src/FontManager/UnicodeFont.c \
+    src/FontManager/OutlineFont.c
 
 C_SOURCES_PATTERN = \
     src/PatternMgr/pattern_manager.c \
@@ -1185,7 +1186,7 @@ ROM_SOURCES = $(C_SOURCES_WINDOW_MANAGER) $(C_SOURCES_MEMORY) $(C_SOURCES_RESOUR
               $(C_SOURCES_COLORMANAGER) $(C_SOURCES_SOUND) $(C_SOURCES_PATTERN) \
               $(C_SOURCES_QUICKDRAW) $(C_SOURCES_FONT) \
               src/patterns_rsrc.c rom/rom_main.c rom/rom_libc.c
-ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES)) build/rom/rom/unifont_blob.o
+ROM_OBJECTS = $(patsubst %.c,build/rom/%.o,$(ROM_SOURCES)) build/rom/rom/unifont_blob.o build/rom/rom/fonts_blob.o
 ROM_BIN     = build/toolbox.rom
 ROM_IMPORTS_OBJ = build/rom_imports_kernel.o
 
@@ -1195,6 +1196,11 @@ $(ROM_IMPORTS_OBJ): build/rom_imports_kernel.c
 build/unifont.bin: resources/fonts/unifont-18.0.02-bmp.hex scripts/gen_unifont.pl
 	@mkdir -p build
 	@perl scripts/gen_unifont.pl $< $@
+
+build/rom/rom/fonts_blob.o: rom/fonts_blob.S $(wildcard resources/fonts/ttf/*.ttf)
+	@mkdir -p $(dir $@)
+	@echo "ROM AS $<"
+	@$(CC) -c $< -o $@
 
 build/rom/rom/unifont_blob.o: rom/unifont_blob.S build/unifont.bin
 	@mkdir -p $(dir $@)

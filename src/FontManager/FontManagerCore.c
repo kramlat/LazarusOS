@@ -13,6 +13,7 @@
 #include "QuickDraw/QuickDraw.h"
 #include "SystemTypes.h"
 #include "FontManager/UnicodeFont.h"
+#include "FontManager/OutlineFont.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
 
@@ -183,6 +184,95 @@ static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t 
     (void)first_pixel_y;
 }
 
+/* Alpha-blend an 8-bit coverage mask (an outline font's glyph) into the port, using the
+ * same port/clip/origin rules as FM_BlitUF. Colour lanes are blended independently, so it
+ * works for whatever channel order the framebuffer packs. */
+static void FM_BlitMask(short x, short y, int w, int h, const uint8_t* cov, uint32_t color) {
+    Ptr destBase = NULL;
+    SInt16 destRowBytes = 0;
+    SInt32 clipLeft = 0, clipTop = 0;
+    SInt32 clipRight = fb_width, clipBottom = fb_height;
+    SInt32 destXOrigin = 0, destYOrigin = 0;
+
+    if (g_currentPort && g_currentPort->portBits.baseAddr) {
+        destBase = g_currentPort->portBits.baseAddr;
+        destRowBytes = g_currentPort->portBits.rowBytes & 0x3FFF;
+
+        const Rect *b = &g_currentPort->portBits.bounds;
+        if (b->right > b->left && b->bottom > b->top) {
+            clipLeft = b->left;   clipTop = b->top;
+            clipRight = b->right; clipBottom = b->bottom;
+
+            if (destBase != (Ptr)framebuffer) {
+                destXOrigin = b->left;
+                destYOrigin = b->top;
+            }
+        }
+    } else if (framebuffer) {
+        destBase = (Ptr)framebuffer;
+        destRowBytes = fb_pitch;
+    }
+
+    if (!destBase || destRowBytes <= 0) {
+        return;
+    }
+
+    /* Never let a bogus bounds walk us off the end of a scanline. The cap is
+     * applied in the incoming space, so it has to account for the origin. */
+    if (clipLeft < destXOrigin) clipLeft = destXOrigin;
+    if (clipTop < destYOrigin) clipTop = destYOrigin;
+    if (clipRight - destXOrigin > destRowBytes / 4) {
+        clipRight = destXOrigin + destRowBytes / 4;
+    }
+    if (destBase == (Ptr)framebuffer && clipBottom > (SInt32)fb_height) {
+        clipBottom = fb_height;
+    }
+    if (clipRight <= clipLeft || clipBottom <= clipTop) {
+        return;
+    }
+
+    for (int row = 0; row < h; row++) {
+        int destY = y + row;
+        if (destY < clipTop || destY >= clipBottom) continue;
+        uint32_t* dstPixels = (uint32_t*)((uint8_t*)destBase + (destY - destYOrigin) * destRowBytes);
+        for (int col = 0; col < w; col++) {
+            int destX = x + col;
+            if (destX < clipLeft || destX >= clipRight) continue;
+            uint32_t a = cov[row * w + col];
+            if (!a) continue;
+            uint32_t* d = &dstPixels[destX - destXOrigin];
+            if (a >= 250) { *d = color; continue; }
+            uint32_t dv = *d, out = 0;
+            for (int sh = 0; sh < 24; sh += 8) {
+                uint32_t sc = (color >> sh) & 0xFF, dc = (dv >> sh) & 0xFF;
+                out |= ((sc * a + dc * (255 - a) + 127) / 255) << sh;
+            }
+            *d = out | (dv & 0xFF000000u);
+        }
+    }
+}
+
+/* Draw one code point at the pen with an outline font already selected. pen is in pixel
+ * coordinates on the baseline. Returns 0 if the font lacks the glyph. */
+static int FM_DrawOutlineCp(short px, short baseY, uint32_t cp, uint32_t color) {
+    const uint8_t* cov; int w, h, dx, dy;
+    if (!OF_Render(cp, &cov, &w, &h, &dx, &dy)) return 0;
+    if (cov && w > 0 && h > 0) {
+        FM_BlitMask((short)(px + dx), (short)(baseY + dy), w, h, cov, color);
+        if (OF_SynthBold()) FM_BlitMask((short)(px + dx + 1), (short)(baseY + dy), w, h, cov, color);
+    }
+    return 1;
+}
+
+/* The advance of cp in whatever font the current port selects (outline, else Unifont). */
+static short FM_PortAdvance(uint32_t cp) {
+    if (g_currentPort && OF_Select(g_currentPort->txFont, g_currentPort->txSize, g_currentPort->txFace)) {
+        short w = OF_Advance(cp);
+        if (w > 0) return w;
+    }
+    return UF_Advance(cp);
+}
+
 /* The system font strike: Unifont, 16 px tall (the family keeps the classic "Chicago" ID) */
 static FontStrike g_chicagoStrike12 = {
     chicagoFont,      /* familyID */
@@ -208,30 +298,16 @@ static FontStrike g_chicagoStrike12 = {
 /* Built-in font families */
 static FontFamily g_chicagoFamily = {
     chicagoFont,
-    {7, 'C','h','i','c','a','g','o'},  /* Pascal string */
+    {6, 'S','y','s','t','e','m'},      /* Pascal string: the Unifont bitmap font (was Chicago) */
     NULL,   /* fondHandle */
     TRUE,   /* hasNFNT */
     FALSE,  /* hasTrueType */
     NULL    /* next */
 };
 
-static FontFamily g_genevaFamily = {
-    genevaFont,
-    {6, 'G','e','n','e','v','a'},  /* Pascal string */
-    NULL,   /* fondHandle */
-    FALSE,  /* hasNFNT - no strike is shipped for Geneva */
-    FALSE,  /* hasTrueType */
-    NULL    /* next */
-};
-
-static FontFamily g_monacoFamily = {
-    monacoFont,
-    {6, 'M','o','n','a','c','o'},  /* Pascal string */
-    NULL,   /* fondHandle */
-    FALSE,  /* hasNFNT - no strike is shipped for Monaco */
-    FALSE,  /* hasTrueType */
-    NULL    /* next */
-};
+/* The outline families (one per entry in OutlineFontTable.inc), built in InitFonts. */
+#define FM_MAX_OUTLINE_FAMILIES 32
+static FontFamily g_outlineFamilies[FM_MAX_OUTLINE_FAMILIES];
 
 /* Helper to compare pascal strings */
 static Boolean EqualString(const unsigned char *s1, const unsigned char *s2, Boolean caseSensitive, Boolean diacSensitive) {
@@ -263,9 +339,18 @@ void InitFonts(void) {
     FM_LOG("InitFonts: Initializing Font Manager\n");
 
     /* Set up family list */
-    g_chicagoFamily.next = &g_genevaFamily;
-    g_genevaFamily.next = &g_monacoFamily;
-    g_monacoFamily.next = NULL;
+    FontFamily* tail = &g_chicagoFamily;
+    tail->next = NULL;
+    for (short i = 0; i < OF_FamilyCount() && i < FM_MAX_OUTLINE_FAMILIES; i++) {
+        const OutlineFamilyInfo* fi = OF_FamilyAt(i);
+        FontFamily* f = &g_outlineFamilies[i];
+        f->familyID = fi->id;
+        short n = 0;
+        while (fi->name[n] && n < 254) { f->familyName[n + 1] = (unsigned char)fi->name[n]; n++; }
+        f->familyName[0] = (unsigned char)n;
+        f->fondHandle = NULL; f->hasNFNT = FALSE; f->hasTrueType = TRUE; f->next = NULL;
+        tail->next = f; tail = f;
+    }
     g_fmState.familyList = &g_chicagoFamily;
 
     /* Set up strike cache with Chicago 12 */
@@ -556,6 +641,7 @@ void TextFont(short font) {
 
     g_currentPort->txFont = font;
     FM_LOG("TextFont: Set to %d\n", font);
+    if (OF_IsOutlineFont(font)) return;   /* outline fonts have no strikes to find */
 
     /* Try to find appropriate strike for new font */
     short size = g_currentPort->txSize;
@@ -601,8 +687,7 @@ void TextFont(short font) {
         static Boolean toldAboutFontFallback = false;
         if (!toldAboutFontFallback && font != chicagoFont) {
             toldAboutFontFallback = true;
-            serial_puts("[FONT] no strike for the requested font; drawing Chicago\n");
-            serial_puts("[FONT] instead. Only Chicago has strike data in this build.\n");
+            serial_puts("[FONT] no strike or outline for the requested font; using System.\n");
         }
     }
 
@@ -624,6 +709,7 @@ void TextSize(short size) {
 
     g_currentPort->txSize = size;
     FM_LOG("TextSize: Set to %d\n", size);
+    if (OF_IsOutlineFont(g_currentPort->txFont)) return;
 
     /* Try to find appropriate strike for new size */
     short font = g_currentPort->txFont;
@@ -670,6 +756,14 @@ void TextMode(short mode) {
 
 void GetFontMetrics(FMetricRec *theMetrics) {
     if (!theMetrics) return;
+
+    if (g_currentPort && OF_Select(g_currentPort->txFont, g_currentPort->txSize, g_currentPort->txFace)) {
+        short a, d, l, w;
+        OF_Metrics(&a, &d, &l, &w);
+        theMetrics->ascent = a; theMetrics->descent = d; theMetrics->leading = l; theMetrics->widMax = w;
+        theMetrics->wTabHandle = NULL;
+        return;
+    }
 
     /* Use current strike if available, otherwise load it */
     FontStrike* strike = g_fmState.currentStrike;
@@ -744,6 +838,9 @@ short FM_GetPlainCharWidth(short ch) {
 }
 
 short CharWidth(short ch) {
+    if (g_currentPort && OF_IsOutlineFont(g_currentPort->txFont)) {
+        return FM_PortAdvance(UF_MacRomanToUnicode((unsigned char)ch));
+    }
     if (g_currentPort && g_currentPort->txFace != normal) {
         extern short FM_GetStyledCharWidth(unsigned char ch, Style face);
         return FM_GetStyledCharWidth((unsigned char)ch, g_currentPort->txFace);
@@ -853,6 +950,24 @@ void DrawChar(short ch) {
     Style face = g_currentPort->txFace;
     Boolean hasBold = (face & bold) != 0;
     Boolean hasItalic = (face & italic) != 0;
+
+    /* A classic font ID that names an outline font: draw from its TrueType file */
+    if (OF_Select(g_currentPort->txFont, g_currentPort->txSize, face)) {
+        extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+        short px, py;
+        QD_LocalToPixel(g_currentPort->pnLoc.h, g_currentPort->pnLoc.v, &px, &py);
+        uint32_t cp = UF_MacRomanToUnicode((unsigned char)ch);
+        UInt32 color = QDPlatform_MapQDColor(g_currentPort->fgColor);
+        short adv = OF_Advance(cp);
+        if (adv > 0 && FM_DrawOutlineCp(px, py, cp, color)) {
+            g_currentPort->pnLoc.h += adv;
+            return;
+        }
+        /* no glyph in this font: Unifont stands in */
+        FM_DrawUnicodeChar(px, (short)(py - UF_ASCENT), cp, color);
+        g_currentPort->pnLoc.h += UF_Advance(cp);
+        return;
+    }
 
     /* Get current font strike */
     FontStrike *strike = FM_GetCurrentStrike();
@@ -1244,6 +1359,11 @@ void DrawTextUTF8(const char* utf8, short byteCount) {
         uint32_t cp;
         i += UF_DecodeUTF8(utf8 + i, byteCount - i, &cp);
         short px, py;
+        if (OF_Select(g_currentPort->txFont, g_currentPort->txSize, g_currentPort->txFace)) {
+            QD_LocalToPixel(g_currentPort->pnLoc.h, g_currentPort->pnLoc.v, &px, &py);
+            short adv = OF_Advance(cp);
+            if (adv > 0 && FM_DrawOutlineCp(px, py, cp, color)) { g_currentPort->pnLoc.h += adv; continue; }
+        }
         QD_LocalToPixel(g_currentPort->pnLoc.h, g_currentPort->pnLoc.v - UF_ASCENT, &px, &py);
         FM_DrawUnicodeChar(px, py, cp, color);
         if (hasBold) FM_DrawUnicodeChar(px + 1, py, cp, color);
@@ -1258,7 +1378,7 @@ short TextWidthUTF8(const char* utf8, short byteCount) {
     while (i < byteCount) {
         uint32_t cp;
         i += UF_DecodeUTF8(utf8 + i, byteCount - i, &cp);
-        width += UF_Advance(cp);
+        width += FM_PortAdvance(cp);
     }
     return width;
 }
