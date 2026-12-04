@@ -411,10 +411,13 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             uint32_t tag = 0;                                  /* what this System says it is: 'LZ64', 'PPC ', 'M68K', ... */
             if (sv && vl >= 3 && (uint32_t)(3 + sv[2]) + 4 <= vl) tag = rf32(sv + 3 + sv[2]);
             if (tag != 0x4C5A3634u /* 'LZ64' */) {
-                /* A Gestalt mismatch: this System file is for another machine (a PowerPC or 68k Mac OS, say),
-                 * or has no 'sysv' at all. Row one 'GEST', row two the architecture tag it carried. */
-                say("\nLAZARUS: the System file is not a LazarusOS x86_64 System (Gestalt mismatch)\n");
-                sad_sun(0x47455354u /* 'GEST' */, sv ? tag : 0xFFFFFFFFu);
+                /* A System file for another CPU (68k System 6/7, PowerPC Mac OS 9, ...) or with no 'sysv'.
+                 * Classic Sad Mac code words: 0F = "System software exception", 03 = "illegal / unsupported
+                 * CPU instruction set" - anyone who knows the old codes reads it at a glance. */
+                say("\nLAZARUS: the System file is not for this CPU: LazarusOS x86_64 needs a System with sysv tag 'LZ64'");
+                if (sv) { char t[5] = { (char)(tag >> 24), (char)(tag >> 16), (char)(tag >> 8), (char)tag, 0 }; say(" (found '"); say(t); say("')"); }
+                say("\n");
+                sad_sun(0x0000000Fu, 0x00000003u);
             }
             say("System version: "); { char b2[40]; uint32_t k = sv[2] < 39 ? sv[2] : 39; memcpy(b2, sv + 3, k); b2[k] = 0; say(b2); } say("\n");
 
