@@ -2426,9 +2426,15 @@ void FolderWindow_Draw(WindowPtr w) {
     }
 
     /* Fill with white background - pattern is 1-bit bitmap where 0=white, 1=black */
-    Pattern whitePat;
-    for (int i = 0; i < 8; i++) whitePat.pat[i] = 0x00; /* solid white */
-    FillRect(&w->port.portRect, &whitePat);
+    {
+        extern Boolean Wallpaper_FillRect(const Rect* r);
+        Boolean listView = state && state->items && state->viewMode >= kViewByName;
+        if (listView || !Wallpaper_FillRect(&w->port.portRect)) {          /* File > Finder Wallpaper skins icon-view windows only */
+            Pattern whitePat;
+            for (int i = 0; i < 8; i++) whitePat.pat[i] = 0x00; /* solid white */
+            FillRect(&w->port.portRect, &whitePat);
+        }
+    }
 
     /* If trash is empty, draw empty message */
     if (isTrash && state && state->itemCount == 0) {

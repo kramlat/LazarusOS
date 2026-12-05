@@ -425,6 +425,7 @@ static OSErr SetupMenus(void)
     gInfoMenu = FinderMenu_Load(135);
     gArrangeMenu = FinderMenu_Load(136);
     /* hierarchical menus never pass through InsertMenu, so their sizes are worked out here */
+    { extern MenuHandle Wallpaper_BuildMenu(void); MenuHandle w = Wallpaper_BuildMenu(); if (w) CalcMenuSize(w); }
     CalcMenuSize(gLabelMenu); if (gInfoMenu) CalcMenuSize(gInfoMenu); if (gArrangeMenu) CalcMenuSize(gArrangeMenu);
 
     /* The Help menu's contents never change, so it is built once here and

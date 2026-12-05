@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -529,6 +529,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             SetPort((GrafPtr)tb->port);
             FolderWindow_DrawInfoText(&((GrafPtr)tb->port)->portRect, v, (short)a1, (short)a2, (uint64_t)a3);
             return 0;
+        }
+        case UT_WALLPAPER: {   /* (Rect*): paint the Finder Wallpaper there if one is chosen; 1 when painted, 0 when the caller should paint white */
+            extern Boolean Wallpaper_FillRect(const Rect* r);
+            Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return 0;
+            SetPort((GrafPtr)tb->port);
+            return Wallpaper_FillRect(&r) ? 1 : 0;
         }
         case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }
         case UT_GETMOUSE: { Point p; extern void GetMouseLocal(Point*); if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }

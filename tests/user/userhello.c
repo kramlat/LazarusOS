@@ -256,6 +256,7 @@ extern long GrowWindow(void* w, Point start, const Rect* limits);
 extern void SizeWindow(void* w, short width, short height, Boolean update);
 extern void DrawGrowIcon(void* w);
 extern void LZFolderHeader(short vref, short items, short selected, long selBytes);
+extern long LZWallpaper(const Rect* r);
 static FnWin g_fw[FN_WINS];
 #define FN_INFOH 18        /* the info header across the top, as the kernel's folder windows have it */
 #define FN_LEFT  20        /* the shared icon grid: left margin, top margin, pitch */
@@ -308,7 +309,7 @@ static void fn_saveloc(FnItem* it) {                               /* the positi
 }
 static void fn_draw(FnWin* f) {
     Rect all = { 0, 0, 1000, 1000 };
-    EraseRect(&all);
+    if (!LZWallpaper(&all)) EraseRect(&all);                                               /* File > Finder Wallpaper, when one is chosen */
     int nsel = 0; long selb = 0;
     for (int i = 0; i < f->n; i++) {
         short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);

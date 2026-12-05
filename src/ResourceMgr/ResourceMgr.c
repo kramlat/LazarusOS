@@ -1149,21 +1149,19 @@ void GetResInfo(Handle theResource, ResID *theID, ResType *theType, char* name) 
 
     /* Get name if requested and available */
     if (name) {
-        if (info->nameOffset && info->homeFile >= 0) {
+        /* The name list starts at the map's nameListOffset; a ref's offset is into it, and 0xFFFF means it has no name. */
+        name[0] = 0;
+        if (info->nameOffset != 0xFFFF && info->homeFile >= 0) {
             ResFile* file = &gResMgr.resFiles[info->homeFile];
             if (file->map) {
-                UInt8* nameData = ((UInt8*)file->map) + info->nameOffset;
-                UInt8 nameLen = nameData[0];
-                if (nameLen > 0 && nameLen < 255) {
-                    BlockMove(nameData, name, nameLen + 1);
-                } else {
-                    name[0] = 0;
+                UInt16 listOff = read_be16((UInt8*)&file->map->nameListOffset);
+                UInt32 pos = (UInt32)listOff + (UInt32)info->nameOffset;
+                if (listOff != 0xFFFF && pos < file->mapSize) {
+                    UInt8* nameData = ((UInt8*)file->map) + pos;
+                    UInt8 nameLen = nameData[0];
+                    if (nameLen > 0 && pos + 1 + nameLen <= file->mapSize) BlockMove(nameData, name, nameLen + 1);
                 }
-            } else {
-                name[0] = 0;
             }
-        } else {
-            name[0] = 0;
         }
     }
 

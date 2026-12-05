@@ -14,7 +14,7 @@ my $C = 1;
 my %menus = (
   129 => ['File', [
      ['newf','New Folder','N'], ['open','Open','O'], ['prnt','Print','P'], ['trsh','Move To Trash',''], ['-'],
-     ['clos','Close Window','W'], ['info','Get Info',"\x1B",135], ['labl','Label',"\x1B",132], ['-'],
+     ['clos','Close Window','W'], ['info','Get Info',"\x1B",135], ['labl','Label',"\x1B",132], ['wall','Finder Wallpaper',"\x1B",137], ['-'],
      ['dupl','Duplicate','D'], ['alis','Make Alias','M'], ['favs','Add To Favorites',''], ['puta','Put Away','Y'], ['-'],
      ['find',"Find\xC9",'F'], ['fgan','Find Again','G'], ['-'],
      ['shor','Show Original','R'], ['-'], ['pgsu',"Page Setup\xC9",''], ['prtw',"Print Window\xC9",''] ]],

@@ -219,6 +219,7 @@ void DoMenuCommand(short menuID, short item)
             break;
         }
 
+        case 137: { extern void Wallpaper_Choose(short item); Wallpaper_Choose(item); break; }   /* File > Finder Wallpaper */
         case 135: HandleInfoMenu(item); break;       /* File > Get Info submenu */
         case 136: HandleViewMenuFor(136, item); break;   /* View > Arrange submenu */
 
