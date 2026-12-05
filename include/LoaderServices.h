@@ -17,7 +17,7 @@
 
 typedef struct LoaderServices {
     uint32_t magic;                                  /* LOADER_SERVICES_MAGIC */
-    uint32_t version;                                /* 4 */
+    uint32_t version;                                /* 5 */
     uint32_t size;                                   /* sizeof(LoaderServices) */
     uint32_t reserved;
     /* The Sad Sun: black screen, a sad sun, two rows of eight hex digits (code1 above code2), the
@@ -39,6 +39,10 @@ typedef struct LoaderServices {
      * no NVRAM, ...). */
     __attribute__((ms_abi)) int (*pram_load)(uint8_t* buf256);
     __attribute__((ms_abi)) int (*pram_store)(const uint8_t* buf256);
+    /* The clock (version 5): the firmware's own time service (UEFI GetTime), the system's source of the date and
+     * time; the CMOS RTC is only the fallback. Fills year (full), month 1-12, day, hour 0-23, minute, second;
+     * returns 1 on success, 0 if the firmware has no usable time. */
+    __attribute__((ms_abi)) int (*time_get)(uint16_t* year, uint8_t* month, uint8_t* day, uint8_t* hour, uint8_t* minute, uint8_t* second);
 } LoaderServices;
 
 #endif

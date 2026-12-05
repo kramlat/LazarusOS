@@ -21,6 +21,8 @@
 
 #include "rtc.h"
 #include "Platform/include/io.h"
+#include "LoaderServices.h"
+extern const LoaderServices *g_loader_services;
 
 #define CMOS_ADDR 0x70
 #define CMOS_DATA 0x71
@@ -79,6 +81,15 @@ static void rtc_read_raw(rtc_datetime_t *out) {
 bool rtc_read_datetime(rtc_datetime_t *out) {
     if (!out) {
         return false;
+    }
+
+    /* The clock comes from the firmware's time service, through the EFI loader; the CMOS reading below is the fallback. */
+    if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices) && g_loader_services->version >= 5 && g_loader_services->time_get) {
+        uint16_t y; uint8_t mo, d, h, mi, s;
+        if (g_loader_services->time_get(&y, &mo, &d, &h, &mi, &s)) {
+            out->year = y; out->month = mo; out->day = d; out->hour = h; out->minute = mi; out->second = s;
+            return true;
+        }
     }
 
     /* Wait for any in-progress update to finish, then read twice and require

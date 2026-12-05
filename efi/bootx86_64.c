@@ -150,7 +150,8 @@ static EFI_SYSTEM_TABLE *ST;
 /* ---- PRAM: the parameter RAM as an EFI variable (runtime services stay callable after ExitBootServices) ---- */
 typedef struct {
     EFI_TABLE_HEADER Hdr;
-    void *GetTime, *SetTime, *GetWakeupTime, *SetWakeupTime, *SetVirtualAddressMap, *ConvertPointer;
+    EFI_STATUS (EFIAPI *GetTime)(void *time, void *caps);
+    void *SetTime, *GetWakeupTime, *SetWakeupTime, *SetVirtualAddressMap, *ConvertPointer;
     EFI_STATUS (EFIAPI *GetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t *attrs, UINTN *size, void *data);
     void *GetNextVariableName;
     EFI_STATUS (EFIAPI *SetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t attrs, UINTN size, const void *data);
@@ -162,6 +163,14 @@ static int EFIAPI pram_load(uint8_t *buf) {
     if (!g_rt) return 0;
     UINTN sz = 256; uint32_t attr = 0;
     return !g_rt->GetVariable(kPramName, &GUID_LZ_PRAM, &attr, &sz, buf) && sz == 256;
+}
+typedef struct { uint16_t Year; uint8_t Month, Day, Hour, Minute, Second, Pad1; uint32_t Nanosecond; int16_t TimeZone; uint8_t Daylight, Pad2; } EFI_TIME;
+static int EFIAPI time_get(uint16_t *y, uint8_t *mo, uint8_t *d, uint8_t *h, uint8_t *mi, uint8_t *s) {
+    EFI_TIME t;
+    if (!g_rt || g_rt->GetTime(&t, 0)) return 0;
+    if (t.Year < 2000 || t.Month < 1 || t.Month > 12 || t.Day < 1 || t.Day > 31 || t.Hour > 23 || t.Minute > 59 || t.Second > 59) return 0;
+    *y = t.Year; *mo = t.Month; *d = t.Day; *h = t.Hour; *mi = t.Minute; *s = t.Second;
+    return 1;
 }
 static int pram_zap(void) {                       /* delete the variable: the next load finds none, so the defaults apply */
     if (!g_rt) return 0;
@@ -368,7 +377,7 @@ static void splash_card(void) {
 
 #include "sadsun.c"
 #include "syserror.c"
-static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 4, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store };
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 5, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store, time_get };
 
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);
