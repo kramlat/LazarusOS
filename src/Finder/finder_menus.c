@@ -14,6 +14,8 @@
 
 extern void SetItemCmd(MenuHandle theMenu, short item, short cmdChar);
 extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
+extern void SetItemSubmenu(MenuHandle theMenu, short item, short submenuID);
+extern void DisableItem(MenuHandle theMenu, short item);
 extern void serial_puts(const char* s);
 
 #define FM_MAXMENUS 8
@@ -24,18 +26,22 @@ static int gMenuCount;
 /* command -> localized string (list, index); the commands not listed keep the resource's text */
 static const struct { unsigned cmd; short list, index; } kLoc[] = {
     { kCmdNewFolder, kSTRListFinderFileMenu, kStrNewFolder }, { kCmdOpen, kSTRListFinderFileMenu, kStrOpen }, { kCmdPrint, kSTRListFinderFileMenu, kStrPrint },
-    { kCmdClose, kSTRListFinderFileMenu, kStrClose }, { kCmdGetInfo, kSTRListFinderFileMenu, kStrGetInfo }, { kCmdSharing, kSTRListFinderFileMenu, kStrSharing },
+    { kCmdSharing, kSTRListFinderFileMenu, kStrSharing },
     { kCmdDuplicate, kSTRListFinderFileMenu, kStrDuplicate }, { kCmdMakeAlias, kSTRListFinderFileMenu, kStrMakeAlias }, { kCmdPutAway, kSTRListFinderFileMenu, kStrPutAway },
     { kCmdFind, kSTRListFinderFileMenu, kStrFindEllipsis }, { kCmdFindAgain, kSTRListFinderFileMenu, kStrFindAgain },
     { kCmdUndo, kSTRListFinderEditMenu, kStrUndo }, { kCmdCut, kSTRListFinderEditMenu, kStrCut }, { kCmdCopy, kSTRListFinderEditMenu, kStrCopy },
     { kCmdPaste, kSTRListFinderEditMenu, kStrPaste }, { kCmdClear, kSTRListFinderEditMenu, kStrClear }, { kCmdSelectAll, kSTRListFinderEditMenu, kStrSelectAll },
-    { kCmdViewIcon, kSTRListFinderViewMenu, kStrByIcon }, { kCmdViewName, kSTRListFinderViewMenu, kStrByName }, { kCmdViewSize, kSTRListFinderViewMenu, kStrBySize },
+    { kCmdViewName, kSTRListFinderViewMenu, kStrByName }, { kCmdViewSize, kSTRListFinderViewMenu, kStrBySize },
     { kCmdViewKind, kSTRListFinderViewMenu, kStrByKind }, { kCmdViewLabel, kSTRListFinderViewMenu, kStrByLabel }, { kCmdViewDate, kSTRListFinderViewMenu, kStrByDate },
-    { kCmdCleanUp, kSTRListFinderSpecialMenu, kStrCleanUpDesktop }, { kCmdEmptyTrash, kSTRListFinderSpecialMenu, kStrEmptyTrash },
+    { kCmdEmptyTrash, kSTRListFinderSpecialMenu, kStrEmptyTrash },
     { kCmdEject, kSTRListFinderSpecialMenu, kStrEject }, { kCmdEraseDisk, kSTRListFinderSpecialMenu, kStrEraseDisk },
     { kCmdRestart, kSTRListFinderSpecialMenu, kStrRestart }, { kCmdShutDown, kSTRListFinderSpecialMenu, kStrShutDown },
 };
 static const short kTitleIndex[] = { 129, kStrMenuFile, 130, kStrMenuFile + 1, 131, kStrMenuFile + 2, 132, kStrMenuFile + 3, 133, kStrMenuFile + 4 };
+
+/* Commands whose action is not built yet: their items are dimmed rather than silently doing nothing. */
+static const unsigned kNotYet[] = { kCmdTrash, kCmdAddFavorites, kCmdShowOriginal, kCmdPageSetup, kCmdPrintWindow, kCmdMemory, kCmdSharing,
+    kCmdShowClipboard, kCmdPreferences, kCmdSleep, kCmdViewButtons, kCmdResetColumns, kCmdViewOptions, kCmdSortModified, kCmdSortCreated, kCmdPrint };
 
 static unsigned BE32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
 static unsigned BE16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[1]; }
@@ -70,8 +76,12 @@ MenuHandle FinderMenu_Load(short id) {
         }
         short item = (short)(gMenus[slot].n + 1);
         gMenus[slot].cmd[gMenus[slot].n++] = cmd;
-        if (key && (mods & 1)) SetItemCmd(m, item, (short)key);
-        if (mark) CheckItem(m, item, true);
+        if (key == 0x1B) SetItemSubmenu(m, item, (short)mark);          /* hierarchical: the mark byte is the submenu's ID */
+        else {
+            if (key && (mods & 1)) SetItemCmd(m, item, (short)key);
+            if (mark) CheckItem(m, item, true);
+        }
+        for (unsigned k = 0; k < sizeof kNotYet / sizeof kNotYet[0]; k++) if (kNotYet[k] == cmd) DisableItem(m, item);
     }
     return m;
 }

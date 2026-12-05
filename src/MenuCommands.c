@@ -54,17 +54,22 @@
 #define kDeskAccItem    2  /* Desk accessories start here */
 
 /* File Menu Items - Finder specific (System 7.1) */
-#define kNewFolderItem  1
-#define kOpenItem       2
-#define kPrintItem      3
-#define kCloseItem      4
-#define kGetInfoItem    6
-#define kSharingItem    7
-#define kDuplicateItem  8
-#define kMakeAliasItem  9
-#define kPutAwayItem    10
-#define kFindItem       12
-#define kFindAgainItem  13
+/* The File menu's items are found by command, never by position: the layout is the 'fmn2' resource's. */
+static short ItemOf(short menuID, unsigned cmd) {
+    for (short i = 1; i <= 32; i++) if (FinderMenu_Command(menuID, i) == cmd) return i;
+    return 0;
+}
+#define kNewFolderItem  ItemOf(129, kCmdNewFolder)
+#define kOpenItem       ItemOf(129, kCmdOpen)
+#define kPrintItem      ItemOf(129, kCmdPrint)
+#define kCloseItem      ItemOf(129, kCmdClose)
+#define kGetInfoItem    ItemOf(129, kCmdGetInfo)
+#define kSharingItem    ItemOf(135, kCmdSharing)
+#define kDuplicateItem  ItemOf(129, kCmdDuplicate)
+#define kMakeAliasItem  ItemOf(129, kCmdMakeAlias)
+#define kPutAwayItem    ItemOf(129, kCmdPutAway)
+#define kFindItem       ItemOf(129, kCmdFind)
+#define kFindAgainItem  ItemOf(129, kCmdFindAgain)
 
 /* Edit Menu Items */
 #define kUndoItem       1
@@ -72,7 +77,7 @@
 #define kCopyItem       4
 #define kPasteItem      5
 #define kClearItem      6
-#define kSelectAllItem  8
+#define kSelectAllItem  ItemOf(130, kCmdSelectAll)
 
 /* View Menu Items */
 #define kBySmallIcon    1
@@ -170,6 +175,8 @@ static void HandleFileMenu(short item);
 static void HandleEditMenu(short item);
 static void HandleViewMenu(short item);
 static void HandleLabelMenu(short item);
+static void HandleInfoMenu(short item);
+static void HandleViewMenuFor(short menuID, short item);
 static void HandleSpecialMenu(short item);
 static void HandleControlPanelsMenu(short item);
 
@@ -211,6 +218,9 @@ void DoMenuCommand(short menuID, short item)
             AppList_Choose(item);
             break;
         }
+
+        case 135: HandleInfoMenu(item); break;       /* File > Get Info submenu */
+        case 136: HandleViewMenuFor(136, item); break;   /* View > Arrange submenu */
 
         case 134:  /* Control Panels submenu */
             HandleControlPanelsMenu(item);
@@ -347,7 +357,6 @@ void Finder_AdjustMenus(void) {
             DisableItem(fileMenu, kMakeAliasItem);
         }
         /* Sharing always disabled (no AppleTalk/network stack) */
-        DisableItem(fileMenu, kSharingItem);
         /* Print always disabled (no Print Manager) */
         DisableItem(fileMenu, kPrintItem);
         /* Put Away: only enabled in Trash window with items selected.
@@ -410,18 +419,19 @@ void Finder_AdjustMenus(void) {
             whichCleanUp = hasSelection ? kStrCleanUpSelection : kStrCleanUpWindow;
         }
         GetLocalizedString(cleanUpStr, kSTRListFinderSpecialMenu, whichCleanUp);
-        SetMenuItemText(specialMenu, 1, cleanUpStr);
+        { MenuHandle viewMenu = GetMenuHandle(kViewMenuID); short cu = ItemOf(131, kCmdCleanUp);
+          if (viewMenu && cu) SetMenuItemText(viewMenu, cu, cleanUpStr); }      /* Clean Up lives in View now */
 
         /* Empty Trash grayed when trash is empty */
         extern bool Trash_IsEmptyAll(void);
         if (Trash_IsEmptyAll()) {
-            DisableItem(specialMenu, 2);
+            DisableItem(specialMenu, ItemOf(133, kCmdEmptyTrash));
         } else {
-            EnableItem(specialMenu, 2);
+            EnableItem(specialMenu, ItemOf(133, kCmdEmptyTrash));
         }
         /* Eject and Erase Disk always disabled (no removable volumes) */
-        DisableItem(specialMenu, 4);  /* Eject */
-        DisableItem(specialMenu, 5);  /* Erase Disk */
+        DisableItem(specialMenu, ItemOf(133, kCmdEject));
+        DisableItem(specialMenu, ItemOf(133, kCmdEraseDisk));
     }
 }
 
@@ -824,68 +834,75 @@ static void HandleEditMenu(short item)
  * UpdateViewMenuCheckmarks - Sync View menu checkmarks with current window's view mode.
  * Called when switching views and when the front window changes.
  */
+static short ViewModeOfCmd(unsigned cmd) {              /* the folder-window view mode a View/Arrange command stands for, 0 if none */
+    switch (cmd) {
+        case kCmdViewIcon: return 1;
+        case kCmdViewName: case kCmdViewList: return 2;
+        case kCmdViewSize: return 3;
+        case kCmdViewKind: return 4;
+        case kCmdViewLabel: return 5;
+        case kCmdViewDate: return 6;
+    }
+    return 0;
+}
+
 static void UpdateViewMenuCheckmarks(short activeViewMode) {
     extern MenuHandle GetMenuHandle(short menuID);
     extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
 
+    /* View: "as Icons" is mode 1, "as List" any list mode; Arrange marks the list's sort. Found by command, not position. */
     MenuHandle viewMenu = GetMenuHandle(kViewMenuID);
-    if (!viewMenu) return;
-
-    /* Items 1-6 are view modes; uncheck all, then check the active one */
-    for (short i = 1; i <= 6; i++) {
-        CheckItem(viewMenu, i, (i == activeViewMode));
+    for (short i = 1; viewMenu && i <= 12; i++) {
+        unsigned c = FinderMenu_Command(131, i);
+        if (c == kCmdViewIcon) CheckItem(viewMenu, i, activeViewMode == 1);
+        else if (c == kCmdViewList) CheckItem(viewMenu, i, activeViewMode >= 2);
+    }
+    MenuHandle arr = GetMenuHandle(136);
+    for (short i = 1; arr && i <= 8; i++) {
+        short m = ViewModeOfCmd(FinderMenu_Command(136, i));
+        if (m) CheckItem(arr, i, m == activeViewMode);
     }
 }
 
-static void HandleViewMenu(short item)
+static void CleanUpFrontWindow(void) {                  /* View > Clean Up: the window's selection or all of it, or the desktop */
+    extern void ArrangeDesktopIcons(void);
+    extern WindowPtr FrontWindow(void);
+    WindowPtr front = FrontWindow();
+    if (front && IsFolderWindow(front)) {
+        extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+        extern Boolean FolderWindow_GetSelectedItem(WindowPtr w, VRefNum* outVref, FileID* outFileID);
+        VRefNum vref; FileID fid;
+        FolderWindow_CleanUp(front, FolderWindow_GetSelectedItem(front, &vref, &fid));
+    } else {
+        ArrangeDesktopIcons();
+    }
+}
+
+/* View (131) and its Arrange submenu (136): both resolve the item to a command first. */
+static void HandleViewMenuFor(short menuID, short item)
 {
     extern WindowPtr FrontWindow(void);
     extern void SetWindowViewMode(WindowPtr w, short viewMode);
-
     WindowPtr front = FrontWindow();
-
-    unsigned cmd = FinderMenu_Command(131, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
-    switch (cmd) {
-        case kCmdViewIcon:  /* by Icon */
-            MENU_LOG_INFO("View > by Icon\n");
-            if (front) SetWindowViewMode(front, 1);
-            UpdateViewMenuCheckmarks(1);
-            break;
-
-        case kCmdViewName:  /* by Name */
-            MENU_LOG_INFO("View > by Name\n");
-            if (front) SetWindowViewMode(front, 2);
-            UpdateViewMenuCheckmarks(2);
-            break;
-
-        case kCmdViewSize:  /* by Size */
-            MENU_LOG_INFO("View > by Size\n");
-            if (front) SetWindowViewMode(front, 3);
-            UpdateViewMenuCheckmarks(3);
-            break;
-
-        case kCmdViewKind:  /* by Kind */
-            MENU_LOG_INFO("View > by Kind\n");
-            if (front) SetWindowViewMode(front, 4);
-            UpdateViewMenuCheckmarks(4);
-            break;
-
-        case kCmdViewLabel:  /* by Label */
-            MENU_LOG_INFO("View > by Label\n");
-            if (front) SetWindowViewMode(front, 5);
-            UpdateViewMenuCheckmarks(5);
-            break;
-
-        case kCmdViewDate:  /* by Date */
-            MENU_LOG_INFO("View > by Date\n");
-            if (front) SetWindowViewMode(front, 6);
-            UpdateViewMenuCheckmarks(6);
-            break;
-
-        default:
-            MENU_LOG_WARN("Unknown View menu item: %d\n", item);
-            break;
+    unsigned cmd = FinderMenu_Command(menuID, item);
+    if (cmd == kCmdCleanUp) { MENU_LOG_INFO("View > Clean Up\n"); CleanUpFrontWindow(); return; }
+    short mode = ViewModeOfCmd(cmd);
+    if (mode) {
+        MENU_LOG_INFO("View > mode %d\n", mode);
+        if (front) SetWindowViewMode(front, mode);
+        UpdateViewMenuCheckmarks(mode);
+    } else if (cmd) {
+        MENU_LOG_WARN("View menu command not built yet\n");
     }
+}
+
+static void HandleViewMenu(short item) { HandleViewMenuFor(131, item); }
+
+static void HandleInfoMenu(short item)                  /* File > Get Info > General Information, Sharing, Memory */
+{
+    extern WindowPtr FrontWindow(void);
+    extern void ShowGetInfoDialog(WindowPtr w);
+    if (FinderMenu_Command(135, item) == kCmdGetInfoGeneral) ShowGetInfoDialog(FrontWindow());
 }
 
 /*
@@ -947,25 +964,6 @@ static void HandleSpecialMenu(short item)
 
     unsigned cmd = FinderMenu_Command(133, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
     switch (cmd) {
-        case kCmdCleanUp: {  /* Clean Up Selection / Window / Desktop */
-            extern WindowPtr FrontWindow(void);
-            WindowPtr front = FrontWindow();
-            if (front && IsFolderWindow(front)) {
-                extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
-                extern Boolean FolderWindow_GetSelectedItem(WindowPtr w, VRefNum* outVref,
-                                                            FileID* outFileID);
-                VRefNum vref;
-                FileID fid;
-                Boolean hasSelection = FolderWindow_GetSelectedItem(front, &vref, &fid);
-                MENU_LOG_INFO("Special > Clean Up %s\n", hasSelection ? "Selection" : "Window");
-                FolderWindow_CleanUp(front, hasSelection);
-            } else {
-                MENU_LOG_INFO("Special > Clean Up Desktop\n");
-                ArrangeDesktopIcons();
-            }
-            break;
-        }
-
         case kCmdEmptyTrash: {  /* Empty Trash */
             MENU_LOG_INFO("Special > Empty Trash\n");
             OSErr err = EmptyTrash(false);

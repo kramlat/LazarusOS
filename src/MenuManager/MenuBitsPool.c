@@ -220,6 +220,13 @@ Handle MenuBitsPool_Allocate(const Rect* bounds) {
         return NULL;
     }
 
+    /* The pool's buffers are one fixed size: a menu that needs more (the File menu is tall) takes the dynamic path instead
+     * of overrunning a buffer. */
+    {
+        SInt32 need = (SInt32)(bounds->right - bounds->left) * (SInt32)(bounds->bottom - bounds->top) * 4;
+        if (need > gMenuBitsPool.bufferSize) return NULL;
+    }
+
     /* Get a pool buffer */
     void* pixelBuffer = MenuBitsPool_GetBuffer(&poolIndex);
     if (!pixelBuffer) {

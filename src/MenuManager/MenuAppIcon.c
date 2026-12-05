@@ -110,12 +110,17 @@ Boolean MenuAppIcon_GripHit(Point where) {
  * moves the grip under the pointer, so the drag is measured from where the last change happened. */
 void MenuAppIcon_TrackGrip(Point where) {
     extern void DrawMenuBar(void);
+    extern void HideCursor(void); extern void ShowCursor(void);
+    extern void ProcessModernInput(void);
+#define Redraw() do { HideCursor(); DrawMenuBar(); ShowCursor(); } while (0)   /* the pointer is drawn in software: lift it off the bar while the bar changes */
     Point start = where, cur;
-    while (Button()) {
+    for (;;) {
+        ProcessModernInput();                       /* the mouse is polled, not interrupt-driven: without this the release is never seen */
+        if (!Button()) break;
         GetMouse(&cur);
         short dx = (short)(cur.h - start.h);
-        if (gShowLabel && dx > 10) { gShowLabel = false; start = cur; DrawMenuBar(); }
-        else if (!gShowLabel && dx < -10) { gShowLabel = true; start = cur; DrawMenuBar(); }
+        if (gShowLabel && dx > 10) { gShowLabel = false; start = cur; Redraw(); }
+        else if (!gShowLabel && dx < -10) { gShowLabel = true; start = cur; Redraw(); }
     }
 }
 

@@ -50,6 +50,7 @@ static Boolean gFinderInitialized = false;
  * Toolbox call returns. Nothing writes through it. */
 static unsigned char gFinderVersion[] = "\x1cMacintosh Finder Version 7.1";
 void Finder_SetFrontApplication(const char* name);
+static MenuHandle gInfoMenu, gArrangeMenu;
 static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpecialMenu, gControlPanelsMenu;
 
 extern void FolderWindow_RefreshAll(void);
@@ -83,10 +84,10 @@ static MenuHandle gHelpMenu;
 void Finder_InstallMenuBar(void)
 {
     InsertMenu(gAppleMenu, 0);     /* Apple at position 0 */
+    /* Hierarchical menus (File > Get Info and Label, View > Arrange) are not in the bar: NewMenu registers them for lookup. */
     InsertMenu(gFileMenu, 0);      /* File at position 1 */
     InsertMenu(gEditMenu, 0);      /* Edit at position 2 */
     InsertMenu(gViewMenu, 0);      /* View at position 3 */
-    InsertMenu(gLabelMenu, 0);     /* Label at position 4 */
     InsertMenu(gSpecialMenu, 0);   /* Special at position 5 */
     if (gHelpMenu) {
         InsertMenu(gHelpMenu, 0);  /* Balloon help "?" - System 7 standard */
@@ -421,6 +422,10 @@ static OSErr SetupMenus(void)
     }
 
     gSpecialMenu = FinderMenu_Load(133);
+    gInfoMenu = FinderMenu_Load(135);
+    gArrangeMenu = FinderMenu_Load(136);
+    /* hierarchical menus never pass through InsertMenu, so their sizes are worked out here */
+    CalcMenuSize(gLabelMenu); if (gInfoMenu) CalcMenuSize(gInfoMenu); if (gArrangeMenu) CalcMenuSize(gArrangeMenu);
 
     /* The Help menu's contents never change, so it is built once here and
      * reinstalled with the rest of the bar. */
