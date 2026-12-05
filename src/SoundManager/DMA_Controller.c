@@ -77,7 +77,7 @@ static int DMA_Setup8Bit(const void* buffer, uint32_t size) {
     outb(DMA1_CLEAR_FF, 0xFF);
 
     /* Set DMA mode (single cycle, write) - no auto-repeat */
-    outb(DMA1_MODE, DMA_MODE_WRITE | channel);
+    outb(DMA1_MODE, DMA_MODE_READ | channel);    /* memory to device: the 8237 calls that a "read" transfer */
 
     /* Set address (low byte, high byte) */
     outb(dma1_addr_ports[channel], addr & 0xFF);
@@ -137,7 +137,7 @@ static int DMA_Setup16Bit(const void* buffer, uint32_t size) {
     outb(DMA2_CLEAR_FF, 0xFF);
 
     /* Set DMA mode (single cycle, write) - no auto-repeat */
-    outb(DMA2_MODE, DMA_MODE_WRITE | channel_offset);
+    outb(DMA2_MODE, DMA_MODE_READ | channel_offset);
 
     /* Set address (low byte, high byte) - in WORDS */
     outb(dma2_addr_ports[channel_offset], word_addr & 0xFF);

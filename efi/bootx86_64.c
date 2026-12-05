@@ -48,7 +48,7 @@ typedef struct {
     EFI_TABLE_HEADER Hdr;
     void *RaiseTPL, *RestoreTPL;
     EFI_STATUS (EFIAPI *AllocatePages)(int type, int memtype, UINTN pages, uint64_t *addr);
-    void *FreePages;
+    EFI_STATUS (EFIAPI *FreePages)(uint64_t addr, UINTN pages);
     EFI_STATUS (EFIAPI *GetMemoryMap)(UINTN *size, EFI_MEMORY_DESCRIPTOR *map, UINTN *key, UINTN *dsize, uint32_t *dver);
     EFI_STATUS (EFIAPI *AllocatePool)(int memtype, UINTN size, void **buf);
     EFI_STATUS (EFIAPI *FreePool)(void *buf);
@@ -182,8 +182,47 @@ static void speaker_note(EFI_BOOT_SERVICES *BS, uint32_t hz, UINTN us) {
     BS->Stall(us);
     outb(0x61, inb(0x61) & ~3);
 }
+/* The real chime, through a Sound Blaster 16 if there is one (QEMU's -device sb16 at the usual 0x220): the
+ * synthesized G major chord from boot_chime_data.h (22.05 kHz, 16-bit mono). ISA DMA reaches only the first
+ * 16 MiB and must not cross a 128 KiB boundary, so the samples are copied into a page-aligned window the
+ * firmware allocates below 16 MiB. Polled, no interrupts. Returns 1 if it played. */
+#include "../src/SoundManager/boot_chime_data.h"
+#define SB_BASE 0x220
+static int sb_wait_write(void) { for (int i = 0; i < 100000; i++) if (!(inb(SB_BASE + 0xC) & 0x80)) return 1; return 0; }
+static int sb_write(uint8_t v) { if (!sb_wait_write()) return 0; outb(SB_BASE + 0xC, v); return 1; }
+static int sb16_chime(EFI_BOOT_SERVICES *BS) {
+    outb(SB_BASE + 0x6, 1); BS->Stall(10); outb(SB_BASE + 0x6, 0);                            /* reset the DSP */
+    int ready = 0; for (int i = 0; i < 20000 && !ready; i++) { if (inb(SB_BASE + 0xE) & 0x80) ready = (inb(SB_BASE + 0xA) == 0xAA); else BS->Stall(10); }
+    if (!ready) return 0;
+    uint64_t raw = 0xFFFFFF;                                                                    /* anywhere at or below 16 MiB - 1 */
+    if (BS->AllocatePages(AllocateMaxAddress, EfiBootServicesData, 64, &raw)) return 0;         /* 256 KiB, so a 128 KiB-aligned window fits */
+    uint64_t buf = (raw + 0x1FFFF) & ~0x1FFFFull;
+    if (buf + BOOT_CHIME_DATA_SIZE > 0x1000000 || buf + BOOT_CHIME_DATA_SIZE > raw + 64 * 4096) { BS->FreePages(raw, 64); return 0; }
+    for (uint32_t k = 0; k < BOOT_CHIME_DATA_SIZE; k++) ((volatile uint8_t *)buf)[k] = gBootChimePCM[k];
+    /* 16-bit DMA, channel 5 (the second controller's channel 1): addresses and counts are in words */
+    uint32_t words = BOOT_CHIME_DATA_SIZE / 2;
+    outb(0xD4, 0x05);                                                                           /* mask channel 5 */
+    outb(0xD8, 0xFF);                                                                           /* clear the flip-flop */
+    outb(0xD6, 0x49);                                                                           /* single, read (memory to device), channel 1 of DMA2 */
+    outb(0xC4, (uint8_t)((buf >> 1) & 0xFF)); outb(0xC4, (uint8_t)((buf >> 9) & 0xFF));         /* word address */
+    outb(0x8B, (uint8_t)((buf >> 16) & 0xFF));                                                  /* page */
+    outb(0xC6, (uint8_t)((words - 1) & 0xFF)); outb(0xC6, (uint8_t)(((words - 1) >> 8) & 0xFF)); /* word count - 1 */
+    outb(0xD4, 0x01);                                                                           /* unmask channel 5 */
+    int ok = sb_write(0xD1)                                                                     /* speaker on */
+          && sb_write(0x41) && sb_write((uint8_t)(BOOT_CHIME_SAMPLE_RATE >> 8)) && sb_write((uint8_t)BOOT_CHIME_SAMPLE_RATE)
+          && sb_write(0xB0) && sb_write(0x10)                                                   /* 16-bit, single cycle, signed mono */
+          && sb_write((uint8_t)((words - 1) & 0xFF)) && sb_write((uint8_t)(((words - 1) >> 8) & 0xFF));
+    if (ok) BS->Stall((UINTN)((uint64_t)words * 1000000 / BOOT_CHIME_SAMPLE_RATE) + 60000);    /* the length of the chime */
+    (void)inb(SB_BASE + 0xF);                                                                   /* acknowledge the 16-bit interrupt */
+    sb_write(0xD3);                                                                             /* speaker off */
+    outb(0xD4, 0x05);                                                                           /* mask channel 5 again */
+    BS->FreePages(raw, 64);
+    return ok;
+}
+
 static void boot_chime(EFI_BOOT_SERVICES *BS) {
-    speaker_note(BS, 392, 110000);      /* G4 */
+    if (sb16_chime(BS)) return;         /* the real chord, through a Sound Blaster 16 */
+    speaker_note(BS, 392, 110000);      /* G4 - the PC speaker's version: the chord as an arpeggio */
     speaker_note(BS, 494, 110000);      /* B4 */
     speaker_note(BS, 587, 110000);      /* D5 */
     speaker_note(BS, 784, 450000);      /* G5, held */

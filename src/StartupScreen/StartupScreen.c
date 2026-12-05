@@ -588,10 +588,10 @@ OSErr SetStartupPhase(StartupPhase phase) {
 }
 
 /*
- * Play startup sound - plays the classic System 7 startup chime
+ * Startup sound - the chime now plays in the EFI loader (efi/bootx86_64.c), before the video mode is set,
+ * through a Sound Blaster 16 when there is one and the PC speaker otherwise. Nothing to play here.
  */
 OSErr PlayStartupSound(void) {
-    SoundEffects_Play(kSoundEffectStartupChime);
     return noErr;
 }
 

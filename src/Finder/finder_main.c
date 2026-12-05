@@ -236,10 +236,7 @@ OSErr InitializeFinder(void)
         serial_puts("Finder: Volume icon initialized\n");
     }
 
-    /* Play classic System 7 startup chime */
-    extern void StartupChime(void);
-    serial_puts("Finder: Playing System 7 startup chime\n");
-    StartupChime();
+    /* The startup chime plays in the EFI loader now (Sound Blaster 16, else the PC speaker): nothing to play here. */
 
     /* The startup disk's window is opened by the ring-3 Finder (tests/user/userhello.c, mode 14), which owns folder windows. */
 #if 0
