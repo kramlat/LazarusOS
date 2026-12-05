@@ -71,13 +71,15 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
         IconHandle r; memset(&r, 0, sizeof r);
         if (Icon_ResolveForNode(&fk, &r) && r.fam) h.fam = r.fam;
     }
-    /* The grip: one groove, a dark line beside a light one, nearly the height of the bar, as the 8.5 handle between the clock
-     * and this menu. The Appearance Manager maps the colours to black and white in monochrome. */
+    /* The grip, as the 8.5 handle between the clock and this menu: a light strip the height of the bar with a column of
+     * small grey dots down it. The Appearance Manager maps the colours to black and white in monochrome. */
     {
-        Rect dark = { (short)(top + 2), (short)(left + 3), (short)(top + 17), (short)(left + 4) };
-        Rect light = dark; light.left++; light.right++;
-        Appearance_PaintRectRGB(&dark, 0xFF4D4A4Au);
-        Appearance_PaintRectRGB(&light, 0xFFF2F2F2u);
+        Rect strip = { top, (short)(left + 1), (short)(top + 19), (short)(left + 7) };
+        Appearance_PaintRectRGB(&strip, 0xFFD2D2D2u);
+        for (short k = 0; k < 5; k++) {
+            Rect dot = { (short)(top + 1 + k * 4), (short)(left + 3), (short)(top + 3 + k * 4), (short)(left + 5) };
+            Appearance_PaintRectRGB(&dot, 0xFF606060u);
+        }
     }
     Icon_Draw16(&h, left + kGripW + kAppMenuPad, top + 2);
 
