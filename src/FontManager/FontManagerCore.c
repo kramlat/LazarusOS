@@ -39,8 +39,8 @@ extern GrafPtr g_currentPort;
 
 /* External framebuffer from multiboot */
 extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
+extern uint32_t desk_width;
+extern uint32_t desk_height;
 extern uint32_t fb_pitch;
 extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 
@@ -113,7 +113,7 @@ static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t 
     Ptr destBase = NULL;
     SInt16 destRowBytes = 0;
     SInt32 clipLeft = 0, clipTop = 0;
-    SInt32 clipRight = fb_width, clipBottom = fb_height;
+    SInt32 clipRight = desk_width, clipBottom = desk_height;
     SInt32 destXOrigin = 0, destYOrigin = 0;
 
     if (g_currentPort && g_currentPort->portBits.baseAddr) {
@@ -146,8 +146,8 @@ static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t 
     if (clipRight - destXOrigin > destRowBytes / 4) {
         clipRight = destXOrigin + destRowBytes / 4;
     }
-    if (destBase == (Ptr)framebuffer && clipBottom > (SInt32)fb_height) {
-        clipBottom = fb_height;
+    if (destBase == (Ptr)framebuffer && clipBottom > (SInt32)desk_height) {
+        clipBottom = desk_height;
     }
     if (clipRight <= clipLeft || clipBottom <= clipTop) {
         return;
@@ -191,7 +191,7 @@ static void FM_BlitMask(short x, short y, int w, int h, const uint8_t* cov, uint
     Ptr destBase = NULL;
     SInt16 destRowBytes = 0;
     SInt32 clipLeft = 0, clipTop = 0;
-    SInt32 clipRight = fb_width, clipBottom = fb_height;
+    SInt32 clipRight = desk_width, clipBottom = desk_height;
     SInt32 destXOrigin = 0, destYOrigin = 0;
 
     if (g_currentPort && g_currentPort->portBits.baseAddr) {
@@ -224,8 +224,8 @@ static void FM_BlitMask(short x, short y, int w, int h, const uint8_t* cov, uint
     if (clipRight - destXOrigin > destRowBytes / 4) {
         clipRight = destXOrigin + destRowBytes / 4;
     }
-    if (destBase == (Ptr)framebuffer && clipBottom > (SInt32)fb_height) {
-        clipBottom = fb_height;
+    if (destBase == (Ptr)framebuffer && clipBottom > (SInt32)desk_height) {
+        clipBottom = desk_height;
     }
     if (clipRight <= clipLeft || clipBottom <= clipTop) {
         return;

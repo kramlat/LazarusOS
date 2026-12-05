@@ -215,7 +215,7 @@ typedef struct ToolboxROM {
     uint32_t *total_memory_kb;                    /* kernel stores the detected RAM here */
     void     (*memory_init)(void);                /* the ROM's own InitMemoryManager body */
     /* Tell the ROM where the display is. Called once the loader's framebuffer is parsed. */
-    void     (*set_framebuffer)(void* base, uint32_t width, uint32_t height, uint32_t pitch);
+    void     (*set_framebuffer)(void* base, uint32_t width, uint32_t height, uint32_t pitch, uint32_t deskW, uint32_t deskH);
 #define ROM_FIELD(ret, name, params, args) ret (*name) params;
     ROM_EXPORTS(ROM_FIELD)
 #undef ROM_FIELD

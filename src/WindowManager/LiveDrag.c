@@ -18,7 +18,7 @@
 #include <string.h>
 
 extern void* framebuffer;
-extern uint32_t fb_width, fb_height, fb_pitch;
+extern uint32_t desk_width, desk_height, fb_pitch;
 extern void MemoryPool_Ensure(void);
 extern void DrawDesktop(void);
 extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
@@ -57,9 +57,9 @@ Boolean LiveDrag_Begin(WindowPtr w) {
 
     Rect f = (*w->strucRgn)->rgnBBox;
     int iw = f.right - f.left, ih = f.bottom - f.top;
-    if (iw <= 0 || ih <= 0 || iw > (int)fb_width || ih > (int)fb_height) return false;
+    if (iw <= 0 || ih <= 0 || iw > (int)desk_width || ih > (int)desk_height) return false;
 
-    L.backPages = ((size_t)fb_width * fb_height * 4 + 4095) / 4096;
+    L.backPages = ((size_t)desk_width * desk_height * 4 + 4095) / 4096;
     L.imgPages  = ((size_t)iw * ih * 4 + 4095) / 4096;
     L.backPA = PhysPages_AllocRaw(L.backPages);
     L.imgPA  = L.backPA ? PhysPages_AllocRaw(L.imgPages) : 0;
@@ -78,7 +78,7 @@ Boolean LiveDrag_Begin(WindowPtr w) {
         int sy = f.top + y;
         for (int x = 0; x < iw; x++) {
             int sx = f.left + x;
-            L.img[y * iw + x] = (sx >= 0 && sy >= 0 && sx < (int)fb_width && sy < (int)fb_height) ? fb[sy * Stride() + sx] : 0xFF000000u;
+            L.img[y * iw + x] = (sx >= 0 && sy >= 0 && sx < (int)desk_width && sy < (int)desk_height) ? fb[sy * Stride() + sx] : 0xFF000000u;
         }
     }
 
@@ -88,7 +88,7 @@ Boolean LiveDrag_Begin(WindowPtr w) {
     RepaintBehind(&f);
 
     /* 3. the screen as it is now, whole: the backdrop */
-    for (uint32_t y = 0; y < fb_height; y++) memcpy(L.back + (size_t)y * fb_width, fb + (size_t)y * Stride(), fb_width * 4);
+    for (uint32_t y = 0; y < desk_height; y++) memcpy(L.back + (size_t)y * desk_width, fb + (size_t)y * Stride(), desk_width * 4);
 
     L.w = w; L.last = f; L.on = true;
     return true;
@@ -96,10 +96,10 @@ Boolean LiveDrag_Begin(WindowPtr w) {
 
 static void RestoreBackdrop(const Rect* r) {
     uint32_t* fb = (uint32_t*)framebuffer;
-    int x0 = r->left < 0 ? 0 : r->left, x1 = r->right > (int)fb_width ? (int)fb_width : r->right;
-    int y0 = r->top < 0 ? 0 : r->top,  y1 = r->bottom > (int)fb_height ? (int)fb_height : r->bottom;
+    int x0 = r->left < 0 ? 0 : r->left, x1 = r->right > (int)desk_width ? (int)desk_width : r->right;
+    int y0 = r->top < 0 ? 0 : r->top,  y1 = r->bottom > (int)desk_height ? (int)desk_height : r->bottom;
     if (x1 <= x0) return;
-    for (int y = y0; y < y1; y++) memcpy(fb + (size_t)y * Stride() + x0, L.back + (size_t)y * fb_width + x0, (size_t)(x1 - x0) * 4);
+    for (int y = y0; y < y1; y++) memcpy(fb + (size_t)y * Stride() + x0, L.back + (size_t)y * desk_width + x0, (size_t)(x1 - x0) * 4);
 }
 
 /* One step: the backdrop back under the last place, the window image at the new one. */
@@ -109,9 +109,9 @@ void LiveDrag_Move(short left, short top) {
     uint32_t* fb = (uint32_t*)framebuffer;
     for (int y = 0; y < L.ih; y++) {
         int sy = top + y;
-        if (sy < 0 || sy >= (int)fb_height) continue;
+        if (sy < 0 || sy >= (int)desk_height) continue;
         int x0 = left < 0 ? -left : 0;
-        int x1 = (left + L.iw > (int)fb_width) ? (int)fb_width - left : L.iw;
+        int x1 = (left + L.iw > (int)desk_width) ? (int)desk_width - left : L.iw;
         if (x1 <= x0) continue;
         memcpy(fb + (size_t)sy * Stride() + left + x0, L.img + (size_t)y * L.iw + x0, (size_t)(x1 - x0) * 4);
     }
@@ -136,21 +136,21 @@ void LiveDrag_End(WindowPtr w, short left, short top) {
 void LiveDrag_Resize(short nw, short nh) {
     if (!L.on) return;
     if (!L.cmp) {
-        L.cmpPages = ((size_t)fb_width * fb_height * 4 + 4095) / 4096;
+        L.cmpPages = ((size_t)desk_width * desk_height * 4 + 4095) / 4096;
         L.cmpPA = PhysPages_AllocRaw(L.cmpPages);
         if (!L.cmpPA) return;
         L.cmp = (uint32_t*)(uintptr_t)L.cmpPA;
     }
-    if (nw > (int)fb_width) nw = (short)fb_width;
-    if (nh > (int)fb_height) nh = (short)fb_height;
+    if (nw > (int)desk_width) nw = (short)desk_width;
+    if (nh > (int)desk_height) nh = (short)desk_height;
     int left = L.last.left, top = L.last.top;
     WM_ComposeResizeImage(L.w, L.img, L.iw, L.ih, L.cmp, nw, nh);
     RestoreBackdrop(&L.last);
     uint32_t* fb = (uint32_t*)framebuffer;
     for (int y = 0; y < nh; y++) {
         int sy = top + y;
-        if (sy < 0 || sy >= (int)fb_height) continue;
-        int x1 = (left + nw > (int)fb_width) ? (int)fb_width - left : nw;
+        if (sy < 0 || sy >= (int)desk_height) continue;
+        int x1 = (left + nw > (int)desk_width) ? (int)desk_width - left : nw;
         if (x1 <= 0) continue;
         memcpy(fb + (size_t)sy * Stride() + left, L.cmp + (size_t)y * nw, (size_t)x1 * 4);
     }

@@ -580,8 +580,8 @@ void BeginUpdate(WindowPtr theWindow) {
          */
         if (theWindow->port.portBits.baseAddr && theWindow->updateRgn) {
             extern uint32_t fb_pitch;
-            extern uint32_t fb_width;
-            extern uint32_t fb_height;
+            extern uint32_t desk_width;
+            extern uint32_t desk_height;
             uint32_t bytes_per_pixel = 4;
 
             /* Get window position and bounds */
@@ -602,8 +602,8 @@ void BeginUpdate(WindowPtr theWindow) {
             /* Clamp to screen dimensions for safety */
             if (updateBounds.left < 0) updateBounds.left = 0;
             if (updateBounds.top < 0) updateBounds.top = 0;
-            if (updateBounds.right > (SInt16)fb_width) updateBounds.right = (SInt16)fb_width;
-            if (updateBounds.bottom > (SInt16)fb_height) updateBounds.bottom = (SInt16)fb_height;
+            if (updateBounds.right > (SInt16)desk_width) updateBounds.right = (SInt16)desk_width;
+            if (updateBounds.bottom > (SInt16)desk_height) updateBounds.bottom = (SInt16)desk_height;
 
             /* Fill only the update region with white using GLOBAL coordinates
              * since baseAddr points to start of entire framebuffer */
@@ -618,8 +618,8 @@ void BeginUpdate(WindowPtr theWindow) {
         } else if (theWindow->port.portBits.baseAddr) {
             /* No updateRgn - erase entire window content area as fallback */
             extern uint32_t fb_pitch;
-            extern uint32_t fb_width;
-            extern uint32_t fb_height;
+            extern uint32_t desk_width;
+            extern uint32_t desk_height;
             uint32_t bytes_per_pixel = 4;
 
             /* Get window's global position */
@@ -632,8 +632,8 @@ void BeginUpdate(WindowPtr theWindow) {
             /* Clamp to screen dimensions */
             if (windowLeft < 0) windowLeft = 0;
             if (windowTop < 0) windowTop = 0;
-            if (windowRight > (SInt16)fb_width) windowRight = (SInt16)fb_width;
-            if (windowBottom > (SInt16)fb_height) windowBottom = (SInt16)fb_height;
+            if (windowRight > (SInt16)desk_width) windowRight = (SInt16)desk_width;
+            if (windowBottom > (SInt16)desk_height) windowBottom = (SInt16)desk_height;
 
             UInt32* pixels = (UInt32*)theWindow->port.portBits.baseAddr;
             UInt32 pixelsPerRow = fb_pitch / bytes_per_pixel;
@@ -684,16 +684,16 @@ void EndUpdate(WindowPtr theWindow) {
                  * The window's portBits is a BitMap, but the framebuffer is actually 32-bit ARGB.
                  * We need to create a temporary PixMap to describe it properly for CopyBits. */
                 extern void* framebuffer;
-                extern uint32_t fb_width;
+                extern uint32_t desk_width;
                 extern uint32_t fb_pitch;
-                extern uint32_t fb_height;
+                extern uint32_t desk_height;
 
                 /* Clamp destination rectangle to visible framebuffer region and adjust source accordingly */
                 Rect clippedDst = dstRect;
                 if (clippedDst.left < 0) clippedDst.left = 0;
                 if (clippedDst.top < 0) clippedDst.top = 0;
-                if (clippedDst.right > (SInt16)fb_width) clippedDst.right = (SInt16)fb_width;
-                if (clippedDst.bottom > (SInt16)fb_height) clippedDst.bottom = (SInt16)fb_height;
+                if (clippedDst.right > (SInt16)desk_width) clippedDst.right = (SInt16)desk_width;
+                if (clippedDst.bottom > (SInt16)desk_height) clippedDst.bottom = (SInt16)desk_height;
 
                 /* Calculate adjustments between original and clipped rectangles */
                 SInt16 deltaLeft = clippedDst.left - dstRect.left;

@@ -118,7 +118,7 @@ short WM_GetRectHeight(const Rect* rect) {
 void WM_ConstrainToScreen(Rect* rect) {
     if (!rect) return;
 
-    Rect screenBounds = qd.screenBits.bounds;
+    Rect screenBounds = qd.screenBits.bounds; { extern uint32_t desk_width, desk_height; screenBounds.right = (SInt16)desk_width; screenBounds.bottom = (SInt16)desk_height; }
     screenBounds.top += 20;  /* Account for menu bar */
 
     /* Ensure window is at least partially on screen */
@@ -427,7 +427,7 @@ Point WM_CalculateConstrainedWindowPosition(WindowPtr window, Point proposedPos)
     Point result = proposedPos;
 
     /* Constrain to screen */
-    Rect screenBounds = qd.screenBits.bounds;
+    Rect screenBounds = qd.screenBits.bounds; { extern uint32_t desk_width, desk_height; screenBounds.right = (SInt16)desk_width; screenBounds.bottom = (SInt16)desk_height; }
     screenBounds.top += 20;  /* Menu bar */
 
     if (result.h < screenBounds.left) result.h = screenBounds.left;

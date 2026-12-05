@@ -98,7 +98,7 @@ void InitCPort(CGrafPtr port) {
     if (!port->portPixMap) return;
 
     /* Initialize port rectangle to actual screen bounds */
-    port->portRect = qd.screenBits.bounds;
+    port->portRect = qd.screenBits.bounds; { extern uint32_t desk_width, desk_height; port->portRect.right = (SInt16)desk_width; port->portRect.bottom = (SInt16)desk_height; }
 
     /* Create regions */
     port->visRgn = NewRgn();

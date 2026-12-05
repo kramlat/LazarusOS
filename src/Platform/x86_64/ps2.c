@@ -77,6 +77,7 @@
 extern UInt32 TickCount(void);
 
 /* External framebuffer dimensions from main.c */
+extern uint32_t desk_width, desk_height;
 extern uint32_t fb_width;
 extern uint32_t fb_height;
 
@@ -152,8 +153,8 @@ void UpdateMouseStateDelta(SInt16 dx, SInt16 dy, UInt8 buttons) {
 
     if (g_mouseState.x < 0) g_mouseState.x = 0;
     if (g_mouseState.y < 0) g_mouseState.y = 0;
-    if (fb_width > 0 && g_mouseState.x >= (int16_t)fb_width) g_mouseState.x = fb_width - 1;
-    if (fb_height > 0 && g_mouseState.y >= (int16_t)fb_height) g_mouseState.y = fb_height - 1;
+    if (desk_width > 0 && g_mouseState.x >= (int16_t)desk_width) g_mouseState.x = desk_width - 1;
+    if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
     g_mouseState.buttons = buttons;
     g_mousePos.h = g_mouseState.x;
@@ -166,8 +167,8 @@ void UpdateMouseStateAbsolute(SInt16 x, SInt16 y, UInt8 buttons) {
 
     if (g_mouseState.x < 0) g_mouseState.x = 0;
     if (g_mouseState.y < 0) g_mouseState.y = 0;
-    if (fb_width > 0 && g_mouseState.x >= (int16_t)fb_width) g_mouseState.x = fb_width - 1;
-    if (fb_height > 0 && g_mouseState.y >= (int16_t)fb_height) g_mouseState.y = fb_height - 1;
+    if (desk_width > 0 && g_mouseState.x >= (int16_t)desk_width) g_mouseState.x = desk_width - 1;
+    if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
     g_mouseState.buttons = buttons;
     g_mousePos.h = g_mouseState.x;

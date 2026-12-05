@@ -120,6 +120,7 @@ void InitMemoryManager(void) {
  * boot-info has been parsed and before anything draws. */
 void rom_client_sync_display(void) {
     extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
-    if (g_rom && g_rom->set_framebuffer) g_rom->set_framebuffer(framebuffer, fb_width, fb_height, fb_pitch);
+    extern uint32_t fb_width, fb_height, fb_pitch, desk_width, desk_height;
+    if (!desk_width || !desk_height) { desk_width = fb_width; desk_height = fb_height; }
+    if (g_rom && g_rom->set_framebuffer) g_rom->set_framebuffer(framebuffer, fb_width, fb_height, fb_pitch, desk_width, desk_height);
 }

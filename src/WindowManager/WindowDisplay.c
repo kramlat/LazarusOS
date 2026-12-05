@@ -231,10 +231,10 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
         return;
     }
     extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
+    extern uint32_t desk_width, desk_height, fb_pitch;
 
     if (!framebuffer) return;
-    if (x < 0 || y < 0 || x >= (int)fb_width || y >= (int)fb_height) return;
+    if (x < 0 || y < 0 || x >= (int)desk_width || y >= (int)desk_height) return;
 
     if (gChromeClipRgn) {
         Point pt;
@@ -1733,11 +1733,12 @@ void WM_Update(void) {
     GetPort(&savePort);
     QD_SetScreenPort();  /* the desktop is drawn in global coordinates */
 
+    extern uint32_t desk_width, desk_height;
     /* 1. Draw desktop pattern first */
     Rect desktopRect;
     SetRect(&desktopRect, 0, 20,
-            qd.screenBits.bounds.right,
-            qd.screenBits.bounds.bottom);
+            (SInt16)desk_width,
+            (SInt16)desk_height);
     FillRect(&desktopRect, &qd.gray);  /* Gray desktop pattern */
 
     /* 2. Call DeskHook BEFORE windows to draw desktop icons behind windows */

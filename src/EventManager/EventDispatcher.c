@@ -411,10 +411,11 @@ Boolean HandleMouseDown(EventRecord* event)
 
                 /* Set up drag bounds (entire screen minus menu bar) */
                 extern QDGlobals qd;
+                extern uint32_t desk_width, desk_height;
                 dragBounds.top = 20;     /* Below menu bar */
                 dragBounds.left = qd.screenBits.bounds.left;
-                dragBounds.bottom = qd.screenBits.bounds.bottom;
-                dragBounds.right = qd.screenBits.bounds.right;
+                dragBounds.bottom = (SInt16)desk_height;
+                dragBounds.right = (SInt16)desk_width;
 
                 EVT_LOG_DEBUG("HandleMouseDown: inDrag window=%p bounds=(%d,%d,%d,%d)\n",
                              (void*)whichWindow, dragBounds.top, dragBounds.left,

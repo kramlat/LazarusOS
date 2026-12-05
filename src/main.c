@@ -238,6 +238,8 @@ static const uint8_t VGA_COLOR = 0x0F; /* White on black */
 void* framebuffer = NULL;
 uint32_t fb_width = 0;
 uint32_t fb_height = 0;
+uint32_t desk_width = 0;   /* the whole desktop: the main screen plus any extra monitor (ROM keeps its own copy) */
+uint32_t desk_height = 0;
 uint32_t fb_pitch = 0;
 uint8_t fb_bpp = 0;
 uint8_t fb_red_pos = 0;
@@ -1440,7 +1442,7 @@ void CursorDrop(void) { ShowCursor(); }
 /* UpdateCursorDisplay - Update cursor on screen if mouse has moved */
 void UpdateCursorDisplay(void) {
     extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
+    extern uint32_t desk_width, desk_height, fb_pitch;
     extern int IsCursorVisible(void);
     extern const Cursor* CursorManager_GetCurrentCursorImage(void);
     extern Point CursorManager_GetCursorHotspot(void);
@@ -1471,10 +1473,10 @@ void UpdateCursorDisplay(void) {
 
             for (int row = 0; row < 16; row++) {
                 int py = cursor_old_y + row;
-                if (py >= 0 && py < fb_height) {
+                if (py >= 0 && py < desk_height) {
                     for (int col = 0; col < 16; col++) {
                         int px = cursor_old_x + col;
-                        if (px >= 0 && px < fb_width) {
+                        if (px >= 0 && px < desk_width) {
                             fb[py * pitch_dwords + px] = cursor_saved_pixels[row][col];
                         }
                     }
@@ -1503,10 +1505,10 @@ void UpdateCursorDisplay(void) {
     if (cursor_saved) {
         for (int row = 0; row < 16; row++) {
             int py = cursor_old_y + row;
-            if (py >= 0 && py < fb_height) {
+            if (py >= 0 && py < desk_height) {
                 for (int col = 0; col < 16; col++) {
                     int px = cursor_old_x + col;
-                    if (px >= 0 && px < fb_width) {
+                    if (px >= 0 && px < desk_width) {
                         fb[py * pitch_dwords + px] = cursor_saved_pixels[row][col];
                     }
                 }
@@ -1526,10 +1528,10 @@ void UpdateCursorDisplay(void) {
         uint16_t mask_row = cursorImage->mask[row];
 
         int py = drawY + row;
-        if (py >= 0 && py < fb_height) {
+        if (py >= 0 && py < desk_height) {
             for (int col = 0; col < 16; col++) {
                 int px = drawX + col;
-                if (px >= 0 && px < fb_width) {
+                if (px >= 0 && px < desk_width) {
                     int idx = py * pitch_dwords + px;
 
                     /* Save pixel */
@@ -1616,8 +1618,8 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         if (fb_result == 0) {
             serial_puts("KERNEL: Got framebuffer from HAL\n");
             framebuffer = fb_info.framebuffer;
-            fb_width = fb_info.width;
-            fb_height = fb_info.height;
+            desk_width = fb_info.width;
+            desk_height = fb_info.height;
             fb_pitch = fb_info.pitch;
             fb_bpp = (uint8_t)fb_info.depth;
             fb_red_pos = fb_info.red_offset;
@@ -1803,7 +1805,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     /* Draw initial cursor */
 #if 1
     /* Draw initial cursor with safety checks */
-    if (framebuffer && fb_width > 0 && fb_height > 0) {
+    if (framebuffer && desk_width > 0 && desk_height > 0) {
         Point initialMouse;
         GetMouse(&initialMouse);
         int16_t x = initialMouse.h;
@@ -1814,7 +1816,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             for (int col = 0; col < 16; col++) {
                 int px = x + col;
                 int py = y + row;
-                if (px >= 0 && px < fb_width && py >= 0 && py < fb_height) {
+                if (px >= 0 && px < desk_width && py >= 0 && py < desk_height) {
                     uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + py * fb_pitch + px * 4);
                     cursor_saved_pixels[row][col] = *pixel;
                 }
@@ -1830,7 +1832,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
                 if (mask_row & (0x8000 >> col)) {  /* Check mask bit */
                     int px = x + col;
                     int py = y + row;
-                    if (px >= 0 && px < fb_width && py >= 0 && py < fb_height) {
+                    if (px >= 0 && px < desk_width && py >= 0 && py < desk_height) {
                         uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + py * fb_pitch + px * 4);
                         /* Draw black for cursor bits, white for background */
                         if (cursor_row & (0x8000 >> col)) {
@@ -1947,9 +1949,9 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             int16_t y = currentMouse.v;
 
             if (x < 0) x = 0;
-            if (x >= fb_width) x = fb_width - 1;
+            if (x >= desk_width) x = desk_width - 1;
             if (y < 0) y = 0;
-            if (y >= fb_height) y = fb_height - 1;
+            if (y >= desk_height) y = desk_height - 1;
 
             /* Simple direct cursor drawing */
             uint32_t* fb = (uint32_t*)framebuffer;
@@ -1959,10 +1961,10 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             if (cursor_saved) {
                 for (int row = 0; row < 16; row++) {
                     int py = cursor_old_y + row;
-                    if (py >= 0 && py < fb_height) {
+                    if (py >= 0 && py < desk_height) {
                         for (int col = 0; col < 16; col++) {
                             int px = cursor_old_x + col;
-                            if (px >= 0 && px < fb_width) {
+                            if (px >= 0 && px < desk_width) {
                                 fb[py * pitch_dwords + px] = cursor_saved_pixels[row][col];
                             }
                         }
@@ -1976,10 +1978,10 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
                 uint16_t mask_row = (arrow_cursor_mask[row*2] << 8) | arrow_cursor_mask[row*2 + 1];
 
                 int py = y + row;
-                if (py >= 0 && py < fb_height) {
+                if (py >= 0 && py < desk_height) {
                     for (int col = 0; col < 16; col++) {
                         int px = x + col;
-                        if (px >= 0 && px < fb_width) {
+                        if (px >= 0 && px < desk_width) {
                             int idx = py * pitch_dwords + px;
 
                             /* Save pixel */

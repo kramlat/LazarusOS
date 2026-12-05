@@ -25,8 +25,8 @@
 
 /* External framebuffer from main.c */
 extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
+extern uint32_t desk_width;
+extern uint32_t desk_height;
 extern uint32_t fb_pitch;
 extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 
@@ -190,8 +190,8 @@ static inline Boolean QDPointInArc(SInt32 x, SInt32 y, const Rect* rect,
 /* Initialize platform layer */
 Boolean QDPlatform_Initialize(void) {
     g_platformFB.baseAddr = framebuffer;
-    g_platformFB.width = fb_width;
-    g_platformFB.height = fb_height;
+    g_platformFB.width = desk_width;
+    g_platformFB.height = desk_height;
     g_platformFB.pitch = fb_pitch;
     return (framebuffer != NULL);
 }
@@ -254,7 +254,7 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
     if (!g_currentPort) {
         /* No port - draw to framebuffer */
         if (!framebuffer) return;
-        if (x < 0 || x >= fb_width || y < 0 || y >= fb_height) return;
+        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return;
         uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
         *pixel = color;
         return;
@@ -284,7 +284,7 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
         /* Drawing to basic GrafPort - check if it's the framebuffer */
         if (g_currentPort->portBits.baseAddr == (Ptr)framebuffer) {
             /* Drawing to framebuffer - x,y are global screen coords */
-            if (x < 0 || x >= fb_width || y < 0 || y >= fb_height) return;
+            if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return;
             uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
             *pixel = color;
         } else {
@@ -349,7 +349,7 @@ UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
 
     if (!g_currentPort) {
         if (!framebuffer) return 0;
-        if (x < 0 || x >= fb_width || y < 0 || y >= fb_height) return 0;
+        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return 0;
         return *(uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
     }
 
@@ -374,7 +374,7 @@ UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
 
     if (g_currentPort->portBits.baseAddr == (Ptr)framebuffer) {
         if (!framebuffer) return 0;
-        if (x < 0 || x >= fb_width || y < 0 || y >= fb_height) return 0;
+        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return 0;
         return *(uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
     }
 
@@ -407,8 +407,8 @@ Boolean QDPlatform_FillRectAccelerated(SInt32 left, SInt32 top, SInt32 right, SI
     /* Clip to screen bounds */
     if (left < 0) left = 0;
     if (top < 0) top = 0;
-    if (right > fb_width) right = fb_width;
-    if (bottom > fb_height) bottom = fb_height;
+    if (right > desk_width) right = desk_width;
+    if (bottom > desk_height) bottom = desk_height;
 
     for (SInt32 y = top; y < bottom; y++) {
         for (SInt32 x = left; x < right; x++) {
@@ -458,8 +458,8 @@ void QDPlatform_DrawLine(GrafPtr port, Point startPt, Point endPt,
                 SInt32 drawX = x1 + penX;
                 SInt32 drawY = y1 + penY;
 
-                if (drawX < 0 || drawX >= (SInt32)fb_width ||
-                    drawY < 0 || drawY >= (SInt32)fb_height) {
+                if (drawX < 0 || drawX >= (SInt32)desk_width ||
+                    drawY < 0 || drawY >= (SInt32)desk_height) {
                     continue;
                 }
 
@@ -618,9 +618,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInEllipse(x, y, rect)) continue;
 
                     UInt32 color = fallbackColor;
@@ -633,9 +633,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             }
         } else if (verb == frame) {
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInEllipse(x, y, rect)) continue;
 
                     Boolean neighborOutside =
@@ -654,8 +654,8 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                             for (SInt16 px = 0; px < penW; px++) {
                                 SInt32 dx = x + px + offsetX;
                                 SInt32 dy = y + py + offsetY;
-                                if (dx >= 0 && dx < (SInt32)fb_width &&
-                                    dy >= 0 && dy < (SInt32)fb_height) {
+                                if (dx >= 0 && dx < (SInt32)desk_width &&
+                                    dy >= 0 && dy < (SInt32)desk_height) {
                                     QDPlatform_SetPixel(dx, dy, color);
                                 }
                             }
@@ -665,9 +665,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             }
         } else if (verb == invert) {
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInEllipse(x, y, rect)) continue;
 
                     UInt32 current = QDPlatform_GetPixel(x + offsetX, y + offsetY);
@@ -696,9 +696,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInRoundRect(x, y, rect, radiusH, radiusV)) {
                         continue;
                     }
@@ -743,9 +743,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                                    innerRect.bottom > innerRect.top);
 
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInRoundRect(x, y, rect, radiusH, radiusV)) {
                         continue;
                     }
@@ -767,9 +767,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             }
         } else if (verb == invert) {
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInRoundRect(x, y, rect, radiusH, radiusV)) {
                         continue;
                     }
@@ -791,9 +791,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInArc(x, y, rect, startAngle, arcAngle)) {
                         continue;
                     }
@@ -816,9 +816,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
         } else if (verb == frame) {
             /* Frame the arc - draw outline only */
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInArc(x, y, rect, startAngle, arcAngle)) {
                         continue;
                     }
@@ -849,9 +849,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
             }
         } else if (verb == invert) {
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
-                if (y < 0 || y >= (SInt32)fb_height) continue;
+                if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
-                    if (x < 0 || x >= (SInt32)fb_width) continue;
+                    if (x < 0 || x >= (SInt32)desk_width) continue;
                     if (!QDPointInArc(x, y, rect, startAngle, arcAngle)) {
                         continue;
                     }
@@ -891,8 +891,8 @@ void QDPlatform_FillPoly(GrafPtr port, PolyHandle poly, const Pattern* pat,
     /* Clip to screen bounds */
     if (bbox.left < 0) bbox.left = 0;
     if (bbox.top < 0) bbox.top = 0;
-    if (bbox.right > (SInt16)fb_width) bbox.right = fb_width;
-    if (bbox.bottom > (SInt16)fb_height) bbox.bottom = fb_height;
+    if (bbox.right > (SInt16)desk_width) bbox.right = desk_width;
+    if (bbox.bottom > (SInt16)desk_height) bbox.bottom = desk_height;
 
     /* For each scanline */
     for (SInt32 y = bbox.top; y < bbox.bottom; y++) {
@@ -941,10 +941,10 @@ void QDPlatform_FillPoly(GrafPtr port, PolyHandle poly, const Pattern* pat,
             SInt32 x2 = intersections[i + 1];
 
             if (x1 < 0) x1 = 0;
-            if (x2 > (SInt32)fb_width) x2 = fb_width;
+            if (x2 > (SInt32)desk_width) x2 = desk_width;
 
             for (SInt32 x = x1; x < x2; x++) {
-                if (x >= 0 && x < (SInt32)fb_width && y >= 0 && y < (SInt32)fb_height) {
+                if (x >= 0 && x < (SInt32)desk_width && y >= 0 && y < (SInt32)desk_height) {
                     UInt32 color;
 
                     if (verb == invert) {
@@ -1088,8 +1088,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             /* Use color pattern - tile it at its own size across region bounds */
             int left = (r.left < 0) ? 0 : r.left;
             int top = (r.top < 0) ? 0 : r.top;
-            int right = (r.right > fb_width) ? fb_width : r.right;
-            int bottom = (r.bottom > fb_height) ? fb_height : r.bottom;
+            int right = (r.right > desk_width) ? desk_width : r.right;
+            int bottom = (r.bottom > desk_height) ? desk_height : r.bottom;
 
             for (int y = top; y < bottom; y++) {
                 for (int x = left; x < right; x++) {
@@ -1140,8 +1140,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             bottom = (r.bottom > localHeight) ? localHeight : r.bottom;
         } else {
             /* GLOBAL coordinates - clamp to screen */
-            right = (r.right > fb_width) ? fb_width : r.right;
-            bottom = (r.bottom > fb_height) ? fb_height : r.bottom;
+            right = (r.right > desk_width) ? desk_width : r.right;
+            bottom = (r.bottom > desk_height) ? desk_height : r.bottom;
         }
 
         for (int y = top; y < bottom; y++) {
@@ -1249,8 +1249,8 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
             if (!framebuffer) return charWidth;
             renderBuffer = (Ptr)framebuffer;
             renderPitch = fb_pitch;
-            renderWidth = fb_width;
-            renderHeight = fb_height;
+            renderWidth = desk_width;
+            renderHeight = desk_height;
             pixelX = x;
             pixelY = y;
         }
@@ -1260,8 +1260,8 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
 
         renderBuffer = (Ptr)framebuffer;
         renderPitch = fb_pitch;
-        renderWidth = fb_width;
-        renderHeight = fb_height;
+        renderWidth = desk_width;
+        renderHeight = desk_height;
 
         if (port) {
             pixelX = x - port->portRect.left + port->portBits.bounds.left;

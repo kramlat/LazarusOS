@@ -21,8 +21,8 @@ extern void QD_SetScreenPort(void);
 
 /* External framebuffer and QuickDraw globals */
 extern void* framebuffer;
-extern uint32_t fb_width, fb_pitch;
-extern uint32_t fb_height;
+extern uint32_t desk_width, fb_pitch;
+extern uint32_t desk_height;
 extern GrafPtr g_currentPort;
 
 /* Initialize windowing system */
@@ -152,7 +152,7 @@ Boolean Platform_InitializePort(GrafPtr port) {
     port->portBits.baseAddr = (Ptr)framebuffer;
     /* Set PixMap flag (bit 15) to indicate 32-bit PixMap, not 1-bit BitMap */
     port->portBits.rowBytes = fb_pitch | 0x8000;
-    SetRect(&port->portBits.bounds, 0, 0, fb_width, fb_height);
+    SetRect(&port->portBits.bounds, 0, 0, desk_width, desk_height);
     /* Explicit portRect assignment to avoid struct copy on ARM64 */
     port->portRect.top = port->portBits.bounds.top;
     port->portRect.left = port->portBits.bounds.left;
@@ -188,8 +188,8 @@ void Platform_GetScreenBounds(Rect* bounds) {
     if (bounds) {
         /* The screen is the framebuffer. The old fixed 640x480 "logical" size made MoveWindow pull any window dragged past
          * x=590 back to 590 after a live drag had drawn it further right, leaving a stale copy of it on the desktop. */
-        extern uint32_t fb_width, fb_height;
-        if (fb_width > 0 && fb_height > 0) SetRect(bounds, 0, 0, (short)fb_width, (short)fb_height);
+        extern uint32_t desk_width, desk_height;
+        if (desk_width > 0 && desk_height > 0) SetRect(bounds, 0, 0, (short)desk_width, (short)desk_height);
         else SetRect(bounds, 0, 0, 640, 480);
     }
 }
@@ -956,7 +956,7 @@ void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int d
             int fb_y = dest_y + y;
 
             /* Bounds check */
-            if (fb_x < 0 || fb_x >= (int)fb_width || fb_y < 0 || fb_y >= (int)fb_height) {
+            if (fb_x < 0 || fb_x >= (int)desk_width || fb_y < 0 || fb_y >= (int)desk_height) {
                 src += 4;  /* Skip pixel */
                 continue;
             }

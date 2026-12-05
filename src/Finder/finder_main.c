@@ -714,7 +714,7 @@ static void HandleMouseDown(EventRecord *event)
         case inDrag:
             /* Select window before dragging (Mac OS standard behavior) */
             SelectWindow(window);
-            DragWindow(window, event->where, &qd.screenBits.bounds);
+            { extern uint32_t desk_width, desk_height; Rect dr = qd.screenBits.bounds; dr.right = (SInt16)desk_width; dr.bottom = (SInt16)desk_height; DragWindow(window, event->where, &dr); }
             { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(window); }
             break;
 

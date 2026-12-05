@@ -25,8 +25,8 @@
 #include <limits.h>
 #include "dma.h"
 
-extern uint32_t fb_width;
-extern uint32_t fb_height;
+extern uint32_t desk_width;
+extern uint32_t desk_height;
 
 #define XHCI_CLASS_CODE 0x0C
 #define XHCI_SUBCLASS   0x03
@@ -1475,12 +1475,12 @@ static void xhci_handle_hid_mouse(xhci_hid_dev_t *dev, const uint8_t *report, ui
     }
 
     uint8_t buttons = report[offset + 0] & 0x1F;
-    if (dev && dev->absolute_pointer && len >= 5 + offset && fb_width > 0 && fb_height > 0) {
+    if (dev && dev->absolute_pointer && len >= 5 + offset && desk_width > 0 && desk_height > 0) {
         uint16_t x_raw = (uint16_t)(report[offset + 1] | ((uint16_t)report[offset + 2] << 8));
         uint16_t y_raw = (uint16_t)(report[offset + 3] | ((uint16_t)report[offset + 4] << 8));
         uint32_t max_coord = (x_raw > 0x7FFF || y_raw > 0x7FFF) ? 0xFFFFu : 0x7FFFu;
-        SInt16 x = (SInt16)(((uint32_t)x_raw * (fb_width - 1) + (max_coord / 2)) / max_coord);
-        SInt16 y = (SInt16)(((uint32_t)y_raw * (fb_height - 1) + (max_coord / 2)) / max_coord);
+        SInt16 x = (SInt16)(((uint32_t)x_raw * (desk_width - 1) + (max_coord / 2)) / max_coord);
+        SInt16 y = (SInt16)(((uint32_t)y_raw * (desk_height - 1) + (max_coord / 2)) / max_coord);
         UpdateMouseStateAbsolute(x, y, buttons);
     } else {
         int16_t dx = (int8_t)report[offset + 1];

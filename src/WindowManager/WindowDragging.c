@@ -386,10 +386,18 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         dragBounds = *boundsRect;
     } else {
         extern QDGlobals qd;
+        extern uint32_t desk_width, desk_height;
         dragBounds.top = 20;     /* menubar height */
         dragBounds.left = qd.screenBits.bounds.left;
-        dragBounds.bottom = qd.screenBits.bounds.bottom;
-        dragBounds.right = qd.screenBits.bounds.right;
+        dragBounds.bottom = (SInt16)desk_height;
+        dragBounds.right = (SInt16)desk_width;
+    }
+
+    /* Callers pass the main screen (or the desk beneath its margins) as the limit; with an extra monitor the desktop is wider. */
+    {
+        extern QDGlobals qd; extern uint32_t desk_width, desk_height;
+        if (dragBounds.right >= qd.screenBits.bounds.right - 40 && (SInt16)desk_width > dragBounds.right) dragBounds.right = (SInt16)desk_width;
+        if (dragBounds.bottom >= qd.screenBits.bounds.bottom - 80 && (SInt16)desk_height > dragBounds.bottom) dragBounds.bottom = (SInt16)desk_height;
     }
 
     /* Ensure callers cannot allow windows to overlap the menu bar */

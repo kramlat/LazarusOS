@@ -151,7 +151,7 @@ Boolean FontSuitcase_HandleEvent(EventRecord* event) {
                 if (TrackGoAway(w, event->where)) { DisposeWindow(w); sc->window = NULL; }
                 return true;
             }
-            if (part == inDrag) { Rect limit = qd.screenBits.bounds; DragWindow(w, event->where, &limit); return true; }
+            if (part == inDrag) { extern uint32_t desk_width, desk_height; Rect limit = qd.screenBits.bounds; limit.right = (SInt16)desk_width; limit.bottom = (SInt16)desk_height; DragWindow(w, event->where, &limit); return true; }
             if (part == inContent) { SelectWindow(w); return true; }
             return false;
         }

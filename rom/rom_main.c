@@ -60,8 +60,9 @@ int abs(int v)                          { return v < 0 ? -v : v; }
 /* The display, as the loader reported it. QuickDraw draws through these. */
 void*    framebuffer;
 uint32_t fb_width, fb_height, fb_pitch;
-static void rom_set_framebuffer(void* base, uint32_t w, uint32_t h, uint32_t pitch) {
-    framebuffer = base; fb_width = w; fb_height = h; fb_pitch = pitch;
+uint32_t desk_width, desk_height;
+static void rom_set_framebuffer(void* base, uint32_t w, uint32_t h, uint32_t pitch, uint32_t dw, uint32_t dh) {
+    framebuffer = base; fb_width = w; fb_height = h; fb_pitch = pitch; desk_width = dw; desk_height = dh;
 }
 
 /* QuickDraw's globals live here: the ROM owns them and the kernel links to them. */

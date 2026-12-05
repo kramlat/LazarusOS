@@ -193,6 +193,8 @@ void InitGraf(void *globalPtr) {
     qd.screenBits.baseAddr = (Ptr)framebuffer;
     qd.screenBits.rowBytes = fb_pitch;
     SetRect(&qd.screenBits.bounds, 0, 0, fb_width, fb_height);
+    extern uint32_t desk_width, desk_height;
+    if (!desk_width) { desk_width = fb_width; desk_height = fb_height; }
     serial_puts("[QD] screenBits done\n");
 
     g_qdInitialized = true;
@@ -212,12 +214,12 @@ void InitGraf(void *globalPtr) {
     screenPort.portBits.rowBytes = qd.screenBits.rowBytes;
     screenPort.portBits.bounds.top = qd.screenBits.bounds.top;
     screenPort.portBits.bounds.left = qd.screenBits.bounds.left;
-    screenPort.portBits.bounds.bottom = qd.screenBits.bounds.bottom;
-    screenPort.portBits.bounds.right = qd.screenBits.bounds.right;
+    screenPort.portBits.bounds.bottom = (SInt16)desk_height;
+    screenPort.portBits.bounds.right = (SInt16)desk_width;
     screenPort.portRect.top = qd.screenBits.bounds.top;
     screenPort.portRect.left = qd.screenBits.bounds.left;
-    screenPort.portRect.bottom = qd.screenBits.bounds.bottom;
-    screenPort.portRect.right = qd.screenBits.bounds.right;
+    screenPort.portRect.bottom = (SInt16)desk_height;
+    screenPort.portRect.right = (SInt16)desk_width;
     serial_puts("[QD] screenPort set\n");
 
     /* Make it the current port */
@@ -227,6 +229,7 @@ void InitGraf(void *globalPtr) {
     serial_puts("[QD] InitGraf complete\n");
 }
 
+extern uint32_t desk_width, desk_height;
 void InitPort(GrafPtr port) {
     extern void serial_puts(const char*);
     serial_puts("[QD] InitPort enter\n");
@@ -243,15 +246,15 @@ void InitPort(GrafPtr port) {
     port->portBits.rowBytes = qd.screenBits.rowBytes;
     port->portBits.bounds.top = qd.screenBits.bounds.top;
     port->portBits.bounds.left = qd.screenBits.bounds.left;
-    port->portBits.bounds.bottom = qd.screenBits.bounds.bottom;
-    port->portBits.bounds.right = qd.screenBits.bounds.right;
+    port->portBits.bounds.bottom = (SInt16)desk_height;
+    port->portBits.bounds.right = (SInt16)desk_width;
     serial_puts("[QD] InitPort portBits done\n");
 
     /* Set up port rectangle to match screen - explicit assignment */
     port->portRect.top = qd.screenBits.bounds.top;
     port->portRect.left = qd.screenBits.bounds.left;
-    port->portRect.bottom = qd.screenBits.bounds.bottom;
-    port->portRect.right = qd.screenBits.bounds.right;
+    port->portRect.bottom = (SInt16)desk_height;
+    port->portRect.right = (SInt16)desk_width;
     serial_puts("[QD] InitPort portRect done\n");
 
     /* Create regions */

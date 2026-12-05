@@ -381,7 +381,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
  * rectangle - a filled inversion of the window and everything under it, not an outline.) */
 void WM_XorOutline(const Rect* global) {
     extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
+    extern uint32_t desk_width, desk_height, fb_pitch;
     if (!framebuffer || !global) return;
     uint32_t* fb = (uint32_t*)framebuffer;
     int stride = (int)(fb_pitch / 4);
@@ -392,14 +392,14 @@ void WM_XorOutline(const Rect* global) {
             int ys[2] = { global->top + t, global->bottom - 1 - t };
             for (int k = 0; k < 2; k++) {
                 int y = ys[k];
-                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)fb_width && y < (int)fb_height) fb[y * stride + x] ^= 0x00FFFFFFu;
+                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)desk_width && y < (int)desk_height) fb[y * stride + x] ^= 0x00FFFFFFu;
             }
         }
         for (int y = global->top + 2; y < global->bottom - 2; y++) {
             int xs[2] = { global->left + t, global->right - 1 - t };
             for (int k = 0; k < 2; k++) {
                 int x = xs[k];
-                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)fb_width && y < (int)fb_height) fb[y * stride + x] ^= 0x00FFFFFFu;
+                if (((x + y) & 1) == 0 && x >= 0 && y >= 0 && x < (int)desk_width && y < (int)desk_height) fb[y * stride + x] ^= 0x00FFFFFFu;
             }
         }
     }
@@ -686,10 +686,10 @@ static void Local_ZoomWorkArea(Rect* work) {
     /* The framebuffer is the screen. Platform_GetScreenBounds reports a fixed
      * 640x480 "logical" size, which on a 1024x768 display left zoomed windows
      * filling only the top-left corner. */
-    extern uint32_t fb_width, fb_height;
+    extern uint32_t desk_width, desk_height;
     Rect screen;
-    if (fb_width > 0 && fb_height > 0) {
-        SetRect(&screen, 0, 0, (short)fb_width, (short)fb_height);
+    if (desk_width > 0 && desk_height > 0) {
+        SetRect(&screen, 0, 0, (short)desk_width, (short)desk_height);
     } else {
         Platform_GetScreenBounds(&screen);
     }

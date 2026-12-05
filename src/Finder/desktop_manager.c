@@ -87,6 +87,7 @@ extern QDGlobals qd;
 extern void QD_SetScreenPort(void);  /* QuickDraw globals from main.c */
 extern void* framebuffer;
 extern uint32_t fb_width, fb_height;
+extern uint32_t desk_width, desk_height;
 extern uint32_t fb_pitch;
 extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 
@@ -405,8 +406,8 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
         Rect deskClip;
         deskClip.left   = qd.screenBits.bounds.left;
         deskClip.top    = 20;    /* keep the menu bar clear */
-        deskClip.right  = qd.screenBits.bounds.right;
-        deskClip.bottom = qd.screenBits.bounds.bottom;
+        deskClip.right  = (SInt16)desk_width;
+        deskClip.bottom = (SInt16)desk_height;
         ClipRect(&deskClip);
     }
 
@@ -587,8 +588,8 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
         Rect desktopRect;
         desktopRect.top = qd.screenBits.bounds.top;
         desktopRect.left = qd.screenBits.bounds.left;
-        desktopRect.bottom = qd.screenBits.bounds.bottom;
-        desktopRect.right = qd.screenBits.bounds.right;
+        desktopRect.bottom = (SInt16)desk_height;
+        desktopRect.right = (SInt16)desk_width;
         desktopRect.top = 20;  /* Exclude menu bar */
         RectRgn(desktopClip, &desktopRect);
         if (invalidRgn) {
@@ -621,8 +622,8 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
             Rect screenRect;
             screenRect.top = qd.screenBits.bounds.top;
             screenRect.left = qd.screenBits.bounds.left;
-            screenRect.bottom = qd.screenBits.bounds.bottom;
-            screenRect.right = qd.screenBits.bounds.right;
+            screenRect.bottom = (SInt16)desk_height;
+            screenRect.right = (SInt16)desk_width;
             RectRgn(paintRgn, &screenRect);
         }
 
@@ -725,8 +726,8 @@ void DrawDesktop(void)
     Rect desktopRect;
     desktopRect.top = qd.screenBits.bounds.top;
     desktopRect.left = qd.screenBits.bounds.left;
-    desktopRect.bottom = qd.screenBits.bounds.bottom;
-    desktopRect.right = qd.screenBits.bounds.right;
+    desktopRect.bottom = (SInt16)desk_height;
+    desktopRect.right = (SInt16)desk_width;
     desktopRect.top = 20;  /* Start below menu bar */
     RectRgn(desktopRgn, &desktopRect);
 

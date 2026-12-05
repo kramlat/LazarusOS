@@ -30,7 +30,7 @@ static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint
 static int set_mode(int d, int w, int h);
 static int g_n;
 static int g_mirror;
-static int g_surface;
+
 void DM_PresentMain(void);
 enum { BE_FIRMWARE, BE_VIRTIO };
 
@@ -67,10 +67,13 @@ static void mirror_copy(int i) {
     }
 }
 
+static void update_extent(void); static int g_ticked;
+extern uint32_t g_surface_pitch; static int g_surface;
 int DM_GetMirror(void) { return g_mirror; }
 void DM_SetMirror(int on) {
     g_mirror = on ? 1 : 0; PRAM_SetByte(kPramMirror, (uint8_t)g_mirror);
-    for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else paint_virtio(i); VirtioGpu_Present(); }
+    for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else if (!g_surface) paint_virtio(i); VirtioGpu_Present(); }
+    update_extent();
 }
 
 void DM_Init(void) {
@@ -104,6 +107,7 @@ int DM_GetMode(int d, int m, int* w, int* h) {
     return 0;
 }
 
+static void update_extent(void); static int g_ticked;
 static int set_mode(int d, int w, int h) {
     if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
     uint32_t* fb = VirtioGpu_SetMode((uint32_t)w, (uint32_t)h);
@@ -111,9 +115,10 @@ static int set_mode(int d, int w, int h) {
     g_d[d].fb = fb; g_d[d].info.width = w; g_d[d].info.height = h;
     /* to the right of the main screen */
     SetRect(&g_d[d].info.rect, (short)fb_width, 0, (short)(fb_width + w), (short)h);
-    if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4), 32);
-    else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4));
-    if (g_mirror) fill_grey(d); else paint_virtio(d);
+    if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4), 32);
+    else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4));
+    update_extent();
+    if (g_mirror) fill_grey(d); else if (!g_surface) paint_virtio(d);
     VirtioGpu_Present();
     return 0;
 }
@@ -126,12 +131,14 @@ int DM_SetMode(int d, int w, int h) {
     return r;
 }
 
+static void present_monitor2(void);
 void DM_Tick(void) {
     static uint32_t n;
+    g_ticked = 1;
     if (g_surface && (n & 1) == 0) DM_PresentMain();               /* the main screen's part of the surface, to the display */
     if (g_n < 2) { n++; return; }
     if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(); } return; }
-    if ((++n & 0x3F) == 0) VirtioGpu_Present();                  /* keeps the extra monitor current */
+    if ((++n & 0x7) == 0) { present_monitor2(); VirtioGpu_Present(); }   /* the extra monitor shows its part of the desktop */
 }
 
 
@@ -140,7 +147,7 @@ void DM_Tick(void) {
  * screen at the left, the extra monitor to its right), and each display shows its part of it. Decided once, early
  * (windows keep the base address): the surface exists when a virtio-gpu is on the bus. Without one, QuickDraw
  * draws straight into the firmware framebuffer as before. */
-static uint8_t* g_hw; static uint32_t g_hwPitch; static int g_surface;
+static uint8_t* g_hw; static uint32_t g_hwPitch;
 uint32_t g_surface_pitch;
 
 void DM_SurfaceSetup(void) {
@@ -154,6 +161,7 @@ void DM_SurfaceSetup(void) {
     if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
     g_hw = framebuffer; g_hwPitch = fb_pitch;
     framebuffer = (void*)(uintptr_t)mem; fb_pitch = w * 4; g_surface_pitch = w * 4; g_surface = 1;
+    { extern uint32_t desk_width, desk_height; desk_width = w; desk_height = h; }      /* the room it has; update_extent narrows it to the monitors actually present */
     serial_puts("DM: desktop surface in use\n");
 }
 
@@ -164,5 +172,32 @@ void DM_PresentMain(void) {
         const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
         uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
         for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x];
+    }
+}
+
+/* ---- the extended desktop ---------------------------------------------------------------------------------
+ * The desktop is the main screen plus the extra monitor to its right (not while mirroring). QuickDraw, the cursor
+ * and the Window Manager clip to this extent; the menu bar and desktop icons stay on the main screen. */
+extern uint32_t desk_width, desk_height;
+extern void rom_client_sync_display(void);
+static void update_extent(void) {
+    uint32_t w = fb_width, h = fb_height;
+    if (g_surface && !g_mirror && g_n > 1 && g_d[1].info.width > 0) {
+        w = fb_width + (uint32_t)g_d[1].info.width;
+        if ((uint32_t)g_d[1].info.height > h) h = (uint32_t)g_d[1].info.height;
+    }
+    desk_width = w; desk_height = h;
+    rom_client_sync_display();
+    if (g_ticked) { extern void DrawDesktop(void); DrawDesktop(); }      /* paint the new area */
+}
+
+/* Show monitor 2's part of the surface on the virtio-gpu. */
+static void present_monitor2(void) {
+    if (!g_surface || g_mirror || g_n < 2 || !g_d[1].fb) return;
+    uint32_t w = (uint32_t)g_d[1].info.width, h = (uint32_t)g_d[1].info.height;
+    for (uint32_t y = 0; y < h; y++) {
+        const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch) + fb_width;
+        uint32_t* dst = g_d[1].fb + (uint64_t)y * w;
+        for (uint32_t x = 0; x < w; x++) dst[x] = src[x] | 0xFF000000u;
     }
 }
