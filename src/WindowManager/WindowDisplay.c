@@ -248,6 +248,10 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
 #define ZINC_BAR_TOP    0xFF9A9A9Au   /* lighter edge above the bar */
 #define ZINC_BAR_BOTTOM 0xFFA4A4A4u   /* lighter edge below the bar */
 #define ZINC_EDGE       0xFF7A7A7Au   /* inner bevel line */
+#define ZINC_ACCENT       0xFF7E43FFu /* the accent (purple; Platinum's is red): a modal dialog's title bar */
+#define ZINC_ACCENT_LIGHT 0xFFA582FFu
+#define ZINC_ACCENT_DARK  0xFF4B22B8u
+#define ZINC_ACCENT_EDGE  0xFF5B2DCCu
 
 #define ZF_ARRAYS 1
 #include "WindowManager/zinc_frame.h"
@@ -810,13 +814,26 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     Rect frame = (*window->strucRgn)->rgnBBox;
 
     if (!ZF_HasFrame(window)) {
-        /* A modal dialog box is a plain box: a one-pixel outline and a two-pixel shadow on the right and bottom. */
-        for (int x = frame.left; x < frame.right; x++) { WM_ChromePixel(x, frame.top, ZINC_OUTLINE); WM_ChromePixel(x, frame.bottom - 1, ZINC_OUTLINE); }
-        for (int y = frame.top; y < frame.bottom; y++) { WM_ChromePixel(frame.left, y, ZINC_OUTLINE); WM_ChromePixel(frame.right - 1, y, ZINC_OUTLINE); }
+        /* A modal dialog box is a plain box: a one-pixel outline and a two-pixel shadow on the right and bottom. With the
+         * Appearance Manager it also has a blank title bar, and the outline and shadow take the accent colour (purple;
+         * Platinum's is red) while the dialog is in front. */
+        Boolean accent = WM_DialogHasTitleBar(window->windowProcID) && window->hilited;
+        uint32_t line = accent ? ZINC_ACCENT_DARK : ZINC_OUTLINE, edge = accent ? ZINC_ACCENT_EDGE : ZINC_EDGE;
+        for (int x = frame.left; x < frame.right; x++) { WM_ChromePixel(x, frame.top, line); WM_ChromePixel(x, frame.bottom - 1, line); }
+        for (int y = frame.top; y < frame.bottom; y++) { WM_ChromePixel(frame.left, y, line); WM_ChromePixel(frame.right - 1, y, line); }
         for (int y = frame.top + 1; y < frame.bottom - 1; y++)
-            for (int dx = 1; dx <= 2; dx++) WM_ChromePixel(frame.right - 1 - dx, y, ZINC_EDGE);
+            for (int dx = 1; dx <= 2; dx++) WM_ChromePixel(frame.right - 1 - dx, y, edge);
         for (int dy = 1; dy <= 2; dy++)
-            for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 1 - dy, ZINC_EDGE);
+            for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 1 - dy, edge);
+        if (WM_DialogHasTitleBar(window->windowProcID)) {
+            int barBottom = frame.top + ZF_TOP - 1;                         /* the bar's separator row, just above the content */
+            for (int y = frame.top + 1; y < barBottom; y++)
+                for (int x = frame.left + 1; x < frame.right - 1; x++) {
+                    uint32_t c = !window->hilited ? ZINC_BODY : (y == frame.top + 1 ? ZINC_ACCENT_LIGHT : ZINC_ACCENT);
+                    WM_ChromePixel(x, y, c);
+                }
+            for (int x = frame.left; x < frame.right; x++) WM_ChromePixel(x, barBottom, accent ? ZINC_ACCENT_DARK : ZINC_OUTLINE);
+        }
         SetPort(savePort);
         return;
     }

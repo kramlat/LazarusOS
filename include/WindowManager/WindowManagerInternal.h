@@ -151,10 +151,16 @@ void Platform_GetWindowTitleBarRect(WindowPtr window, Rect* titleRect);
 void Platform_GetWindowCloseBoxRect(WindowPtr window, Rect* closeRect);
 void Platform_GetWindowZoomBoxRect(WindowPtr window, Rect* zoomRect);
 #include "WindowManager/zinc_frame.h"
+/* With the Appearance Manager loaded (not under Extensions Off) a modal dialog box gets a blank title bar: no title,
+ * no widgets, the Zinc accent colour (purple) where Platinum's is red. */
+extern bool BootKeys_ExtensionsOff(void);
+static inline int WM_DialogHasTitleBar(short procID) {
+    return (procID == dBoxProc || procID == plainDBox || procID == altDBoxProc) && !BootKeys_ExtensionsOff();
+}
 /* A window's frame insets: the zinc frame's, from the art, for windows with a title bar; a modal dialog box is a plain
- * box (1 px outline, a 2 px shadow right and bottom). */
+ * box (1 px outline, a 2 px shadow right and bottom), plus the blank title bar when Appearance is on. */
 static inline void WM_FrameInsets(short procID, short* l, short* t, short* r, short* b) {
-    if (procID == dBoxProc || procID == plainDBox || procID == altDBoxProc) { *l = 1; *t = 1; *r = 2; *b = 1; }
+    if (procID == dBoxProc || procID == plainDBox || procID == altDBoxProc) { *l = 1; *t = WM_DialogHasTitleBar(procID) ? ZF_TOP : 1; *r = 2; *b = 1; }
     else { *l = ZF_LEFT; *t = ZF_TOP; *r = ZF_RIGHT; *b = ZF_BOTTOM; }
 }
 void Platform_GetWindowShadeBoxRect(WindowPtr window, Rect* shadeRect);   /* 12x12, 4 px left of the zoom box */

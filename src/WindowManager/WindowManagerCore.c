@@ -838,6 +838,7 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
     /* Set initial port bounds, clamping to avoid menu bar overlap */
     #define kMenuBarHeight 20
     Rect clampedBounds = *bounds;
+    if (WM_DialogHasTitleBar(procID)) clampedBounds.top -= (ZF_TOP - 1);   /* the title bar grows the structure upward: the content stays where the caller put it */
     if (clampedBounds.top < kMenuBarHeight) {
         SInt16 delta = kMenuBarHeight - clampedBounds.top;
         clampedBounds.top += delta;
