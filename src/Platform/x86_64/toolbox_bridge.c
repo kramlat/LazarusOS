@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -529,6 +529,23 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             SetPort((GrafPtr)tb->port);
             FolderWindow_DrawInfoText(&((GrafPtr)tb->port)->portRect, v, (short)a1, (short)a2, (uint64_t)a3);
             return 0;
+        }
+        case UT_TRACKBOX: {    /* (window, start point packed, part): follow the box until the button comes up; true if released inside it */
+            extern Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode);
+            WindowPtr w = Resolve(tb, a0); Point st;
+            if (!w) return 0;
+            st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
+            return TrackBox(w, st, (short)a2) ? 1 : 0;
+        }
+        case UT_ZOOMWINDOW: {  /* (window, part, front): between the user's size and the standard size */
+            extern void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front);
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            ZoomWindow(w, (short)a1, (Boolean)(a2 & 0xFF)); return 0;
+        }
+        case UT_SHADEWINDOW: { /* (window): collapse to the title bar, or open again */
+            extern void WindowShade_Toggle(WindowPtr window);
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            WindowShade_Toggle(w); return 0;
         }
         case UT_WALLPAPER: {   /* (Rect*): paint the Finder Wallpaper there if one is chosen; 1 when painted, 0 when the caller should paint white */
             extern Boolean Wallpaper_FillRect(const Rect* r);

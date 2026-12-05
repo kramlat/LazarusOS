@@ -257,6 +257,9 @@ extern void SizeWindow(void* w, short width, short height, Boolean update);
 extern void DrawGrowIcon(void* w);
 extern void LZFolderHeader(short vref, short items, short selected, long selBytes);
 extern long LZWallpaper(const Rect* r);
+extern Boolean TrackBox(void* w, Point start, short part);
+extern void ZoomWindow(void* w, short part, Boolean front);
+extern void LZShadeWindow(void* w);
 static FnWin g_fw[FN_WINS];
 #define FN_INFOH 18        /* the info header across the top, as the kernel's folder windows have it */
 #define FN_LEFT  20        /* the shared icon grid: left margin, top margin, pitch */
@@ -308,6 +311,7 @@ static void fn_saveloc(FnItem* it) {                               /* the positi
     PBSetCatInfoSync(&pb);
 }
 static void fn_draw(FnWin* f) {
+    { Rect pr; GetWindowPortBounds(f->w, &pr); if (pr.bottom - pr.top < 20) return; }         /* shaded: a title bar and no content to draw */
     Rect all = { 0, 0, 1000, 1000 };
     if (!LZWallpaper(&all)) EraseRect(&all);                                               /* File > Finder Wallpaper, when one is chosen */
     int nsel = 0; long selb = 0;
@@ -333,6 +337,16 @@ static int fn_hit(FnWin* f, Point lp) {
     }
     return -1;
 }
+static void fn_layout(FnWin* f) {                                  /* after the window's size changed (grow, zoom, shade): the bar and the grid again */
+    Rect pr; GetWindowPortBounds(f->w, &pr);
+    if (f->vbar) { DisposeControl(f->vbar); f->vbar = 0; }
+    if (pr.bottom - pr.top > 40) {                                  /* a shaded window is its title bar alone: no content, no bar */
+        Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right };
+        f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0);
+        fn_setscroll(f, f->scroll);
+    }
+    fn_inval(f);
+}
 static void fn_open(long dir, ConstStr255Param title) {
     static int cascade;
     for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].dir == dir) { SelectWindow(g_fw[i].w); return; }
@@ -343,7 +357,7 @@ static void fn_open(long dir, ConstStr255Param title) {
       Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
       if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
     f->dir = dir; f->vbar = 0; f->scroll = 0;
-    f->w = NewWindow(0, &b, title, 1, 0, (void*)-1, 1, 0);
+    f->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);                  /* 8: zoomDocProc, with the zoom and shade boxes */
     if (!f->w) return;
     fn_load(f); 
     { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
@@ -403,13 +417,10 @@ static int finder_app(void) {
             if (part == 5) {                                                               /* the resize box: the window follows the pointer, then the bar and the grid are laid out again */
                 if (FrontWindow() != f->w) SelectWindow(f->w);
                 Rect lim = { 120, 140, 700, 1000 }; long sz = GrowWindow(f->w, e.where, &lim);
-                if (sz) { SizeWindow(f->w, (short)(sz & 0xFFFF), (short)(sz >> 16), 1);
-                    Rect pr; GetWindowPortBounds(f->w, &pr);
-                    if (f->vbar) DisposeControl(f->vbar);
-                    Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right };
-                    f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0);
-                    fn_setscroll(f, f->scroll); fn_inval(f); }
+                if (sz) { SizeWindow(f->w, (short)(sz & 0xFFFF), (short)(sz >> 16), 1); fn_layout(f); }
             }
+            else if (part == 7 || part == 8) { if (FrontWindow() != f->w) SelectWindow(f->w); if (TrackBox(f->w, e.where, part)) { ZoomWindow(f->w, part, 1); fn_layout(f); } }   /* the zoom box */
+            else if (part == 20) { if (TrackBox(f->w, e.where, part)) { LZShadeWindow(f->w); fn_layout(f); } }                                                  /* the window-shade box */
             else if (part == 6) { if (TrackGoAway(f->w, e.where)) { DisposeWindow(f->w); f->w = 0; } }
             else if (part == 4) { if (FrontWindow() != f->w) SelectWindow(f->w); DragWindow(f->w, e.where, &drag); }       /* a click on the title bar of a window behind brings it forward, then drags it */
             else if (part == 3) {
