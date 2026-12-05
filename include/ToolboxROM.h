@@ -25,6 +25,7 @@
 #include "Gestalt/Gestalt.h"
 #include "TimeManager/TimeManager.h"
 #include "TimeManager/MicrosecondTimer.h"
+#include "SoundManager/SoundBackend.h"
 #include "ExtensionManager/ExtensionManager.h"
 #include "ExtensionManager/CDEFLoader.h"
 #include "ExtensionManager/ControlPanelManager.h"
@@ -165,6 +166,9 @@ typedef struct RomHost {
     X(OSErr,  ExtensionManager_LoadAllExtensions, (void),                    ()) \
     X(SInt16, ExtensionManager_ScanForExtensions, (Boolean rescan),          (rescan)) \
     X(SInt16, ExtensionManager_GetActiveCount,   (void),                     ()) \
+    /* Sound backends, registered by the audio extensions */ \
+    X(void,   SoundBackend_RegisterVirtio,       (void),                     ()) \
+    X(void,   SoundBackend_RegisterSB16,         (void),                     ()) \
     X(OSErr,  CDEFLoader_Initialize,             (void),                     ()) \
     X(SInt16, CDEFLoader_LoadAllCDEFs,           (void),                     ()) \
     X(OSErr,  ControlPanelManager_Initialize,    (void),                     ()) \

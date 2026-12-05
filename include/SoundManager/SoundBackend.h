@@ -9,7 +9,8 @@
 typedef enum SoundBackendType {
     kSoundBackendNone = 0,
     kSoundBackendHDA,
-    kSoundBackendSB16
+    kSoundBackendSB16,
+    kSoundBackendVirtio
 } SoundBackendType;
 
 typedef struct SoundBackendOps {
@@ -28,3 +29,14 @@ typedef struct SoundBackendOps {
 const SoundBackendOps* SoundBackend_GetOps(SoundBackendType type);
 const char* SoundBackend_Name(SoundBackendType type);
 
+
+/* Backends come from extensions: each driver's extension registers its ops when it loads (the Virtio Audio
+ * Extension registers virtio-sound, the Soundblaster 16 Extension registers the SB16). The Sound Manager
+ * tries them in registration order and uses the first that initializes. */
+#define SOUND_BACKEND_MAX 4
+int SoundBackend_Register(const SoundBackendOps* ops);               /* 0 on success */
+int SoundBackend_RegisteredCount(void);
+const SoundBackendOps* SoundBackend_Registered(int index);
+
+void SoundBackend_RegisterVirtio(void);   /* called by the Virtio Audio Extension when it loads */
+void SoundBackend_RegisterSB16(void);     /* called by the Soundblaster 16 Extension when it loads */

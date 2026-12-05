@@ -89,17 +89,17 @@ OSErr SoundManagerInit(void) {
         return -1;
     }
 
-    /* Attempt to initialize configured sound backend */
-    const SoundBackendOps* candidate = SoundBackend_GetOps(DEFAULT_SOUND_BACKEND);
-    if (candidate && candidate->init) {
+    /* The backends the loaded extensions registered, in order; the first that initializes is used */
+    for (int bi = 0; bi < SoundBackend_RegisteredCount() && !g_soundBackendOps; bi++) {
+        const SoundBackendOps* candidate = SoundBackend_Registered(bi);
+        if (!candidate || !candidate->init) continue;
         OSErr initErr = candidate->init();
         if (initErr == noErr) {
             g_soundBackendOps = candidate;
-            g_soundBackendType = DEFAULT_SOUND_BACKEND;
+            g_soundBackendType = candidate->type;
             SND_LOG_INFO("SoundManagerInit: Selected %s backend\n", candidate->name);
         } else {
-            SND_LOG_WARN("SoundManagerInit: Backend %s init failed (err=%d), falling back to speaker\n",
-                         candidate->name, initErr);
+            SND_LOG_WARN("SoundManagerInit: Backend %s init failed (err=%d)\n", candidate->name, initErr);
         }
     }
 

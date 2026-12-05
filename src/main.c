@@ -966,8 +966,11 @@ static void init_system71(void) {
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
               DM_Init();
               { extern int VirtioSnd_Probe(void);
-                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe()) {
-                    ; } } }
+                extern void SoundBackend_RegisterVirtio(void); extern void SoundBackend_RegisterSB16(void);
+                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe())
+                    SoundBackend_RegisterVirtio();                        /* the Virtio Audio Extension: virtio only */
+                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Soundblaster 16 Extension", 0x494E4954u /* INIT */))
+                    SoundBackend_RegisterSB16(); } }              /* the Soundblaster 16 Extension: the SB16, only when its file is there */
             { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
