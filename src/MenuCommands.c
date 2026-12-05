@@ -275,6 +275,13 @@ void Finder_AdjustMenus(void) {
         hasSelection = Desktop_HasSelectedIcon();
     }
 
+    {   /* File > Finder Wallpaper: ticked for the front folder, and nothing to choose without one */
+        extern Boolean Wallpaper_AdjustMenu(void);
+        MenuHandle fileMenu = GetMenuHandle(129);
+        Boolean can = Wallpaper_AdjustMenu();
+        if (fileMenu) { if (can) EnableItem(fileMenu, ItemOf(129, kCmdWallpaper)); else DisableItem(fileMenu, ItemOf(129, kCmdWallpaper)); }
+    }
+
     /* Adjust Edit menu */
     MenuHandle editMenu = GetMenuHandle(kEditMenuID);
     if (editMenu) {

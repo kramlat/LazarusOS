@@ -5,6 +5,7 @@
  * with the kernel's explicit user-access bracket (SMAP). A window is named by a token that only the owner's table resolves.
  */
 #include "FS/vfs.h"
+#include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
 #include "MenuManager/MenuManager.h"
@@ -49,7 +50,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -284,7 +285,9 @@ static long DoGetCatInfo(uint64_t pbAddr) {
     CatEntry e; unsigned char nm[256];
     if (idx > 0) {
         static CatEntry list[64]; int n = 0;
-        if (!VFS_Enumerate(v, dir, list, 64, &n) || idx > n) return kFnfErr;
+        if (!VFS_Enumerate(v, dir, list, 64, &n)) return kFnfErr;
+        { int k = 0; for (int j = 0; j < n; j++) if (!(list[j].flags & kFinderFlagHidden)) list[k++] = list[j]; n = k; }   /* hidden items (the folder's Icon file) are never listed */
+        if (idx > n) return kFnfErr;
         e = list[idx - 1];
     } else if (idx == 0) {
         if (!pb.ioNamePtr || !CopyInPString(nm, (uint64_t)(uintptr_t)pb.ioNamePtr)) return kParamErr;
@@ -299,6 +302,7 @@ static long DoGetCatInfo(uint64_t pbAddr) {
     pb.u.hFileInfo.ioFDirIndex = (SInt16)idx;
     if (e.kind == kNodeDir) {
         static CatEntry kids[64]; int n = 0; VFS_Enumerate(v, (DirID)e.id, kids, 64, &n);
+        { int k = 0; for (int j = 0; j < n; j++) if (!(kids[j].flags & kFinderFlagHidden)) k++; n = k; }
         pb.u.dirInfo.ioFlAttrib = 0x10;
         pb.u.dirInfo.ioDrDirID = (SInt32)e.id; pb.u.dirInfo.ioDrParID = (SInt32)e.parent; pb.u.dirInfo.ioDrNmFls = (UInt16)n;
         pb.u.dirInfo.ioDrCrDat = e.createTime; pb.u.dirInfo.ioDrMdDat = e.modTime;
@@ -370,6 +374,32 @@ static long DoOpenFork(UserToolbox* tb, long vref, long dirID, uint64_t nameAddr
     tb->files[slot] = f;
     short ref = (short)(slot + 1);
     return CopyOut(refOut, &ref, sizeof ref) ? 0 : kParamErr;
+}
+
+/* ---- what the Finder in ring 3 tells the kernel about its windows -------------------------------------------------------- */
+#define UT_FOLDER_SLOTS 16
+extern Boolean WM_IsLiveWindow(WindowPtr w);
+static struct { WindowPtr w; DirID dir; } g_winFolder[UT_FOLDER_SLOTS];
+static struct { WindowPtr w; short cw, ch; } g_winStd[UT_FOLDER_SLOTS];
+
+Boolean UserToolbox_FolderOfWindow(WindowPtr w, VRefNum* vref, DirID* dir) {
+    for (int i = 0; i < UT_FOLDER_SLOTS; i++)
+        if (g_winFolder[i].w == w && WM_IsLiveWindow(w)) { *vref = VFS_GetBootVRef(); *dir = g_winFolder[i].dir; return true; }
+    return false;
+}
+
+/* The standard state of a ring-3 window: the content size its owner reported, plus the window's own chrome, from where it is. */
+extern void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh);
+static Boolean RingStdState(WindowPtr w, const Rect* work, Rect* wanted) {
+    (void)work;
+    for (int i = 0; i < UT_FOLDER_SLOTS; i++) {
+        if (g_winStd[i].w != w) continue;
+        short cw, ch; WM_GetWindowChromeSize(w, &cw, &ch);
+        wanted->right = (short)(wanted->left + g_winStd[i].cw + cw);
+        wanted->bottom = (short)(wanted->top + g_winStd[i].ch + ch);
+        return true;
+    }
+    return false;
 }
 
 /* ---- the calls --------------------------------------------------------------------------------------------------------- */
@@ -473,7 +503,9 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             WindowPtr w = Resolve(tb, a0); Rect b; Point st;
             if (!w || !CopyIn(&b, (uint64_t)a2, sizeof b)) return 0;
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
-            return (long)GrowWindow(w, st, &b);
+            long kr = (long)GrowWindow(w, st, &b);                 /* the kernel packs width << 16 | height; the Toolbox (and ring 3) height << 16 | width */
+            if (!kr) return 0;
+            return (long)((((kr) & 0xFFFF) << 16) | ((kr >> 16) & 0xFFFF));
         }
         case UT_DRAWGROWICON: { WindowPtr w = Resolve(tb, a0); if (!w) return -1; DrawGrowIcon(w); return 0; }
         case UT_HIDEWINDOW:   { WindowPtr w = Resolve(tb, a0); if (!w) return -1; HideWindow(w); return 0; }
@@ -547,11 +579,27 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             WindowShade_Toggle(w); return 0;
         }
-        case UT_WALLPAPER: {   /* (Rect*): paint the Finder Wallpaper there if one is chosen; 1 when painted, 0 when the caller should paint white */
-            extern Boolean Wallpaper_FillRect(const Rect* r);
+        case UT_WALLPAPER: {   /* (Rect*, dirID): paint that folder's Finder Wallpaper there if it has one; 1 when painted, 0 when the caller should paint white */
+            extern Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir);
             Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return 0;
             SetPort((GrafPtr)tb->port);
-            return Wallpaper_FillRect(&r) ? 1 : 0;
+            return Wallpaper_FillRect(&r, VFS_GetBootVRef(), (DirID)a1) ? 1 : 0;
+        }
+        case UT_WINFOLDER: {   /* (window, dirID): which folder this window shows, so the File menu can act on it */
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            int slot = -1;
+            for (int i = 0; i < UT_FOLDER_SLOTS; i++) { if (g_winFolder[i].w == w) { slot = i; break; } if (slot < 0 && (!g_winFolder[i].w || !WM_IsLiveWindow(g_winFolder[i].w))) slot = i; }
+            if (slot < 0) return -1;
+            g_winFolder[slot].w = w; g_winFolder[slot].dir = (DirID)a1; return 0;
+        }
+        case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
+            extern void WM_SetWindowStdStateProc(WindowPtr window, Boolean (*proc)(WindowPtr, const Rect*, Rect*));
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            int slot = -1;
+            for (int i = 0; i < UT_FOLDER_SLOTS; i++) { if (g_winStd[i].w == w) { slot = i; break; } if (slot < 0 && (!g_winStd[i].w || !WM_IsLiveWindow(g_winStd[i].w))) slot = i; }
+            if (slot < 0) return -1;
+            g_winStd[slot].w = w; g_winStd[slot].cw = (short)a1; g_winStd[slot].ch = (short)a2;
+            WM_SetWindowStdStateProc(w, RingStdState); return 0;
         }
         case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }
         case UT_GETMOUSE: { Point p; extern void GetMouseLocal(Point*); if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }

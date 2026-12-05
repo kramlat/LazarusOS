@@ -186,10 +186,11 @@ Boolean Platform_InitializePort(GrafPtr port) {
 /* Get screen bounds */
 void Platform_GetScreenBounds(Rect* bounds) {
     if (bounds) {
-        /* System 7.1 uses 640x480 screen resolution
-         * The framebuffer may be larger (e.g., 800x600) but we need to
-         * report the logical screen size for window positioning */
-        SetRect(bounds, 0, 0, 640, 480);
+        /* The screen is the framebuffer. The old fixed 640x480 "logical" size made MoveWindow pull any window dragged past
+         * x=590 back to 590 after a live drag had drawn it further right, leaving a stale copy of it on the desktop. */
+        extern uint32_t fb_width, fb_height;
+        if (fb_width > 0 && fb_height > 0) SetRect(bounds, 0, 0, (short)fb_width, (short)fb_height);
+        else SetRect(bounds, 0, 0, 640, 480);
     }
 }
 

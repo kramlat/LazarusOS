@@ -256,7 +256,9 @@ extern long GrowWindow(void* w, Point start, const Rect* limits);
 extern void SizeWindow(void* w, short width, short height, Boolean update);
 extern void DrawGrowIcon(void* w);
 extern void LZFolderHeader(short vref, short items, short selected, long selBytes);
-extern long LZWallpaper(const Rect* r);
+extern long LZWallpaper(const Rect* r, long dir);
+extern long LZWindowFolder(void* w, long dir);
+extern long LZSetStdSize(void* w, short cw, short ch);
 extern Boolean TrackBox(void* w, Point start, short part);
 extern void ZoomWindow(void* w, short part, Boolean front);
 extern void LZShadeWindow(void* w);
@@ -313,7 +315,7 @@ static void fn_saveloc(FnItem* it) {                               /* the positi
 static void fn_draw(FnWin* f) {
     { Rect pr; GetWindowPortBounds(f->w, &pr); if (pr.bottom - pr.top < 20) return; }         /* shaded: a title bar and no content to draw */
     Rect all = { 0, 0, 1000, 1000 };
-    if (!LZWallpaper(&all)) EraseRect(&all);                                               /* File > Finder Wallpaper, when one is chosen */
+    if (!LZWallpaper(&all, f->dir)) EraseRect(&all);                                       /* File > Finder Wallpaper, when this folder has one */
     int nsel = 0; long selb = 0;
     for (int i = 0; i < f->n; i++) {
         short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);
@@ -337,6 +339,26 @@ static int fn_hit(FnWin* f, Point lp) {
     }
     return -1;
 }
+static void fn_std(FnWin* f) {                                     /* what the zoom box goes to: the window that shows every icon, as the Finder's does */
+    int placed = f->n > 0; short cw, ch;
+    for (int i = 0; i < f->n; i++) if (!f->it[i].h && !f->it[i].v) placed = 0;
+    if (placed) {                                                   /* icons the user has put somewhere: the box around them */
+        int mh = 0, mv = 0; for (int i = 0; i < f->n; i++) { if (f->it[i].h > mh) mh = f->it[i].h; if (f->it[i].v > mv) mv = f->it[i].v; }
+        cw = (short)(mh + 48 + 10 + FN_BARW); ch = (short)(mv + 64 + 15);
+    } else {                                                        /* a grid: the column count that makes the window closest to 4:3 */
+        int items = f->n < 1 ? 1 : f->n, best = 1, bs = -1;
+        for (int cols = 1; cols <= 12; cols++) {
+            int rows = (items + cols - 1) / cols, w = FN_LEFT + cols * FN_PITCHH + 10 + FN_BARW, h = FN_TOP + rows * FN_PITCHV + 15;
+            int sc = 3 * w - 4 * h; if (sc < 0) sc = -sc;
+            if (bs < 0 || sc < bs) { bs = sc; best = cols; }
+            if (cols >= items) break;
+        }
+        int rows = (items + best - 1) / best;
+        cw = (short)(FN_LEFT + best * FN_PITCHH + 10 + FN_BARW); ch = (short)(FN_TOP + rows * FN_PITCHV + 15);
+    }
+    if (cw < 150) cw = 150; if (ch < 100) ch = 100;
+    LZSetStdSize(f->w, cw, ch);
+}
 static void fn_layout(FnWin* f) {                                  /* after the window's size changed (grow, zoom, shade): the bar and the grid again */
     Rect pr; GetWindowPortBounds(f->w, &pr);
     if (f->vbar) { DisposeControl(f->vbar); f->vbar = 0; }
@@ -345,6 +367,7 @@ static void fn_layout(FnWin* f) {                                  /* after the 
         f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0);
         fn_setscroll(f, f->scroll);
     }
+    fn_std(f);
     fn_inval(f);
 }
 static void fn_open(long dir, ConstStr255Param title) {
@@ -359,7 +382,8 @@ static void fn_open(long dir, ConstStr255Param title) {
     f->dir = dir; f->vbar = 0; f->scroll = 0;
     f->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);                  /* 8: zoomDocProc, with the zoom and shade boxes */
     if (!f->w) return;
-    fn_load(f); 
+    LZWindowFolder(f->w, dir);
+    fn_load(f); fn_std(f);
     { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
       Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); }
     f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);        /* a new window asks for its first update itself */
@@ -405,7 +429,7 @@ static int finder_app(void) {
             if (dh > 3 || dh < -3 || dv > 3 || dv < -3) {
                 short nh = (short)(dragH + dh), nv = (short)(dragV + dv);
                 if (nh < 32) nh = 32; if (nv < 0) nv = 0;
-                dragWin->it[dragItem].h = nh; dragWin->it[dragItem].v = nv; fn_saveloc(&dragWin->it[dragItem]); fn_inval(dragWin);
+                dragWin->it[dragItem].h = nh; dragWin->it[dragItem].v = nv; fn_saveloc(&dragWin->it[dragItem]); fn_std(dragWin); fn_inval(dragWin);
             }
             dragWin = 0; continue;
         }

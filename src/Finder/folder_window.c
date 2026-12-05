@@ -2378,14 +2378,15 @@ void FolderWindow_DrawInfoText(const Rect* pr, VRefNum vref, short itemCount, sh
         extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
         short baseline = (short)(top + 12);
         short lenL = (short)strlen(textL), lenM = (short)strlen(textM), lenR = (short)strlen(textR);
+        /* In a narrow window the texts would run into each other: the middle one gives way first, then the right one. */
+        short endL = (short)(left + 8 + TextWidth(textL, 0, lenL)), widM = TextWidth(textM, 0, lenM), widR = lenR ? TextWidth(textR, 0, lenR) : 0;
+        short startM = (short)((left + right - widM) / 2), startR = (short)(right - 8 - widR);
+        Boolean showR = lenR && startR > endL + 8;
+        Boolean showM = startM > endL + 8 && (!showR || (short)(startM + widM) < startR - 8);
         MoveTo((short)(left + 8), baseline);
         DrawText(textL, 0, lenL);
-        MoveTo((short)((left + right - TextWidth(textM, 0, lenM)) / 2), baseline);
-        DrawText(textM, 0, lenM);
-        if (lenR) {
-            MoveTo((short)(right - 8 - TextWidth(textR, 0, lenR)), baseline);
-            DrawText(textR, 0, lenR);
-        }
+        if (showM) { MoveTo(startM, baseline); DrawText(textM, 0, lenM); }
+        if (showR) { MoveTo(startR, baseline); DrawText(textR, 0, lenR); }
 }
 
 void FolderWindow_Draw(WindowPtr w) {
@@ -2427,9 +2428,9 @@ void FolderWindow_Draw(WindowPtr w) {
 
     /* Fill with white background - pattern is 1-bit bitmap where 0=white, 1=black */
     {
-        extern Boolean Wallpaper_FillRect(const Rect* r);
+        extern Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir);
         Boolean listView = state && state->items && state->viewMode >= kViewByName;
-        if (listView || !Wallpaper_FillRect(&w->port.portRect)) {          /* File > Finder Wallpaper skins icon-view windows only */
+        if (listView || !(state && !isTrash && FW_IsRealDir(w, state) && Wallpaper_FillRect(&w->port.portRect, state->vref, state->currentDir))) {   /* File > Finder Wallpaper: this folder's, in icon view only */
             Pattern whitePat;
             for (int i = 0; i < 8; i++) whitePat.pat[i] = 0x00; /* solid white */
             FillRect(&w->port.portRect, &whitePat);

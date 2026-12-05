@@ -191,6 +191,7 @@ C_SOURCES_FINDER = \
     src/Finder/finder_menus.c \
     src/Finder/force_quit.c \
     src/Finder/wallpaper_menu.c \
+    src/Finder/folder_icon_file.c \
     src/Finder/app_list.c \
     src/Finder/launch_anim.c \
     src/Finder/AboutThisMac.c \

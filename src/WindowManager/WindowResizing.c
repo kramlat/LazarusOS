@@ -812,6 +812,10 @@ void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front) {
                (short)((target.bottom - target.top) - chromeH), true);
     Local_ReflowAfterResize(theWindow);
 
+    /* The frame we ended up with is the standard state, whatever rounding the move and size made of the one we asked for:
+     * the next click recognises the window as zoomed by comparing against it. */
+    if (stateData->isZoomed) Platform_GetWindowFrameRect(theWindow, &stateData->stdState);
+
     if (front) {
         SelectWindow(theWindow);
     }
