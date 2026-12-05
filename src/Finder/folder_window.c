@@ -2433,6 +2433,7 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.isTrashFull = false;
                 fk.hasCustomIcon = false;
                 fk.path = NULL;
+                fk.vref = (int16_t)VFS_GetBootVRef(); fk.fileID = (state->items[i].fileID > 0) ? (uint32_t)state->items[i].fileID : 0;
 
                 resolved = Icon_ResolveForNode(&fk, &iconHandle);
             }

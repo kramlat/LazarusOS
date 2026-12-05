@@ -210,3 +210,4 @@ bool IconRes_LoadCustomIconForPath(const char* path, IconFamily* out) {
     /* HFS+ extended attributes not supported yet */
     return false;
 }
+

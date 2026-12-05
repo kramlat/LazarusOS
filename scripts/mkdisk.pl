@@ -30,7 +30,16 @@ for my $x (grep { /^x:/ } @forks) {
     run("perl scripts/mkrsrc.pl '$t/vol/System Folder/Extensions/$nm.rsrc' -r 'cfrg:0:$nm:$cfrg' >/dev/null");
     push @typeArgs, "-t 'System Folder/Extensions/$nm=shlb/appr'";
 }
-@forks = grep { !/^x:/ } @forks;
+# Extensions that are not fragments: "i:NAME:TYPE/CREATOR:RSRC" puts a file with an empty data fork and the given resource
+# fork (its BNDL/FREF and icons, see mkbundle.pl) in System Folder:Extensions - an INIT, say.
+for my $x (grep { /^i:/ } @forks) {
+    my (undef, $nm, $tc, $rsrc) = split /:/, $x, 4;
+    make_path("$t/vol/System Folder/Extensions");
+    open my $e, '>', "$t/vol/System Folder/Extensions/$nm" or die; close $e;
+    copy($rsrc, "$t/vol/System Folder/Extensions/$nm.rsrc") or die "$rsrc: $!";
+    push @typeArgs, "-t 'System Folder/Extensions/$nm=$tc'";
+}
+@forks = grep { !/^[xi]:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).

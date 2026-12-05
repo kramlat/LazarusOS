@@ -5,6 +5,7 @@
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_resources.h"
 #include "Finder/Icon/icon_system.h"
+#include "Finder/desktop_db.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -218,11 +219,6 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (fk->type == 'INIT' && fk->creator == 'QEMU') {
-        out->fam = IconSys_InitQemu();
-        out->selected = false;
-        return true;
-    }
     if (fk->type == 'INIT' && (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS')) {   /* an extension with no icon of its own: the puzzle piece */
         out->fam = IconSys_Init();
         out->selected = false;
@@ -247,6 +243,14 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->fam = IconSys_SystemFile();
         out->selected = false;
         return true;
+    }
+
+    /* 2b) The Desktop Database: the icon the creator's own bundle gave this file type. A file it has not seen is registered. */
+    if (!fk->isFolder && DT_CanCarryBundle(fk->type)) {
+        const IconFamily* dtFam = NULL;
+        if (!DT_Lookup(fk->creator, fk->type, &dtFam) && fk->fileID && DT_Register(fk->vref, fk->fileID, fk->type, fk->creator))
+            DT_Lookup(fk->creator, fk->type, &dtFam);
+        if (dtFam) { out->fam = dtFam; out->selected = false; return true; }
     }
 
     /* 3) Bundles: BNDL/FREF by creator/type. Only files reach this now. */

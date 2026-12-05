@@ -322,6 +322,7 @@ C_SOURCES_ICONS = \
     src/Finder/Icon/icon_system.c \
     src/Finder/Icon/icon_resources.c \
     src/Finder/Icon/icon_resolver.c \
+    src/Finder/desktop_db.c \
     src/Finder/Icon/icon_draw.c \
     src/Finder/Icon/icon_label.c \
     src/trash_icons.c \
@@ -1322,11 +1323,16 @@ $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpi
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mkpict.pl $< $@ 128
 
-$(DISK_IMG): efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/about_logo.pict $(BUILD_DIR)/lib/AppearanceLib.pef scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+# The Virtio Video Extension INIT: its icon comes from its own resource fork (BNDL + FREF + icon family)
+$(BUILD_DIR)/virtio_video.rsrc: resources/icons/init_qemu.png scripts/mkbundle.pl scripts/mkrsrc.pl
+	@mkdir -p $(BUILD_DIR)
+	@perl scripts/mkbundle.pl $@ QEMU INIT resources/icons/init_qemu.png "Virtio Video Extension" >/dev/null
+
+$(DISK_IMG): $(BUILD_DIR)/virtio_video.rsrc efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/about_logo.pict $(BUILD_DIR)/lib/AppearanceLib.pef scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
 	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "i:Virtio Video Extension:INIT/QEMU:$(BUILD_DIR)/virtio_video.rsrc" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

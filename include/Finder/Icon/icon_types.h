@@ -50,6 +50,8 @@ typedef struct {
     bool     isTrashFull;
     bool     hasCustomIcon;
     const char* path;   /* for custom icon lookup */
+    int16_t  vref;      /* with fileID: the file itself, whose own resource fork may carry a BNDL (0 = not known) */
+    uint32_t fileID;
 } FileKind;
 
 /* Resolved icon handle */

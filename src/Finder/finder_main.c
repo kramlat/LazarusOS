@@ -198,6 +198,16 @@ OSErr InitializeFinder(void)
     serial_puts("Finder: InitializeDesktopDB returned\n");
     if (err != noErr) return err;
 
+    /* The Desktop Database (creator/type -> icons, from files' own BNDL/FREF) is built as the Finder starts. Holding Alt+Windows
+     * is the classic "rebuild the desktop file" key: it asks for the rebuild by name (the database is in memory for now, so it
+     * is rebuilt either way; once Desktop DB / Desktop DF are files this is where the held key forces a purge). */
+    {
+        extern bool BootKeys_RebuildDesktopHeld(void);
+        extern void DT_Rebuild(int16_t vref);
+        if (BootKeys_RebuildDesktopHeld()) serial_puts("Finder: Alt+Win held - rebuilding the desktop file\n");
+        DT_Rebuild(0);
+    }
+
     /* Set up volume mount callback */
     extern void VFS_SetMountCallback(void (*callback)(VRefNum, const char*));
     extern void OnVolumeMount(VRefNum vref, const char* volName);

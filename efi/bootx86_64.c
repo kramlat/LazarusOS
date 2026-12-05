@@ -299,12 +299,12 @@ static uint8_t g_unused;
 static HPVol g_vol;
 static uint8_t g_bounce[256 * 1024] __attribute__((aligned(4096)));
 
-/* The 'shlb' files of System Folder:Extensions, collected for the kernel (see 1c in efi_main). */
+/* The 'shlb' and 'INIT' files of System Folder:Extensions, collected for the kernel (see 1c in efi_main). */
 static BootExtension g_ext[BOOT_EXT_MAX]; static uint32_t g_ext_count;
 static size_t cstrlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
 static bool ext_cb(void *u, const HPEntry *e) {
     (void)u;
-    if (e->isFolder || e->type != 0x73686C62u /* 'shlb' */ || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
+    if (e->isFolder || (e->type != 0x73686C62u /* 'shlb' */ && e->type != 0x494E4954u /* 'INIT' */) || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
     BootExtension *x = &g_ext[g_ext_count];
     memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
     x->type = e->type; x->creator = e->creator;
