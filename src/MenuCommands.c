@@ -90,13 +90,11 @@ static void perform_power_off_try(void) {
 #endif
 }
 
-/* The classic "safe to switch off" box over the grey desktop, with a generic power-symbol icon. */
+/* The classic "safe to switch off" box on a black screen, with a generic power-symbol icon. */
 static void show_safe_to_switch_off(void) {
     extern void hal_framebuffer_present(void);
     extern QDGlobals qd;
-    Pattern grayPat;
-    for (int i = 0; i < 8; i++) grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
-    FillRect(&qd.screenBits.bounds, &grayPat);
+    FillRect(&qd.screenBits.bounds, &qd.black);
 
     short cx = qd.screenBits.bounds.right / 2, cy = qd.screenBits.bounds.bottom / 2;
     Rect box; SetRect(&box, cx - 230, cy - 45, cx + 230, cy + 45);
