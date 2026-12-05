@@ -200,4 +200,11 @@ static void present_monitor2(void) {
         uint32_t* dst = g_d[1].fb + (uint64_t)y * w;
         for (uint32_t x = 0; x < w; x++) dst[x] = src[x] | 0xFF000000u;
     }
+    /* The menu-bar band: the main screen's empty menu bar, one pixel per row from its blank middle, repeated across. */
+    for (uint32_t y = 0; y < 20 && y < h; y++) {
+        const uint32_t* row = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
+        uint32_t px = row[fb_width * 5 / 8] | 0xFF000000u;
+        uint32_t* dst = g_d[1].fb + (uint64_t)y * w;
+        for (uint32_t x = 0; x < w; x++) dst[x] = px;
+    }
 }
