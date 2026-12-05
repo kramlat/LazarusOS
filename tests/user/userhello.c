@@ -105,6 +105,8 @@ extern void DrawControls(void* w);
 extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
 extern void GetMouse(Point* p);
+extern void SetPort(void* w);
+extern void GlobalToLocal(Point* p);
 static long g_button;
 
 static void draw_window(void* w) {
@@ -137,9 +139,11 @@ static int window_app(void) {
             else if (part == 4 /* inDrag */) DragWindow(w, e.where, &drag);
             else if (part == 3 /* inContent */) {
                 SelectWindow(w);
-                Point lp; GetMouse(&lp);   /* (global; the window sits at 80,80: content is offset) */
-                long c = 0; lp.h -= 80; lp.v -= 80;
-                if (FindControl(lp, w, &c) && c == g_button && TrackControl(c, lp, 0)) break;
+                Point lp = e.where; SetPort(w); GlobalToLocal(&lp);
+                long c = 0;
+                short fp = FindControl(lp, w, &c);
+                short tp = (fp && c == g_button) ? TrackControl(c, lp, 0) : -1;
+                if (tp > 0) break;
             }
         }
     }

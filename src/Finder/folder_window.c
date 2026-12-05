@@ -201,6 +201,13 @@ static Boolean FW_IsSystemFolder(const FolderItem* item) {
     return item->isFolder && item->parentID == 2 && strcmp(item->name, "System Folder") == 0;
 }
 
+/* The blessed System Folder's ID (0 if there is none): the special folders - Extensions, Control Panels, Fonts, Apple Menu
+ * Items - only look special inside it; elsewhere a folder of that name is an ordinary folder. */
+static uint32_t FW_BlessedSystemFolderID(void) {
+    CatEntry e;
+    return VFS_Lookup(VFS_GetBootVRef(), 2, "System Folder", &e) ? (uint32_t)e.id : 0;
+}
+
 /* Helper: Find folder window state slot */
 /* ============================================================================
  * Icon grid
@@ -2405,6 +2412,7 @@ void FolderWindow_Draw(WindowPtr w) {
     else if (state && state->items) {
         bool iconSystemReady = FolderWindow_EnsureIconSystemInitialized();
 
+        const uint32_t blessedID = FW_BlessedSystemFolderID();
         for (short i = 0; i < state->itemCount; i++) {
             Boolean selected = state->items[i].selected;
             IconHandle iconHandle = {0};
@@ -2416,10 +2424,10 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.creator = state->items[i].creator;
                 fk.isFolder = state->items[i].isFolder;
                 fk.isSystemFolder = FW_IsSystemFolder(&state->items[i]);
-                fk.isAppleMenuFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Apple Menu Items") == 0;
-                fk.isControlPanelsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Control Panels") == 0;
-                fk.isExtensionsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Extensions") == 0;
-                fk.isFontsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Fonts") == 0;
+                fk.isAppleMenuFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Apple Menu Items") == 0;
+                fk.isControlPanelsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Control Panels") == 0;
+                fk.isExtensionsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Extensions") == 0;
+                fk.isFontsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Fonts") == 0;
                 fk.isVolume = false;
                 fk.isTrash = false;
                 fk.isTrashFull = false;

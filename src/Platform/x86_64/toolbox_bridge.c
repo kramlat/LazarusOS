@@ -10,6 +10,8 @@
 #include "MenuManager/MenuManager.h"
 #include "ControlManager/ControlManager.h"
 #include "EventManager/EventManager.h"
+#include "WindowManager/WindowManager.h"
+#include "FontManager/FontManager.h"
 #include <string.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
@@ -42,7 +44,10 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "EnableItem", "DisableItem", "CheckItem", "SetItemMark", "CountMItems", "SetMenuItemText", "GetMenuItemText",
     "GetMouse", "Button", "StillDown", "InitCursor", "HideCursor", "ShowCursor", "SetCursor",
     "NewControl", "DisposeControl", "DrawControls", "ShowControl", "HideControl", "HiliteControl",
-    "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl"
+    "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
+    "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
+    "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -93,6 +98,16 @@ static Boolean Take(UserToolbox* tb, unsigned mask, EventRecord* out) {
         }
     }
     return false;
+}
+
+static Boolean Peek(UserToolbox* tb, unsigned mask, EventRecord* out) {
+    for (int i = tb->head; i != tb->tail; i = (i + 1) % UT_QUEUE)
+        if (mask & (1u << tb->q[i].what)) { *out = tb->q[i]; return true; }
+    return false;
+}
+static void Flush(UserToolbox* tb, unsigned mask) {
+    int h = tb->head, t = tb->tail; tb->tail = tb->head;          /* keep what is not flushed, in order */
+    for (int i = h; i != t; i = (i + 1) % UT_QUEUE) if (!(mask & (1u << tb->q[i].what))) Post(tb, &tb->q[i]);
 }
 
 static UserToolbox* OwnerOf(WindowPtr w, long* tokenOut) {
@@ -353,7 +368,42 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
             return TrackGoAway(w, st);
         }
-        case UT_GETMOUSE: { Point p; GetMouse(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
+        case UT_FRONTWINDOW: { WindowPtr w = FrontWindow(); long t = w ? TokenOf(tb, w) : 0; return t; }       /* only its own windows are named */
+        case UT_INVALRECT: case UT_VALIDRECT: {
+            Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
+            SetPort((GrafPtr)tb->port); if (nr == UT_INVALRECT) InvalRect(&r); else ValidRect(&r);
+            return 0;
+        }
+        case UT_GETKEYS: { KeyMap k; GetKeys(k); return CopyOut((uint64_t)a0, k, sizeof k) ? 0 : -1; }
+        case UT_GLOBALTOLOCAL: case UT_LOCALTOGLOBAL: {
+            Point p; if (!tb->port || !CopyIn(&p, (uint64_t)a0, sizeof p)) return -1;
+            SetPort((GrafPtr)tb->port); if (nr == UT_GLOBALTOLOCAL) GlobalToLocal(&p); else LocalToGlobal(&p);
+            return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1;
+        }
+        case UT_SETWTITLE:  { WindowPtr w = Resolve(tb, a0); unsigned char t[256]; if (!w || !CopyInPString(t, (uint64_t)a1)) return -1; SetWTitle(w, t); return 0; }
+        case UT_MOVEWINDOW: { WindowPtr w = Resolve(tb, a0); if (!w) return -1; MoveWindow(w, (short)a1, (short)a2, (Boolean)(a3 & 0xFF)); return 0; }
+        case UT_SIZEWINDOW: { WindowPtr w = Resolve(tb, a0); if (!w) return -1; SizeWindow(w, (short)a1, (short)a2, (Boolean)(a3 & 0xFF)); return 0; }
+        case UT_GROWWINDOW: {                                  /* (window, start point, bounds*) -> new size, height << 16 | width, or 0 */
+            WindowPtr w = Resolve(tb, a0); Rect b; Point st;
+            if (!w || !CopyIn(&b, (uint64_t)a2, sizeof b)) return 0;
+            st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
+            return (long)GrowWindow(w, st, &b);
+        }
+        case UT_DRAWGROWICON: { WindowPtr w = Resolve(tb, a0); if (!w) return -1; DrawGrowIcon(w); return 0; }
+        case UT_HIDEWINDOW:   { WindowPtr w = Resolve(tb, a0); if (!w) return -1; HideWindow(w); return 0; }
+        case UT_EVENTAVAIL: {
+            EventRecord e; Boolean got = Peek(tb, (unsigned)a0, &e);
+            if (!got) memset(&e, 0, sizeof e);
+            return CopyOut((uint64_t)a1, &e, sizeof e) ? got : -1;
+        }
+        case UT_FLUSHEVENTS: Flush(tb, (unsigned)a0 & ~(unsigned)a1); return 0;      /* (whichMask, stopMask): the stop mask is not honoured beyond what is queued */
+        case UT_TEXTFONT:  if (!tb->port) return -1; SetPort((GrafPtr)tb->port); TextFont((short)a0); return 0;
+        case UT_TEXTSIZE:  if (!tb->port) return -1; SetPort((GrafPtr)tb->port); TextSize((short)a0); return 0;
+        case UT_TEXTFACE:  if (!tb->port) return -1; SetPort((GrafPtr)tb->port); TextFace((short)a0); return 0;
+        case UT_PENSIZE:   if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenSize((short)a0, (short)a1); return 0;
+        case UT_PENNORMAL: if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenNormal(); return 0;
+        case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }
+        case UT_GETMOUSE: { Point p; extern void GetMouseLocal(Point*); if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
         case UT_BUTTON:    return Button();
         case UT_STILLDOWN: return StillDown();
         case UT_INITCURSOR: InitCursor(); return 0;
@@ -387,6 +437,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             ControlHandle c = CtlOf(tb, a0); Point pt;
             if (!c || a2) return 0;
             pt.v = (short)(a1 & 0xFFFF); pt.h = (short)((a1 >> 16) & 0xFFFF);
+            if (!Button()) { SetPort((GrafPtr)tb->ctlWin[a0 - UT_CTL_BASE]); return TestControl(c, pt); }   /* the button went up before the process asked: the click is over, report what it hit */
             return TrackControl(c, pt, NULL);
         }
         case UT_FINDCONTROL: {                                 /* (point, window, ControlHandle* out) -> part */

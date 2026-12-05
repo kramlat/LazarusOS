@@ -424,6 +424,15 @@ Boolean Button(void)
     static int callCount = 0;
     callCount++;
 
+    /* A ring-3 process inside a Toolbox call holds the CPU, so the kernel's own loop never gets to read the mouse:
+     * read it here instead, or a loop waiting for the button to come up would wait forever. */
+    {
+        extern int UserMode_InToolbox(void);
+        extern void ProcessModernInput(void);
+        static int polling = 0;
+        if (!polling && UserMode_InToolbox()) { polling = 1; ProcessModernInput(); polling = 0; }
+    }
+
     Boolean result = (gCurrentButtons & 1) != 0;
 
     /* Disabled Button() debug output to reduce serial log noise */

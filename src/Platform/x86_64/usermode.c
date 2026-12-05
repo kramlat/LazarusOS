@@ -347,6 +347,7 @@ UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_
 int  UserMode_RangeOK(uint64_t va, uint64_t len) { return user_range_ok(va, len); }
 void UserMode_UserAccess(int on) { if (g_smap) { if (on) __asm__ volatile("stac" ::: "memory"); else __asm__ volatile("clac" ::: "memory"); } }
 void UserMode_YieldProcess(void) { extern void Sched_YieldProcess(void); Sched_YieldProcess(); }
+int UserMode_InToolbox(void) { return g_curp && g_curp->inToolbox; }
 void UserMode_SetInToolbox(int on) { g_curp->inToolbox = on; }
 uint64_t UserMode_CurrentUserRsp(const long* frame) { return (uint64_t)frame[9]; }
 

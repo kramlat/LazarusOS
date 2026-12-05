@@ -107,12 +107,19 @@ SInt16 TrackControl(ControlHandle theControl, Point thePoint,
 
     /* Track until mouse up - with safety timeout */
     int trackLoopCount = 0;
-    const int MAX_TRACK_ITERATIONS = 5000;  /* Safety limit (~5 seconds at 1ms per iteration) */
+    const UInt32 MAX_TRACK_TICKS = 300;     /* Safety limit: 5 seconds of real time (the loop spins far faster than 1 ms a pass) */
+    const UInt32 trackStartTicks = TickCount();
     extern void serial_puts(const char* str);
 
-    while (StillDown() && trackLoopCount < MAX_TRACK_ITERATIONS) {
+    while (StillDown() && (TickCount() - trackStartTicks) < MAX_TRACK_TICKS) {
         trackLoopCount++;
-        GetMouse(&currentPt);
+        {   /* the control tests points in its window's coordinates; GetMouse is global */
+            extern void GetMouseLocal(Point* mouseLoc);
+            GrafPtr savePort; GetPort(&savePort);
+            if ((*theControl)->contrlOwner) SetPort((GrafPtr)(*theControl)->contrlOwner);
+            GetMouseLocal(&currentPt);
+            SetPort(savePort);
+        }
         currentPart = TestControl(theControl, currentPt);
 
         /* Update highlighting */
@@ -142,7 +149,7 @@ SInt16 TrackControl(ControlHandle theControl, Point thePoint,
     }
 
     /* Log if we hit the timeout */
-    if (trackLoopCount >= MAX_TRACK_ITERATIONS) {
+    if ((TickCount() - trackStartTicks) >= MAX_TRACK_TICKS) {
         serial_puts("[CTRL-TRACK] WARNING: TrackControl timeout - exceeded max iterations\n");
     }
 
