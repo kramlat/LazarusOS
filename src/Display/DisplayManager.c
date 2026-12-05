@@ -70,8 +70,9 @@ static void mirror_copy(int i) {
 static void update_extent(void); static int g_ticked;
 extern uint32_t g_surface_pitch; static int g_surface;
 int DM_GetMirror(void) { return g_mirror; }
+static void pull_windows_to_main(void);
 void DM_SetMirror(int on) {
-    g_mirror = on ? 1 : 0; PRAM_SetByte(kPramMirror, (uint8_t)g_mirror);
+    g_mirror = on ? 1 : 0; if (on) pull_windows_to_main(); PRAM_SetByte(kPramMirror, (uint8_t)g_mirror);
     for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else if (!g_surface) paint_virtio(i); VirtioGpu_Present(); }
     update_extent();
 }
@@ -206,5 +207,20 @@ static void present_monitor2(void) {
         uint32_t px = row[fb_width * 5 / 8] | 0xFF000000u;
         uint32_t* dst = g_d[1].fb + (uint64_t)y * w;
         for (uint32_t x = 0; x < w; x++) dst[x] = px;
+    }
+}
+
+/* Mirroring leaves only the main screen: bring any window that is (partly) on the extra monitor back onto it. */
+#include "WindowManager/WindowManager.h"
+extern WindowPtr FrontWindow(void);
+static void pull_windows_to_main(void) {
+    if (!g_ticked) return;
+    for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)w->nextWindow) {
+        if (!w->strucRgn || !*w->strucRgn || !w->contRgn || !*w->contRgn) continue;
+        Rect f = (*w->strucRgn)->rgnBBox, c = (*w->contRgn)->rgnBBox;
+        int fw = f.right - f.left, fh = f.bottom - f.top, dh = 0, dv = 0;
+        if (f.right > (int)fb_width) { int nl = (int)fb_width - fw; if (nl < 0) nl = 0; dh = nl - f.left; }
+        if (f.bottom > (int)fb_height) { int nt = (int)fb_height - fh; if (nt < 22) nt = 22; dv = nt - f.top; }
+        if (dh || dv) MoveWindow(w, (short)(c.left + dh), (short)(c.top + dv), 0);
     }
 }
