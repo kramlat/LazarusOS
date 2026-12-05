@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -514,8 +514,20 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             IconHandle ih; memset(&ih, 0, sizeof ih);
             if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = folder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
             ih.selected = (a5 & 1) != 0;
+            ih.italicLabel = (a5 & 2) != 0;                         /* an alias's name is in italics */
+            ih.label = (uint8_t)((a5 >> 8) & 7);                    /* the label tints the icon */
             SetPort((GrafPtr)tb->port);
+            Icon_SetOpenLook((a5 & 4) != 0);                        /* an open folder is a silhouette of grey checks */
             Icon_DrawWithLabel(&ih, c, (int)a3, (int)a4, ih.selected);
+            Icon_SetOpenLook(false);
+            return 0;
+        }
+        case UT_FOLDERHEADER: {   /* (vRefNum, itemCount, selectedCount, selectedBytes): the info header across the top of the window, as the kernel's own folder windows have it */
+            extern void FolderWindow_DrawInfoText(const Rect*, VRefNum, short, short, uint64_t);
+            if (!tb->port) return -1;
+            VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
+            SetPort((GrafPtr)tb->port);
+            FolderWindow_DrawInfoText(&((GrafPtr)tb->port)->portRect, v, (short)a1, (short)a2, (uint64_t)a3);
             return 0;
         }
         case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }

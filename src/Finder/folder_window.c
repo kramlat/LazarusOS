@@ -2334,6 +2334,60 @@ static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {
     }
 }
 
+/* The text of the info header, shared with the ring-3 Finder (through the Toolbox bridge): item count at the left, disk use in
+ * the middle, space available at the right; a selection replaces them with its own count and size. */
+void FolderWindow_DrawInfoText(const Rect* pr, VRefNum vref, short itemCount, short selectedCount, uint64_t selectedSize) {
+    short left = pr->left, right = pr->right, top = pr->top;
+        /* The info header across the top, as the classic Finder has it: item count
+         * at the left, disk use in the middle, space available at the right, a rule
+         * beneath. Painted after the icons so anything scrolled under it is hidden. */
+        /* Zinc: a lighter shade of the menu bar's grey (#B3B3B3 halfway to white),
+         * edged below in the menu bar's dark edge colour. */
+        {
+            Rect band, rule;
+            SetRect(&band, left, top, right, (short)(top + kFWInfoH - 1));
+            SetRect(&rule, left, (short)(top + kFWInfoH - 1), right, (short)(top + kFWInfoH));
+            Appearance_PaintRectRGB(&band, 0xFFD9D9D9u);
+            Appearance_PaintRectRGB(&rule, 0xFF4D4A4Au);
+        }
+
+        uint64_t diskUsed = 0, diskFree = 0;
+        {
+            extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
+            VolumeControlBlock vcb;
+            memset(&vcb, 0, sizeof(vcb));
+            if (VFS_GetVolumeInfo(vref, &vcb)) {
+                diskUsed = vcb.totalBytes - vcb.freeBytes;
+                diskFree = vcb.freeBytes;
+            }
+        }
+        char textL[48], textM[48], textR[48], size[24];
+        textR[0] = '\0';
+        if (selectedCount > 0) {
+            snprintf(textL, sizeof textL, "%d of %d selected", selectedCount, itemCount);
+            FW_FormatSize(size, sizeof size, selectedSize, true);
+            snprintf(textM, sizeof textM, "%s", size);
+        } else {
+            snprintf(textL, sizeof textL, itemCount == 1 ? "%d item" : "%d items", itemCount);
+            FW_FormatSize(size, sizeof size, diskUsed, false);
+            snprintf(textM, sizeof textM, "%s in disk", size);
+            FW_FormatSize(size, sizeof size, diskFree, false);
+            snprintf(textR, sizeof textR, "%s available", size);
+        }
+
+        extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+        short baseline = (short)(top + 12);
+        short lenL = (short)strlen(textL), lenM = (short)strlen(textM), lenR = (short)strlen(textR);
+        MoveTo((short)(left + 8), baseline);
+        DrawText(textL, 0, lenL);
+        MoveTo((short)((left + right - TextWidth(textM, 0, lenM)) / 2), baseline);
+        DrawText(textM, 0, lenM);
+        if (lenR) {
+            MoveTo((short)(right - 8 - TextWidth(textR, 0, lenR)), baseline);
+            DrawText(textR, 0, lenR);
+        }
+}
+
 void FolderWindow_Draw(WindowPtr w) {
     static Boolean gInFolderPaint = false;
 
@@ -2446,63 +2500,11 @@ void FolderWindow_Draw(WindowPtr w) {
      * so it is naturally a no-op when there is nothing to total. */
     if (state) {
         Boolean bars = FW_HasBars(state);
-        short left = w->port.portRect.left;
-        short right = w->port.portRect.right;
-        short top = w->port.portRect.top;
-
-        /* The info header across the top, as the classic Finder has it: item count
-         * at the left, disk use in the middle, space available at the right, a rule
-         * beneath. Painted after the icons so anything scrolled under it is hidden. */
-        /* Zinc: a lighter shade of the menu bar's grey (#B3B3B3 halfway to white),
-         * edged below in the menu bar's dark edge colour. */
         {
-            Rect band, rule;
-            SetRect(&band, left, top, right, (short)(top + kFWInfoH - 1));
-            SetRect(&rule, left, (short)(top + kFWInfoH - 1), right, (short)(top + kFWInfoH));
-            Appearance_PaintRectRGB(&band, 0xFFD9D9D9u);
-            Appearance_PaintRectRGB(&rule, 0xFF4D4A4Au);
-        }
-
-        uint64_t diskUsed = 0, diskFree = 0;
-        {
-            extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
-            VolumeControlBlock vcb;
-            memset(&vcb, 0, sizeof(vcb));
-            if (VFS_GetVolumeInfo(state->vref, &vcb)) {
-                diskUsed = vcb.totalBytes - vcb.freeBytes;
-                diskFree = vcb.freeBytes;
-            }
-        }
-        short selectedCount = 0;
-        uint64_t selectedSize = 0;
-        for (short i = 0; i < state->itemCount; i++) {
-            if (state->items[i].selected) { selectedCount++; selectedSize += state->items[i].size; }
-        }
-
-        char textL[48], textM[48], textR[48], size[24];
-        textR[0] = '\0';
-        if (selectedCount > 0) {
-            snprintf(textL, sizeof textL, "%d of %d selected", selectedCount, state->itemCount);
-            FW_FormatSize(size, sizeof size, selectedSize, true);
-            snprintf(textM, sizeof textM, "%s", size);
-        } else {
-            snprintf(textL, sizeof textL, state->itemCount == 1 ? "%d item" : "%d items", state->itemCount);
-            FW_FormatSize(size, sizeof size, diskUsed, false);
-            snprintf(textM, sizeof textM, "%s in disk", size);
-            FW_FormatSize(size, sizeof size, diskFree, false);
-            snprintf(textR, sizeof textR, "%s available", size);
-        }
-
-        extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
-        short baseline = (short)(top + 12);
-        short lenL = (short)strlen(textL), lenM = (short)strlen(textM), lenR = (short)strlen(textR);
-        MoveTo((short)(left + 8), baseline);
-        DrawText(textL, 0, lenL);
-        MoveTo((short)((left + right - TextWidth(textM, 0, lenM)) / 2), baseline);
-        DrawText(textM, 0, lenM);
-        if (lenR) {
-            MoveTo((short)(right - 8 - TextWidth(textR, 0, lenR)), baseline);
-            DrawText(textR, 0, lenR);
+            short selectedCount = 0; uint64_t selectedSize = 0;
+            for (short i = 0; i < state->itemCount; i++)
+                if (state->items[i].selected) { selectedCount++; selectedSize += state->items[i].size; }
+            FolderWindow_DrawInfoText(&w->port.portRect, state->vref, state->itemCount, selectedCount, selectedSize);
         }
 
         if (bars) {
