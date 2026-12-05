@@ -762,7 +762,7 @@ bool VFS_PopulateSystemFolder(void) {
         "Shutdown Items",
         "Startup Items",
     };
-    DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0;
+    DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0, extensionsID = 0;
 
     for (unsigned i = 0; i < sizeof(kSystemFolders) / sizeof(kSystemFolders[0]); i++) {
         CatEntry existing;
@@ -775,7 +775,15 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
         if (i == 2) stripModulesID = madeID;    /* "Control Strip Modules" */
+        if (i == 3) extensionsID = madeID;      /* "Extensions" */
         if (i == 4) fontsID = madeID;           /* "Fonts" */
+    }
+
+    /* the Virtio Video Extension: an INIT ('QEMU' creator) for the virtio GPU under QEMU */
+    if (extensionsID) {
+        CatEntry existing; FileID madeID = 0;
+        if (!VFS_Lookup(vref, extensionsID, "Virtio Video Extension", &existing))
+            VFS_CreateFile(vref, extensionsID, "Virtio Video Extension", 'INIT', 'QEMU', &madeID);
     }
 
     /* "Appearance" (the Appearance Manager's folder): theme files, wallpaper pictures, sound sets */

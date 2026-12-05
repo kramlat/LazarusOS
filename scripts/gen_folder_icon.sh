@@ -174,6 +174,10 @@ emit_mono() {
   echo
   emit_png gExtensionsFolder16_ARGB 16 resources/icons/extensions_folder.png 8
   echo
+  emit_png gInitQemu32_ARGB 32 resources/icons/init_qemu.png 3
+  echo
+  emit_png gInitQemu16_ARGB 16 resources/icons/init_qemu.png 6
+  echo
   emit_png gInit32_ARGB 32 resources/icons/init_default.png 3
   echo
   emit_png gInit16_ARGB 16 resources/icons/init_default.png 6
