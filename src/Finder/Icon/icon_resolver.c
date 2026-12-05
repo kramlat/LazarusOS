@@ -2,6 +2,7 @@
  * Faithful to System 7 icon lookup order
  */
 
+#include "FolderManager/FolderManager.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_resources.h"
 #include "Finder/Icon/icon_system.h"
@@ -194,6 +195,13 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     }
 
     if (fk->isFolder) {
+        /* A folder's icon follows its type, which the Folder Manager gives it (the System file's 'fld#'/'nfd#') - not its name. */
+        OSType ft = (fk->vref && fk->fileID) ? FolderMgr_TypeOf((VRefNum)fk->vref, (DirID)fk->fileID) : 0;
+        if (ft) {
+            FileKind* w = (FileKind*)fk;      /* the flags below are derived from the type */
+            w->isSystemFolder = (ft == 'macs'); w->isFontsFolder = (ft == 'font'); w->isExtensionsFolder = (ft == 'extn');
+            w->isControlPanelsFolder = (ft == 'ctrl'); w->isAppleMenuFolder = (ft == 'amnu');
+        }
         out->fam = fk->isSystemFolder ? IconSys_SystemFolder()
                  : fk->isFontsFolder  ? IconSys_FontsFolder()
                  : fk->isExtensionsFolder ? IconSys_ExtensionsFolder()

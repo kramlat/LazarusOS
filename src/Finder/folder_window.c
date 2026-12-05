@@ -196,19 +196,7 @@ static void FW_DropHiddenEntries(CatEntry* entries, int* count) {
     *count = keep;
 }
 
-/* The System Folder is the folder of that name at a volume's root (dirID 2).
- * A stand-in until the Finder reads the volume's blessed folder, which is what
- * actually identifies it. */
-static Boolean FW_IsSystemFolder(const FolderItem* item) {
-    return item->isFolder && item->parentID == 2 && strcmp(item->name, "System Folder") == 0;
-}
 
-/* The blessed System Folder's ID (0 if there is none): the special folders - Extensions, Control Panels, Fonts, Apple Menu
- * Items - only look special inside it; elsewhere a folder of that name is an ordinary folder. */
-static uint32_t FW_BlessedSystemFolderID(void) {
-    CatEntry e;
-    return VFS_Lookup(VFS_GetBootVRef(), 2, "System Folder", &e) ? (uint32_t)e.id : 0;
-}
 
 /* Helper: Find folder window state slot */
 /* ============================================================================
@@ -1276,17 +1264,6 @@ static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
     return true;
 }
 
-/* True if `dir` is `ancestor` or lies inside it - a folder must not be moved into itself. */
-static Boolean FW_DirIsInside(VRefNum vref, DirID dir, FileID ancestor) {
-    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
-    for (int depth = 0; depth < 64 && dir > 1; depth++) {
-        if ((FileID)dir == ancestor) return true;
-        CatEntry e;
-        if (!VFS_GetByID(vref, (FileID)dir, &e)) return false;
-        dir = e.parent;
-    }
-    return false;
-}
 
 /*
  * FW_MoveSelectionTo - drag and drop between folders: move what was dragged (the whole selection when
@@ -2414,7 +2391,6 @@ void FolderWindow_Draw(WindowPtr w) {
     else if (state && state->items) {
         bool iconSystemReady = FolderWindow_EnsureIconSystemInitialized();
 
-        const uint32_t blessedID = FW_BlessedSystemFolderID();
         for (short i = 0; i < state->itemCount; i++) {
             Boolean selected = state->items[i].selected;
             IconHandle iconHandle = {0};
@@ -2425,11 +2401,7 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.type = state->items[i].type;
                 fk.creator = state->items[i].creator;
                 fk.isFolder = state->items[i].isFolder;
-                fk.isSystemFolder = FW_IsSystemFolder(&state->items[i]);
-                fk.isAppleMenuFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Apple Menu Items") == 0;
-                fk.isControlPanelsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Control Panels") == 0;
-                fk.isExtensionsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Extensions") == 0;
-                fk.isFontsFolder = blessedID && state->items[i].isFolder && state->items[i].parentID == blessedID && strcmp(state->items[i].name, "Fonts") == 0;
+                /* its special icon (System Folder, Extensions, Fonts...) is its Folder Manager type, resolved from vref and fileID below */
                 fk.isVolume = false;
                 fk.isTrash = false;
                 fk.isTrashFull = false;

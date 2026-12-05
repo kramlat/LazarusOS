@@ -1,0 +1,101 @@
+/* FolderManager.c - FindFolder from the 'fld#' / 'nfd#' descriptors in the System file.
+ *
+ * 'fld#' (ID 0): OSType type, uint16 version, Pascal name padded even - the folders of a System 7 volume.
+ * 'nfd#' (ID 0): OSType type, OSType parent, uint32 flags, Pascal name padded even - nested and later folders.
+ * A type resolves through its parent: 'macs' is anchored to the volume's blessed System Folder, everything else is looked up
+ * by name inside its parent. If the resources are missing only the three folders a volume cannot do without are known. */
+#include "FolderManager/FolderManager.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include <stdio.h>
+#include <string.h>
+
+extern void serial_puts(const char* s);
+
+#define FM_MAX 64
+typedef struct { OSType type, parent; uint32_t flags; char name[34]; } FMDesc;
+static FMDesc gFM[FM_MAX];
+static int    gFMCount;
+static int    gFMLoaded;
+
+static void Add(OSType type, OSType parent, uint32_t flags, const unsigned char* pname) {
+    if (gFMCount >= FM_MAX) return;
+    FMDesc* d = &gFM[gFMCount++];
+    d->type = type; d->parent = parent; d->flags = flags;
+    unsigned n = pname[0] > 31 ? 31 : pname[0]; memcpy(d->name, pname + 1, n); d->name[n] = 0;
+}
+static OSType BE32(const unsigned char* p) { return ((OSType)p[0] << 24) | ((OSType)p[1] << 16) | ((OSType)p[2] << 8) | p[3]; }
+static int RootLevel(OSType t) { return t == 'macs' || t == 'desk' || t == 'trsh' || t == 'empt' || t == 'temp'; }
+
+static void Load(void) {
+    gFMLoaded = 1; gFMCount = 0;
+    Handle h = GetResource('fld#', 0);
+    if (h) {
+        const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
+        while (i + 7 <= n) {
+            OSType t = BE32(p + i); unsigned len = p[i + 6]; long rec = 6 + 1 + len; if (rec & 1) rec++;
+            if (i + rec > n) break;
+            Add(t, RootLevel(t) ? 0 : 'macs', 0, p + i + 6);
+            i += rec;
+        }
+    }
+    h = GetResource('nfd#', 0);
+    if (h) {
+        const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
+        while (i + 13 <= n) {
+            OSType t = BE32(p + i), par = BE32(p + i + 4); uint32_t fl = BE32(p + i + 8); unsigned len = p[i + 12]; long rec = 12 + 1 + len; if (rec & 1) rec++;
+            if (i + rec > n) break;
+            Add(t, par, fl, p + i + 12);
+            i += rec;
+        }
+    }
+    if (gFMCount == 0) {                                       /* no resources: the three a volume cannot do without */
+        serial_puts("[FolderMgr] no 'fld#' in the System file; only macs/desk/trsh are known\n");
+        Add('macs', 0, 0, (const unsigned char*)"\014System Folder");
+        Add('desk', 0, 0, (const unsigned char*)"\016Desktop Folder");
+        Add('trsh', 0, 0, (const unsigned char*)"\005Trash");
+    } else {
+        char b[64]; snprintf(b, sizeof b, "[FolderMgr] %d folder descriptors loaded\n", gFMCount); serial_puts(b);
+    }
+}
+static void Ensure(void) { if (!gFMLoaded) Load(); }
+void FolderMgr_Reload(void) { gFMLoaded = 0; Ensure(); }
+
+static const FMDesc* Find(OSType t) { for (int i = 0; i < gFMCount; i++) if (gFM[i].type == t) return &gFM[i]; return NULL; }
+
+/* The directory a type lives in on a volume, by its descriptor and its parents'. 0 if it is not there (and create is false). */
+static DirID Resolve(VRefNum v, OSType type, Boolean create, int depth) {
+    const FMDesc* d = Find(type);
+    if (!d || depth > 6) return 0;
+    DirID parent = 2;
+    if (d->parent) { parent = Resolve(v, d->parent, create, depth + 1); if (!parent) return 0; }
+    CatEntry e;
+    if (VFS_Lookup(v, parent, d->name, &e) && e.kind == kNodeDir) return (DirID)e.id;
+    if (create) { DirID made = 0; if (VFS_CreateFolder(v, parent, d->name, &made)) return made; }
+    return 0;
+}
+
+DirID FolderMgr_BlessedSystemFolder(VRefNum vref) { Ensure(); return Resolve(vref, 'macs', false, 0); }
+
+OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder, SInt16* foundVRefNum, SInt32* foundDirID) {
+    Ensure();
+    VRefNum v = (vRefNum == -32768 /* kOnSystemDisk */ || vRefNum == 0) ? VFS_GetBootVRef() : (VRefNum)vRefNum;
+    DirID dir;
+    if (folderType == 'desk') dir = 2;                          /* the Desktop is the root of the volume */
+    else { dir = Resolve(v, folderType, createFolder, 0); if (!dir) return fnfErr; }
+    if (foundVRefNum) *foundVRefNum = (SInt16)v;
+    if (foundDirID) *foundDirID = (SInt32)dir;
+    return noErr;
+}
+
+/* What FindFolder would find here: the folder is of the type whose descriptor resolves to it. */
+OSType FolderMgr_TypeOf(VRefNum vref, DirID dir) {
+    Ensure();
+    CatEntry e;
+    if (dir <= 2 || !VFS_GetByID(vref, (FileID)dir, &e) || e.kind != kNodeDir) return 0;
+    for (int i = 0; i < gFMCount; i++) {
+        if (gFM[i].type == 'empt' || strcmp(gFM[i].name, e.name) != 0) continue;
+        if (Resolve(vref, gFM[i].type, false, 0) == dir) return gFM[i].type;
+    }
+    return 0;
+}

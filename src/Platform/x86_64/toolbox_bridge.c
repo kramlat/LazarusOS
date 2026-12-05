@@ -459,13 +459,9 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             memcpy(c, nm + 1, nm[0] > 32 ? 32 : nm[0]); c[nm[0] > 32 ? 32 : nm[0]] = 0;
             if (!VFS_Lookup(v, dir, c, &e)) return kFnfErr;
             Icon_Init();
-            CatEntry sysf; uint32_t blessed = VFS_Lookup(v, 2, "System Folder", &sysf) ? (uint32_t)sysf.id : 0;   /* special folders count only inside it */
-            bool folder = e.kind == kNodeDir, inSys = blessed && folder && e.parent == (DirID)blessed;
+            bool folder = e.kind == kNodeDir;
             FileKind fk; memset(&fk, 0, sizeof fk);
-            fk.type = e.type; fk.creator = e.creator; fk.isFolder = folder;
-            fk.isSystemFolder = folder && e.parent == 2 && !strcmp(c, "System Folder");
-            fk.isAppleMenuFolder = inSys && !strcmp(c, "Apple Menu Items"); fk.isControlPanelsFolder = inSys && !strcmp(c, "Control Panels");
-            fk.isExtensionsFolder = inSys && !strcmp(c, "Extensions");       fk.isFontsFolder = inSys && !strcmp(c, "Fonts");
+            fk.type = e.type; fk.creator = e.creator; fk.isFolder = folder;   /* a folder's special icon comes from its Folder Manager type, in the resolver */
             fk.vref = (int16_t)v; fk.fileID = (uint32_t)e.id;
             IconHandle ih; memset(&ih, 0, sizeof ih);
             if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = folder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();

@@ -1009,61 +1009,7 @@ StringPtr GetFinderVersion(void)
  * Nested folders are resolved through their parent, as in System 7, rather
  * than assumed to sit at the root.
  */
-OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder,
-                 SInt16* foundVRefNum, SInt32* foundDirID) {
-    extern VRefNum VFS_GetBootVRef(void);
-
-    const char* inSystemFolder = NULL;   /* NULL means "at the root" */
-    const char* name = NULL;
-
-    switch (folderType) {
-        case 'macs': name = "System Folder"; break;
-        case 'trsh': name = "Trash"; break;
-        case 'desk': name = NULL; break;              /* Desktop is the root */
-        case 'temp': name = "Temporary Items"; break;
-        case 'pref': name = "Preferences";        inSystemFolder = "System Folder"; break;
-        case 'extn': name = "Extensions";         inSystemFolder = "System Folder"; break;
-        case 'ctrl': name = "Control Panels";     inSystemFolder = "System Folder"; break;
-        case 'font': name = "Fonts";              inSystemFolder = "System Folder"; break;
-        case 'strt': name = "Startup Items";      inSystemFolder = "System Folder"; break;
-        case 'amnu': name = "Apple Menu Items";   inSystemFolder = "System Folder"; break;
-        default:     name = NULL; break;              /* Unknown: the root */
-    }
-
-    VRefNum vref = (vRefNum == kOnSystemDisk || vRefNum == 0)
-                       ? VFS_GetBootVRef() : (VRefNum)vRefNum;
-    DirID dir = 2;   /* the root */
-
-    if (name) {
-        CatEntry entry;
-        DirID parent = 2;
-
-        if (inSystemFolder) {
-            CatEntry sysFolder;
-            if (VFS_Lookup(vref, 2, inSystemFolder, &sysFolder) &&
-                sysFolder.kind == kNodeDir) {
-                parent = (DirID)sysFolder.id;
-            }
-        }
-
-        if (VFS_Lookup(vref, parent, name, &entry) && entry.kind == kNodeDir) {
-            dir = (DirID)entry.id;
-        } else if (createFolder) {
-            DirID created = 0;
-            if (VFS_CreateFolder(vref, parent, name, &created)) {
-                dir = created;
-            } else {
-                return fnfErr;
-            }
-        } else {
-            return fnfErr;
-        }
-    }
-
-    if (foundVRefNum) *foundVRefNum = (SInt16)vref;
-    if (foundDirID) *foundDirID = (SInt32)dir;
-    return noErr;
-}
+/* FindFolder is the Folder Manager's now: src/FolderManager/FolderManager.c, driven by the System file's 'fld#' and 'nfd#'. */
 
 /*-----------------------------------------------------------------------*/
 /* Finder Event Handling Functions                                     */
