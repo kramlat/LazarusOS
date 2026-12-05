@@ -216,6 +216,7 @@ void UserToolbox_SyncMenuBar(void) {
     WindowPtr front = FrontWindow();
     if (!front) return;
     { extern void UserMode_ReportQuits(void); UserMode_ReportQuits(); }      /* an application that quit on a fault: tell the user */
+    { extern void ForceQuit_Tick(void); ForceQuit_Tick(); }        /* Command-Option-Esc was pressed */
     WheelDrain(front);
     if (g_openReq.have) {                                   /* a file a ring-3 Finder asked to open */
         extern void FolderWindow_OpenFileAt(VRefNum, DirID, const char*, uint32_t, FileID);

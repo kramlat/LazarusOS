@@ -7,4 +7,6 @@ Boolean Finder_Confirm(const char* message, const char* okLabel, const char* can
 static inline void Finder_Alert(const char* message) { (void)Finder_Confirm(message, "OK", (const char*)0); }
 /* An error: the same, with the Stop icon (a red octagon with a hand) instead of the Note's speaking face. */
 Boolean Finder_ErrorAlert(const char* message);
+void ForceQuit_Request(void);   /* Command-Option-Esc was pressed (keyboard driver) */
+void ForceQuit_Tick(void);      /* the main loop shows the Force Quit dialog when asked */
 #endif

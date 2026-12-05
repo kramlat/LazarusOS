@@ -384,6 +384,27 @@ void Sched_YieldProcess(void) { schedule(); }
 
 static const char* cur_proc_name(void) { return g_curp ? g_curp->name : 0; }
 
+/* Force Quit: the running ring-3 processes, and ending one. Ending is done from the kernel side, where nothing of the
+ * victim is running: it is made a zombie and reaped like any process that exited, and its windows go with it. */
+int UserMode_ListProcs(char names[][16], int* pids, int max) {
+    int k = 0;
+    for (int i = 1; i <= MAX_PROCS && k < max; i++) {
+        Proc* p = &g_procs[i];
+        if (!p->user || (p->state != P_READY && p->state != P_RUNNING)) continue;
+        for (int c = 0; c < 16; c++) names[k][c] = p->name[c];
+        pids[k++] = (int)p->pid;
+    }
+    return k;
+}
+void UserMode_Kill(int pid) {
+    if (g_curp != &g_procs[0]) return;
+    for (int i = 1; i <= MAX_PROCS; i++) {
+        Proc* p = &g_procs[i];
+        if (p->user && p->pid == (uint32_t)pid && (p->state == P_READY || p->state == P_RUNNING)) { p->status = -9; p->state = P_ZOMBIE; }
+    }
+    reap();
+}
+
 /* what the Toolbox bridge needs from here */
 UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &g_curp->tb : NULL; }
 const char* UserMode_NameOfToolbox(const UserToolbox* tb) {

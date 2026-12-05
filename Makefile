@@ -189,6 +189,7 @@ C_SOURCES_FINDER = \
     src/Finder/finder_labels.c \
     src/Finder/finder_confirm.c \
     src/Finder/finder_menus.c \
+    src/Finder/force_quit.c \
     src/Finder/app_list.c \
     src/Finder/launch_anim.c \
     src/Finder/AboutThisMac.c \

@@ -474,6 +474,12 @@ static void process_keyboard_scancode(uint8_t scancode)
     UpdateKeyMapState(macCode, isPressed);
     PushKeyTransition(macCode, isPressed);
 
+    if (isPressed && macCode == kScanEscape && (g_keyboardState.leftCommand || g_keyboardState.rightCommand) &&
+        (g_keyboardState.leftOption || g_keyboardState.rightOption)) {            /* Command (Win) + Option (Alt) + Esc: Force Quit */
+        extern void ForceQuit_Request(void);
+        ForceQuit_Request();
+    }
+
     switch (macCode) {
         case kScanShift:
             g_keyboardState.leftShift = isPressed;

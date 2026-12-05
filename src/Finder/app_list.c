@@ -120,3 +120,21 @@ void AppList_Tick(void) {
     const char* f = AppList_FrontmostName();
     if (f != shown && (!shown || strcmp(shown, f) != 0)) { shown = f; MenuAppIcon_SetName(f); DrawMenuBar(); }
 }
+
+/* Force Quit for an application that lives in the kernel: its windows are closed. Returns true if it was running. */
+Boolean AppList_ForceQuit(const char* name) {
+    extern WindowPtr FrontWindow(void);
+    extern void DisposeWindow(WindowPtr w);
+    Boolean any = false;
+    for (int i = 0; i < g_count; i++) {
+        if (strcmp(g_apps[i]->name, name) != 0 || !g_apps[i]->ownsWindow) continue;
+        if (g_apps[i]->isOpen && !g_apps[i]->isOpen()) continue;
+        for (int guard = 0; guard < 64; guard++) {
+            WindowPtr w = FrontWindow(), hit = NULL;
+            for (; w; w = w->nextWindow) if (g_apps[i]->ownsWindow(w)) { hit = w; break; }
+            if (!hit) break;
+            DisposeWindow(hit); any = true;
+        }
+    }
+    return any;
+}

@@ -668,6 +668,10 @@ Boolean HandleUpdate(EventRecord* event)
     EVT_LOG_DEBUG("HandleUpdate: window=%p\n", (void*)updateWindow);
 
     if (updateWindow) {
+        /* A queued update can outlive its window (a killed process's windows are
+         * disposed behind the queue's back): drop it rather than touch freed memory. */
+        extern Boolean WM_IsLiveWindow(WindowPtr w);
+        if (!WM_IsLiveWindow(updateWindow)) return true;
         if (SimpleText_HandleWindowUpdate(updateWindow)) {
             EVT_LOG_DEBUG("HandleUpdate: SimpleText handled update\n");
             return true;

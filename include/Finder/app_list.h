@@ -24,4 +24,5 @@ int  AppList_Running(const char** names, int max);          /* names of the runn
 void AppList_Choose(short item);                            /* a choice made in the Application menu */
 const char* AppList_FrontmostName(void);                    /* the application that owns the front window */
 void AppList_Tick(void);                                    /* main loop: keep the menu bar's application name current */
+Boolean AppList_ForceQuit(const char* name);                  /* Force Quit for a kernel application: close its windows */
 #endif

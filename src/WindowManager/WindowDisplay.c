@@ -127,6 +127,14 @@ static void WM_AccumulateUpdateRgn(WindowPtr window, RgnHandle rgn);
  * visible region, so repainting an overlapped window can only put back pixels
  * that window owns, and there is nothing left to defer.
  */
+Boolean WM_IsLiveWindow(WindowPtr w) {
+    extern WindowPtr FrontWindow(void);
+    int guard = 0;
+    for (WindowPtr p = FrontWindow(); p && guard++ < 256; p = p->nextWindow)
+        if (p == w) return true;
+    return false;
+}
+
 WindowPtr WM_FindWindowNeedingUpdate(void) {
     extern WindowPtr FrontWindow(void);
     extern Boolean EmptyRgn(RgnHandle rgn);
