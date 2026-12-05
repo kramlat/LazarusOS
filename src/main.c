@@ -962,6 +962,7 @@ static void init_system71(void) {
             extern void CFM_SeedBootExtensions(void); extern void CFM_LoadExtensions(void); extern void CFM_RegisterToolkitLibraries(void);
             CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
             CFM_SeedBootExtensions();
+            { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); serial_puts("virtio-gpu: probing\n"); if (!BootKeys_ExtensionsOff()) VirtioGpu_Probe(); }
             { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
