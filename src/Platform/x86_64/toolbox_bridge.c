@@ -161,7 +161,40 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
     return true;
 }
 
+/* ---- the menu bar: the front application's -------------------------------------------------------------------------------- */
+extern Handle MenuMgr_NewEmptyBar(void);
+extern Handle MenuMgr_SwapMenuBar(Handle newList);
+extern void DisposePtr(Ptr p);
+static UserToolbox* g_barOwner;      /* whose menus the bar shows; NULL = the system's (the Finder's) */
+static Handle       g_sysBar;        /* the system's menu list while a user process has the bar */
+
+static void BarAcquire(UserToolbox* tb) {
+    if (g_barOwner == tb) return;
+    if (!tb->bar) tb->bar = MenuMgr_NewEmptyBar();
+    Handle old = MenuMgr_SwapMenuBar((Handle)tb->bar); tb->bar = NULL;
+    if (g_barOwner) g_barOwner->bar = old; else g_sysBar = old;
+    g_barOwner = tb;
+}
+static void BarRelease(void) {
+    if (!g_barOwner) return;
+    Handle old = MenuMgr_SwapMenuBar(g_sysBar); g_sysBar = NULL;
+    g_barOwner->bar = old; g_barOwner = NULL;
+}
+void UserToolbox_SyncMenuBar(void) {
+    WindowPtr front = FrontWindow();
+    if (!front) return;
+    UserToolbox* owner = OwnerOf(front, NULL);
+    if (owner && !owner->hasBar) owner = NULL;                 /* it has no menus of its own: the system's bar stays */
+    if (owner == g_barOwner) return;
+    { extern void serial_puts(const char*); serial_puts(owner ? "[BAR] to a user process\n" : "[BAR] back to the system\n"); }
+    if (owner) BarAcquire(owner); else BarRelease();
+    DrawMenuBar();
+}
+
 void UserToolbox_ProcessExit(UserToolbox* tb) {
+    if (g_barOwner == tb) { BarRelease(); }
+    if (tb->bar) { DisposePtr((Ptr)tb->bar); tb->bar = NULL; }
+    tb->hasBar = 0;
     int any_menu = 0; for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i]) any_menu = 1;
     for (int i = 0; i < UT_MAX_WINDOWS; i++)
         if (tb->win[i]) { DisposeWindow(tb->win[i]); tb->win[i] = NULL; }
@@ -551,7 +584,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_DISPOSEMENU: { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; DeleteMenu(tb->menuID[a0 - UT_MENU_BASE]); tb->menu[a0 - UT_MENU_BASE] = NULL; DisposeMenu(m); return 0; }
         case UT_APPENDMENU:  { MenuHandle m = MenuOf(tb, a0); unsigned char t[256]; if (!m || !CopyInPString(t, (uint64_t)a1)) return -1; AppendMenu(m, t); return 0; }
-        case UT_INSERTMENU:  { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; InsertMenu(m, (short)a1); return 0; }
+        case UT_INSERTMENU:  { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; if (!tb->hasBar) { tb->hasBar = 1; BarAcquire(tb); }   /* its first menu takes the bar for itself */
+                               InsertMenu(m, (short)a1); return 0; }
         case UT_DELETEMENU:  { if (!OwnsMenuID(tb, (short)a0)) return -1; DeleteMenu((short)a0); return 0; }
         case UT_DRAWMENUBAR: DrawMenuBar(); return 0;
         case UT_HILITEMENU:  if (a0 && !OwnsMenuID(tb, (short)a0)) return -1; HiliteMenu((short)a0); return 0;

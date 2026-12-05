@@ -267,6 +267,36 @@ MenuBarList* MenuMgr_GetMenuBarList(void)
 }
 
 /*
+ * MenuMgr_NewEmptyBar / MenuMgr_SwapMenuBar - an application's own menu bar
+ *
+ * The menu bar belongs to whichever application is in front: it installs its menus, and when another comes forward the bar
+ * changes with it. SetMenuBar disposes the list it replaces and GetMenuBar hands out the live one, so neither can park a
+ * bar for later. Swap installs a list and returns the one it replaced, undisposed, for its owner to keep.
+ */
+Handle MenuMgr_NewEmptyBar(void);
+Handle MenuMgr_SwapMenuBar(Handle newList);
+
+Handle MenuMgr_NewEmptyBar(void)
+{
+    size_t size = sizeof(MenuBarList) + (MAX_MENUS - 1) * sizeof(MenuListEntry);
+    MenuBarList* bar = (MenuBarList*)NewPtr(size);
+    if (bar) { memset(bar, 0, size); }
+    return (Handle)bar;
+}
+
+Handle MenuMgr_SwapMenuBar(Handle newList)
+{
+    if (!gMenuMgrInitialized) return NULL;
+    Ptr old = gMenuList;
+    gMenuList = (Ptr)newList;
+    gMenuMgrState->menuList = (Ptr)newList;
+    gMenuMgrState->menuBar = (Ptr)newList;      /* DrawMenuBar reads the bar from here */
+    UpdateMenuBarLayout();
+    InvalidateMenuBar();
+    return (Handle)old;
+}
+
+/*
  * GetNewMBar - Create menu list from MBAR resource
  *
  * Loads an MBAR resource by ID and creates menu list with MENU resources

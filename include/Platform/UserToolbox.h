@@ -28,6 +28,8 @@ typedef struct UserToolbox {
     void*       files[UT_MAX_FILES];   /* open forks (VFSFile*, kernel side only); the refNum a process holds is index + 1 */
     MenuHandle  menu[UT_MAX_MENUS];
     short       menuID[UT_MAX_MENUS];  /* and their IDs */    /* the menus this process created (kernel side only) */
+    void*       bar;                 /* this process's menu bar while another is showing (a MenuBarList, kernel side only) */
+    int         hasBar;              /* it has installed menus of its own, so the bar is its to use when it is in front */
     ControlHandle ctl[UT_MAX_CONTROLS];  /* controls this process made, and the windows they sit in */
     WindowPtr   ctlWin[UT_MAX_CONTROLS];
     WindowPtr   port;                  /* the process's current port: one of its windows */
@@ -52,6 +54,7 @@ enum {
     /* the File Manager */
     UT_COUNT
 };
+void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */
 extern const char* const kUserToolboxNames[UT_COUNT - UT_FIRST];
 
 long UserToolbox_Call(UserToolbox* tb, int nr, long* frame);          /* the system call dispatcher's entry */
