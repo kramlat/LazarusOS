@@ -17,6 +17,8 @@
 #define UT_MAX_FILES   8
 #define UT_MAX_MENUS   12
 #define UT_MENU_BASE   0x2000          /* a menu token is UT_MENU_BASE + its slot */
+#define UT_MAX_CONTROLS 16
+#define UT_CTL_BASE    0x3000          /* a control token is UT_CTL_BASE + its slot */
 #define UT_TOKEN_BASE  0x1000          /* a window token is UT_TOKEN_BASE + its slot (never a plausible kernel pointer) */
 
 typedef struct UserToolbox {
@@ -26,6 +28,8 @@ typedef struct UserToolbox {
     void*       files[UT_MAX_FILES];   /* open forks (VFSFile*, kernel side only); the refNum a process holds is index + 1 */
     MenuHandle  menu[UT_MAX_MENUS];
     short       menuID[UT_MAX_MENUS];  /* and their IDs */    /* the menus this process created (kernel side only) */
+    ControlHandle ctl[UT_MAX_CONTROLS];  /* controls this process made, and the windows they sit in */
+    WindowPtr   ctlWin[UT_MAX_CONTROLS];
     WindowPtr   port;                  /* the process's current port: one of its windows */
 } UserToolbox;
 
@@ -39,6 +43,9 @@ enum {
     UT_PBSETCATINFO, UT_HCREATE, UT_DIRCREATE, UT_HDELETE, UT_HRENAME, UT_CATMOVE,
     UT_NEWMENU, UT_DISPOSEMENU, UT_APPENDMENU, UT_INSERTMENU, UT_DELETEMENU, UT_DRAWMENUBAR, UT_HILITEMENU, UT_MENUSELECT, UT_MENUKEY,
     UT_ENABLEITEM, UT_DISABLEITEM, UT_CHECKITEM, UT_SETITEMMARK, UT_COUNTMITEMS, UT_SETMENUITEMTEXT, UT_GETMENUITEMTEXT,   /* menus */
+    UT_GETMOUSE, UT_BUTTON, UT_STILLDOWN, UT_INITCURSOR, UT_HIDECURSOR, UT_SHOWCURSOR, UT_SETCURSOR,   /* mouse and cursor */
+    UT_NEWCONTROL, UT_DISPOSECONTROL, UT_DRAWCONTROLS, UT_SHOWCONTROL, UT_HIDECONTROL, UT_HILITECONTROL,
+    UT_SETCONTROLVALUE, UT_GETCONTROLVALUE, UT_SETCONTROLMAXIMUM, UT_GETCONTROLMAXIMUM, UT_SETCONTROLTITLE, UT_TRACKCONTROL, UT_FINDCONTROL,   /* controls */
     /* the File Manager */
     UT_COUNT
 };

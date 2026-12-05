@@ -100,19 +100,27 @@ extern long MenuSelect(Point start);
 extern void HiliteMenu(short menuID);
 extern short CountMItems(long menu);
 
+extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
+extern void DrawControls(void* w);
+extern short FindControl(Point pt, void* w, long* ctl);
+extern short TrackControl(long ctl, Point start, void* action);
+extern void GetMouse(Point* p);
+static long g_button;
+
 static void draw_window(void* w) {
     Rect r = { 0, 0, 60, 200 }, box = { 20, 20, 50, 120 };
-    (void)w;
     EraseRect(&r);
     FrameRect(&box);
     MoveTo(30, 40);
     DrawString((ConstStr255Param)"\x16Hello from ring 3 (Toolbox)");
+    DrawControls(w);
 }
 
 static int window_app(void) {
     Rect bounds = { 80, 80, 200, 320 }, drag = { 30, 0, 700, 1000 };
     void* w = NewWindow(0, &bounds, (ConstStr255Param)"\x0AUser Hello", 1, 0, (void*)-1, 1, 0);
     if (!w) return 1;
+    { Rect br = { 80, 120, 102, 200 }; g_button = NewControl(w, &br, (ConstStr255Param)"\x04Quit", 1, 0, 0, 1, 0, 0); }
     long menu = NewMenu(200, (ConstStr255Param)"\x05Hello");
     AppendMenu(menu, (ConstStr255Param)"\026" "About Ring 3;(-;Quit/Q");
     InsertMenu(menu, 0);
@@ -127,7 +135,12 @@ static int window_app(void) {
             if (part == 1 /* inMenuBar */) { long r = MenuSelect(e.where); HiliteMenu(0); if ((r & 0xFFFF) == 3) break; }
             else if (part == 5 /* inGoAway */) { if (TrackGoAway(w, e.where)) break; }
             else if (part == 4 /* inDrag */) DragWindow(w, e.where, &drag);
-            else if (part == 3 /* inContent */) SelectWindow(w);
+            else if (part == 3 /* inContent */) {
+                SelectWindow(w);
+                Point lp; GetMouse(&lp);   /* (global; the window sits at 80,80: content is offset) */
+                long c = 0; lp.h -= 80; lp.v -= 80;
+                if (FindControl(lp, w, &c) && c == g_button && TrackControl(c, lp, 0)) break;
+            }
         }
     }
     DisposeWindow(w);

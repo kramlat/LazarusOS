@@ -8,6 +8,8 @@
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
 #include "MenuManager/MenuManager.h"
+#include "ControlManager/ControlManager.h"
+#include "EventManager/EventManager.h"
 #include <string.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
@@ -37,7 +39,10 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "LZGetBootVRef", "PBGetCatInfoSync", "HOpenDF", "HOpenRF", "FSRead", "FSClose",
     "PBSetCatInfoSync", "HCreate", "DirCreate", "HDelete", "HRename", "PBCatMove",
     "NewMenu", "DisposeMenu", "AppendMenu", "InsertMenu", "DeleteMenu", "DrawMenuBar", "HiliteMenu", "MenuSelect", "MenuKey",
-    "EnableItem", "DisableItem", "CheckItem", "SetItemMark", "CountMItems", "SetMenuItemText", "GetMenuItemText"
+    "EnableItem", "DisableItem", "CheckItem", "SetItemMark", "CountMItems", "SetMenuItemText", "GetMenuItemText",
+    "GetMouse", "Button", "StillDown", "InitCursor", "HideCursor", "ShowCursor", "SetCursor",
+    "NewControl", "DisposeControl", "DrawControls", "ShowControl", "HideControl", "HiliteControl",
+    "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -150,6 +155,15 @@ static MenuHandle MenuOf(UserToolbox* tb, long token) {
 static int OwnsMenuID(UserToolbox* tb, short id) {
     for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i] && tb->menuID[i] == id) return 1;
     return 0;
+}
+
+/* ---- controls: tokens again; a control belongs to one of the process's windows ----------------------------------------- */
+static ControlHandle CtlOf(UserToolbox* tb, long token) {
+    long i = token - UT_CTL_BASE;
+    return (i >= 0 && i < UT_MAX_CONTROLS) ? tb->ctl[i] : NULL;
+}
+static void CtlsOfWindowGone(UserToolbox* tb, WindowPtr w) {
+    for (int i = 0; i < UT_MAX_CONTROLS; i++) if (tb->ctl[i] && tb->ctlWin[i] == w) tb->ctl[i] = NULL;
 }
 
 /* ---- the File Manager --------------------------------------------------------------------------------------------- */
@@ -285,6 +299,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_DISPOSEWINDOW: {
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             for (int i = 0; i < UT_MAX_WINDOWS; i++) if (tb->win[i] == w) tb->win[i] = NULL;
+            CtlsOfWindowGone(tb, w);
             if (tb->port == w) tb->port = NULL;
             DisposeWindow(w);
             return 0;
@@ -337,6 +352,52 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!w) return 0;
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
             return TrackGoAway(w, st);
+        }
+        case UT_GETMOUSE: { Point p; GetMouse(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
+        case UT_BUTTON:    return Button();
+        case UT_STILLDOWN: return StillDown();
+        case UT_INITCURSOR: InitCursor(); return 0;
+        case UT_HIDECURSOR: HideCursor(); return 0;
+        case UT_SHOWCURSOR: ShowCursor(); return 0;
+        case UT_SETCURSOR:  { Cursor c; if (!CopyIn(&c, (uint64_t)a0, sizeof c)) return -1; SetCursor(&c); return 0; }
+        case UT_NEWCONTROL: {   /* (window, bounds*, title, visible, value, min; max, procID, refCon on the stack) */
+            WindowPtr w = Resolve(tb, a0); Rect r; unsigned char t[256]; long more[3] = { 0, 0, 0 }; int slot = -1;
+            if (!w || !CopyIn(&r, (uint64_t)a1, sizeof r)) return 0;
+            if (a2) { if (!CopyInPString(t, (uint64_t)a2)) return 0; } else t[0] = 0;
+            uint64_t sp = UserMode_CurrentUserRsp(f);
+            if (!CopyIn(more, sp + 8, sizeof more)) return 0;
+            for (int i = 0; i < UT_MAX_CONTROLS; i++) if (!tb->ctl[i]) { slot = i; break; }
+            if (slot < 0) return 0;
+            ControlHandle c = NewControl(w, &r, t, (Boolean)(a3 & 0xFF), (SInt16)a4, (SInt16)a5, (SInt16)more[0], (SInt16)more[1], (SInt32)more[2]);
+            if (!c) return 0;
+            tb->ctl[slot] = c; tb->ctlWin[slot] = w;
+            return UT_CTL_BASE + slot;
+        }
+        case UT_DISPOSECONTROL: { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; DisposeControl(c); tb->ctl[a0 - UT_CTL_BASE] = NULL; return 0; }
+        case UT_DRAWCONTROLS:   { WindowPtr w = Resolve(tb, a0); if (!w) return -1; SetPort((GrafPtr)w); DrawControls(w); return 0; }
+        case UT_SHOWCONTROL:    { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; ShowControl(c); return 0; }
+        case UT_HIDECONTROL:    { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; HideControl(c); return 0; }
+        case UT_HILITECONTROL:  { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; HiliteControl(c, (SInt16)a1); return 0; }
+        case UT_SETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlValue(c, (SInt16)a1); return 0; }
+        case UT_GETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); return c ? GetControlValue(c) : -1; }
+        case UT_SETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlMaximum(c, (SInt16)a1); return 0; }
+        case UT_GETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); return c ? GetControlMaximum(c) : -1; }
+        case UT_SETCONTROLTITLE:{ ControlHandle c = CtlOf(tb, a0); unsigned char t[256]; if (!c || !CopyInPString(t, (uint64_t)a1)) return -1; SetControlTitle(c, t); return 0; }
+        case UT_TRACKCONTROL: {                                /* (control, start point, actionProc): no action procs - they would be user code the kernel must not call */
+            ControlHandle c = CtlOf(tb, a0); Point pt;
+            if (!c || a2) return 0;
+            pt.v = (short)(a1 & 0xFFFF); pt.h = (short)((a1 >> 16) & 0xFFFF);
+            return TrackControl(c, pt, NULL);
+        }
+        case UT_FINDCONTROL: {                                 /* (point, window, ControlHandle* out) -> part */
+            WindowPtr w = Resolve(tb, a1); Point pt; ControlHandle c = NULL;
+            if (!w) return 0;
+            pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF);
+            short part = FindControl(pt, w, &c);
+            long token = 0;
+            for (int i = 0; c && i < UT_MAX_CONTROLS; i++) if (tb->ctl[i] == c) token = UT_CTL_BASE + i;
+            if (a2 && !CopyOut((uint64_t)a2, &token, sizeof token)) return 0;
+            return token ? part : 0;
         }
         case UT_PBSETCATINFO: return DoSetCatInfo((uint64_t)a0);
         case UT_HCREATE: {                                     /* (vRefNum, dirID, name, creator, fileType) */
