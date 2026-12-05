@@ -1199,6 +1199,11 @@ static void init_system71(void) {
     OSErr err = InitializeFinder();
     if (err == noErr) {
         serial_puts("  Finder initialized\n");
+        {   /* the first Finder-style ring-3 slice: a folder browser, started once the desktop exists so its window gets painted */
+            extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
+            extern const char userhello_pef[], userhello_pef_end[];
+            UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 13, "browser");
+        }
 
         /* Now mount ATA volumes (callback is registered) */
         extern int hal_storage_get_drive_count(void);

@@ -13,6 +13,7 @@
  *   10 - a test shell: faults on its first two starts (arg carries 1000 x restarts), then runs as the window app
  *   11 - the File Manager: list the volume's root with PBGetCatInfoSync, read a file with HOpenDF/FSRead
  *   12 - File Manager writes: create, place, rename, move, delete
+ *   13 - a folder browser: lists a directory in a window, click selects, double-click opens a folder, go-away closes
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -25,6 +26,7 @@ extern UInt32 TickCount(void);
 extern void* NewWindow(void* storage, const Rect* bounds, ConstStr255Param title, Boolean visible, short procID, void* behind, Boolean goAway, long refCon);
 extern void  DisposeWindow(void* w);
 extern void  SelectWindow(void* w);
+extern void  InvalRect(const Rect* r);
 extern void  EraseRect(const Rect* r);
 extern void  PaintRect(const Rect* r);
 extern void  FrameRect(const Rect* r);
@@ -151,6 +153,74 @@ static int window_app(void) {
     return 0;
 }
 
+
+extern void InvertRect(const Rect* r);
+
+#define BR_ROWS 14
+#define BR_H    14
+typedef struct { unsigned char name[32]; long dir; unsigned char isDir; } BrItem;
+static BrItem g_items[BR_ROWS]; static int g_nitems; static long g_curDir = 2; static int g_sel = -1;
+
+static void br_load(void) {
+    g_nitems = 0; g_sel = -1;
+    for (short i = 1; i <= BR_ROWS; i++) {
+        unsigned char nm[256]; CInfoPBRec pb;
+        pb.ioNamePtr = nm; pb.ioVRefNum = LZGetBootVRef(); pb.u.hFileInfo.ioDirID = g_curDir; pb.u.hFileInfo.ioFDirIndex = i;
+        if (PBGetCatInfoSync(&pb) != 0) break;
+        BrItem* it = &g_items[g_nitems++];
+        unsigned n = nm[0] > 31 ? 31 : nm[0]; it->name[0] = (unsigned char)n;
+        for (unsigned j = 1; j <= n; j++) it->name[j] = nm[j];
+        it->isDir = (pb.u.hFileInfo.ioFlAttrib & 0x10) != 0;
+        it->dir = it->isDir ? pb.u.dirInfo.ioDrDirID : 0;
+    }
+}
+static void br_row(int i, Rect* r) { r->top = (short)(2 + i * BR_H); r->bottom = (short)(r->top + BR_H); r->left = 0; r->right = 220; }
+static void br_draw(void* w) {
+    Rect all = { 0, 0, 2 + BR_ROWS * BR_H + 2, 220 };
+    EraseRect(&all);
+    for (int i = 0; i < g_nitems; i++) {
+        Rect r; br_row(i, &r);
+        unsigned char line[36]; unsigned k = 0;
+        line[++k] = g_items[i].isDir ? '>' : ' '; line[++k] = ' ';
+        for (unsigned j = 1; j <= g_items[i].name[0] && k < 34; j++) line[++k] = g_items[i].name[j];
+        line[0] = (unsigned char)k;
+        MoveTo(6, (short)(r.bottom - 3)); DrawString(line);
+        if (i == g_sel) InvertRect(&r);
+    }
+    (void)w;
+}
+static int browser_app(void) {
+    Rect bounds = { 230, 560, 230 + 2 + BR_ROWS * BR_H + 2, 780 }, drag = { 30, 0, 700, 1000 };
+    { EventRecord w0; UInt32 t0 = TickCount(); while (TickCount() - t0 < 300) WaitNextEvent(0, &w0, 10, 0); }   /* TEMP: let the desktop settle */
+    void* w = NewWindow(0, &bounds, (ConstStr255Param)"\007" "Browser", 1, 0, (void*)-1, 1, 0);
+    if (!w) return 1;
+    br_load();
+    UInt32 lastTick = 0; int lastRow = -2;
+    for (;;) {
+        EventRecord e;
+        if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        if (e.what == 6) { BeginUpdate(w); br_draw(w); EndUpdate(w); }
+        else if (e.what == 1) {
+            void* hit = 0; short part = FindWindow(e.where, &hit);
+            if (part == 5) { if (TrackGoAway(w, e.where)) break; }
+            else if (part == 4) DragWindow(w, e.where, &drag);
+            else if (part == 3) {
+                SelectWindow(w);
+                Point lp = e.where; SetPort(w); GlobalToLocal(&lp);
+                int row = (lp.v - 2) / BR_H; if (lp.v < 2 || row >= g_nitems) row = -1;
+                if (row >= 0 && row == lastRow && e.when - lastTick < 30) {          /* a double-click */
+                    if (g_items[row].isDir) { g_curDir = g_items[row].dir; br_load(); }
+                    lastRow = -2;
+                } else { g_sel = row; lastRow = row; lastTick = e.when; }
+                Rect all = { 0, 0, 2 + BR_ROWS * BR_H + 2, 220 };
+                InvalRect(&all);
+            }
+        }
+    }
+    DisposeWindow(w);
+    return 0;
+}
+
 static int counter;                                  /* .bss */
 static int table[4] = { 1, 2, 3, 4 };                /* .data */
 static const unsigned char hello[] = "\x18USER: hello from ring 3\n";
@@ -170,6 +240,7 @@ int user_main(long mode) {
     if (mode >= 100 && mode < 1000) return spinner(mode - 100);
     if (mode == 9) return window_app();
     if (mode == 11) LZExit(files_test());
+    if (mode == 13) return browser_app();
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

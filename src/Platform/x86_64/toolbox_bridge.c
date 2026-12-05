@@ -100,6 +100,13 @@ static Boolean Take(UserToolbox* tb, unsigned mask, EventRecord* out) {
     return false;
 }
 
+/* A window with a stale region needs one update event; a second one while the first still waits would only redraw it twice. */
+static void PostUpdate(UserToolbox* tb, long token) {
+    for (int i = tb->head; i != tb->tail; i = (i + 1) % UT_QUEUE)
+        if (tb->q[i].what == 6 && tb->q[i].message == (UInt32)token) return;
+    EventRecord u; memset(&u, 0, sizeof u); u.what = 6; u.message = (UInt32)token; Post(tb, &u);
+}
+
 static Boolean Peek(UserToolbox* tb, unsigned mask, EventRecord* out) {
     for (int i = tb->head; i != tb->tail; i = (i + 1) % UT_QUEUE)
         if (mask & (1u << tb->q[i].what)) { *out = tb->q[i]; return true; }
@@ -308,6 +315,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!w) return 0;
             tb->win[slot] = w;
             tb->port = w;
+            if (a3 & 0xFF) { GrafPtr sv; GetPort(&sv); SetPort((GrafPtr)w); Rect pr = ((GrafPtr)w)->portRect; InvalRect(&pr); SetPort(sv); }   /* the whole content is stale: BeginUpdate clips to this */
             if (a3 & 0xFF) { EventRecord u; memset(&u, 0, sizeof u); u.what = 6; u.message = UT_TOKEN_BASE + slot; Post(tb, &u); }   /* a new visible window needs its first draw */
             return UT_TOKEN_BASE + slot;
         }
@@ -371,7 +379,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_FRONTWINDOW: { WindowPtr w = FrontWindow(); long t = w ? TokenOf(tb, w) : 0; return t; }       /* only its own windows are named */
         case UT_INVALRECT: case UT_VALIDRECT: {
             Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
-            SetPort((GrafPtr)tb->port); if (nr == UT_INVALRECT) InvalRect(&r); else ValidRect(&r);
+            SetPort((GrafPtr)tb->port); if (nr == UT_INVALRECT) { InvalRect(&r); long t = TokenOf(tb, (WindowPtr)tb->port); if (t) PostUpdate(tb, t); } else ValidRect(&r);
             return 0;
         }
         case UT_GETKEYS: { KeyMap k; GetKeys(k); return CopyOut((uint64_t)a0, k, sizeof k) ? 0 : -1; }
