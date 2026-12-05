@@ -1,3 +1,4 @@
+#include "LoaderServices.h"
 #include "MemoryMgr/MemoryManager.h"
 /*
  * MenuCommands.c - Menu Command Dispatcher
@@ -89,10 +90,21 @@ static short ItemOf(short menuID, unsigned cmd) {
 #define kByDate         7
 
 /* Hardware power-off attempt; returns if the machine did not switch off. */
+static void firmware_reset(int type) {
+#if defined(__x86_64__)
+    extern const LoaderServices* g_loader_services;
+    if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices) && g_loader_services->version >= 6 && g_loader_services->reset_system)
+        g_loader_services->reset_system(type);
+#else
+    (void)type;
+#endif
+}
 static void perform_power_off_try(void) {
 #if defined(__i386__) || defined(__x86_64__)
-    hal_outw(0x604, 0x2000);
-    hal_outb(0xB004, 0x53);
+    hal_outw(0x604, 0x2000);       /* ACPI PM1a sleep type 5 + enable: QEMU q35 / Bochs */
+    hal_outw(0xB004, 0x2000);      /* older QEMU / Bochs */
+    hal_outw(0x4004, 0x3400);      /* VirtualBox */
+    firmware_reset(2);              /* the firmware's own power-off, which knows the real machine */
 #endif
 }
 
@@ -141,8 +153,40 @@ static void show_safe_to_switch_off(void) {
     perform_restart();
 }
 
+static void restart_now(void) {
+    /* Display restart message before rebooting */
+    {
+            extern void hal_framebuffer_present(void);
+            extern QDGlobals qd;
+
+            Pattern grayPat;
+            for (int i = 0; i < 8; i++)
+                grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
+            FillRect(&qd.screenBits.bounds, &grayPat);
+
+            ForeColor(blackColor);
+            TextFont(0);
+            TextSize(12);
+
+            const char* msg = "Your Macintosh is restarting.";
+            int msgLen = 28;
+            short textX = (qd.screenBits.bounds.right - msgLen * 7) / 2;
+            short textY = qd.screenBits.bounds.bottom / 2;
+            MoveTo(textX, textY);
+            DrawText(msg, 0, msgLen);
+
+            hal_framebuffer_present();
+    }
+    perform_restart();
+}
+
 static void perform_restart(void) {
 #if defined(__x86_64__)
+    hal_outb(0xCF9, 0x02); hal_outb(0xCF9, 0x06);      /* reset control register: hard reset */
+    hal_outb(0xCF9, 0x0E);
+    for (int i = 0; i < 100000; i++) { if (!(hal_inb(0x64) & 2)) break; }
+    hal_outb(0x64, 0xFE);                               /* the keyboard controller's reset line */
+    firmware_reset(0);                                  /* the firmware's cold reset */
     /* Load a zero-length IDT, then fault: no handler can be found, so the CPU
      * triple-faults and the machine resets. */
     __asm__ volatile(
@@ -1005,35 +1049,9 @@ static void HandleSpecialMenu(short item)
             MENU_LOG_INFO("Special > Restart\n");
 
             /* Confirmation dialog — real System 7 asks before restarting */
-            ParamText(PSTR("Are you sure you want to\rrestart your computer?"),
-                      "\000", "\000", "\000");
-            if (CautionAlert(128, NULL) != 1) break;  /* Cancel */
+            if (CautionAlert(9011, NULL) != 1) break;  /* Cancel */
 
-            /* Display restart message before rebooting */
-            {
-                extern void hal_framebuffer_present(void);
-                extern QDGlobals qd;
-
-                Pattern grayPat;
-                for (int i = 0; i < 8; i++)
-                    grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
-                FillRect(&qd.screenBits.bounds, &grayPat);
-
-                ForeColor(blackColor);
-                TextFont(0);
-                TextSize(12);
-
-                const char* msg = "Your Macintosh is restarting.";
-                int msgLen = 28;
-                short textX = (qd.screenBits.bounds.right - msgLen * 7) / 2;
-                short textY = qd.screenBits.bounds.bottom / 2;
-                MoveTo(textX, textY);
-                DrawText(msg, 0, msgLen);
-
-                hal_framebuffer_present();
-            }
-
-            perform_restart();
+            restart_now();
             break;
         }
 
@@ -1041,9 +1059,10 @@ static void HandleSpecialMenu(short item)
             MENU_LOG_INFO("Special > Shut Down\n");
 
             /* Confirmation dialog — real System 7 asks before shutting down */
-            ParamText(PSTR("Are you sure you want to shut\rdown your computer?"),
-                      "\000", "\000", "\000");
-            if (CautionAlert(128, NULL) != 1) break;  /* Cancel */
+            ParamText("\000", "\000", "\000", "\000");
+            { short hit = CautionAlert(9010, NULL);          /* Shut Down, Cancel, Restart, Sleep */
+              if (hit == 3) { restart_now(); break; }
+              if (hit != 1) break; }
 
             /* Try the hardware power-off first. Once ACPI is in place this never returns and the
              * message below is skipped; until then it is the fallback. */

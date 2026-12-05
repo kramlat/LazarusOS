@@ -43,6 +43,9 @@ typedef struct LoaderServices {
      * time; the CMOS RTC is only the fallback. Fills year (full), month 1-12, day, hour 0-23, minute, second;
      * returns 1 on success, 0 if the firmware has no usable time. */
     __attribute__((ms_abi)) int (*time_get)(uint16_t* year, uint8_t* month, uint8_t* day, uint8_t* hour, uint8_t* minute, uint8_t* second);
+    /* Reset and power (version 6): the firmware's ResetSystem. type 0 = cold reset, 1 = warm reset, 2 = shut down.
+     * Does not return when it works. */
+    __attribute__((ms_abi)) void (*reset_system)(int type);
 } LoaderServices;
 
 #endif

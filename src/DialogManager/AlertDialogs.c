@@ -53,10 +53,13 @@ typedef struct {
     SInt16 ditlId;    /* pseudo id for fallback DITL */
 } BuiltInAlertSpec;
 
-static const BuiltInAlertSpec kFallbackStop    = {{160, 180, 320, 460}, 3, 0, 1, 9001};
-static const BuiltInAlertSpec kFallbackNote    = {{160, 180, 320, 460}, 3, 0, 2, 9002};
-static const BuiltInAlertSpec kFallbackCaution = {{160, 180, 320, 460}, 3, 0, 3, 9003};
-static const BuiltInAlertSpec kFallbackGeneric = {{160, 180, 320, 460}, 3, 4, 0, 9004};
+static const BuiltInAlertSpec kFallbackStop    = {{160, 180, 320, 460}, 1, 0, 1, 9001};
+static const BuiltInAlertSpec kFallbackNote    = {{160, 180, 320, 460}, 1, 0, 2, 9002};
+static const BuiltInAlertSpec kFallbackCaution = {{160, 180, 320, 460}, 1, 0, 3, 9003};
+static const BuiltInAlertSpec kFallbackGeneric = {{160, 180, 320, 460}, 1, 2, 0, 9004};
+static const BuiltInAlertSpec kFallbackShutdown = {{160, 180, 260, 580}, 1, 2, 3, 9010};   /* Restart, Sleep, Cancel, Shut Down */
+static const BuiltInAlertSpec kFallbackRestart  = {{160, 180, 260, 580}, 1, 2, 3, 9011};   /* Cancel, Restart */
+static SInt16 g_curAlertKind;                     /* the fallback alert being run, for its button names */
 
 /* Private function prototypes */
 static SInt16 RunAlertDialog(SInt16 alertID, ModalFilterProcPtr filterProc, SInt16 alertType);
@@ -401,12 +404,17 @@ static OSErr BuildFallbackDITL(SInt16 pseudoId, SInt16 iconKind, Handle* outDITL
     ConstStr255Param okText = PSTR("OK");
     ConstStr255Param cancelText = PSTR("Cancel");
     ConstStr255Param msgText = PSTR("Alert message will appear here.");
+    unsigned char given[256];                     /* the message the program set with ParamText (^0), if any */
+    { extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p0 = DialogManager_ParamString(0); memcpy(given, p0, (size_t)p0[0] + 1); }
+    for (int k = 1; k <= given[0]; k++) if (given[k] == 13) given[k] = 32;     /* a return in ParamText text is just a space: the box wraps */
+    if (given[0]) msgText = given;
+    { extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p1 = DialogManager_ParamString(1); if (p1[0]) okText = p1; }   /* ^1 names the default button */
 
     if (!outDITL) {
         return -50; /* paramErr */
     }
 
-    /* Determine item count: icon(1), text(2), OK(3), Cancel(4 if generic) */
+    /* Item numbers as the classic Alert Manager has them: OK is 1 (the default), Cancel 2 (generic alerts), then the text and the icon well. */
     n = (pseudoId == 9004) ? 4 : 3;
 
     /*
@@ -423,12 +431,25 @@ static OSErr BuildFallbackDITL(SInt16 pseudoId, SInt16 iconKind, Handle* outDITL
         return -108; /* memFullErr */
     }
 
-    DITL_AddItem(&b, userItem, &(Rect){20, 20, 52, 52}, NULL);   /* icon well */
-    DITL_AddTextPascal(&b, 20, 60, 96, 260, msgText);
-    DITL_AddButtonPascal(&b, 96, 180, 116, 240, okText);
-    if (n == 4) {
-        DITL_AddButtonPascal(&b, 96, 100, 116, 160, cancelText);
+    if (pseudoId == 9010) {            /* the Shut Down alert: Shut Down (1, default), Cancel (2), Restart (3), Sleep (4), text, icon */
+        ConstStr255Param txt = given[0] ? (ConstStr255Param)given : (ConstStr255Param)PSTR("Are you sure you want to shut down your computer now?");
+        DITL_AddButtonPascal(&b, 62, 306, 84, 386, PSTR("Shut Down"));
+        DITL_AddButtonPascal(&b, 62, 214, 84, 294, cancelText);
+        DITL_AddButtonPascal(&b, 62, 28, 84, 108, PSTR("Restart"));
+        DITL_AddButtonPascal(&b, 62, 121, 84, 201, PSTR("Sleep"));
+        DITL_AddTextPascal(&b, 13, 70, 45, 388, txt);   /* two lines, centred on the icon's middle */
+    } else if (pseudoId == 9011) {     /* the Restart alert: Restart (1, default), Cancel (2), text, icon */
+        ConstStr255Param txt = given[0] ? (ConstStr255Param)given : (ConstStr255Param)PSTR("Are you sure you want to restart your computer now?");
+        DITL_AddButtonPascal(&b, 62, 306, 84, 386, PSTR("Restart"));
+        DITL_AddButtonPascal(&b, 62, 214, 84, 294, cancelText);
+        DITL_AddTextPascal(&b, 13, 70, 45, 388, txt);   /* two lines, centred on the icon's middle */
+    } else {
+        DITL_AddButtonPascal(&b, 124, 190, 144, 262, okText);
+        if (n == 4) DITL_AddButtonPascal(&b, 124, 108, 144, 180, cancelText);
+        DITL_AddTextPascal(&b, 16, 70, 112, 262, msgText);
     }
+    if (pseudoId == 9010 || pseudoId == 9011) DITL_AddItem(&b, userItem, &(Rect){12, 20, 44, 52}, NULL);   /* icon well */
+    else DITL_AddItem(&b, userItem, &(Rect){16, 16, 48, 48}, NULL);
 
     h = DITL_Finish(&b);
     if (!h) {
@@ -453,7 +474,11 @@ static Boolean LoadAlertWithFallback(SInt16 alertID, SInt16 alertType,
 
     /* Map alert ID to fallback spec */
     /* Standard alert IDs: 128=generic, 129=stop, 130=note, 131=caution */
-    if (alertID == 129) {
+    if (alertID == 9010) {
+        spec = &kFallbackShutdown;
+    } else if (alertID == 9011) {
+        spec = &kFallbackRestart;
+    } else if (alertID == 129) {
         spec = &kFallbackStop;
     } else if (alertID == 130) {
         spec = &kFallbackNote;
@@ -519,9 +544,20 @@ static void Alert_RealizeButtons(DialogPtr d)
         /* Classic Mac encoding: low 7 bits carry the base type */
         if (((itemType & 0x7F) == (ctrlItem + btnCtrl)) && itemHandle == NULL) {
             /* Use default button title (OK) - could be enhanced to parse from DITL */
+            static int nth; if (i == 1) nth = 0;
+            static const char* const kShutNames[] = { "Shut Down", "Cancel", "Restart", "Sleep" };
+            const char* kind = (g_curAlertKind == 9010 && nth < 4) ? kShutNames[nth] : (g_curAlertKind == 9011 && nth < 2) ? (nth == 0 ? "Restart" : "Cancel") : NULL;
+            if (kind) { title[0] = (unsigned char)strlen(kind); memcpy(title + 1, kind, title[0]); nth++; } else {
+            extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p1 = DialogManager_ParamString(1);
+            if (nth == 0 && p1[0]) { memcpy(title, p1, (size_t)p1[0] + 1); }   /* ^1: the default button's name */
+            else if (nth == 1) { title[0] = 6; memcpy(title + 1, "Cancel", 6); }
+            else {
             title[0] = 2;
             title[1] = 'O';
             title[2] = 'K';
+            }
+            nth++;
+            }
 
             /* Create the standard push button control */
             // DIALOG_LOG_DEBUG("[ALERT] About to create button control for item %d\n", i);
@@ -592,6 +628,7 @@ static SInt16 RunAlertDialog(SInt16 alertID, ModalFilterProcPtr filterProc, SInt
         return 1;
     }
 
+    g_curAlertKind = alertID;
     /* Set default and cancel items */
     if (defItem) SetDialogDefaultItem(alertDialog, defItem);
     if (cancelItem) SetDialogCancelItem(alertDialog, cancelItem);
@@ -629,6 +666,7 @@ static SInt16 RunAlertDialog(SInt16 alertID, ModalFilterProcPtr filterProc, SInt
     ModalDialog(filterProc, &itemHit);
     EndModalDialog(alertDialog);
 
+    g_curAlertKind = 0;
     /* Dispose of the alert dialog */
     DisposeDialog(alertDialog);
     if (dlogTemplate) DisposePtr((Ptr)dlogTemplate);

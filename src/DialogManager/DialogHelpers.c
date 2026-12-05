@@ -298,8 +298,8 @@ void CenterDialogOnScreen(DialogPtr theDialog) {
     if (!theDialog) return;
 
     /* Get screen bounds */
-    extern void Platform_GetScreenBounds(Rect* bounds);
-    Platform_GetScreenBounds(&screenBounds);
+    /* the main screen (the desktop may extend onto another monitor, but a dialog opens where the menu bar is) */
+    { extern QDGlobals qd; screenBounds = qd.screenBits.bounds; }
 
     /* Account for menu bar at top (20 pixels) */
     screenBounds.top += 20;

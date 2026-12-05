@@ -155,8 +155,11 @@ typedef struct {
     EFI_STATUS (EFIAPI *GetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t *attrs, UINTN *size, void *data);
     void *GetNextVariableName;
     EFI_STATUS (EFIAPI *SetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t attrs, UINTN size, const void *data);
+    void *GetNextHighMonotonicCount;
+    void (EFIAPI *ResetSystem)(int type, EFI_STATUS status, UINTN dataSize, void *data);
 } EFI_RUNTIME_SERVICES;
 static EFI_RUNTIME_SERVICES *g_rt;
+static void EFIAPI reset_system(int type) { if (g_rt && g_rt->ResetSystem) g_rt->ResetSystem(type, 0, 0, 0); }   /* 0 cold, 1 warm, 2 shutdown */
 static const EFI_GUID GUID_LZ_PRAM = {0x4C617A61, 0x7275, 0x734F, {0x50, 0x52, 0x41, 0x4D, 0x30, 0x30, 0x30, 0x31}};
 static const CHAR16 kPramName[] = { 'P', 'R', 'A', 'M', 0 };
 static int EFIAPI pram_load(uint8_t *buf) {
@@ -434,7 +437,7 @@ static void splash_card(void) {
 
 #include "sadsun.c"
 #include "syserror.c"
-static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 5, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store, time_get };
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 6, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store, time_get, reset_system };
 
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);

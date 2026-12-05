@@ -395,7 +395,7 @@ void UpdateDialog(DialogPtr theDialog, RgnHandle updateRgn)
     BeginUpdate((WindowPtr)theDialog);
 
     /* Erase content region */
-    EraseRect(&((GrafPtr)theDialog)->portRect);
+    { extern void Dialog_EraseBackground(const Rect*); Dialog_EraseBackground(&((GrafPtr)theDialog)->portRect); }
 
     /* Draw all visible items in order */
     itemCount = CountDITL(theDialog);
@@ -758,4 +758,11 @@ static DialogMgrGlobals gStubDialogMgrGlobals = {0};
 
 DialogMgrGlobals* GetDialogManagerGlobals(void) {
     return &gStubDialogMgrGlobals;
+}
+
+/* The strings the program set with ParamText (a Pascal string), for the Alert Manager's built-in alerts. */
+const unsigned char* DialogManager_ParamString(int i) {
+    static const unsigned char empty[1] = { 0 };
+    if (!gDialogManagerInitialized || i < 0 || i > 3) return empty;
+    return gDialogManagerState.globals.paramText[i];
 }

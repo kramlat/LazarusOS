@@ -402,6 +402,16 @@ static void DrawWindowFrame(WindowPtr window);
 /* Internal helper to draw window controls */
 static void DrawWindowControls(WindowPtr window);
 
+/* A window's blank content: white, except a modal dialog's, which is slate grey. */
+static void FillWindowContent(WindowPtr window, RgnHandle rgn) {
+    extern void RGBForeColor(const RGBColor*); extern void PaintRgn(RgnHandle);
+    short p = window->windowProcID;
+    if (p == dBoxProc || p == plainDBox || p == altDBoxProc || p == movableDBoxProc) {
+        const RGBColor slate = {0x7070, 0x8080, 0x9090};
+        RGBForeColor(&slate); PaintRgn(rgn); ForeColor(blackColor);
+    } else FillRgn(rgn, &qd.white);
+}
+
 void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     WM_LOG_TRACE("PaintOne: ENTRY, window=%p, visible=%d\n", window, window ? window->visible : -1);
 
@@ -504,17 +514,17 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
                 if (dirtyContent.rgn) {
                     SectRgn(clobberedRgn, window->contRgn, dirtyContent.rgn);
                     if (dirtyContent.rgn && *(dirtyContent.rgn)) {
-                        FillRgn(dirtyContent.rgn, &qd.white);
+                        FillWindowContent(window, dirtyContent.rgn);
                         erasedRgn = dirtyContent.rgn;
                     }
                 } else {
                     /* Fallback: if dirty region calculation fails, fill entire content region */
-                    FillRgn(window->contRgn, &qd.white);
+                    FillWindowContent(window, window->contRgn);
                     erasedRgn = window->contRgn;
                 }
             } else {
                 /* No dirty region provided, fill entire content region */
-                FillRgn(window->contRgn, &qd.white);
+                FillWindowContent(window, window->contRgn);
                 erasedRgn = window->contRgn;
             }
 

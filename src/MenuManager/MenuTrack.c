@@ -401,6 +401,23 @@ static void DrawMenuItemRow(MenuHandle theMenu, short i, short left, short itemT
     }
 }
 
+/* The chosen item flashes its highlight off and on three times (about 1/10 s a phase), ending highlighted. */
+static void BlinkMenuItem(MenuHandle theMenu, short item, short left, short itemTop, short menuWidth, short lineHeight) {
+    extern void SystemTask(void);
+    extern UInt32 TickCount(void); extern void EventPumpYield(void);
+    if (CheckMenuItemSeparator(theMenu, item) || !CheckMenuItemEnabled(theMenu, item)) return;
+    GrafPtr savePort; GetPort(&savePort);
+    if (qd.thePort) QD_SetScreenPort();
+    for (int n = 0; n < 6; n++) {
+        Boolean on = (n & 1) != 0;              /* off, on, off, on, off, on */
+        DrawHighlightRect(left + 2, itemTop, left + menuWidth - 2, itemTop + lineHeight - 1, on);
+        DrawMenuItemRow(theMenu, item, left, itemTop, menuWidth, lineHeight, on);
+        UInt32 t0 = TickCount();
+        while (TickCount() - t0 < 6) { SystemTask(); EventPumpYield(); }
+    }
+    SetPort(savePort);
+}
+
 /* Draw dropdown menu */
 static void DrawMenuOld(MenuHandle theMenu, short left, short top, short itemCount, short menuWidth, short lineHeight) {
     /* Save current port and ensure we're in screen port for menu drawing */
@@ -1063,12 +1080,8 @@ long TrackMenu(short menuID, Point *startPt) {
                             result = ((long)menuID << 16) | clickedItem;
                             MENU_LOG_TRACE("TrackMenu: Item %d selected by click\n", clickedItem);
 
-                            /* Show visual feedback - keep selected item highlighted briefly */
-                            volatile int feedbackDelay = 0;
-                            for (feedbackDelay = 0; feedbackDelay < 200000; feedbackDelay++) {
-                                SystemTask();
-                                EventPumpYield();
-                            }
+                            /* The chosen item blinks its highlight three times before the command runs */
+                            BlinkMenuItem(theMenu, clickedItem, left, top + 2 + (clickedItem - 1) * lineHeight, menuWidth, lineHeight);
                         }
                     }
                     tracking = false;

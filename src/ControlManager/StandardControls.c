@@ -478,54 +478,43 @@ SInt32 RadioButtonCDEF(SInt16 varCode, ControlHandle theControl,
 void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
                         Boolean isDefault, Boolean isEnabled, Boolean isPressed)
 {
+    /* LazarusOS push button: a flat, slightly dark Platinum - a rounded face (light grey) in a 2 px dark-grey border with a bold title;
+     * the default button has a second, heavier ring around it with a grey gap between. */
+    extern void RGBForeColor(const RGBColor*);
+    const RGBColor dark = {0x4444, 0x4444, 0x4444}, face = {0xCCCC, 0xCCCC, 0xCCCC}, gap = {0xA0A0, 0xA0A0, 0xA0A0}, press = {0x8E8E, 0x8E8E, 0x8E8E}, dim = {0x8888, 0x8888, 0x8888};
     Rect btnRect = *bounds;
+    const RGBColor* edge = isEnabled ? &dark : &dim;
 
     if (isDefault) {
         Rect ring = btnRect;
-        InsetRect(&ring, -4, -4);
-        PenSize(3, 3);
-        FrameRoundRect(&ring, 16, 16);
-        PenNormal();
+        InsetRect(&ring, -5, -5);
+        RGBForeColor(&dark);  PaintRoundRect(&ring, 26, 26);
+        InsetRect(&ring, 3, 3);
+        RGBForeColor(&gap);   PaintRoundRect(&ring, 20, 20);
     }
 
-    if (isPressed) {
-        PaintRoundRect(&btnRect, 12, 12);
-    } else {
-        EraseRect(&btnRect);
-        FrameRoundRect(&btnRect, 12, 12);
-    }
+    RGBForeColor(edge);  PaintRoundRect(&btnRect, 20, 20);
+    { Rect in = btnRect; InsetRect(&in, 2, 2);
+      RGBForeColor(isPressed ? &press : &face);  PaintRoundRect(&in, 16, 16); }
 
     if (title && title[0] > 0) {
-        SInt16 fontAscent = 9;   /* system font, 12pt */
-        SInt16 fontDescent = 2;
-        SInt16 textHeight = fontAscent + fontDescent;
+        SInt16 fontAscent = 9, textHeight = 11;
         SInt16 btnHeight = btnRect.bottom - btnRect.top;
         SInt16 textWidth, textH, textV;
 
         TextFont(0);
         TextSize(12);
-        TextFace(0);
-
+        TextFace(1);                                   /* bold */
         textWidth = StringWidth(title);
         textH = btnRect.left + ((btnRect.right - btnRect.left - textWidth) / 2);
         textV = btnRect.top + ((btnHeight - textHeight) / 2) + fontAscent;
-
+        RGBForeColor(edge);
         MoveTo(textH, textV);
         DrawString(title);
-
-        if (isPressed) {
-            Rect textRect;
-            textRect.left = textH - 1;
-            textRect.top = textV - fontAscent;
-            textRect.right = textH + textWidth + 1;
-            textRect.bottom = textV + 2;
-            InvertRect(&textRect);
-        }
+        TextFace(0);
     }
-
-    if (!isEnabled) {
-        FillRect(&btnRect, &qd.ltGray);
-    }
+    ForeColor(blackColor);
+    PenNormal();
 }
 
 

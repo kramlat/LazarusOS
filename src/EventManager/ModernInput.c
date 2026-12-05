@@ -238,6 +238,7 @@ void EventPumpYield(void)
  */
 void ProcessModernInput(void)
 {
+    { extern void DM_PresentIfDue(void); DM_PresentIfDue(); }     /* every input poll, so modal dialogs and loops are shown */
     static int entryCount = 0;
     entryCount++;
 

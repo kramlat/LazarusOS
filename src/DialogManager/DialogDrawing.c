@@ -22,6 +22,7 @@
 #include "DialogManager/AlertDialogs.h"  /* For SubstituteAlertParameters */
 
 /* External QuickDraw dependencies */
+void Dialog_EraseBackground(const Rect* r);
 extern void SetPort(GrafPtr port);
 extern void GetPort(GrafPtr* port);
 extern void FrameRect(const Rect* r);
@@ -223,7 +224,7 @@ void DrawDialogStaticText(DialogPtr theDialog, const Rect* bounds, const unsigne
     text = substitutedText;
 
     /* Erase background */
-    EraseRect(bounds);
+    Dialog_EraseBackground(bounds);
 
     /* Draw text */
     TextFont(0);
@@ -390,6 +391,17 @@ void DrawDialogEditText(const Rect* bounds, const unsigned char* text,
     SetPort(savePort);
 }
 
+/* Blank an area of a dialog: white, but a modal dialog's background is slate grey. */
+void Dialog_EraseBackground(const Rect* r) {
+    extern void RGBForeColor(const RGBColor*); extern void GetPort(GrafPtr*);
+    GrafPtr p; GetPort(&p);
+    short proc = p ? ((WindowPtr)p)->windowProcID : -1;
+    if (proc == dBoxProc || proc == plainDBox || proc == altDBoxProc || proc == movableDBoxProc) {
+        const RGBColor slate = {0x7070, 0x8080, 0x9090};
+        RGBForeColor(&slate); PaintRect(r); ForeColor(33);
+    } else EraseRect(r);
+}
+
 /* Draw icon item */
 void DrawDialogIcon(const Rect* bounds, SInt16 iconID, Boolean isEnabled) {
     GrafPtr savePort;
@@ -406,13 +418,13 @@ void DrawDialogIcon(const Rect* bounds, SInt16 iconID, Boolean isEnabled) {
         extern const IconFamily* IconSys_AlertCaution(void);
         IconHandle ih; memset(&ih, 0, sizeof ih);
         ih.fam = iconID == 0 ? IconSys_AlertStop() : iconID == 1 ? IconSys_AlertNote() : IconSys_AlertCaution();
-        EraseRect(bounds);
+        Dialog_EraseBackground(bounds);
         Icon_Draw32(&ih, bounds->left, bounds->top, false);
         if (!isEnabled) FillRect(bounds, &qd.ltGray);
         SetPort(savePort);
         return;
     }
-    EraseRect(bounds);
+    Dialog_EraseBackground(bounds);
     FrameRect(bounds);
 
     /* Draw X through it as placeholder */

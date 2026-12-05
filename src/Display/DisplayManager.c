@@ -202,7 +202,7 @@ static void present_main_now(void) {
 }
 void DM_PresentMain(void) {
     if (!g_surface) return;
-    if (TickCount() == g_lastPresent && g_dirty == 0 && g_lastPresent) { g_dirty = 1; return; }
+
     present_main_now();
 }
 
@@ -253,4 +253,11 @@ static void pull_windows_to_main(void) {
         if (f.bottom > (int)fb_height) { int nt = (int)fb_height - fh; if (nt < 22) nt = 22; dv = nt - f.top; }
         if (dh || dv) MoveWindow(w, (short)(c.left + dh), (short)(c.top + dv), 0);
     }
+}
+
+/* Modal loops (menus, drags) draw straight into the surface and only pump input: this keeps the screen current. */
+void DM_PresentIfDue(void) {
+    if (!g_surface) return;
+    uint32_t t = TickCount();
+    if (t - g_lastPresent >= 2) present_main_now();
 }
