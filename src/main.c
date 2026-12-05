@@ -962,6 +962,7 @@ static void init_system71(void) {
             extern void CFM_SeedBootExtensions(void); extern void CFM_LoadExtensions(void); extern void CFM_RegisterToolkitLibraries(void);
             CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
             CFM_SeedBootExtensions();
+            { extern void PRAM_Init(void); PRAM_Init(); }                   /* parameter RAM from the firmware's NVRAM, before anything reads a setting */
             { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); extern void DM_Init(void); extern int CFM_ExtensionPresent(const char*, unsigned);
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
               DM_Init();

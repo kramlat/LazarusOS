@@ -1,0 +1,30 @@
+/* PRAM.h - parameter RAM, emulated: 256 bytes that survive restarts, kept in the firmware's NVRAM as the
+ * EFI variable "PRAM" (through the EFI loader's resident routines; see LoaderServices.h). The classic
+ * ReadXPRam/WriteXPRam/InitUtil model: the system reads it at startup and writes a setting through when
+ * it changes. Offsets below are LazarusOS's own layout; unused bytes stay zero and may be claimed later. */
+#ifndef LZ_PRAM_H
+#define LZ_PRAM_H
+#include <stdint.h>
+
+#define PRAM_SIZE 256
+enum {
+    kPramMagic       = 0,    /* 'L' 'Z' 'P' 'R' */
+    kPramVersion     = 4,    /* u8, 1 */
+    kPramChecksum    = 5,    /* u8: sum of every other byte, negated */
+    kPramMonitor2W   = 8,    /* u16 LE: the second monitor's width  (0 = never set) */
+    kPramMonitor2H   = 10,   /* u16 LE: its height */
+    kPramMirror      = 12,   /* u8: 1 = video mirroring on */
+    kPramVolume      = 13,   /* u8: 0..7, 0xFF = never set */
+    kPramAlertSound  = 14,   /* u8: index of the system alert sound */
+    kPramFirstFree   = 32
+};
+
+void PRAM_Init(void);                                         /* load from NVRAM; defaults if there is none or it is damaged */
+int  PRAM_IsValid(void);                                      /* 1 if what is held came from NVRAM (a previous run's settings) */
+void PRAM_Read(unsigned offset, void* buf, unsigned length);  /* ReadXPRam */
+void PRAM_Write(unsigned offset, const void* buf, unsigned length);   /* WriteXPRam: updates and writes through to NVRAM */
+uint8_t  PRAM_GetByte(unsigned offset);
+void     PRAM_SetByte(unsigned offset, uint8_t v);
+uint16_t PRAM_GetWord(unsigned offset);
+void     PRAM_SetWord(unsigned offset, uint16_t v);
+#endif

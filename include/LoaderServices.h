@@ -17,7 +17,7 @@
 
 typedef struct LoaderServices {
     uint32_t magic;                                  /* LOADER_SERVICES_MAGIC */
-    uint32_t version;                                /* 3 */
+    uint32_t version;                                /* 4 */
     uint32_t size;                                   /* sizeof(LoaderServices) */
     uint32_t reserved;
     /* The Sad Sun: black screen, a sad sun, two rows of eight hex digits (code1 above code2), the
@@ -33,6 +33,12 @@ typedef struct LoaderServices {
      * icon, strings, button and error-code table the dialog is drawn from; NULL uses a built-in copy.
      * Never returns. */
     __attribute__((ms_abi, noreturn)) void (*system_error)(uint32_t id, const char* name, const uint8_t* dsat, uint32_t dsatSize);
+    /* PRAM (version 4): the 256-byte parameter RAM, kept in the firmware's NVRAM as the EFI variable "PRAM"
+     * (a LazarusOS vendor GUID; non-volatile, boot + runtime access), through the UEFI runtime services the
+     * loader holds. Both take a 256-byte buffer and return 1 on success, 0 on failure (no variable yet,
+     * no NVRAM, ...). */
+    __attribute__((ms_abi)) int (*pram_load)(uint8_t* buf256);
+    __attribute__((ms_abi)) int (*pram_store)(const uint8_t* buf256);
 } LoaderServices;
 
 #endif

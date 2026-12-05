@@ -6,6 +6,7 @@
 #include "QuickDraw/ColorQuickDraw.h"
 #include "Platform/include/serial.h"
 #include "bootfont8x16.h"
+#include "Platform/PRAM.h"
 
 extern uint32_t fb_width, fb_height, fb_pitch;
 extern void* framebuffer;
@@ -22,6 +23,7 @@ static const Mode kVirtioModes[] = { {640,480}, {800,600}, {1024,768}, {1152,864
 #define NVMODES ((int)(sizeof kVirtioModes / sizeof kVirtioModes[0]))
 
 static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint32_t hostW, hostH; } g_d[DM_MAX_DISPLAYS];
+static int set_mode(int d, int w, int h);
 static int g_n;
 static int g_mirror;
 enum { BE_FIRMWARE, BE_VIRTIO };
@@ -61,7 +63,7 @@ static void mirror_copy(int i) {
 
 int DM_GetMirror(void) { return g_mirror; }
 void DM_SetMirror(int on) {
-    g_mirror = on ? 1 : 0;
+    g_mirror = on ? 1 : 0; PRAM_SetByte(kPramMirror, (uint8_t)g_mirror);
     for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else paint_virtio(i); VirtioGpu_Present(); }
 }
 
@@ -80,7 +82,10 @@ void DM_Init(void) {
         g_d[1].hostW = hw; g_d[1].hostH = hh;
         strcpy(g_d[1].info.name, "Virtio Monitor");
         g_d[1].backend = BE_VIRTIO; g_d[1].present = 1; g_d[1].info.canSwitch = 1; g_d[1].info.depth = 32; g_n = 2;
-        DM_SetMode(1, w, h);
+        uint16_t pw = PRAM_GetWord(kPramMonitor2W), ph = PRAM_GetWord(kPramMonitor2H);       /* last session's choice */
+        for (int m = 0; m < NVMODES && pw; m++) if (kVirtioModes[m].w == pw && kVirtioModes[m].h == ph) { w = pw; h = ph; }
+        g_mirror = PRAM_GetByte(kPramMirror) ? 1 : 0;
+        set_mode(1, w, h);
     }
 }
 
@@ -94,7 +99,7 @@ int DM_GetMode(int d, int m, int* w, int* h) {
     return 0;
 }
 
-int DM_SetMode(int d, int w, int h) {
+static int set_mode(int d, int w, int h) {
     if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
     uint32_t* fb = VirtioGpu_SetMode((uint32_t)w, (uint32_t)h);
     if (!fb) return -1;
@@ -106,6 +111,13 @@ int DM_SetMode(int d, int w, int h) {
     if (g_mirror) fill_grey(d); else paint_virtio(d);
     VirtioGpu_Present();
     return 0;
+}
+
+/* The user's choice: switch, and remember it in PRAM. */
+int DM_SetMode(int d, int w, int h) {
+    int r = set_mode(d, w, h);
+    if (r == 0 && d == 1) { PRAM_SetWord(kPramMonitor2W, (uint16_t)w); PRAM_SetWord(kPramMonitor2H, (uint16_t)h); }
+    return r;
 }
 
 void DM_Tick(void) {

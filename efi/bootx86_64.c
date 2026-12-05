@@ -147,6 +147,27 @@ static unsigned bits_set(uint32_t v) { unsigned n = 0; for (; v; v &= v - 1) n++
 
 /* ---- output: firmware console plus COM1, so a headless boot is observable ---- */
 static EFI_SYSTEM_TABLE *ST;
+/* ---- PRAM: the parameter RAM as an EFI variable (runtime services stay callable after ExitBootServices) ---- */
+typedef struct {
+    EFI_TABLE_HEADER Hdr;
+    void *GetTime, *SetTime, *GetWakeupTime, *SetWakeupTime, *SetVirtualAddressMap, *ConvertPointer;
+    EFI_STATUS (EFIAPI *GetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t *attrs, UINTN *size, void *data);
+    void *GetNextVariableName;
+    EFI_STATUS (EFIAPI *SetVariable)(const CHAR16 *name, const EFI_GUID *vendor, uint32_t attrs, UINTN size, const void *data);
+} EFI_RUNTIME_SERVICES;
+static EFI_RUNTIME_SERVICES *g_rt;
+static const EFI_GUID GUID_LZ_PRAM = {0x4C617A61, 0x7275, 0x734F, {0x50, 0x52, 0x41, 0x4D, 0x30, 0x30, 0x30, 0x31}};
+static const CHAR16 kPramName[] = { 'P', 'R', 'A', 'M', 0 };
+static int EFIAPI pram_load(uint8_t *buf) {
+    if (!g_rt) return 0;
+    UINTN sz = 256; uint32_t attr = 0;
+    return !g_rt->GetVariable(kPramName, &GUID_LZ_PRAM, &attr, &sz, buf) && sz == 256;
+}
+static int EFIAPI pram_store(const uint8_t *buf) {
+    if (!g_rt) return 0;
+    return !g_rt->SetVariable(kPramName, &GUID_LZ_PRAM, 7 /* NV | BS | RT */, 256, buf);
+}
+
 static int g_quiet;     /* the startup card is on screen: messages go to the serial port only, not over it */
 static int g_bs_gone;   /* firmware console mirrors to COM1 itself while boot services live */
 
@@ -308,7 +329,7 @@ static void splash_card(void) {
 
 #include "sadsun.c"
 #include "syserror.c"
-static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 3, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error };
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 4, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store };
 
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);
@@ -449,7 +470,7 @@ static const uint8_t *rf_find(const uint8_t *f, uint64_t n, uint32_t type, int16
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 {
-    ST = st_;
+    ST = st_; g_rt = (EFI_RUNTIME_SERVICES *)st_->RuntimeServices;
     EFI_BOOT_SERVICES *BS = ST->BootServices;
     EFI_STATUS st;
     (void)g_unused;
