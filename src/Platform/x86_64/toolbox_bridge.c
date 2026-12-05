@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -157,6 +157,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
         }
     }
     if (!tb) return false;
+    if (e->what == 6) { PostUpdate(tb, token); return true; }       /* the kernel reports a dirty window on every call until the app has drawn: one waiting update is enough */
     Post(tb, &copy);
     return true;
 }
@@ -192,6 +193,7 @@ static void BarRelease(void) {
 /* Wheel notches arrive in interrupt context: they are only counted there (delta > 0 = up), and the main loop
  * hands them to whoever owns the front window. A ring-3 owner gets an osEvt whose message is 0xFB000000 | the
  * signed notch count; anyone else (the kernel Finder's folder windows) is called directly. */
+static struct { volatile int have; long dir, id; uint32_t type; char name[64]; } g_openReq;
 static volatile int g_wheelPending;
 void UserToolbox_Wheel(int delta) { g_wheelPending += delta; }
 
@@ -214,6 +216,14 @@ void UserToolbox_SyncMenuBar(void) {
     WindowPtr front = FrontWindow();
     if (!front) return;
     WheelDrain(front);
+    if (g_openReq.have) {                                   /* a file a ring-3 Finder asked to open */
+        extern void FolderWindow_OpenFileAt(VRefNum, DirID, const char*, uint32_t, FileID);
+        extern VRefNum VFS_GetBootVRef(void);
+        char nm[64]; memcpy(nm, g_openReq.name, sizeof nm);
+        long dir = g_openReq.dir, id = g_openReq.id; uint32_t type = g_openReq.type;
+        g_openReq.have = 0;
+        FolderWindow_OpenFileAt(VFS_GetBootVRef(), (DirID)dir, nm, type, (FileID)id);
+    }
     UserToolbox* owner = OwnerOf(front, NULL);
     if (owner && !owner->hasBar) owner = NULL;                 /* it has no menus of its own: the system's bar stays */
     if (owner == g_barOwner) return;
@@ -373,6 +383,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             uint64_t sp = UserMode_CurrentUserRsp(f);          /* the 7th and 8th arguments are on the user's stack, above the return address */
             long goAway = 0, refCon = 0;
             if (!CopyIn(&goAway, sp + 8, 8) || !CopyIn(&refCon, sp + 16, 8)) return 0;
+            if (!refCon) refCon = 0x55534552;                    /* refCon 0 is how the Window Manager recognises the desktop window, which it neither fills nor repaints */
             int slot = -1;
             for (int i = 0; i < UT_MAX_WINDOWS; i++) if (!tb->win[i]) { slot = i; break; }
             if (slot < 0) return 0;
@@ -542,6 +553,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_GETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); return c ? GetControlValue(c) : -1; }
         case UT_SETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlMaximum(c, (SInt16)a1); return 0; }
         case UT_SETPAGESIZE: { extern void SetScrollBarPageSize(ControlHandle, SInt16); ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetScrollBarPageSize(c, (SInt16)a1); return 0; }   /* a scroll bar's visible span: sizes its thumb */
+        case UT_OPENFILE: {   /* (dirID, name, fileID, type): only queued - opening may run an animation or a dialog, which must not happen inside a call */
+            unsigned char nm[256];
+            if (g_openReq.have || !CopyInPString(nm, (uint64_t)a1)) return -1;
+            unsigned n = nm[0] > 63 ? 63 : nm[0];
+            memcpy(g_openReq.name, nm + 1, n); g_openReq.name[n] = 0;
+            g_openReq.dir = (long)a0; g_openReq.id = (long)a2; g_openReq.type = (uint32_t)a3; g_openReq.have = 1;
+            return 0;
+        }
         case UT_GETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); return c ? GetControlMaximum(c) : -1; }
         case UT_SETCONTROLTITLE:{ ControlHandle c = CtlOf(tb, a0); unsigned char t[256]; if (!c || !CopyInPString(t, (uint64_t)a1)) return -1; SetControlTitle(c, t); return 0; }
         case UT_TRACKCONTROL: {                                /* (control, start point, actionProc): no action procs - they would be user code the kernel must not call */

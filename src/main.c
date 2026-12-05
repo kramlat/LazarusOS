@@ -1892,10 +1892,11 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             AboutWindow_ProcessPendingCreation();
 
             MemoryManager_CheckSuspectBlock("after_dispatch(coop)");
-        } else {
-            /* No events - yield to other processes */
-            Proc_Yield();
         }
+        /* Always give the other processes their turn - also after an event. A window that is waiting for its ring-3
+         * owner to redraw keeps GetNextEvent reporting an update, and a kernel that only yielded when idle would
+         * never let that owner run. */
+        Proc_Yield();
 #endif /* ENABLE_PROCESS_COOP */
 
         /* Poll USB HID devices (xHCI) */

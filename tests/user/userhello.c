@@ -119,6 +119,7 @@ extern short GetControlValue(long ctl);
 extern void SetControlValue(long ctl, short v);
 extern void SetControlMaximum(long ctl, short v);
 extern void SetControlPageSize(long ctl, short v);
+extern long LZOpenFile(long dirID, ConstStr255Param name, long fileID, long type);
 extern void* FrontWindow(void);
 extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
@@ -151,6 +152,7 @@ static int window_app(void) {
     for (;;) {
         EventRecord e;
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        
         if (e.what == 6 /* updateEvt */) { BeginUpdate(w); draw_window(w); EndUpdate(w); }
         else if (e.what == 1 /* mouseDown */) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
@@ -245,7 +247,7 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 
 #define FN_WINS  4
 #define FN_ITEMS 32
-typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; } FnItem;
+typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; } FnItem;
 typedef struct { void* w; long dir; int n; int sel; long vbar; short scroll; FnItem it[FN_ITEMS]; } FnWin;
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void DrawControls(void* w);
@@ -280,7 +282,7 @@ static void fn_load(FnWin* f) {
         for (unsigned j = 1; j <= n; j++) it->name[j] = nm[j];
         it->isDir = (pb.u.hFileInfo.ioFlAttrib & 0x10) != 0;
         if (it->isDir) { it->id = pb.u.dirInfo.ioDrDirID; it->h = pb.u.dirInfo.ioDrUsrWds.frLocation.h; it->v = pb.u.dirInfo.ioDrUsrWds.frLocation.v; }
-        else           { it->id = pb.u.hFileInfo.ioDirID;  it->h = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h; it->v = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v; }
+        else           { it->id = pb.u.hFileInfo.ioDirID;  it->type = (long)pb.u.hFileInfo.ioFlFndrInfo.fdType; it->h = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h; it->v = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v; }
     }
 }
 static void fn_saveloc(FnItem* it) {                               /* the position is the catalog's, so every Finder agrees on it */
@@ -321,14 +323,16 @@ static void fn_open(long dir, ConstStr255Param title) {
     f->dir = dir; f->vbar = 0; f->scroll = 0;
     f->w = NewWindow(0, &b, title, 1, 0, (void*)-1, 1, 0);
     if (!f->w) return;
-    fn_load(f);
+    fn_load(f); 
     { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
       Rect sb = { pr.top, (short)(pr.right - 16), (short)(pr.bottom - 15), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); }
-    f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);       /* a new window asks for its first update itself */
+    f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);        /* a new window asks for its first update itself */
 }
 static int finder_app(void) {
     Rect drag = { 30, 0, 700, 1000 };
+    
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
+    
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2;
     FnWin* sbWin = 0; short sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
     FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
@@ -375,7 +379,7 @@ static int finder_app(void) {
             FnWin* f = fn_find(hit);
             if (!f) continue;
             if (part == 5) { if (TrackGoAway(f->w, e.where)) { DisposeWindow(f->w); f->w = 0; } }
-            else if (part == 4) DragWindow(f->w, e.where, &drag);
+            else if (part == 4) { if (FrontWindow() != f->w) SelectWindow(f->w); DragWindow(f->w, e.where, &drag); }       /* a click on the title bar of a window behind brings it forward, then drags it */
             else if (part == 3) {
                 SelectWindow(f->w);
                 Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
@@ -387,6 +391,7 @@ static int finder_app(void) {
                 int i = fn_hit(f, lp);
                 if (i >= 0 && f->w == lastWin && i == lastItem && e.when - lastTick < 30) {        /* double-click: a folder opens in a window of its own */
                     if (f->it[i].isDir) fn_open(f->it[i].id, (ConstStr255Param)f->it[i].name);
+                    else LZOpenFile(f->dir, (ConstStr255Param)f->it[i].name, f->it[i].id, f->it[i].type);   /* the system's own rules apply: Trash, creator, system files */
                     lastItem = -2; continue;
                 }
                 lastWin = f->w; lastItem = i; lastTick = e.when;

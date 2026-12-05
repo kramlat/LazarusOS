@@ -3936,3 +3936,17 @@ void CleanupFolderWindow(WindowPtr w) {
         }
     }
 }
+
+/* Open one file named by a ring-3 Finder, which has no FolderWindowState of its own: the same rules apply - the Trash,
+ * the files the system uses, the System suitcase, a missing creator - because they live in the opening path itself. */
+void FolderWindow_OpenFileAt(VRefNum vref, DirID dir, const char* name, uint32_t type, FileID id) {
+    FolderWindowState st;
+    memset(&st, 0, sizeof st);
+    st.vref = vref; st.currentDir = dir;
+    if (Trash_IsInside(vref, id)) {
+        char msg[160]; snprintf(msg, sizeof msg, "If you wish to open %s, then you must first remove it from the trash", name);
+        Finder_Alert(msg);
+        return;
+    }
+    FolderWindow_OpenFileNamed(&st, name, type);
+}
