@@ -2,6 +2,7 @@
  * virtio-gpu (a second monitor with a mode list). */
 #include <stdint.h>
 #include <string.h>
+extern int snprintf(char*, unsigned long, const char*, ...);
 #include "Display/DisplayManager.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "Platform/include/serial.h"
@@ -15,9 +16,9 @@ extern void MemoryPool_Ensure(void);
 #include "MemoryMgr/PhysicalPages.h"
 extern void* framebuffer;
 extern int       VirtioGpu_Present_Ready(void);
-extern uint32_t* VirtioGpu_SetMode(uint32_t w, uint32_t h);
-extern void      VirtioGpu_Present(void);
-extern int       VirtioGpu_DisplayInfo(uint32_t* w, uint32_t* h);
+extern uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h);
+extern void      VirtioGpu_Present(uint32_t sc);
+extern int       VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h);
 extern GDHandle  AddScreenDevice(const Rect* r, Ptr base, SInt16 rowBytes, SInt16 depth);
 extern void      UpdateScreenDevice(GDHandle gd, const Rect* r, Ptr base, SInt16 rowBytes);
 
@@ -69,11 +70,12 @@ static void mirror_copy(int i) {
 
 static void update_extent(void); static int g_ticked;
 extern uint32_t g_surface_pitch; static int g_surface;
+static int g_primary; static uint32_t g_m2sc;
 int DM_GetMirror(void) { return g_mirror; }
 static void pull_windows_to_main(void);
 void DM_SetMirror(int on) {
     g_mirror = on ? 1 : 0; if (on) pull_windows_to_main(); PRAM_SetByte(kPramMirror, (uint8_t)g_mirror);
-    for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else if (!g_surface) paint_virtio(i); VirtioGpu_Present(); }
+    for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else if (!g_surface) paint_virtio(i); VirtioGpu_Present(g_m2sc); }
     update_extent();
 }
 
@@ -86,7 +88,7 @@ void DM_Init(void) {
     g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 1;      /* a change is saved in PRAM and applied by the EFI loader at the next start */ g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
     /* a virtio-gpu, if the driver found one: a second monitor to the right of the main screen */
     uint32_t hw = 0, hh = 0;
-    if (VirtioGpu_Present_Ready() && VirtioGpu_DisplayInfo(&hw, &hh)) {
+    if (VirtioGpu_Present_Ready() && (g_primary || VirtioGpu_DisplayInfo(g_m2sc, &hw, &hh))) {
         int w = (int)hw, h = (int)hh;
         if (w < 640 || h < 480) { w = 1024; h = 768; }
         g_d[1].hostW = hw; g_d[1].hostH = hh;
@@ -95,7 +97,7 @@ void DM_Init(void) {
         uint16_t pw = PRAM_GetWord(kPramMonitor2W), ph = PRAM_GetWord(kPramMonitor2H);       /* last session's choice */
         for (int m = 0; m < NVMODES && pw; m++) if (kVirtioModes[m].w == pw && kVirtioModes[m].h == ph) { w = pw; h = ph; }
         g_mirror = PRAM_GetByte(kPramMirror) ? 1 : 0;
-        set_mode(1, w, h);
+        if (set_mode(1, w, h) != 0 && g_primary) g_n = 1;       /* the gpu has no second scanout */
     }
 }
 
@@ -111,16 +113,17 @@ int DM_GetMode(int d, int m, int* w, int* h) {
 static void update_extent(void); static int g_ticked;
 static int set_mode(int d, int w, int h) {
     if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
-    uint32_t* fb = VirtioGpu_SetMode((uint32_t)w, (uint32_t)h);
+    uint32_t* fb = VirtioGpu_SetMode(g_m2sc, (uint32_t)w, (uint32_t)h);
     if (!fb) return -1;
     g_d[d].fb = fb; g_d[d].info.width = w; g_d[d].info.height = h;
     /* to the right of the main screen */
     SetRect(&g_d[d].info.rect, (short)fb_width, 0, (short)(fb_width + w), (short)h);
     if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4), 32);
     else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4));
+    { char b[64]; snprintf(b, sizeof b, "DM: monitor %d %dx%d on scanout %u\n", d + 1, w, h, (unsigned)g_m2sc); serial_puts(b); }
     update_extent();
     if (g_mirror) fill_grey(d); else if (!g_surface) paint_virtio(d);
-    VirtioGpu_Present();
+    VirtioGpu_Present(g_m2sc);
     return 0;
 }
 
@@ -138,8 +141,8 @@ void DM_Tick(void) {
     g_ticked = 1;
     if (g_surface && (n & 1) == 0) DM_PresentMain();               /* the main screen's part of the surface, to the display */
     if (g_n < 2) { n++; return; }
-    if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(); } return; }
-    if ((++n & 0x7) == 0) { present_monitor2(); VirtioGpu_Present(); }   /* the extra monitor shows its part of the desktop */
+    if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(g_m2sc); } return; }
+    if ((++n & 0x7) == 0) { present_monitor2(); VirtioGpu_Present(g_m2sc); }   /* the extra monitor shows its part of the desktop */
 }
 
 
@@ -148,32 +151,59 @@ void DM_Tick(void) {
  * screen at the left, the extra monitor to its right), and each display shows its part of it. Decided once, early
  * (windows keep the base address): the surface exists when a virtio-gpu is on the bus. Without one, QuickDraw
  * draws straight into the firmware framebuffer as before. */
+
 static uint8_t* g_hw; static uint32_t g_hwPitch;
 uint32_t g_surface_pitch;
+static int g_dirty; static uint32_t g_lastPresent;
+extern int VirtioGpu_Probe(void);
+extern uint32_t TickCount(void);
+extern uint8_t fb_bpp, fb_red_pos, fb_red_size, fb_green_pos, fb_green_size, fb_blue_pos, fb_blue_size;
 
+/* A virtio-gpu is the display whenever the machine has one; the firmware's VGA/GOP framebuffer is the fallback for
+ * machines without (it works on almost anything). The main screen is scanout 0 at the size PRAM remembers (1024x768
+ * the first time), and QuickDraw draws into the RAM surface that DM_PresentMain copies to it. */
 void DM_SurfaceSetup(void) {
-    if (!framebuffer || fb_bpp != 32 || !fb_width || !fb_height) return;
+    if (g_surface) return;
+    { extern void BootKeys_LatchExtensions(void); extern bool BootKeys_ExtensionsOff(void);       /* Shift held: Extensions Off, so no virtio display - the firmware framebuffer (VGA) */
+      BootKeys_LatchExtensions();
+      if (BootKeys_ExtensionsOff() && framebuffer && fb_bpp == 32) { serial_puts("DM: Shift held, virtio display off - firmware framebuffer\n"); return; } }   /* with no firmware framebuffer the virtio driver is the only way to boot, Shift or not */
     if (!VirtioGpu_PciPresent()) return;
     MemoryPool_Ensure();
     if (!PhysPages_IsReady()) return;
-    uint32_t w = fb_width + 1920, h = fb_height > 1080 ? fb_height : 1080;
+    if (!VirtioGpu_Probe()) return;
+    uint32_t mw = PRAM_GetWord(kPramMainW), mh = PRAM_GetWord(kPramMainH);
+    int ok = 0; for (int m = 0; m < NVMODES; m++) if (kVirtioModes[m].w == (int)mw && kVirtioModes[m].h == (int)mh) ok = 1;
+    if (!ok) { mw = 1024; mh = 768; }
+    uint32_t* gfb = VirtioGpu_SetMode(0, mw, mh);
+    if (!gfb) return;
+    uint32_t w = mw + 1920, h = mh > 1080 ? mh : 1080;
     uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
-    g_hw = framebuffer; g_hwPitch = fb_pitch;
-    framebuffer = (void*)(uintptr_t)mem; fb_pitch = w * 4; g_surface_pitch = w * 4; g_surface = 1;
+    g_hw = (uint8_t*)gfb; g_hwPitch = mw * 4;
+    framebuffer = (void*)(uintptr_t)mem; fb_pitch = w * 4; g_surface_pitch = w * 4;
+    fb_width = mw; fb_height = mh; fb_bpp = 32;
+    fb_red_pos = 16; fb_red_size = 8; fb_green_pos = 8; fb_green_size = 8; fb_blue_pos = 0; fb_blue_size = 8;
+    g_primary = 1; g_m2sc = 1; g_surface = 1;
     { extern uint32_t desk_width, desk_height; desk_width = w; desk_height = h; }      /* the room it has; update_extent narrows it to the monitors actually present */
-    serial_puts("DM: desktop surface in use\n");
+    serial_puts("DM: virtio-gpu is the main display\n");
 }
 
-/* Show the main screen's part of the surface on the firmware framebuffer. */
-void DM_PresentMain(void) {
-    if (!g_surface) return;
+/* Show the main screen's part of the surface on the main display. The cursor and modal loops ask often, so the
+ * copy-and-flush is rate-limited to once a tick; DM_Tick flushes whatever was skipped. */
+static void present_main_now(void) {
     for (uint32_t y = 0; y < fb_height; y++) {
         const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
         uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
-        for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x];
+        for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x] | 0xFF000000u;
     }
+    VirtioGpu_Present(0);
+    g_dirty = 0; g_lastPresent = TickCount();
+}
+void DM_PresentMain(void) {
+    if (!g_surface) return;
+    if (TickCount() == g_lastPresent && g_dirty == 0 && g_lastPresent) { g_dirty = 1; return; }
+    present_main_now();
 }
 
 /* ---- the extended desktop ---------------------------------------------------------------------------------

@@ -1364,7 +1364,7 @@ qemu: run-efi
 run-efi: esp
 	@mkdir -p $(BUILD_DIR)
 	@cp -n $(OVMF_VARS) $(BUILD_DIR)/OVMF_VARS.fd
-	qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci -vga std -serial stdio -name "LazarusOS" $(QEMU_FLAGS) \
+	qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=2 -vga none -serial stdio -name "LazarusOS" $(QEMU_FLAGS) \
 		-audiodev pipewire,id=spk -machine pcspk-audiodev=spk \
 		-device virtio-sound-pci,audiodev=spk -device sb16,audiodev=spk \
 		-drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \

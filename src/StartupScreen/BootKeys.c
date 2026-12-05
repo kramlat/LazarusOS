@@ -37,7 +37,7 @@ void BootKeys_Poll(void) {
 /* Called as the extensions would load: if Shift is down now, Extensions Off for this boot. */
 void BootKeys_LatchExtensions(void) {
     BootKeys_Poll();
-    g_extOff = g_shift;
+    g_extOff = g_extOff || g_shift;                /* sticky: the display driver asks this early, long before the extensions load */
     g_latched = true;
 }
 

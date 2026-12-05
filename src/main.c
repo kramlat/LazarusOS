@@ -1576,6 +1576,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     /* Parse Multiboot2 information */
     parse_multiboot2(magic, mb2_info);
 #if defined(__x86_64__)
+    { extern void DM_SurfaceSetup(void); DM_SurfaceSetup(); }      /* a virtio-gpu, when there is one, is the display: QuickDraw draws into a RAM surface it shows */
     { extern void rom_client_sync_display(void); rom_client_sync_display(); }
     { extern void BootScreen_Show(void); BootScreen_Show(); }   /* stage 2 of the startup screen, as early as there is a framebuffer */
 #endif
@@ -1639,7 +1640,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         serial_puts("No framebuffer available, continuing in text mode\n");
     }
 
-    { extern void DM_SurfaceSetup(void); DM_SurfaceSetup(); extern void rom_client_sync_display(void); rom_client_sync_display(); }  /* the ROM (QuickDraw) keeps its own copy of the display globals */      /* the extended desktop's surface, before QuickDraw learns the framebuffer */
+
 
     /* Initialize System 7.1 */
     serial_puts("KERNEL: About to call init_system71\n");
