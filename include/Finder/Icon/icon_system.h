@@ -13,6 +13,7 @@ const IconFamily* IconSys_ControlPanelsFolder(void);   /* the Control Panels fol
 const IconFamily* IconSys_AlertStop(void);      /* StopAlert: red octagon, white hand (ICON 0) */
 const IconFamily* IconSys_AlertNote(void);      /* NoteAlert: a face in profile, speaking (ICON 1) */
 const IconFamily* IconSys_AlertCaution(void);   /* CautionAlert: yellow triangle, ! (ICON 2) */
+const IconFamily* IconSys_ExtensionsFolder(void);   /* the Extensions folder: a puzzle piece on a folder */
 const IconFamily* IconSys_Init(void);            /* default for an INIT (extension) when the creator is not known: the puzzle piece */
 const IconFamily* IconSys_ControlPanel(void);   /* default for cdev / APPC when the creator is not known */
 const IconFamily* IconSys_FontFile(void);       /* one font inside a suitcase: type 'tfil' */

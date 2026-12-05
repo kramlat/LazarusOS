@@ -2418,6 +2418,7 @@ void FolderWindow_Draw(WindowPtr w) {
                 fk.isSystemFolder = FW_IsSystemFolder(&state->items[i]);
                 fk.isAppleMenuFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Apple Menu Items") == 0;
                 fk.isControlPanelsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Control Panels") == 0;
+                fk.isExtensionsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Extensions") == 0;
                 fk.isFontsFolder = state->items[i].isFolder && strcmp(state->items[i].name, "Fonts") == 0;
                 fk.isVolume = false;
                 fk.isTrash = false;

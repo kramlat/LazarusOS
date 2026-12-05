@@ -170,6 +170,10 @@ emit_mono() {
   echo
   emit_svg gFontSuitcase16_ARGB 16 resources/icons/font_suitcase.svg 4
   echo
+  emit_png gExtensionsFolder32_ARGB 32 resources/icons/extensions_folder.png 4
+  echo
+  emit_png gExtensionsFolder16_ARGB 16 resources/icons/extensions_folder.png 8
+  echo
   emit_png gInit32_ARGB 32 resources/icons/init_default.png 3
   echo
   emit_png gInit16_ARGB 16 resources/icons/init_default.png 6

@@ -141,6 +141,12 @@ static IconFamily gControlPanelIF = {
     .hasSmall = true
 };
 
+static IconFamily gExtensionsFolderIF = {
+    .large = {32, 32, kIconColor32, gExtensionsFolder32_ARGB_mask1, gExtensionsFolder32_ARGB_img1, gExtensionsFolder32_ARGB},
+    .small = {16, 16, kIconColor32, gExtensionsFolder16_ARGB_mask1, gExtensionsFolder16_ARGB_img1, gExtensionsFolder16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gInitIF = {
     .large = {32, 32, kIconColor32, gInit32_ARGB_mask1, gInit32_ARGB_img1, gInit32_ARGB},
     .small = {16, 16, kIconColor32, gInit16_ARGB_mask1, gInit16_ARGB_img1, gInit16_ARGB},
@@ -330,6 +336,7 @@ const IconFamily* IconSys_FontSuitcase(void)  { return &gFontSuitcaseIF; }
 const IconFamily* IconSys_FontsFolder(void)   { return &gFontsFolderIF; }
 const IconFamily* IconSys_FontFile(void)      { return &gFontFileIF; }
 const IconFamily* IconSys_ControlPanel(void)  { return &gControlPanelIF; }
+const IconFamily* IconSys_ExtensionsFolder(void) { return &gExtensionsFolderIF; }
 const IconFamily* IconSys_Init(void)          { return &gInitIF; }
 const IconFamily* IconSys_AlertStop(void)     { return &gAlertStopIF; }
 const IconFamily* IconSys_AlertNote(void)     { return &gAlertNoteIF; }
