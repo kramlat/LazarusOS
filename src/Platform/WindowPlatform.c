@@ -21,7 +21,7 @@ extern void QD_SetScreenPort(void);
 
 /* External framebuffer and QuickDraw globals */
 extern void* framebuffer;
-extern uint32_t fb_width;
+extern uint32_t fb_width, fb_pitch;
 extern uint32_t fb_height;
 extern GrafPtr g_currentPort;
 
@@ -151,7 +151,7 @@ Boolean Platform_InitializePort(GrafPtr port) {
     /* Basic port initialization */
     port->portBits.baseAddr = (Ptr)framebuffer;
     /* Set PixMap flag (bit 15) to indicate 32-bit PixMap, not 1-bit BitMap */
-    port->portBits.rowBytes = (fb_width * 4) | 0x8000;
+    port->portBits.rowBytes = fb_pitch | 0x8000;
     SetRect(&port->portBits.bounds, 0, 0, fb_width, fb_height);
     /* Explicit portRect assignment to avoid struct copy on ARM64 */
     port->portRect.top = port->portBits.bounds.top;
@@ -973,10 +973,10 @@ void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int d
                 continue;
             } else if (a == 255) {
                 /* Fully opaque - direct write */
-                fb[fb_y * fb_width + fb_x] = (0xFFU << 24) | (r << 16) | (g << 8) | b;
+                fb[fb_y * (fb_pitch / 4) + fb_x] = (0xFFU << 24) | (r << 16) | (g << 8) | b;
             } else {
                 /* Blend with background */
-                uint32_t bg = fb[fb_y * fb_width + fb_x];
+                uint32_t bg = fb[fb_y * (fb_pitch / 4) + fb_x];
                 UInt8 bg_r = (bg >> 16) & 0xFF;
                 UInt8 bg_g = (bg >> 8) & 0xFF;
                 UInt8 bg_b = bg & 0xFF;
@@ -986,7 +986,7 @@ void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int d
                 UInt8 out_g = (g * a + bg_g * (255 - a)) / 255;
                 UInt8 out_b = (b * a + bg_b * (255 - a)) / 255;
 
-                fb[fb_y * fb_width + fb_x] = (0xFFU << 24) | (out_r << 16) | (out_g << 8) | out_b;
+                fb[fb_y * (fb_pitch / 4) + fb_x] = (0xFFU << 24) | (out_r << 16) | (out_g << 8) | out_b;
             }
         }
     }

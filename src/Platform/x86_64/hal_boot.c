@@ -132,6 +132,8 @@ int hal_platform_init(void) {
 void hal_platform_shutdown(void) {
 }
 
+extern void DM_PresentMain(void);
 int hal_framebuffer_present(void) {
+    DM_PresentMain();                 /* with the desktop surface in use, this puts the main screen on the display */
     return framebuffer != NULL;
 }

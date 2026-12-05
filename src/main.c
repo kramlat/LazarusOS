@@ -1481,6 +1481,7 @@ void UpdateCursorDisplay(void) {
                 }
             }
             cursor_saved = false;
+            { extern void DM_PresentMain(void); DM_PresentMain(); }
         }
         return;  /* Don't draw cursor */
     }
@@ -1554,6 +1555,7 @@ void UpdateCursorDisplay(void) {
     cursor_saved = true;
 
     lastMouse = mousePoint;
+    { extern void DM_PresentMain(void); DM_PresentMain(); }        /* with the desktop surface in use, put it on the display */
 }
 
 /* Kernel main entry point */
@@ -1634,6 +1636,8 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         console_puts("No framebuffer available, continuing in text mode\n");
         serial_puts("No framebuffer available, continuing in text mode\n");
     }
+
+    { extern void DM_SurfaceSetup(void); DM_SurfaceSetup(); extern void rom_client_sync_display(void); rom_client_sync_display(); }  /* the ROM (QuickDraw) keeps its own copy of the display globals */      /* the extended desktop's surface, before QuickDraw learns the framebuffer */
 
     /* Initialize System 7.1 */
     serial_puts("KERNEL: About to call init_system71\n");

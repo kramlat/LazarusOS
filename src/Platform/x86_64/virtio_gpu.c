@@ -77,3 +77,12 @@ void VirtioGpu_Present(void) {
     q[0] = 0x104; q[6] = 0; q[7] = 0; q[8] = gW; q[9] = gH; q[10] = gRes;                          /* RESOURCE_FLUSH */
     vcmd(48, 24);
 }
+
+/* Is a virtio-gpu on the PCI bus? (a cheap look, before anything is initialized - the desktop surface is decided on it) */
+#include "pci.h"
+int VirtioGpu_PciPresent(void) {
+    static pci_device_t devs[64];
+    int n = pci_scan(devs, 64);
+    for (int i = 0; i < n; i++) if (devs[i].vendor_id == 0x1AF4 && devs[i].device_id == 0x1050) return 1;
+    return 0;
+}

@@ -833,7 +833,7 @@ void EndUpdate(WindowPtr theWindow) {
                 /* Restore original portBits pointers */
                 theWindow->port.portBits.baseAddr = (Ptr)framebuffer;
                 /* CRITICAL: Set PixMap flag (bit 15) to indicate this is a 32-bit PixMap, not 1-bit BitMap */
-                theWindow->port.portBits.rowBytes = (fb_width * 4) | 0x8000;
+                theWindow->port.portBits.rowBytes = fb_pitch | 0x8000;
 
                 if (canBlit) {
                     WM_DEBUG("EndUpdate: Offscreen buffer copied to screen");

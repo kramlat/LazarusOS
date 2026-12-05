@@ -245,7 +245,8 @@ void MemoryPool_Ensure(void) { pm_setup(); }       /* the page pool, for whoever
 static void pm_setup(void) {
     if (PhysPages_IsReady()) return;
     uint64_t have = (uint64_t)g_total_memory_kb * 1024;
-    if (have >= 0x20000000ull) PhysPages_Init(0x10000000ull, 0x4000000ull);
+    if (have >= 0x30000000ull) PhysPages_Init(0x10000000ull, 0x8000000ull);       /* 128 MiB: room for the extended-desktop surface */
+    else if (have >= 0x20000000ull) PhysPages_Init(0x10000000ull, 0x4000000ull);
     else serial_puts("USER: not enough RAM for user mode\n");
 }
 

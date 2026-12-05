@@ -911,7 +911,7 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
             contentLeft + contentWidth, contentTop + contentHeight);
 
     /* rowBytes = framebuffer pitch (includes PixMap flag bit 15) */
-    window->port.portBits.rowBytes = (fb_width * 4) | 0x8000;
+    window->port.portBits.rowBytes = fb_pitch | 0x8000;
 
     /* DEBUG: Log portBits initialization */
     extern void serial_puts(const char* str);

@@ -9,6 +9,10 @@
 #include "Platform/PRAM.h"
 
 extern uint32_t fb_width, fb_height, fb_pitch;
+extern uint8_t fb_bpp;
+extern int VirtioGpu_PciPresent(void);
+extern void MemoryPool_Ensure(void);
+#include "MemoryMgr/PhysicalPages.h"
 extern void* framebuffer;
 extern int       VirtioGpu_Present_Ready(void);
 extern uint32_t* VirtioGpu_SetMode(uint32_t w, uint32_t h);
@@ -26,6 +30,8 @@ static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint
 static int set_mode(int d, int w, int h);
 static int g_n;
 static int g_mirror;
+static int g_surface;
+void DM_PresentMain(void);
 enum { BE_FIRMWARE, BE_VIRTIO };
 
 /* The extra monitor's desktop: a flat colour with the mode written on it, so a switch is visible. */
@@ -122,7 +128,41 @@ int DM_SetMode(int d, int w, int h) {
 
 void DM_Tick(void) {
     static uint32_t n;
-    if (g_n < 2) return;
+    if (g_surface && (n & 1) == 0) DM_PresentMain();               /* the main screen's part of the surface, to the display */
+    if (g_n < 2) { n++; return; }
     if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(); } return; }
     if ((++n & 0x3F) == 0) VirtioGpu_Present();                  /* keeps the extra monitor current */
+}
+
+
+/* ---- the desktop surface ----------------------------------------------------------------------------------
+ * With a second monitor possible, QuickDraw draws into one RAM surface wide enough for every screen (the main
+ * screen at the left, the extra monitor to its right), and each display shows its part of it. Decided once, early
+ * (windows keep the base address): the surface exists when a virtio-gpu is on the bus. Without one, QuickDraw
+ * draws straight into the firmware framebuffer as before. */
+static uint8_t* g_hw; static uint32_t g_hwPitch; static int g_surface;
+uint32_t g_surface_pitch;
+
+void DM_SurfaceSetup(void) {
+    if (!framebuffer || fb_bpp != 32 || !fb_width || !fb_height) return;
+    if (!VirtioGpu_PciPresent()) return;
+    MemoryPool_Ensure();
+    if (!PhysPages_IsReady()) return;
+    uint32_t w = fb_width + 1920, h = fb_height > 1080 ? fb_height : 1080;
+    uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
+    uint64_t mem = PhysPages_Alloc(pages);
+    if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
+    g_hw = framebuffer; g_hwPitch = fb_pitch;
+    framebuffer = (void*)(uintptr_t)mem; fb_pitch = w * 4; g_surface_pitch = w * 4; g_surface = 1;
+    serial_puts("DM: desktop surface in use\n");
+}
+
+/* Show the main screen's part of the surface on the firmware framebuffer. */
+void DM_PresentMain(void) {
+    if (!g_surface) return;
+    for (uint32_t y = 0; y < fb_height; y++) {
+        const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
+        uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
+        for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x];
+    }
 }
