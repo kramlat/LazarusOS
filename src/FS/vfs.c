@@ -885,6 +885,16 @@ bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb) {
     return HFS_GetVolumeInfo(&vol->volume, vcb);
 }
 
+bool VFS_SetVolumeName(VRefNum vref, const char* newName) {
+    if (!g_vfs.initialized || !newName || !*newName || strlen(newName) > 27 || strchr(newName, ':')) return false;
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    strncpy(vol->volume.volName, newName, sizeof vol->volume.volName - 1);
+    vol->volume.volName[sizeof vol->volume.volName - 1] = '\0';
+    VFS_DirectoryChanged(vref, 2);
+    return true;
+}
+
 VRefNum VFS_GetBootVRef(void) {
     /* Boot volume is always vRef 1 */
     return 1;

@@ -12,6 +12,8 @@
 #include "EventManager/EventManager.h"
 #include "WindowManager/WindowManager.h"
 #include "FontManager/FontManager.h"
+#include "Finder/Icon/icon_types.h"
+#include "Finder/Icon/icon_system.h"
 #include <string.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
@@ -47,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -410,6 +412,35 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_TEXTFACE:  if (!tb->port) return -1; SetPort((GrafPtr)tb->port); TextFace((short)a0); return 0;
         case UT_PENSIZE:   if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenSize((short)a0, (short)a1); return 0;
         case UT_PENNORMAL: if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenNormal(); return 0;
+        case UT_GETVOLNAME: {     /* (vRefNum, StringPtr name): the volume's current name, as a Pascal string */
+            VolumeControlBlock vcb; VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
+            if (!VFS_GetVolumeInfo(v, &vcb)) return kFnfErr;
+            unsigned char out[32]; PascalFromC(out, vcb.name);
+            return CopyOut((uint64_t)a1, out, 1 + out[0]) ? 0 : kParamErr;
+        }
+        case UT_PLOTFILEICON: {   /* (vRefNum, dirID, name, centerX, topY, selected): an item's icon and its label, in the current port */
+            unsigned char nm[256]; CatEntry e; char c[34];
+            if (!tb->port || !a2 || !CopyInPString(nm, (uint64_t)a2)) return kParamErr;
+            VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
+            DirID dir = (DirID)a1; if (dir == 0) dir = 2;
+            memcpy(c, nm + 1, nm[0] > 32 ? 32 : nm[0]); c[nm[0] > 32 ? 32 : nm[0]] = 0;
+            if (!VFS_Lookup(v, dir, c, &e)) return kFnfErr;
+            Icon_Init();
+            CatEntry sysf; uint32_t blessed = VFS_Lookup(v, 2, "System Folder", &sysf) ? (uint32_t)sysf.id : 0;   /* special folders count only inside it */
+            bool folder = e.kind == kNodeDir, inSys = blessed && folder && e.parent == (DirID)blessed;
+            FileKind fk; memset(&fk, 0, sizeof fk);
+            fk.type = e.type; fk.creator = e.creator; fk.isFolder = folder;
+            fk.isSystemFolder = folder && e.parent == 2 && !strcmp(c, "System Folder");
+            fk.isAppleMenuFolder = inSys && !strcmp(c, "Apple Menu Items"); fk.isControlPanelsFolder = inSys && !strcmp(c, "Control Panels");
+            fk.isExtensionsFolder = inSys && !strcmp(c, "Extensions");       fk.isFontsFolder = inSys && !strcmp(c, "Fonts");
+            fk.vref = (int16_t)v; fk.fileID = (uint32_t)e.id;
+            IconHandle ih; memset(&ih, 0, sizeof ih);
+            if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = folder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
+            ih.selected = (a5 & 1) != 0;
+            SetPort((GrafPtr)tb->port);
+            Icon_DrawWithLabel(&ih, c, (int)a3, (int)a4, ih.selected);
+            return 0;
+        }
         case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }
         case UT_GETMOUSE: { Point p; extern void GetMouseLocal(Point*); if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
         case UT_BUTTON:    return Button();
@@ -487,6 +518,15 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_HRENAME: {                                     /* (vRefNum, dirID, oldName, newName) */
             VRefNum v; DirID d; CatEntry e; unsigned char nn[256];
+            {   /* "Name:" is a volume, and a volume can be renamed like any item */
+                unsigned char on[256];
+                if (CopyInPString(on, (uint64_t)a2) && on[0] && on[on[0]] == ':') {
+                    if (!CopyInPString(nn, (uint64_t)a3) || nn[0] > 27) return kParamErr;
+                    char c[34]; memcpy(c, nn + 1, nn[0]); c[nn[0]] = 0;
+                    VRefNum vr = (VRefNum)a0; if (vr == 0) vr = VFS_GetBootVRef();
+                    return VFS_SetVolumeName(vr, c) ? 0 : -54;
+                }
+            }
             long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
             if (!CopyInPString(nn, (uint64_t)a3) || nn[0] > 31) return kParamErr;
             char c[34]; memcpy(c, nn + 1, nn[0]); c[nn[0]] = 0;

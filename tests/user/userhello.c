@@ -14,6 +14,7 @@
  *   11 - the File Manager: list the volume's root with PBGetCatInfoSync, read a file with HOpenDF/FSRead
  *   12 - File Manager writes: create, place, rename, move, delete
  *   13 - a folder browser: lists a directory in a window, click selects, double-click opens a folder, go-away closes
+ *   14 - the Finder (spatial): a window per folder, icons where the catalog says they sit, drag to move them, double-click a folder to open its window
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -40,6 +41,7 @@ extern void  DragWindow(void* w, Point start, const Rect* bounds);
 extern Boolean TrackGoAway(void* w, Point start);
 
 extern short LZGetBootVRef(void);
+extern short LZGetVolName(short vref, unsigned char* name);
 extern short PBGetCatInfoSync(CInfoPBPtr pb);
 extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 extern short FSRead(short ref, long* count, void* buf);
@@ -91,6 +93,14 @@ static int writes_test(void) {
     if (PBCatMove(v, 2, (ConstStr255Param)"\x06ZTest2", dir) == 0) ok |= 16;
     if (HDelete(v, dir, (ConstStr255Param)"\x06ZTest2") == 0) ok |= 32;
     if (HDelete(v, 2, (ConstStr255Param)"\x04ZDir") == 0) ok |= 64;
+    {   /* a volume is renamed like any item: "Name:" -> new name, and the new name reads back */
+        unsigned char old[40], colon[40], back[40]; unsigned k;
+        if (LZGetVolName(v, old) == 0) {
+            for (k = 0; k <= old[0]; k++) colon[k] = old[k]; colon[++colon[0]] = ':';
+            if (HRename(v, 0, colon, (ConstStr255Param)"\006" "Disk Z") == 0 && LZGetVolName(v, back) == 0 && back[0] == 6 && back[1] == 'D' && back[6] == 'Z') ok |= 128;
+            { unsigned char z[16] = { 7, 'D', 'i', 's', 'k', ' ', 'Z', ':' }; HRename(v, 0, z, old); }   /* and back again */
+        }
+    }
     return ok;
 }
 
@@ -107,6 +117,7 @@ extern void DrawControls(void* w);
 extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
 extern void GetMouse(Point* p);
+extern Boolean StillDown(void);
 extern void SetPort(void* w);
 extern void GlobalToLocal(Point* p);
 static long g_button;
@@ -221,6 +232,123 @@ static int browser_app(void) {
     return 0;
 }
 
+
+extern void PlotFileIcon(short vref, long dirID, ConstStr255Param name, short centerX, short topY, short selected);
+extern void LocalToGlobal(Point* p);
+
+#define FN_WINS  4
+#define FN_ITEMS 32
+typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; } FnItem;
+typedef struct { void* w; long dir; int n; int sel; FnItem it[FN_ITEMS]; } FnWin;
+static FnWin g_fw[FN_WINS];
+
+static short fn_pos(FnWin* f, int i, short* h, short* v) {      /* where item i sits: the catalog's position, or the next free grid cell */
+    if (f->it[i].h || f->it[i].v) { *h = f->it[i].h; *v = f->it[i].v; return 0; }
+    *h = (short)(36 + (i % 3) * 90); *v = (short)(12 + (i / 3) * 74);
+    return 1;
+}
+static void fn_getinfo(long id, CInfoPBRec* pb, unsigned char* nm) {
+    pb->ioNamePtr = nm; pb->ioVRefNum = LZGetBootVRef(); pb->u.hFileInfo.ioDirID = id; pb->u.hFileInfo.ioFDirIndex = -1;
+    PBGetCatInfoSync(pb);
+}
+static void fn_load(FnWin* f) {
+    f->n = 0; f->sel = -1;
+    for (short i = 1; f->n < FN_ITEMS; i++) {
+        unsigned char nm[256]; CInfoPBRec pb;
+        pb.ioNamePtr = nm; pb.ioVRefNum = LZGetBootVRef(); pb.u.hFileInfo.ioDirID = f->dir; pb.u.hFileInfo.ioFDirIndex = i;
+        if (PBGetCatInfoSync(&pb) != 0) break;
+        FnItem* it = &f->it[f->n++];
+        unsigned n = nm[0] > 31 ? 31 : nm[0]; it->name[0] = (unsigned char)n;
+        for (unsigned j = 1; j <= n; j++) it->name[j] = nm[j];
+        it->isDir = (pb.u.hFileInfo.ioFlAttrib & 0x10) != 0;
+        if (it->isDir) { it->id = pb.u.dirInfo.ioDrDirID; it->h = pb.u.dirInfo.ioDrUsrWds.frLocation.h; it->v = pb.u.dirInfo.ioDrUsrWds.frLocation.v; }
+        else           { it->id = pb.u.hFileInfo.ioDirID;  it->h = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h; it->v = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v; }
+    }
+}
+static void fn_saveloc(FnItem* it) {                               /* the position is the catalog's, so every Finder agrees on it */
+    unsigned char nm[256]; CInfoPBRec pb;
+    fn_getinfo(it->id, &pb, nm);
+    if (it->isDir) { pb.u.dirInfo.ioDrUsrWds.frLocation.h = it->h; pb.u.dirInfo.ioDrUsrWds.frLocation.v = it->v; }
+    else           { pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h = it->h; pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v = it->v; }
+    pb.ioNamePtr = nm; pb.u.hFileInfo.ioDirID = it->id; pb.u.hFileInfo.ioFDirIndex = -1;
+    PBSetCatInfoSync(&pb);
+}
+static void fn_draw(FnWin* f) {
+    Rect all = { 0, 0, 400, 400 };
+    EraseRect(&all);
+    for (int i = 0; i < f->n; i++) {
+        short h, v; fn_pos(f, i, &h, &v);
+        PlotFileIcon(LZGetBootVRef(), f->dir, (ConstStr255Param)f->it[i].name, h, v, i == f->sel);
+    }
+}
+static void fn_inval(FnWin* f) { Rect all = { 0, 0, 400, 400 }; SetPort(f->w); InvalRect(&all); }
+static FnWin* fn_find(void* tok) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].w == tok) return &g_fw[i]; return 0; }
+static int fn_hit(FnWin* f, Point lp) {
+    for (int i = f->n - 1; i >= 0; i--) {
+        short h, v; fn_pos(f, i, &h, &v);
+        if (lp.h >= h - 32 && lp.h < h + 32 && lp.v >= v && lp.v < v + 46) return i;
+    }
+    return -1;
+}
+static void fn_open(long dir, ConstStr255Param title) {
+    static int cascade;
+    for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].dir == dir) { SelectWindow(g_fw[i].w); return; }
+    FnWin* f = 0; for (int i = 0; i < FN_WINS; i++) if (!g_fw[i].w) { f = &g_fw[i]; break; }
+    if (!f) return;
+    Rect b = { (short)(50 + 26 * cascade), (short)(40 + 26 * cascade), 0, 0 };
+    { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(dir, &pb, nm);
+      Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
+      if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
+    f->dir = dir;
+    f->w = NewWindow(0, &b, title, 1, 0, (void*)-1, 1, 0);
+    if (!f->w) return;
+    fn_load(f);
+}
+static int finder_app(void) {
+    Rect drag = { 30, 0, 700, 1000 };
+    { EventRecord w0; UInt32 t0 = TickCount(); while (TickCount() - t0 < 300) WaitNextEvent(0, &w0, 10, 0); }   /* TEMP: let the desktop settle */
+    { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
+    UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2;
+    FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
+    for (;;) {
+        int alive = 0; for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w) alive++;
+        if (!alive) break;
+        EventRecord e;
+        if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        if (e.what == 2 && dragWin) {                                                       /* mouse up: drop the icon where the pointer is, and keep that in the catalog */
+            Point cur; SetPort(dragWin->w); GetMouse(&cur);
+            short dh = (short)(cur.h - dragFrom.h), dv = (short)(cur.v - dragFrom.v);
+            if (dh > 3 || dh < -3 || dv > 3 || dv < -3) {
+                short nh = (short)(dragH + dh), nv = (short)(dragV + dv);
+                if (nh < 32) nh = 32; if (nv < 0) nv = 0;
+                dragWin->it[dragItem].h = nh; dragWin->it[dragItem].v = nv; fn_saveloc(&dragWin->it[dragItem]); fn_inval(dragWin);
+            }
+            dragWin = 0; continue;
+        }
+        if (e.what == 6) { FnWin* f = fn_find((void*)(long)e.message); if (f) { BeginUpdate(f->w); fn_draw(f); EndUpdate(f->w); } }
+        else if (e.what == 1) {
+            void* hit = 0; short part = FindWindow(e.where, &hit);
+            FnWin* f = fn_find(hit);
+            if (!f) continue;
+            if (part == 5) { if (TrackGoAway(f->w, e.where)) { DisposeWindow(f->w); f->w = 0; } }
+            else if (part == 4) DragWindow(f->w, e.where, &drag);
+            else if (part == 3) {
+                SelectWindow(f->w);
+                Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
+                int i = fn_hit(f, lp);
+                if (i >= 0 && f->w == lastWin && i == lastItem && e.when - lastTick < 30) {        /* double-click: a folder opens in a window of its own */
+                    if (f->it[i].isDir) fn_open(f->it[i].id, (ConstStr255Param)f->it[i].name);
+                    lastItem = -2; continue;
+                }
+                lastWin = f->w; lastItem = i; lastTick = e.when;
+                if (f->sel != i) { f->sel = i; fn_inval(f); }
+                if (i >= 0) { dragWin = f; dragItem = i; dragFrom = lp; fn_pos(f, i, &dragH, &dragV); }   /* the drag runs on the events that follow: mouse-up ends it */
+            }
+        }
+    }
+    return 0;
+}
+
 static int counter;                                  /* .bss */
 static int table[4] = { 1, 2, 3, 4 };                /* .data */
 static const unsigned char hello[] = "\x18USER: hello from ring 3\n";
@@ -241,6 +369,7 @@ int user_main(long mode) {
     if (mode == 9) return window_app();
     if (mode == 11) LZExit(files_test());
     if (mode == 13) return browser_app();
+    if (mode == 14) return finder_app();
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

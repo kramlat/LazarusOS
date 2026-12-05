@@ -66,6 +66,7 @@ bool VFS_CreateFolder(VRefNum vref, DirID parent, const char* name, DirID* newID
 bool VFS_CreateFile(VRefNum vref, DirID parent, const char* name,
                    uint32_t type, uint32_t creator, FileID* newID);
 bool VFS_Rename(VRefNum vref, FileID id, const char* newName);
+bool VFS_SetVolumeName(VRefNum vref, const char* newName);   /* a volume's name is the user's to change (27 characters, no colon) */
 bool VFS_Delete(VRefNum vref, FileID id);
 
 /* Called after the contents of a directory change - a file or folder created,
