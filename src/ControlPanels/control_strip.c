@@ -314,8 +314,10 @@ static int32_t mod_resolution(int32_t msg, intptr_t params, Rect* r, GrafPtr por
                     disp[n] = d; mode[n] = m; n++;
                 }
             }
+            if (count > 1 && n < MAXI) { snprintf(text[n], sizeof text[n], "Mirror Displays"); items[n] = (PopItem){ text[n], true, DM_GetMirror() ? true : false }; disp[n] = -2; mode[n] = -1; n++; }
             int c = popup_menu((int)(params & 0xFFFF), items, n);
-            if (c >= 0 && disp[c] >= 0) {
+            if (c >= 0 && disp[c] == -2) DM_SetMirror(!DM_GetMirror());
+            else if (c >= 0 && disp[c] >= 0) {
                 int w, h;
                 if (!DM_GetMode(disp[c], mode[c], &w, &h)) DM_SetMode(disp[c], w, h);
             }

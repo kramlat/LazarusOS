@@ -7,7 +7,8 @@
 #include "Platform/include/serial.h"
 #include "bootfont8x16.h"
 
-extern uint32_t fb_width, fb_height;
+extern uint32_t fb_width, fb_height, fb_pitch;
+extern void* framebuffer;
 extern int       VirtioGpu_Present_Ready(void);
 extern uint32_t* VirtioGpu_SetMode(uint32_t w, uint32_t h);
 extern void      VirtioGpu_Present(void);
@@ -22,6 +23,7 @@ static const Mode kVirtioModes[] = { {640,480}, {800,600}, {1024,768}, {1152,864
 
 static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint32_t hostW, hostH; } g_d[DM_MAX_DISPLAYS];
 static int g_n;
+static int g_mirror;
 enum { BE_FIRMWARE, BE_VIRTIO };
 
 /* The extra monitor's desktop: a flat colour with the mode written on it, so a switch is visible. */
@@ -37,6 +39,30 @@ static void paint_virtio(int i) {
         const uint8_t* g = kBootFont8x16[(unsigned char)t[c] - 32];
         for (int r = 0; r < 16; r++) for (int b = 0; b < 8; b++) fb[(ty + r) * w + tx + c * 8 + b] = (g[r] & (0x80 >> b)) ? 0xFFFFFFFF : fb[(ty + r) * w + tx + c * 8 + b];
     }
+}
+
+static void fill_grey(int i) {
+    uint32_t* fb = g_d[i].fb; uint32_t n = (uint32_t)g_d[i].info.width * (uint32_t)g_d[i].info.height;
+    for (uint32_t k = 0; k < n; k++) fb[k] = 0xFF202020;
+}
+
+/* Mirroring: the main screen, centred 1:1 on the extra monitor (cropped if it is smaller). */
+static void mirror_copy(int i) {
+    int w2 = g_d[i].info.width, h2 = g_d[i].info.height, w1 = (int)fb_width, h1 = (int)fb_height;
+    int cw = w1 < w2 ? w1 : w2, ch = h1 < h2 ? h1 : h2;
+    int sx = w1 > w2 ? (w1 - w2) / 2 : 0, sy = h1 > h2 ? (h1 - h2) / 2 : 0;       /* crop a larger source */
+    int dx = w2 > w1 ? (w2 - w1) / 2 : 0, dy = h2 > h1 ? (h2 - h1) / 2 : 0;       /* centre a smaller one */
+    for (int y = 0; y < ch; y++) {
+        const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)(y + sy) * fb_pitch) + sx;
+        uint32_t* dst = g_d[i].fb + (uint64_t)(y + dy) * w2 + dx;
+        for (int x = 0; x < cw; x++) dst[x] = src[x] | 0xFF000000u;
+    }
+}
+
+int DM_GetMirror(void) { return g_mirror; }
+void DM_SetMirror(int on) {
+    g_mirror = on ? 1 : 0;
+    for (int i = 1; i < g_n; i++) { if (g_d[i].backend != BE_VIRTIO || !g_d[i].fb) continue; if (g_mirror) fill_grey(i); else paint_virtio(i); VirtioGpu_Present(); }
 }
 
 void DM_Init(void) {
@@ -77,12 +103,14 @@ int DM_SetMode(int d, int w, int h) {
     SetRect(&g_d[d].info.rect, (short)fb_width, 0, (short)(fb_width + w), (short)h);
     if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4), 32);
     else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4));
-    paint_virtio(d);
+    if (g_mirror) fill_grey(d); else paint_virtio(d);
     VirtioGpu_Present();
     return 0;
 }
 
 void DM_Tick(void) {
     static uint32_t n;
-    if (g_n > 1 && (++n & 0x3F) == 0) VirtioGpu_Present();      /* keeps the extra monitor current */
+    if (g_n < 2) return;
+    if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(); } return; }
+    if ((++n & 0x3F) == 0) VirtioGpu_Present();                  /* keeps the extra monitor current */
 }

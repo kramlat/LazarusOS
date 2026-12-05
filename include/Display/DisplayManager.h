@@ -26,6 +26,9 @@ int  DM_CountModes(int display);
 int  DM_GetMode(int display, int mode, int* w, int* h);          /* 0 on success */
 int  DM_SetMode(int display, int w, int h);                      /* 0 on success */
 
+int  DM_GetMirror(void);          /* 1 if the extra monitors show a copy of the main screen */
+void DM_SetMirror(int on);        /* video mirroring: the main screen, centred, on every extra monitor */
+
 void DM_Init(void);               /* registers the displays the drivers found; called once at boot */
 void DM_Tick(void);               /* from the main loop: pushes extra monitors to the screen */
 
