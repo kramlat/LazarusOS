@@ -243,6 +243,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/uhci.c \
     src/Platform/x86_64/usb_core.c \
     src/Platform/x86_64/e1000.c \
+    src/Platform/x86_64/mmio.c \
     src/Platform/x86_64/virtio_gpu.c \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
