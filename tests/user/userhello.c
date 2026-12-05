@@ -92,6 +92,14 @@ static int writes_test(void) {
     return ok;
 }
 
+extern long NewMenu(short menuID, ConstStr255Param title);
+extern void AppendMenu(long menu, ConstStr255Param data);
+extern void InsertMenu(long menu, short beforeID);
+extern void DrawMenuBar(void);
+extern long MenuSelect(Point start);
+extern void HiliteMenu(short menuID);
+extern short CountMItems(long menu);
+
 static void draw_window(void* w) {
     Rect r = { 0, 0, 60, 200 }, box = { 20, 20, 50, 120 };
     (void)w;
@@ -105,13 +113,19 @@ static int window_app(void) {
     Rect bounds = { 80, 80, 200, 320 }, drag = { 30, 0, 700, 1000 };
     void* w = NewWindow(0, &bounds, (ConstStr255Param)"\x0AUser Hello", 1, 0, (void*)-1, 1, 0);
     if (!w) return 1;
+    long menu = NewMenu(200, (ConstStr255Param)"\x05Hello");
+    AppendMenu(menu, (ConstStr255Param)"\026" "About Ring 3;(-;Quit/Q");
+    InsertMenu(menu, 0);
+    DrawMenuBar();
+    { unsigned char m[16] = { 9, 'M', 'E', 'N', 'U', ':', ' ', 0, '\n' }; m[7] = (unsigned char)('0' + CountMItems(menu)); m[0] = 8; m[8] = '\n'; DebugStr((ConstStr255Param)m); }
     for (;;) {
         EventRecord e;
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
         if (e.what == 6 /* updateEvt */) { BeginUpdate(w); draw_window(w); EndUpdate(w); }
         else if (e.what == 1 /* mouseDown */) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
-            if (part == 5 /* inGoAway */) { if (TrackGoAway(w, e.where)) break; }
+            if (part == 1 /* inMenuBar */) { long r = MenuSelect(e.where); HiliteMenu(0); if ((r & 0xFFFF) == 3) break; }
+            else if (part == 5 /* inGoAway */) { if (TrackGoAway(w, e.where)) break; }
             else if (part == 4 /* inDrag */) DragWindow(w, e.where, &drag);
             else if (part == 3 /* inContent */) SelectWindow(w);
         }

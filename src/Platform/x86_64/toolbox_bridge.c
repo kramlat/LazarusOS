@@ -7,6 +7,7 @@
 #include "FS/vfs.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
+#include "MenuManager/MenuManager.h"
 #include <string.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
@@ -34,7 +35,9 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "EraseRect", "PaintRect", "FrameRect", "MoveTo", "LineTo", "DrawString",
     "BeginUpdate", "EndUpdate", "GetNextEvent", "WaitNextEvent", "FindWindow", "DragWindow", "TrackGoAway",
     "LZGetBootVRef", "PBGetCatInfoSync", "HOpenDF", "HOpenRF", "FSRead", "FSClose",
-    "PBSetCatInfoSync", "HCreate", "DirCreate", "HDelete", "HRename", "PBCatMove"
+    "PBSetCatInfoSync", "HCreate", "DirCreate", "HDelete", "HRename", "PBCatMove",
+    "NewMenu", "DisposeMenu", "AppendMenu", "InsertMenu", "DeleteMenu", "DrawMenuBar", "HiliteMenu", "MenuSelect", "MenuKey",
+    "EnableItem", "DisableItem", "CheckItem", "SetItemMark", "CountMItems", "SetMenuItemText", "GetMenuItemText"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -130,10 +133,23 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
 }
 
 void UserToolbox_ProcessExit(UserToolbox* tb) {
+    int any_menu = 0; for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i]) any_menu = 1;
     for (int i = 0; i < UT_MAX_WINDOWS; i++)
         if (tb->win[i]) { DisposeWindow(tb->win[i]); tb->win[i] = NULL; }
+    for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i]) { DeleteMenu(tb->menuID[i]); DisposeMenu(tb->menu[i]); tb->menu[i] = NULL; }
+    if (any_menu) DrawMenuBar();
     for (int i = 0; i < UT_MAX_FILES; i++) if (tb->files[i]) { VFS_CloseFile((VFSFile*)tb->files[i]); tb->files[i] = NULL; }
     tb->head = tb->tail = 0; tb->port = NULL;
+}
+
+/* ---- menus: a process names its own menus by token, and is told only about its own ------------------------------------- */
+static MenuHandle MenuOf(UserToolbox* tb, long token) {
+    long i = token - UT_MENU_BASE;
+    return (i >= 0 && i < UT_MAX_MENUS) ? tb->menu[i] : NULL;
+}
+static int OwnsMenuID(UserToolbox* tb, short id) {
+    for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i] && tb->menuID[i] == id) return 1;
+    return 0;
 }
 
 /* ---- the File Manager --------------------------------------------------------------------------------------------- */
@@ -356,6 +372,40 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             CatEntry clash; if (VFS_Lookup(v, (DirID)a3, c, &clash)) return -48;
             return VFS_MoveOverlay(v, e.id, (DirID)a3, c, &e) ? 0 : -54;
         }
+        case UT_NEWMENU: {                                     /* (menuID, title) -> token */
+            unsigned char t[256]; int slot = -1;
+            if (a1) { if (!CopyInPString(t, (uint64_t)a1)) return 0; } else t[0] = 0;
+            for (int i = 0; i < UT_MAX_MENUS; i++) if (!tb->menu[i]) { slot = i; break; }
+            if (slot < 0 || OwnsMenuID(tb, (short)a0)) return 0;
+            MenuHandle m = NewMenu((short)a0, t);
+            if (!m) return 0;
+            tb->menu[slot] = m; tb->menuID[slot] = (short)a0;
+            return UT_MENU_BASE + slot;
+        }
+        case UT_DISPOSEMENU: { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; DeleteMenu(tb->menuID[a0 - UT_MENU_BASE]); tb->menu[a0 - UT_MENU_BASE] = NULL; DisposeMenu(m); return 0; }
+        case UT_APPENDMENU:  { MenuHandle m = MenuOf(tb, a0); unsigned char t[256]; if (!m || !CopyInPString(t, (uint64_t)a1)) return -1; AppendMenu(m, t); return 0; }
+        case UT_INSERTMENU:  { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; InsertMenu(m, (short)a1); return 0; }
+        case UT_DELETEMENU:  { if (!OwnsMenuID(tb, (short)a0)) return -1; DeleteMenu((short)a0); return 0; }
+        case UT_DRAWMENUBAR: DrawMenuBar(); return 0;
+        case UT_HILITEMENU:  if (a0 && !OwnsMenuID(tb, (short)a0)) return -1; HiliteMenu((short)a0); return 0;
+        case UT_MENUSELECT: {                                  /* (start point) -> menuID << 16 | item; only for this process's own menus */
+            Point pt; pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF);
+            long r = MenuSelect(pt);
+            if (r && !OwnsMenuID(tb, (short)(r >> 16))) { HiliteMenu(0); return 0; }
+            return r;
+        }
+        case UT_MENUKEY: {
+            long r = MenuKey((short)a0);
+            if (r && !OwnsMenuID(tb, (short)(r >> 16))) { HiliteMenu(0); return 0; }
+            return r;
+        }
+        case UT_ENABLEITEM:  { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; EnableItem(m, (short)a1); return 0; }
+        case UT_DISABLEITEM: { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; DisableItem(m, (short)a1); return 0; }
+        case UT_CHECKITEM:   { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; CheckItem(m, (short)a1, (Boolean)(a2 & 0xFF)); return 0; }
+        case UT_SETITEMMARK: { MenuHandle m = MenuOf(tb, a0); if (!m) return -1; SetItemMark(m, (short)a1, (short)a2); return 0; }
+        case UT_COUNTMITEMS: { MenuHandle m = MenuOf(tb, a0); return m ? CountMItems(m) : -1; }
+        case UT_SETMENUITEMTEXT: { MenuHandle m = MenuOf(tb, a0); unsigned char t[256]; if (!m || !CopyInPString(t, (uint64_t)a2)) return -1; SetMenuItemText(m, (short)a1, t); return 0; }
+        case UT_GETMENUITEMTEXT: { MenuHandle m = MenuOf(tb, a0); unsigned char t[256]; if (!m) return -1; GetMenuItemText(m, (short)a1, t); return CopyOut((uint64_t)a2, t, 1 + t[0]) ? 0 : -1; }
         case UT_GETBOOTVREF:  return VFS_GetBootVRef();
         case UT_PBGETCATINFO: return DoGetCatInfo((uint64_t)a0);
         case UT_HOPENDF:      return DoOpenFork(tb, a0, a1, (uint64_t)a2, (uint64_t)a4, false);
