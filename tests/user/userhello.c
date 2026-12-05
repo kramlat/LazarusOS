@@ -115,8 +115,15 @@ extern short CountMItems(long menu);
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void DrawControls(void* w);
 extern short FindControl(Point pt, void* w, long* ctl);
+extern short GetControlValue(long ctl);
+extern void SetControlValue(long ctl, short v);
+extern void SetControlMaximum(long ctl, short v);
+extern void SetControlPageSize(long ctl, short v);
+extern void* FrontWindow(void);
+extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
 extern void GetMouse(Point* p);
+extern Boolean Button(void);
 extern Boolean StillDown(void);
 extern void SetPort(void* w);
 extern void GlobalToLocal(Point* p);
@@ -202,7 +209,6 @@ static void br_draw(void* w) {
 }
 static int browser_app(void) {
     Rect bounds = { 230, 560, 230 + 2 + BR_ROWS * BR_H + 2, 780 }, drag = { 30, 0, 700, 1000 };
-    { EventRecord w0; UInt32 t0 = TickCount(); while (TickCount() - t0 < 300) WaitNextEvent(0, &w0, 10, 0); }   /* TEMP: let the desktop settle */
     void* w = NewWindow(0, &bounds, (ConstStr255Param)"\007" "Browser", 1, 0, (void*)-1, 1, 0);
     if (!w) return 1;
     br_load();
@@ -240,7 +246,7 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 #define FN_WINS  4
 #define FN_ITEMS 32
 typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; } FnItem;
-typedef struct { void* w; long dir; int n; int sel; long vbar; FnItem it[FN_ITEMS]; } FnWin;
+typedef struct { void* w; long dir; int n; int sel; long vbar; short scroll; FnItem it[FN_ITEMS]; } FnWin;
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void DrawControls(void* w);
 static FnWin g_fw[FN_WINS];
@@ -249,6 +255,15 @@ static short fn_pos(FnWin* f, int i, short* h, short* v) {      /* where item i 
     if (f->it[i].h || f->it[i].v) { *h = f->it[i].h; *v = f->it[i].v; return 0; }
     *h = (short)(36 + (i % 3) * 90); *v = (short)(12 + (i / 3) * 74);
     return 1;
+}
+static short fn_viewh(FnWin* f) { Rect pr; GetWindowPortBounds(f->w, &pr); return (short)(pr.bottom - pr.top - 15); }
+static void fn_inval(FnWin* f);
+static void fn_setscroll(FnWin* f, int v) {                       /* clamp to the content, move the bar's thumb, redraw */
+    int ext = 0; for (int i = 0; i < f->n; i++) { short h, vv; fn_pos(f, i, &h, &vv); if (vv + 52 > ext) ext = vv + 52; }
+    int max = ext - fn_viewh(f); if (max < 0) max = 0;
+    if (v > max) v = max; if (v < 0) v = 0;
+    if (f->vbar) { SetControlMaximum(f->vbar, (short)max); SetControlPageSize(f->vbar, fn_viewh(f)); SetControlValue(f->vbar, (short)v); }
+    if (v != f->scroll) { f->scroll = (short)v; fn_inval(f); }
 }
 static void fn_getinfo(long id, CInfoPBRec* pb, unsigned char* nm) {
     pb->ioNamePtr = nm; pb->ioVRefNum = LZGetBootVRef(); pb->u.hFileInfo.ioDirID = id; pb->u.hFileInfo.ioFDirIndex = -1;
@@ -280,7 +295,7 @@ static void fn_draw(FnWin* f) {
     Rect all = { 0, 0, 400, 400 };
     EraseRect(&all);
     for (int i = 0; i < f->n; i++) {
-        short h, v; fn_pos(f, i, &h, &v);
+        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);
         PlotFileIcon(LZGetBootVRef(), f->dir, (ConstStr255Param)f->it[i].name, h, v, i == f->sel);
     }
     DrawControls(f->w);
@@ -289,7 +304,7 @@ static void fn_inval(FnWin* f) { Rect all = { 0, 0, 400, 400 }; SetPort(f->w); I
 static FnWin* fn_find(void* tok) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].w == tok) return &g_fw[i]; return 0; }
 static int fn_hit(FnWin* f, Point lp) {
     for (int i = f->n - 1; i >= 0; i--) {
-        short h, v; fn_pos(f, i, &h, &v);
+        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);
         if (lp.h >= h - 32 && lp.h < h + 32 && lp.v >= v && lp.v < v + 46) return i;
     }
     return -1;
@@ -303,24 +318,47 @@ static void fn_open(long dir, ConstStr255Param title) {
     { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(dir, &pb, nm);
       Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
       if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
-    f->dir = dir;
+    f->dir = dir; f->vbar = 0; f->scroll = 0;
     f->w = NewWindow(0, &b, title, 1, 0, (void*)-1, 1, 0);
     if (!f->w) return;
     fn_load(f);
     { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
       Rect sb = { pr.top, (short)(pr.right - 16), (short)(pr.bottom - 15), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); }
+    f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);       /* a new window asks for its first update itself */
 }
 static int finder_app(void) {
     Rect drag = { 30, 0, 700, 1000 };
-    { EventRecord w0; UInt32 t0 = TickCount(); while (TickCount() - t0 < 300) WaitNextEvent(0, &w0, 10, 0); }   /* TEMP: let the desktop settle */
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2;
+    FnWin* sbWin = 0; short sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
     FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
     for (;;) {
         int alive = 0; for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w) alive++;
         if (!alive) break;
         EventRecord e;
+        if (sbWin) {                                                                       /* the bar is tracked here, between events: the kernel never loops waiting on the button */
+            if (!sbWin->w || !Button()) sbWin = 0;
+            else if (sbPart == 129) {                                                      /* thumb: follow the pointer along the track */
+                Point cur; SetPort(sbWin->w); GetMouse(&cur);
+                int view = fn_viewh(sbWin), track = view - 32;                              /* the track is the bar less its two arrow boxes */
+                int max = 0; for (int i = 0; i < sbWin->n; i++) { short h, vv; fn_pos(sbWin, i, &h, &vv); if (vv + 52 > max) max = vv + 52; }
+                max -= view; if (max < 1) max = 1;
+                int thumb = track * view / (max + view); if (thumb < 10) thumb = 10;
+                int room = track - thumb; if (room < 1) room = 1;
+                fn_setscroll(sbWin, sbStartVal + (cur.v - sbStartV) * max / room);
+                fn_setscroll(sbWin, sbStartVal + (cur.v - sbStartV) * max / track);
+            } else if (TickCount() - sbLast >= 6) {                                        /* arrows and page areas repeat while held */
+                int step = (sbPart == 22 || sbPart == 23) ? fn_viewh(sbWin) - 12 : 12;
+                fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
+            }
+        }
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
+            FnWin* f = fn_find(FrontWindow());
+            if (f) fn_setscroll(f, f->scroll - (short)(e.message & 0xFFFF) * 24);
+            continue;
+        }
+        if (e.what == 2 && sbWin) { sbWin = 0; continue; }
         if (e.what == 2 && dragWin) {                                                       /* mouse up: drop the icon where the pointer is, and keep that in the catalog */
             Point cur; SetPort(dragWin->w); GetMouse(&cur);
             short dh = (short)(cur.h - dragFrom.h), dv = (short)(cur.v - dragFrom.v);
@@ -341,6 +379,11 @@ static int finder_app(void) {
             else if (part == 3) {
                 SelectWindow(f->w);
                 Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
+                { long c = 0; short cp = FindControl(lp, f->w, &c);
+                  if (cp && c == f->vbar) {                                                    /* the scroll bar: step now, then keep going while held */
+                      sbWin = f; sbPart = cp; sbStartV = lp.v; sbStartVal = f->scroll; sbLast = TickCount();
+                      if (cp != 129) { int step = (cp == 22 || cp == 23) ? fn_viewh(f) - 12 : 12; fn_setscroll(f, f->scroll + ((cp == 20 || cp == 22) ? -step : step)); sbLast = TickCount() + 24; }
+                      continue; } }
                 int i = fn_hit(f, lp);
                 if (i >= 0 && f->w == lastWin && i == lastItem && e.when - lastTick < 30) {        /* double-click: a folder opens in a window of its own */
                     if (f->it[i].isDir) fn_open(f->it[i].id, (ConstStr255Param)f->it[i].name);

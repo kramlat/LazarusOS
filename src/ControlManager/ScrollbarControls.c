@@ -280,7 +280,7 @@ void DrawScrollBar(ControlHandle scrollBar)
     saveClip = NewRgn();
     if (saveClip) {
         GetClip(saveClip);
-        ClipRect(&(*scrollBar)->contrlRect);
+        /* no ClipRect here: it replaced the window's own clip, and a bar drawn inside an update came out blank. The parts paint only inside the bar's rect anyway. */
     }
 
     SInt32 savedFG = ((GrafPtr)(*scrollBar)->contrlOwner)->fgColor;

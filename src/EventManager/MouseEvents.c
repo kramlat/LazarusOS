@@ -750,6 +750,10 @@ Boolean ProcessScrollWheelEvent(SInt16 deltaX, SInt16 deltaY,
     /* This could be handled as a special OS event */
     SInt32 message = (deltaY << 16) | (deltaX & 0xFFFF);
     PostEvent(osEvt, message);
+    {   /* the front window's owner scrolls: USB reports up as a negative deltaY here */
+        extern void UserToolbox_Wheel(int delta);
+        if (deltaY) UserToolbox_Wheel(deltaY < 0 ? 1 : -1);
+    }
 
     return true;
 }

@@ -543,8 +543,8 @@ static void process_mouse_packet(void) {
         if (dz != 0) {
             /* Post scroll as key events: up arrow for scroll-up, down for scroll-down */
             /* This integrates with the existing folder window arrow key handler */
-            extern void FolderWindow_ScrollWheel(int8_t delta);
-            FolderWindow_ScrollWheel(dz);
+            extern void UserToolbox_Wheel(int delta);
+            UserToolbox_Wheel(-dz);   /* PS/2: a positive Z is the wheel rolled toward the user, i.e. down */
         }
     }
 

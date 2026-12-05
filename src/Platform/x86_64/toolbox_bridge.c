@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -189,9 +189,31 @@ static void BarRelease(void) {
     g_barOwner->bar = old; g_barOwner = NULL;
     NameFrontApplication(NULL);
 }
+/* Wheel notches arrive in interrupt context: they are only counted there (delta > 0 = up), and the main loop
+ * hands them to whoever owns the front window. A ring-3 owner gets an osEvt whose message is 0xFB000000 | the
+ * signed notch count; anyone else (the kernel Finder's folder windows) is called directly. */
+static volatile int g_wheelPending;
+void UserToolbox_Wheel(int delta) { g_wheelPending += delta; }
+
+static void WheelDrain(WindowPtr front) {
+    int d = g_wheelPending;
+    if (!d) return;
+    g_wheelPending -= d;
+    long token = 0; UserToolbox* tb = OwnerOf(front, &token);
+    if (tb) {
+        EventRecord e; memset(&e, 0, sizeof e);
+        e.what = 15; e.message = 0xFB000000u | ((UInt32)d & 0xFFFFu); e.when = TickCount();
+        Post(tb, &e);
+    } else {
+        extern void FolderWindow_ScrollWheel(int8_t delta);
+        while (d) { int step = d > 0 ? 1 : -1; FolderWindow_ScrollWheel((int8_t)step); d -= step; }
+    }
+}
+
 void UserToolbox_SyncMenuBar(void) {
     WindowPtr front = FrontWindow();
     if (!front) return;
+    WheelDrain(front);
     UserToolbox* owner = OwnerOf(front, NULL);
     if (owner && !owner->hasBar) owner = NULL;                 /* it has no menus of its own: the system's bar stays */
     if (owner == g_barOwner) return;
@@ -519,6 +541,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_SETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlValue(c, (SInt16)a1); return 0; }
         case UT_GETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); return c ? GetControlValue(c) : -1; }
         case UT_SETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlMaximum(c, (SInt16)a1); return 0; }
+        case UT_SETPAGESIZE: { extern void SetScrollBarPageSize(ControlHandle, SInt16); ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetScrollBarPageSize(c, (SInt16)a1); return 0; }   /* a scroll bar's visible span: sizes its thumb */
         case UT_GETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); return c ? GetControlMaximum(c) : -1; }
         case UT_SETCONTROLTITLE:{ ControlHandle c = CtlOf(tb, a0); unsigned char t[256]; if (!c || !CopyInPString(t, (uint64_t)a1)) return -1; SetControlTitle(c, t); return 0; }
         case UT_TRACKCONTROL: {                                /* (control, start point, actionProc): no action procs - they would be user code the kernel must not call */

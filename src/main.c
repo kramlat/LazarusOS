@@ -989,8 +989,10 @@ static void init_system71(void) {
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 101, "spin-B");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 102, "spin-C");
+#ifdef LZ_USER_SHELL_DEMO   /* the supervision demo has a window of its own, which the real ring-3 Finder must not share the screen with */
                 { extern uint32_t ProcessMgr_StartShell(const void*, uint32_t, long, const char*);
                   ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 10, "test-shell"); }   /* a supervised ring-3 shell: dies twice, then shows its window */
+#endif
             }
         }
 
@@ -1212,11 +1214,6 @@ static void init_system71(void) {
             { extern bool DT_FindApplication(uint32_t, int16_t*, uint32_t*); int m = 0;
               if (DT_FindApplication('ttxt', 0, 0)) m |= 1; if (!DT_FindApplication('zzzz', 0, 0)) m |= 2;
               snprintf(b, sizeof b, "DesktopDB: creator lookup mask %d of 3\n", m); serial_puts(b); }
-        }
-        {   /* the first Finder-style ring-3 slice: a folder browser, started once the desktop exists so its window gets painted */
-            extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
-            extern const char userhello_pef[], userhello_pef_end[];
-            UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
         }
 
         /* Now mount ATA volumes (callback is registered) */
@@ -1865,6 +1862,11 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 #endif
 
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
+    {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
+        extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
+        extern const char userhello_pef[], userhello_pef_end[];
+        UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+    }
     while (1) {
         { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); }   /* module tickles; keeps the strip drawn on top */
         { extern void ProcessMgr_Supervise(void); ProcessMgr_Supervise(); extern void UserToolbox_SyncMenuBar(void); UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */

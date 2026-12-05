@@ -240,6 +240,8 @@ OSErr InitializeFinder(void)
     serial_puts("Finder: Playing System 7 startup chime\n");
     StartupChime();
 
+    /* The startup disk's window is opened by the ring-3 Finder (tests/user/userhello.c, mode 14), which owns folder windows. */
+#if 0
     /* Auto-open startup disk window — classic System 7 behavior.
      * The boot volume window opens automatically so users can see
      * their files immediately without double-clicking the disk icon. */
@@ -272,6 +274,8 @@ OSErr InitializeFinder(void)
             serial_puts("Finder: Opened startup disk window\n");
         }
     }
+
+#endif
 
     gFinderInitialized = true;
     return noErr;
