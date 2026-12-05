@@ -79,6 +79,18 @@ bool Trash_GetDir(VRefNum vref, DirID* outDir) {
     return true;
 }
 
+bool Trash_IsInside(VRefNum vref, FileID id) {
+    DirID trash;
+    if (!Trash_GetDir(vref, &trash)) return false;
+    CatEntry e;
+    for (int depth = 0; depth < 32 && id > 2; depth++) {       /* up the parents; the root is 2 */
+        if ((DirID)id == trash) return true;
+        if (!VFS_GetByID(vref, id, &e)) return false;
+        id = e.parent;
+    }
+    return false;
+}
+
 /* Check if all trashes are empty */
 bool Trash_IsEmptyAll(void) {
     return Trash_TotalItems() == 0;

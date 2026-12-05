@@ -27,6 +27,8 @@
 
 // #include "CompatibilityFix.h" // Removed
 #include "SystemTypes.h"
+#include "FS/vfs.h"
+#include "FS/trash.h"
 #include "System71StdLib.h"
 #include "sys71_stubs.h"
 
@@ -299,6 +301,13 @@ OSErr LaunchApplication(LaunchParamBlockRec* launchParams)
 
     if (!launchParams) {
         return paramErr;
+    }
+
+    /* Nothing in the Trash runs: the same refusal the Finder gives, held here too so no other route launches it. */
+    if (launchParams->launchAppSpec) {
+        const FSSpec* sp = launchParams->launchAppSpec; char nm[34]; CatEntry ce;
+        unsigned n = sp->name[0] > 32 ? 32 : sp->name[0]; memcpy(nm, sp->name + 1, n); nm[n] = 0;
+        if (VFS_Lookup(sp->vRefNum, sp->parID ? (DirID)sp->parID : 2, nm, &ce) && Trash_IsInside(sp->vRefNum, ce.id)) return -5000;   /* kTrashedErr: remove it from the Trash first */
     }
 
     /* Remember the next PSN before creating the process */

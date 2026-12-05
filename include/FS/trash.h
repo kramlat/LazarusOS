@@ -15,6 +15,7 @@ bool Trash_OnVolumeMount(VRefNum vref);        // ensure per-volume Trash exists
 bool Trash_OnVolumeUnmount(VRefNum vref);      // cleanup cache
 
 bool Trash_GetDir(VRefNum vref, DirID* outDir);
+bool Trash_IsInside(VRefNum vref, FileID id);   /* is this item in the Trash, however deep? Opening or running it is refused until it is taken out */
 bool Trash_IsEmptyAll(void);
 uint32_t Trash_TotalItems(void);               // sum across volumes
 

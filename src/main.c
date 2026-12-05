@@ -1199,6 +1199,17 @@ static void init_system71(void) {
     OSErr err = InitializeFinder();
     if (err == noErr) {
         serial_puts("  Finder initialized\n");
+        {   /* the Trash rule: an item in the Trash (at any depth) is "inside"; one elsewhere is not */
+            extern bool Trash_GetDir(VRefNum, DirID*); extern bool Trash_IsInside(VRefNum, FileID);
+            VRefNum bv = VFS_GetBootVRef(); DirID td = 0, sub = 0; FileID inT = 0, deep = 0, outT = 0; int ok = 0;
+            if (Trash_GetDir(bv, &td)) {
+                if (VFS_CreateFile(bv, td, "TrashRuleTest", 0x54455854, 0x74747874, &inT) && Trash_IsInside(bv, inT)) ok |= 1;
+                if (VFS_CreateFolder(bv, td, "TrashRuleDir", &sub) && VFS_CreateFile(bv, sub, "Deep", 0x54455854, 0x74747874, &deep) && Trash_IsInside(bv, deep)) ok |= 2;
+                if (VFS_CreateFile(bv, 2, "TrashRuleOut", 0x54455854, 0x74747874, &outT) && !Trash_IsInside(bv, outT)) ok |= 4;
+                if (inT) VFS_Delete(bv, inT); if (deep) VFS_Delete(bv, deep); if (sub) VFS_Delete(bv, sub); if (outT) VFS_Delete(bv, outT);
+            }
+            char b[64]; snprintf(b, sizeof b, "TRASH: rule test mask %d of 7\n", ok); serial_puts(b);
+        }
         {   /* the first Finder-style ring-3 slice: a folder browser, started once the desktop exists so its window gets painted */
             extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
             extern const char userhello_pef[], userhello_pef_end[];

@@ -61,8 +61,10 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
     Rect r;
     SetRect(&r, W - 90, H - 40, W - 14, H - 14); FrameRect(&r); InsetRect(&r, -3, -3); FrameRect(&r);   /* OK is the default button */
     MoveTo((short)(W - 52 - TextWidth(okLabel, 0, (short)strlen(okLabel)) / 2), H - 22); DrawText(okLabel, 0, (short)strlen(okLabel));
-    SetRect(&r, W - 176, H - 40, W - 100, H - 14); FrameRect(&r);
-    MoveTo((short)(W - 138 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
+    if (cancelLabel) {   /* an alert has only OK */
+        SetRect(&r, W - 176, H - 40, W - 100, H - 14); FrameRect(&r);
+        MoveTo((short)(W - 138 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
+    }
 }
 
 Boolean Finder_Confirm(const char* message, const char* okLabel, const char* cancelLabel) {
@@ -83,7 +85,7 @@ Boolean Finder_Confirm(const char* message, const char* okLabel, const char* can
         Boolean down = (GetMouseButtons() & 1) != 0;
         if (down && !wasDown && m.v >= H - 42 && m.v < H - 12) {
             if (m.h >= W - 93 && m.h < W - 11) { ok = true; done = true; }
-            else if (m.h >= W - 176 && m.h < W - 100) { done = true; }
+            else if (cancelLabel && m.h >= W - 176 && m.h < W - 100) { done = true; }
         }
         wasDown = down;
     }

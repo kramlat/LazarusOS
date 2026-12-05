@@ -8,6 +8,7 @@
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
 #include "Finder/launch_anim.h"
 #include "Finder/finder_confirm.h"
+#include "FS/trash.h"
 #include "Finder/FinderLabels.h"
 #include "ControlPanels/CdevRegistry.h"
 #include <stdio.h>
@@ -3288,6 +3289,13 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
                                   FileID itemID, Boolean isFolder)
 {
     if (!state || !itemName) return;
+
+    /* A file in the Trash cannot be opened or run: the Trash holds what is thrown away. Folders still open, so it can be looked through. */
+    if (!isFolder && Trash_IsInside(state->vref, itemID)) {
+        char msg[160]; snprintf(msg, sizeof msg, "If you wish to open %s, then you must first remove it from the trash", itemName);
+        Finder_Alert(msg);
+        return;
+    }
 
     /* An alias stands in for its target: resolve, then open that instead.
      * Resolution happens once - an alias to an alias is not followed, which
