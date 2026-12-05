@@ -1,0 +1,32 @@
+/* DisplayManager.h - the screens: what is attached, what modes each offers, and switching them.
+ *
+ * Display 0 is the main screen (the firmware's framebuffer, the menu bar); further displays are extra
+ * monitors, each a GDevice in the device list (Multiple monitors, as since System 6.0.2). A display's
+ * modes come from its backend (virtio-gpu offers a list; the firmware framebuffer offers just its own). */
+#ifndef DISPLAYMANAGER_H
+#define DISPLAYMANAGER_H
+#include <stdint.h>
+#include "SystemTypes.h"
+
+#define DM_MAX_DISPLAYS 4
+#define DM_MAX_MODES    16
+
+typedef struct {
+    char    name[32];
+    Rect    rect;                 /* in global coordinates */
+    int     width, height, depth;
+    int     isMain;
+    int     canSwitch;            /* the backend can change resolution at run time */
+    GDHandle device;              /* its GDevice, NULL until Color QuickDraw is up */
+} DMDisplayInfo;
+
+int  DM_Count(void);
+int  DM_GetInfo(int display, DMDisplayInfo* out);
+int  DM_CountModes(int display);
+int  DM_GetMode(int display, int mode, int* w, int* h);          /* 0 on success */
+int  DM_SetMode(int display, int w, int h);                      /* 0 on success */
+
+void DM_Init(void);               /* registers the displays the drivers found; called once at boot */
+void DM_Tick(void);               /* from the main loop: pushes extra monitors to the screen */
+
+#endif

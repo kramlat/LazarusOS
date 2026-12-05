@@ -962,7 +962,7 @@ static void init_system71(void) {
             extern void CFM_SeedBootExtensions(void); extern void CFM_LoadExtensions(void); extern void CFM_RegisterToolkitLibraries(void);
             CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
             CFM_SeedBootExtensions();
-            { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); serial_puts("virtio-gpu: probing\n"); if (!BootKeys_ExtensionsOff()) VirtioGpu_Probe(); }
+            { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); extern void DM_Init(void); if (!BootKeys_ExtensionsOff()) VirtioGpu_Probe(); DM_Init(); }
             { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
@@ -1879,7 +1879,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
     }
     while (1) {
-        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); extern void AppPalette_Tick(void); AppPalette_Tick(); }   /* module tickles; keeps the strip drawn on top */
+        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); extern void AppPalette_Tick(void); AppPalette_Tick(); extern void DM_Tick(void); DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
         { extern void ProcessMgr_Supervise(void); ProcessMgr_Supervise(); extern void UserToolbox_SyncMenuBar(void); UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */

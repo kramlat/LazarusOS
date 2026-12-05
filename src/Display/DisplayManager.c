@@ -1,0 +1,88 @@
+/* DisplayManager.c - see DisplayManager.h. Backends: the firmware framebuffer (main, fixed mode) and
+ * virtio-gpu (a second monitor with a mode list). */
+#include <stdint.h>
+#include <string.h>
+#include "Display/DisplayManager.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "Platform/include/serial.h"
+#include "bootfont8x16.h"
+
+extern uint32_t fb_width, fb_height;
+extern int       VirtioGpu_Present_Ready(void);
+extern uint32_t* VirtioGpu_SetMode(uint32_t w, uint32_t h);
+extern void      VirtioGpu_Present(void);
+extern int       VirtioGpu_DisplayInfo(uint32_t* w, uint32_t* h);
+extern GDHandle  AddScreenDevice(const Rect* r, Ptr base, SInt16 rowBytes, SInt16 depth);
+extern void      UpdateScreenDevice(GDHandle gd, const Rect* r, Ptr base, SInt16 rowBytes);
+
+typedef struct { int w, h; } Mode;
+static const Mode kVirtioModes[] = { {640,480}, {800,600}, {1024,768}, {1152,864}, {1280,720}, {1280,800}, {1280,1024},
+                                     {1440,900}, {1600,900}, {1680,1050}, {1920,1080} };
+#define NVMODES ((int)(sizeof kVirtioModes / sizeof kVirtioModes[0]))
+
+static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint32_t hostW, hostH; } g_d[DM_MAX_DISPLAYS];
+static int g_n;
+enum { BE_FIRMWARE, BE_VIRTIO };
+
+/* The extra monitor's desktop: a flat colour with the mode written on it, so a switch is visible. */
+static void paint_virtio(int i) {
+    uint32_t* fb = g_d[i].fb; int w = g_d[i].info.width, h = g_d[i].info.height;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) fb[y * w + x] = ((x ^ y) & 1) ? 0xFF5E7A9A : 0xFF58748F;
+    char t[40]; int n = 0; t[n++] = 'M'; t[n++] = 'o'; t[n++] = 'n'; t[n++] = 'i'; t[n++] = 't'; t[n++] = 'o'; t[n++] = 'r'; t[n++] = ' '; t[n++] = '2'; t[n++] = ' '; t[n++] = '-'; t[n++] = ' ';
+    int v[2] = { w, h };
+    for (int k = 0; k < 2; k++) { char d[8]; int m = 0, x = v[k]; do { d[m++] = (char)('0' + x % 10); x /= 10; } while (x); while (m) t[n++] = d[--m]; if (!k) t[n++] = 'x'; }
+    t[n] = 0;
+    int tx = (w - n * 8) / 2, ty = h / 2 - 8;
+    for (int c = 0; c < n; c++) {
+        const uint8_t* g = kBootFont8x16[(unsigned char)t[c] - 32];
+        for (int r = 0; r < 16; r++) for (int b = 0; b < 8; b++) fb[(ty + r) * w + tx + c * 8 + b] = (g[r] & (0x80 >> b)) ? 0xFFFFFFFF : fb[(ty + r) * w + tx + c * 8 + b];
+    }
+}
+
+void DM_Init(void) {
+    g_n = 0;
+    /* display 0: the firmware framebuffer */
+    strcpy(g_d[0].info.name, "Main Display");
+    SetRect(&g_d[0].info.rect, 0, 0, (short)fb_width, (short)fb_height);
+    g_d[0].info.width = (int)fb_width; g_d[0].info.height = (int)fb_height; g_d[0].info.depth = 32;
+    g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 0; g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
+    /* a virtio-gpu, if the driver found one: a second monitor to the right of the main screen */
+    uint32_t hw = 0, hh = 0;
+    if (VirtioGpu_Present_Ready() && VirtioGpu_DisplayInfo(&hw, &hh)) {
+        int w = (int)hw, h = (int)hh;
+        if (w < 640 || h < 480) { w = 1024; h = 768; }
+        g_d[1].hostW = hw; g_d[1].hostH = hh;
+        strcpy(g_d[1].info.name, "Virtio Monitor");
+        g_d[1].backend = BE_VIRTIO; g_d[1].present = 1; g_d[1].info.canSwitch = 1; g_d[1].info.depth = 32; g_n = 2;
+        DM_SetMode(1, w, h);
+    }
+}
+
+int DM_Count(void) { return g_n; }
+int DM_GetInfo(int d, DMDisplayInfo* out) { if (d < 0 || d >= g_n) return -1; *out = g_d[d].info; return 0; }
+int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return g_d[d].backend == BE_VIRTIO ? NVMODES : 1; }
+int DM_GetMode(int d, int m, int* w, int* h) {
+    if (d < 0 || d >= g_n || m < 0 || m >= DM_CountModes(d)) return -1;
+    if (g_d[d].backend == BE_VIRTIO) { *w = kVirtioModes[m].w; *h = kVirtioModes[m].h; }
+    else { *w = g_d[d].info.width; *h = g_d[d].info.height; }
+    return 0;
+}
+
+int DM_SetMode(int d, int w, int h) {
+    if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
+    uint32_t* fb = VirtioGpu_SetMode((uint32_t)w, (uint32_t)h);
+    if (!fb) return -1;
+    g_d[d].fb = fb; g_d[d].info.width = w; g_d[d].info.height = h;
+    /* to the right of the main screen */
+    SetRect(&g_d[d].info.rect, (short)fb_width, 0, (short)(fb_width + w), (short)h);
+    if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4), 32);
+    else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, (Ptr)fb, (SInt16)(w * 4));
+    paint_virtio(d);
+    VirtioGpu_Present();
+    return 0;
+}
+
+void DM_Tick(void) {
+    static uint32_t n;
+    if (g_n > 1 && (++n & 0x3F) == 0) VirtioGpu_Present();      /* keeps the extra monitor current */
+}

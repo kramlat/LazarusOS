@@ -567,6 +567,30 @@ GDHandle NewGDevice(SInt16 refNum, SInt32 mode) {
     return gdh;
 }
 
+/* An extra monitor: a GDevice for a linear framebuffer at `r` in global coordinates, appended to the list. */
+GDHandle AddScreenDevice(const Rect *r, Ptr base, SInt16 rowBytes, SInt16 depth) {
+    if (!g_colorQDAvailable) InitializeColorQuickDraw();
+    GDHandle gdh = NewGDevice(1, 0);
+    if (!gdh) return NULL;
+    GDevice *gd = *gdh;
+    gd->gdFlags = (1 << screenActive);                      /* active, not the main screen */
+    gd->gdRect = *r;
+    InitializeDevice(gdh, depth);
+    if (gd->gdPMap) { PixMap *pm = *gd->gdPMap; pm->baseAddr = base; pm->rowBytes = 0x8000 | rowBytes; }
+    GDHandle last = g_deviceList;
+    while (last && *last && (*last)->gdNextGD) last = (GDHandle)(*last)->gdNextGD;
+    if (last && *last) (*last)->gdNextGD = (Handle)gdh; else g_deviceList = gdh;
+    return gdh;
+}
+
+/* The monitor changed size or framebuffer. */
+void UpdateScreenDevice(GDHandle gdh, const Rect *r, Ptr base, SInt16 rowBytes) {
+    if (!gdh || !*gdh) return;
+    GDevice *gd = *gdh;
+    gd->gdRect = *r;
+    if (gd->gdPMap) { PixMap *pm = *gd->gdPMap; pm->bounds = *r; pm->baseAddr = base; pm->rowBytes = 0x8000 | rowBytes; }
+}
+
 void DisposeGDevice(GDHandle gdh) {
     if (!gdh || !*gdh) return;
 

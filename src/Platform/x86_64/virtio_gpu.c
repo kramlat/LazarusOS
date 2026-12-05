@@ -61,10 +61,6 @@ int VirtioGpu_Probe(void) {
         }
         g_vg.present = 1;
         if (!VirtioGpu_Init()) return 0;
-        { uint32_t w = 0, h = 0; int en = VirtioGpu_DisplayInfo(&w, &h); vlog("virtio-gpu: scanout 0 w/h/enabled", w, h, en, 0);
-          uint32_t* fb = VirtioGpu_SetMode(1024, 768);
-          if (fb) { for (uint32_t y = 0; y < 768; y++) for (uint32_t x = 0; x < 1024; x++) fb[y * 1024 + x] = ((x * 255 / 1023) << 16) | ((y * 255 / 767) << 8) | 0x80;
-                    VirtioGpu_Present(); serial_puts("virtio-gpu: test pattern shown\n"); } }
         return 1;
     }
     serial_puts("virtio-gpu: none\n");
@@ -184,3 +180,5 @@ void VirtioGpu_Present(void) {
     q[0] = 0x104; q[6] = 0; q[7] = 0; q[8] = gW; q[9] = gH; q[10] = gRes;                          /* RESOURCE_FLUSH */
     vcmd(48, 24);
 }
+
+int VirtioGpu_Present_Ready(void) { return vCommon != 0; }

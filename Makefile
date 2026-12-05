@@ -244,6 +244,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/usb_core.c \
     src/Platform/x86_64/e1000.c \
     src/Platform/x86_64/mmio.c \
+    src/Display/DisplayManager.c \
     src/Platform/x86_64/virtio_gpu.c \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
@@ -1354,7 +1355,8 @@ qemu: run-efi
 run-efi: esp
 	@mkdir -p $(BUILD_DIR)
 	@cp -n $(OVMF_VARS) $(BUILD_DIR)/OVMF_VARS.fd
-	qemu-system-x86_64 -machine q35 -m 1024 -vga std -serial stdio -name "LazarusOS" $(QEMU_FLAGS) \
+	qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci -vga std -serial stdio -name "LazarusOS" $(QEMU_FLAGS) \
+		-audiodev pipewire,id=spk -machine pcspk-audiodev=spk \
 		-drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
 		-drive if=pflash,format=raw,file=$(BUILD_DIR)/OVMF_VARS.fd \
 		-drive format=raw,file=$(DISK_IMG)
