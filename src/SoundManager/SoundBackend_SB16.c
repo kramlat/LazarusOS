@@ -20,7 +20,10 @@
 
 #define SB16_DMA_CHUNK_BYTES 120000U
 
-static uint8_t g_sb16ChunkBuffer[SB16_DMA_CHUNK_BYTES] __attribute__((aligned(32)));
+/* The ISA DMA controller reaches only the first 16 MiB, and the kernel and ROM live far above that, so the chunk
+ * buffer is a fixed low-memory window instead of static data: 128 KiB-aligned (a 16-bit DMA transfer must not
+ * cross a 128 KiB boundary), at 8 MiB, identity-mapped. QEMU and OVMF leave 1-16 MiB as ordinary free memory. */
+static uint8_t* const g_sb16ChunkBuffer = (uint8_t*)0x00800000ull;
 static bool g_sb16Ready = false;
 
 static uint64_t sb16_div_u64_32(uint64_t num, uint32_t den)
