@@ -12,6 +12,7 @@
  *   9 - a window: NewWindow, redraw on update events, drag by the title bar, close with the go-away box, then exit
  *   10 - a test shell: faults on its first two starts (arg carries 1000 x restarts), then runs as the window app
  *   11 - the File Manager: list the volume's root with PBGetCatInfoSync, read a file with HOpenDF/FSRead
+ *   12 - File Manager writes: create, place, rename, move, delete
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
@@ -63,6 +64,34 @@ static int files_test(void) {
     return n;
 }
 
+extern short PBSetCatInfoSync(CInfoPBPtr pb);
+extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
+extern short DirCreate(short vRefNum, long parentDirID, ConstStr255Param name, long* newDirID);
+extern short HDelete(short vRefNum, long dirID, ConstStr255Param name);
+extern short HRename(short vRefNum, long dirID, ConstStr255Param oldName, ConstStr255Param newName);
+extern short PBCatMove(short vRefNum, long dirID, ConstStr255Param name, long newDirID);
+
+static int writes_test(void) {
+    short v = LZGetBootVRef(); long dir = 0; int ok = 0;
+    if (HCreate(v, 2, (ConstStr255Param)"\x05ZTest", 0x4D414353, 0x54455854) == 0) ok |= 1;
+    if (DirCreate(v, 2, (ConstStr255Param)"\x04ZDir", &dir) == 0 && dir) ok |= 2;
+    unsigned char name[256] = { 5, 'Z', 'T', 'e', 's', 't' }; CInfoPBRec pb;
+    pb.ioNamePtr = name; pb.ioVRefNum = v; pb.u.hFileInfo.ioDirID = 2; pb.u.hFileInfo.ioFDirIndex = 0;
+    if (PBGetCatInfoSync(&pb) == 0) {
+        pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h = 123; pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v = 45;
+        pb.ioNamePtr = name; pb.u.hFileInfo.ioFDirIndex = 0; pb.u.hFileInfo.ioDirID = 2;
+        if (PBSetCatInfoSync(&pb) == 0) {
+            pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h = 0; pb.ioNamePtr = name; pb.u.hFileInfo.ioDirID = 2; pb.u.hFileInfo.ioFDirIndex = 0;
+            if (PBGetCatInfoSync(&pb) == 0 && pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h == 123 && pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v == 45) ok |= 4;
+        }
+    }
+    if (HRename(v, 2, (ConstStr255Param)"\x05ZTest", (ConstStr255Param)"\x06ZTest2") == 0) ok |= 8;
+    if (PBCatMove(v, 2, (ConstStr255Param)"\x06ZTest2", dir) == 0) ok |= 16;
+    if (HDelete(v, dir, (ConstStr255Param)"\x06ZTest2") == 0) ok |= 32;
+    if (HDelete(v, 2, (ConstStr255Param)"\x04ZDir") == 0) ok |= 64;
+    return ok;
+}
+
 static void draw_window(void* w) {
     Rect r = { 0, 0, 60, 200 }, box = { 20, 20, 50, 120 };
     (void)w;
@@ -110,6 +139,7 @@ int user_main(long mode) {
     if (mode >= 100 && mode < 1000) return spinner(mode - 100);
     if (mode == 9) return window_app();
     if (mode == 11) LZExit(files_test());
+    if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
         case 1: return (int)*(volatile long*)0xFFFFFFFF82000000ull;

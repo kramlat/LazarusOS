@@ -33,7 +33,8 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "NewWindow", "DisposeWindow", "ShowWindow", "SelectWindow", "SetPort",
     "EraseRect", "PaintRect", "FrameRect", "MoveTo", "LineTo", "DrawString",
     "BeginUpdate", "EndUpdate", "GetNextEvent", "WaitNextEvent", "FindWindow", "DragWindow", "TrackGoAway",
-    "LZGetBootVRef", "PBGetCatInfoSync", "HOpenDF", "HOpenRF", "FSRead", "FSClose"
+    "LZGetBootVRef", "PBGetCatInfoSync", "HOpenDF", "HOpenRF", "FSRead", "FSClose",
+    "PBSetCatInfoSync", "HCreate", "DirCreate", "HDelete", "HRename", "PBCatMove"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -187,6 +188,45 @@ static long DoGetCatInfo(uint64_t pbAddr) {
     return CopyOut(pbAddr, &pb, sizeof pb) ? 0 : kParamErr;
 }
 
+/* find an item by (vRefNum, dirID, Pascal name) */
+static long FindItem(long vref, long dirID, uint64_t nameAddr, VRefNum* vout, DirID* dout, CatEntry* e, char* cname) {
+    unsigned char nm[256];
+    if (!CopyInPString(nm, nameAddr)) return kParamErr;
+    char tmp[34]; if (nm[0] > 31) return kParamErr;
+    memcpy(tmp, nm + 1, nm[0]); tmp[nm[0]] = 0;
+    VRefNum v = (VRefNum)vref; if (v == 0) v = VFS_GetBootVRef();
+    DirID d = dirID ? (DirID)dirID : 2;
+    *vout = v; *dout = d; if (cname) strcpy(cname, tmp);
+    if (e && !VFS_Lookup(v, d, tmp, e)) return kFnfErr;
+    return 0;
+}
+
+/* PBSetCatInfoSync: the Finder's own fields - type, creator, flags, icon position, a folder's window rect and view */
+static long DoSetCatInfo(uint64_t pbAddr) {
+    CInfoPBRec pb; CatEntry e;
+    if (!CopyIn(&pb, pbAddr, sizeof pb)) return kParamErr;
+    VRefNum v = (VRefNum)pb.ioVRefNum; if (v == 0) v = VFS_GetBootVRef();
+    if (pb.u.hFileInfo.ioFDirIndex < 0) { if (!VFS_GetByID(v, (FileID)pb.u.hFileInfo.ioDirID, &e)) return kFnfErr; }
+    else {
+        unsigned char nm[256]; char c[34];
+        if (!pb.ioNamePtr || !CopyInPString(nm, (uint64_t)(uintptr_t)pb.ioNamePtr) || nm[0] > 31) return kParamErr;
+        memcpy(c, nm + 1, nm[0]); c[nm[0]] = 0;
+        DirID d = pb.u.hFileInfo.ioDirID ? (DirID)pb.u.hFileInfo.ioDirID : 2;
+        if (!VFS_Lookup(v, d, c, &e)) return kFnfErr;
+    }
+    if (e.kind == kNodeDir) {
+        const DInfo* di = &pb.u.dirInfo.ioDrUsrWds;
+        VFS_SetCatEntryInfo(v, e.id, e.type, e.creator, di->frFlags);
+        VFS_SetItemLocation(v, e.id, di->frLocation.h, di->frLocation.v);
+        VFS_SetFolderWindow(v, e.id, di->frRect.top, di->frRect.left, di->frRect.bottom, di->frRect.right, di->frView);
+    } else {
+        const FInfo* fi = &pb.u.hFileInfo.ioFlFndrInfo;
+        VFS_SetCatEntryInfo(v, e.id, fi->fdType, fi->fdCreator, fi->fdFlags);
+        VFS_SetItemLocation(v, e.id, fi->fdLocation.h, fi->fdLocation.v);
+    }
+    return 0;
+}
+
 /* HOpenDF / HOpenRF (vRefNum, dirID, name, permission, short* refNum) */
 static long DoOpenFork(UserToolbox* tb, long vref, long dirID, uint64_t nameAddr, uint64_t refOut, bool rsrc) {
     unsigned char nm[256]; CatEntry e;
@@ -281,6 +321,40 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!w) return 0;
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
             return TrackGoAway(w, st);
+        }
+        case UT_PBSETCATINFO: return DoSetCatInfo((uint64_t)a0);
+        case UT_HCREATE: {                                     /* (vRefNum, dirID, name, creator, fileType) */
+            VRefNum v; DirID d; char c[34]; CatEntry e; FileID id = 0;
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, NULL, c); if (err) return err;
+            if (VFS_Lookup(v, d, c, &e)) return -48;           /* dupFNErr */
+            return VFS_CreateFile(v, d, c, (uint32_t)a4, (uint32_t)a3, &id) ? 0 : -54;
+        }
+        case UT_DIRCREATE: {                                   /* (vRefNum, parentDirID, name, long* newDirID) */
+            VRefNum v; DirID d; char c[34]; CatEntry e; DirID id = 0;
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, NULL, c); if (err) return err;
+            if (VFS_Lookup(v, d, c, &e)) return -48;
+            if (!VFS_CreateFolder(v, d, c, &id)) return -54;
+            long out = (long)id; if (a3) CopyOut((uint64_t)a3, &out, 8);
+            return 0;
+        }
+        case UT_HDELETE: {                                     /* (vRefNum, dirID, name) */
+            VRefNum v; DirID d; CatEntry e;
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            return VFS_Delete(v, e.id) ? 0 : -45;              /* fLckdErr */
+        }
+        case UT_HRENAME: {                                     /* (vRefNum, dirID, oldName, newName) */
+            VRefNum v; DirID d; CatEntry e; unsigned char nn[256];
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            if (!CopyInPString(nn, (uint64_t)a3) || nn[0] > 31) return kParamErr;
+            char c[34]; memcpy(c, nn + 1, nn[0]); c[nn[0]] = 0;
+            CatEntry other; if (VFS_Lookup(v, d, c, &other)) return -48;
+            return VFS_Rename(v, e.id, c) ? 0 : -54;
+        }
+        case UT_CATMOVE: {                                     /* (vRefNum, dirID, name, newDirID) */
+            VRefNum v; DirID d; CatEntry e; char c[34];
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, c); if (err) return err;
+            CatEntry clash; if (VFS_Lookup(v, (DirID)a3, c, &clash)) return -48;
+            return VFS_MoveOverlay(v, e.id, (DirID)a3, c, &e) ? 0 : -54;
         }
         case UT_GETBOOTVREF:  return VFS_GetBootVRef();
         case UT_PBGETCATINFO: return DoGetCatInfo((uint64_t)a0);
