@@ -1417,6 +1417,15 @@ void InvalidateCursor(void) {
     cursor_old_y = -1;
 }
 
+/* CursorLift / CursorDrop - take the pointer off the screen before something draws under it, and put it back after.
+ * HideCursor alone only lowers the visibility level; the image is erased by the next UpdateCursorDisplay, so a caller that
+ * draws first leaves the saved background stale and the part of the arrow outside the redrawn area stays behind. */
+extern void HideCursor(void);
+extern void ShowCursor(void);
+void UpdateCursorDisplay(void);
+void CursorLift(void) { HideCursor(); UpdateCursorDisplay(); }
+void CursorDrop(void) { ShowCursor(); }
+
 /* UpdateCursorDisplay - Update cursor on screen if mouse has moved */
 void UpdateCursorDisplay(void) {
     extern void* framebuffer;

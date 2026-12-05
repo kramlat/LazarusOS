@@ -110,17 +110,22 @@ Boolean MenuAppIcon_GripHit(Point where) {
  * moves the grip under the pointer, so the drag is measured from where the last change happened. */
 void MenuAppIcon_TrackGrip(Point where) {
     extern void DrawMenuBar(void);
-    extern void HideCursor(void); extern void ShowCursor(void);
+    extern void CursorLift(void); extern void CursorDrop(void);
     extern void ProcessModernInput(void);
-#define Redraw() do { HideCursor(); DrawMenuBar(); ShowCursor(); } while (0)   /* the pointer is drawn in software: lift it off the bar while the bar changes */
+    extern void UpdateCursorDisplay(void);
+    extern void AppPalette_TearOff(Point where);
     Point start = where, cur;
     for (;;) {
         ProcessModernInput();                       /* the mouse is polled, not interrupt-driven: without this the release is never seen */
         if (!Button()) break;
         GetMouse(&cur);
+        if (cur.v - where.v > 14) { AppPalette_TearOff(cur); return; }   /* dragged down: the menu comes away as a palette */
         short dx = (short)(cur.h - start.h);
-        if (gShowLabel && dx > 10) { gShowLabel = false; start = cur; Redraw(); }
-        else if (!gShowLabel && dx < -10) { gShowLabel = true; start = cur; Redraw(); }
+        Boolean change = false;
+        if (gShowLabel && dx > 10) { gShowLabel = false; change = true; }
+        else if (!gShowLabel && dx < -10) { gShowLabel = true; change = true; }
+        if (change) { start = cur; CursorLift(); DrawMenuBar(); CursorDrop(); }   /* the pointer is drawn in software: off the bar while the bar changes, or it leaves afterimages */
+        UpdateCursorDisplay();
     }
 }
 

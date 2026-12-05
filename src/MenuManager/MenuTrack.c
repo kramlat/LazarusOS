@@ -846,6 +846,8 @@ long TrackMenu(short menuID, Point *startPt) {
     extern OSErr RestoreMenuBits(Handle bitsHandle);
     extern OSErr DiscardMenuBits(Handle bitsHandle);
 
+    extern void CursorLift(void); extern void CursorDrop(void);
+    CursorLift();                                    /* the pointer off the screen: the saved bits must not hold a picture of it */
     savedBits = SaveMenuBits(&menuRect);
     serial_puts("TrackMenu: SaveMenuBits returned\n");
     if (savedBits) {
@@ -1117,6 +1119,7 @@ long TrackMenu(short menuID, Point *startPt) {
 
     /* Invalidate cursor so it gets redrawn (menu operations corrupt cursor background) */
     extern void InvalidateCursor(void);
+    CursorDrop();
     InvalidateCursor();
 
     if (tearOff) {                                   /* the menu is closed; the palette takes the pointer from here */

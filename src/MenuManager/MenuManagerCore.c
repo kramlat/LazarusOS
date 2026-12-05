@@ -564,7 +564,10 @@ static void MenuBar_DrawClock(void) {
 
     /* Right-align in menu bar (approx 7px per char, 8px right margin) */
     extern short MenuAppIcon_Width(void);
-    short clockX = qd.screenBits.bounds.right - MenuAppIcon_Width() - (clockLen * 7) - 8;   /* the clock sits left of the application menu */
+    /* the clock sits left of the application menu, its text ending 4 pixels short of the grip: measured in the font it is drawn in */
+    TextFont(0); TextSize(12); TextFace(bold);
+    extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+    short clockX = (short)(qd.screenBits.bounds.right - MenuAppIcon_Width() - 4 - TextWidth(clockBuf, 0, clockLen));
 
     /* Clear the clock area first to avoid overwriting */
     Rect clockRect;

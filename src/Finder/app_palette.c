@@ -1,9 +1,10 @@
 /* app_palette.c - the Application menu torn off into a floating palette (Mac OS 8.5+).
  *
  * Drag from the open Application menu past its bottom edge and the list of running applications comes away as a small
- * window that stays on top: a title bar of stipple dots (drag it), a close box at the left, a zoom box at the right that
- * turns the list from a column (icon and name) into a row (icons), and a box beside it that switches between 16 and 32
- * pixel icons. Clicking an application brings it to the front. The look is the Platinum utility window made a little
+ * window that stays on top: a title bar of stipple dots with the title in a small font (drag it), a close box at the left
+ * and a shade box at the right that rolls it up to the title bar. Whether the list is a column (icon and name) or a row
+ * (icons), and whether the icons are 16 or 32 pixels, are chosen in the Application menu. Clicking an application brings
+ * it to the front. The look is the Platinum utility window made a little
  * darker and flatter.
  *
  * Like the Control Strip it draws straight onto the screen over the windows, takes its own clicks ahead of the Window
@@ -26,7 +27,8 @@ extern void QD_SetScreenPort(void);
 extern void SystemTask(void);
 extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
-extern void InvalidateCursor(void);
+extern void CursorLift(void);
+extern void CursorDrop(void);
 extern uint8_t GetMouseButtons(void);
 extern void GetMouse(Point* pt);
 extern uint32_t TickCount(void);
@@ -40,6 +42,7 @@ extern void Screen_RepaintUnder(const Rect* r);
 static Boolean g_visible;
 static Boolean g_vertical = true;
 static Boolean g_big;                 /* 32 pixel icons; else 16 */
+static Boolean g_shaded;              /* rolled up to its title bar */
 static short   g_left = 200, g_top = 80;
 static short   g_w, g_h;              /* the size it was last drawn at, so it can be taken away */
 static uint32_t g_last;
@@ -82,6 +85,14 @@ static void Measure(const char** names, int n, short* w, short* h) {
         if (*w < 60) *w = 60;
         *h = (short)(TITLE_H + 2 + RowH() + PAD);
     }
+    {   /* wide enough for the title between the two boxes */
+        GrafPtr cp; GetPort(&cp); short sf = cp->txFont, ss = cp->txSize; Style sfc = cp->txFace;
+        Str255 tp; c2pstrcpy(tp, "Applications"); TextFont(3); TextSize(9); TextFace(0);
+        short need = (short)(StringWidth(tp) + 2 * (BOX + 8) + 4);
+        TextFont(sf); TextSize(ss); TextFace(sfc);
+        if (*w < need) *w = need;
+    }
+    if (g_shaded) *h = (short)(TITLE_H + 2);
 }
 
 static void Box(short x, short y, int kind) {
@@ -89,14 +100,16 @@ static void Box(short x, short y, int kind) {
     Appearance_PaintRectRGB(&r, C_BOXEDGE);
     Rect in = { (short)(y + 1), (short)(x + 1), (short)(y + BOX - 1), (short)(x + BOX - 1) };
     Appearance_PaintRectRGB(&in, C_BOX);
-    if (kind == 1) { Rect z = { (short)(y + 2), (short)(x + 2), (short)(y + 6), (short)(x + 6) }; Appearance_PaintRectRGB(&z, C_BOXEDGE); Rect zi = { (short)(y + 3), (short)(x + 3), (short)(y + 5), (short)(x + 5) }; Appearance_PaintRectRGB(&zi, C_BOX); }
-    if (kind == 2) { short s = g_big ? 5 : 3; short o = (short)((BOX - s) / 2); Rect q = { (short)(y + o), (short)(x + o), (short)(y + o + s), (short)(x + o + s) }; Appearance_PaintRectRGB(&q, C_BOXEDGE); }
+    if (kind == 3) { Rect b = { (short)(y + 3), (short)(x + 2), (short)(y + 5), (short)(x + BOX - 2) }; Appearance_PaintRectRGB(&b, C_BOXEDGE); }   /* the shade box: a bar across it */
 }
 
 static void Draw(void) {
     const char* names[kMaxApps]; int n = AppList_Running(names, kMaxApps);
     short w, h; Measure(names, n, &w, &h);
     g_w = w; g_h = h;
+    Point mp; GetMouse(&mp);
+    Boolean near = mp.h >= g_left - 20 && mp.h < g_left + w + 20 && mp.v >= g_top - 20 && mp.v < g_top + h + 20;
+    if (near) CursorLift();
     GrafPtr keep; GetPort(&keep); QD_SetScreenPort();
     short sf = qd.thePort->txFont, ss = qd.thePort->txSize; Style sfc = qd.thePort->txFace;
     ClipRect(&qd.screenBits.bounds);
@@ -116,16 +129,27 @@ static void Draw(void) {
             if ((((x - tb.left) / 2) + ((y - tb.top) / 2)) % 2 == 0) { Rect d = { y, x, (short)(y + 2), (short)(x + 2) }; Appearance_PaintRectRGB(&d, C_DOT); }
     Rect rule = { (short)(g_top + TITLE_H), (short)(g_left + 1), (short)(g_top + TITLE_H + 1), (short)(g_left + w - 1) };
     Appearance_PaintRectRGB(&rule, C_EDGE);
-    /* the boxes clear a space in the dots so they read as buttons */
+    /* the boxes and the title clear a space in the dots so they read as buttons and text */
     Rect clr = { (short)(g_top + 2), (short)(g_left + 3), (short)(g_top + 2 + BOX), (short)(g_left + 4 + BOX + 1) }; Appearance_PaintRectRGB(&clr, C_TITLE);
-    Rect clr2 = { (short)(g_top + 2), (short)(g_left + w - 25), (short)(g_top + 2 + BOX), (short)(g_left + w - 3) }; Appearance_PaintRectRGB(&clr2, C_TITLE);
+    Rect clr2 = { (short)(g_top + 2), (short)(g_left + w - 14), (short)(g_top + 2 + BOX), (short)(g_left + w - 3) }; Appearance_PaintRectRGB(&clr2, C_TITLE);
     Box((short)(g_left + 4), (short)(g_top + 2), 0);
-    Box((short)(g_left + w - 13), (short)(g_top + 2), 1);
-    Box((short)(g_left + w - 24), (short)(g_top + 2), 2);
+    Box((short)(g_left + w - 13), (short)(g_top + 2), 3);
+    {   /* the title, in a small font, centred between the boxes */
+        static const char kTitle[] = "Applications";
+        Str255 tp; c2pstrcpy(tp, kTitle);
+        TextFont(3); TextSize(9); TextFace(0);
+        short tw = StringWidth(tp), room = (short)(w - 2 * (BOX + 8));
+        if (tw <= room) {
+            short tx = (short)(g_left + (w - tw) / 2);
+            Rect tc = { (short)(g_top + 2), (short)(tx - 3), (short)(g_top + TITLE_H - 1), (short)(tx + tw + 3) };
+            Appearance_PaintRectRGB(&tc, C_TITLE);
+            ForeColor(blackColor); MoveTo(tx, (short)(g_top + 10)); DrawString(tp);
+        }
+    }
 
     const char* front = AppList_FrontmostName();
     short s = IconSize();
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && !g_shaded; i++) {
         Boolean isFront = front && strcmp(front, names[i]) == 0;
         short cx, cy, cw, ch;
         if (g_vertical) { cx = (short)(g_left + 2); cy = (short)(g_top + TITLE_H + 2 + i * RowH()); cw = (short)(w - 4); ch = RowH(); }
@@ -142,6 +166,7 @@ static void Draw(void) {
     }
     TextFont(sf); TextSize(ss); TextFace(sfc); ForeColor(blackColor);
     SetPort(keep);
+    if (near) CursorDrop();
 
     char sig[256]; sig[0] = 0;
     for (int i = 0; i < n; i++) { strncat(sig, names[i], 20); strcat(sig, "|"); }
@@ -149,7 +174,7 @@ static void Draw(void) {
     strncpy(g_seen, sig, sizeof g_seen - 1); g_seen[sizeof g_seen - 1] = 0;
 }
 
-static void Away(void) { Rect r = { g_top, g_left, (short)(g_top + g_h + 2), (short)(g_left + g_w + 2) }; Screen_RepaintUnder(&r); }
+static void Away(void) { Rect r = { g_top, g_left, (short)(g_top + g_h + 2), (short)(g_left + g_w + 2) }; CursorLift(); Screen_RepaintUnder(&r); CursorDrop(); }
 
 static void Clamp(void) {
     short W = (short)qd.screenBits.bounds.right, H = (short)qd.screenBits.bounds.bottom;
@@ -164,8 +189,7 @@ static void Relayout(void) {
     Rect old = { g_top, g_left, (short)(g_top + g_h + 2), (short)(g_left + g_w + 2) };
     const char* names[kMaxApps]; int n = AppList_Running(names, kMaxApps);
     short w, h; Measure(names, n, &w, &h); g_w = w; g_h = h; Clamp();
-    Screen_RepaintUnder(&old);
-    Draw(); InvalidateCursor();
+    CursorLift(); Screen_RepaintUnder(&old); Draw(); CursorDrop();
 }
 
 /* follow the pointer by the title bar until the button is up */
@@ -178,7 +202,7 @@ static void DragBy(Point grab) {
         short ol = g_left, ot = g_top; g_left = nl; g_top = nt; Clamp();
         if (g_left != ol || g_top != ot) {
             Rect old = { ot, ol, (short)(ot + g_h + 2), (short)(ol + g_w + 2) };
-            Screen_RepaintUnder(&old); Draw(); InvalidateCursor();
+            CursorLift(); Screen_RepaintUnder(&old); Draw(); CursorDrop();
         }
     }
 }
@@ -186,11 +210,11 @@ static void DragBy(Point grab) {
 /* From the Application menu: the pointer went past its bottom edge with the button down. */
 void AppPalette_TearOff(Point where) {
     if (!g_visible) {
-        g_visible = true;
+        g_visible = true; g_shaded = false;
         const char* names[kMaxApps]; int n = AppList_Running(names, kMaxApps);
         Measure(names, n, &g_w, &g_h);
         g_left = (short)(where.h - g_w / 2); g_top = (short)(where.v - TITLE_H / 2);
-        Clamp(); Draw(); InvalidateCursor();
+        Clamp(); Draw();
     }
     Point grab = where; if (grab.h < g_left || grab.h >= g_left + g_w) grab.h = (short)(g_left + g_w / 2);
     if (grab.v < g_top || grab.v >= g_top + TITLE_H) grab.v = (short)(g_top + TITLE_H / 2);
@@ -198,6 +222,21 @@ void AppPalette_TearOff(Point where) {
 }
 
 Boolean AppPalette_IsVisible(void) { return g_visible; }
+Boolean AppPalette_IsVertical(void) { return g_vertical; }
+Boolean AppPalette_IsBig(void) { return g_big; }
+
+/* the Application menu's items for the palette */
+void AppPalette_Show(void) {
+    if (g_visible) return;
+    g_visible = true; g_shaded = false;
+    const char* names[kMaxApps]; int n = AppList_Running(names, kMaxApps);
+    Measure(names, n, &g_w, &g_h);
+    g_left = (short)(qd.screenBits.bounds.right - g_w - 12); g_top = 40;
+    Clamp(); CursorLift(); Draw(); CursorDrop();
+}
+void AppPalette_Hide(void) { if (!g_visible) return; g_visible = false; Away(); }
+void AppPalette_ToggleOrientation(void) { g_vertical = !g_vertical; if (g_visible) Relayout(); }
+void AppPalette_ToggleIconSize(void) { g_big = !g_big; if (g_visible) Relayout(); }
 
 void AppPalette_Tick(void) {
     if (!g_visible) return;
@@ -217,15 +256,11 @@ Boolean AppPalette_HandleEvent(EventRecord* ev) {
     if (ry < TITLE_H) {
         if (rx >= 4 && rx < 4 + BOX && ry >= 2 && ry < 2 + BOX) {                        /* close box */
             while (GetMouseButtons() & 1) { SystemTask(); EventPumpYield(); UpdateCursorDisplay(); }
-            g_visible = false; Away(); InvalidateCursor(); return true;
+            g_visible = false; Away(); return true;
         }
-        if (rx >= g_w - 13 && rx < g_w - 13 + BOX && ry >= 2 && ry < 2 + BOX) {          /* zoom box: column or row */
+        if (rx >= g_w - 13 && rx < g_w - 13 + BOX && ry >= 2 && ry < 2 + BOX) {          /* shade box: roll up to the title bar, or open again */
             while (GetMouseButtons() & 1) { SystemTask(); EventPumpYield(); UpdateCursorDisplay(); }
-            g_vertical = !g_vertical; Relayout(); return true;
-        }
-        if (rx >= g_w - 24 && rx < g_w - 24 + BOX && ry >= 2 && ry < 2 + BOX) {          /* icon size */
-            while (GetMouseButtons() & 1) { SystemTask(); EventPumpYield(); UpdateCursorDisplay(); }
-            g_big = !g_big; Relayout(); return true;
+            g_shaded = !g_shaded; Relayout(); return true;
         }
         DragBy(p); return true;
     }

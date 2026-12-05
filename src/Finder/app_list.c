@@ -94,9 +94,22 @@ void AppList_UpdateMenu(void) {
         SetMenuItemText(m, (short)(4 + i), ps);
         CheckItem(m, (short)(4 + i), front && strcmp(front, open[i]->name) == 0);
     }
-    /* the tear-off bar: a dashed line at the foot of the menu. Drag from the menu past it and the list comes away as a palette. */
-    { Str255 bar = { 21, '-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-' };
-      AppendMenu(m, bar); SetMenuItemText(m, (short)(4 + n), bar); DisableItem(m, (short)(4 + n)); }
+    /* the palette's items, then the tear-off bar: a dashed line at the foot of the menu. Drag from the menu past it and the
+     * list comes away as a palette. */
+    {
+        extern Boolean AppPalette_IsVisible(void), AppPalette_IsVertical(void), AppPalette_IsBig(void);
+        const char* t[3] = { AppPalette_IsVisible() ? "Hide Application Palette" : "Show Application Palette",
+                             AppPalette_IsVertical() ? "Palette as Row" : "Palette as Column",
+                             AppPalette_IsBig() ? "Small Palette Icons" : "Large Palette Icons" };
+        Str255 rule = { 2, '(', '-' };
+        AppendMenu(m, rule);
+        for (int k = 0; k < 3; k++) {
+            Str255 ps; size_t len = strlen(t[k]); ps[0] = (unsigned char)len; memcpy(&ps[1], t[k], len);
+            AppendMenu(m, ps); SetMenuItemText(m, (short)(5 + n + k), ps);
+        }
+        Str255 bar = { 21, '-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-' };
+        AppendMenu(m, bar); SetMenuItemText(m, (short)(8 + n), bar); DisableItem(m, (short)(8 + n));
+    }
 }
 
 void AppList_Choose(short item) {
@@ -104,7 +117,15 @@ void AppList_Choose(short item) {
     if (item < 4) return;                                   /* Hide Others / Show All: not yet */
     const AppListEntry* open[MAX_APPS]; int n = open_entries(open);
     int idx = item - 4;
-    if (idx >= 0 && idx < n && open[idx]->activate) open[idx]->activate();
+    if (idx >= 0 && idx < n && open[idx]->activate) { open[idx]->activate(); return; }
+    {   /* the palette's items, after the applications and a rule */
+        extern void AppPalette_Show(void), AppPalette_Hide(void), AppPalette_ToggleOrientation(void), AppPalette_ToggleIconSize(void);
+        extern Boolean AppPalette_IsVisible(void);
+        int k = item - (5 + n);
+        if (k == 0) { if (AppPalette_IsVisible()) AppPalette_Hide(); else AppPalette_Show(); }
+        else if (k == 1) AppPalette_ToggleOrientation();
+        else if (k == 2) AppPalette_ToggleIconSize();
+    }
 }
 
 const char* AppList_FrontmostName(void) {
