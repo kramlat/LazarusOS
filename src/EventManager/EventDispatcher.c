@@ -122,6 +122,9 @@ void InitEventDispatcher(void)
  */
 Boolean DispatchEvent(EventRecord* event)
 {
+    /* the torn-off Application palette floats over everything, ring-3 windows included */
+    { extern Boolean AppPalette_HandleEvent(EventRecord* e); if (AppPalette_HandleEvent(event)) return true; }
+
     /* an event for a ring-3 process's window goes to that process's own queue */
     { extern Boolean UserToolbox_RouteEvent(EventRecord* e); if (event && UserToolbox_RouteEvent(event)) return true; }
 

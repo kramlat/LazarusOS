@@ -1868,7 +1868,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
     }
     while (1) {
-        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); }   /* module tickles; keeps the strip drawn on top */
+        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); extern void AppPalette_Tick(void); AppPalette_Tick(); }   /* module tickles; keeps the strip drawn on top */
         { extern void ProcessMgr_Supervise(void); ProcessMgr_Supervise(); extern void UserToolbox_SyncMenuBar(void); UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */

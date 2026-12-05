@@ -875,6 +875,7 @@ long TrackMenu(short menuID, Point *startPt) {
     /* Persistent menu tracking - menu stays open until user makes a selection or clicks outside */
     /* ADD SAFETY TIMEOUT: Prevent infinite tracking loop */
     Boolean tracking = true;
+    Boolean tearOff = false;       /* the Application menu, dragged past its bottom edge: it comes away as a palette */
     Boolean buttonWasReleased = false;
     Boolean secondPress = false;   /* a press after the menu was armed; it commits when released */
     int updateCount = 0;
@@ -914,6 +915,9 @@ long TrackMenu(short menuID, Point *startPt) {
 
         /* Update menu highlighting based on mouse position */
         UpdateMenuTrackingNew(mousePt);
+
+        extern uint8_t GetMouseButtons(void);
+        if (menuID == (short)0xBF97 && (GetMouseButtons() & 1) && mousePt.v > top + menuHeight + 6) { tearOff = true; result = 0; break; }
 
         /* Check button state.
          *
@@ -1114,6 +1118,12 @@ long TrackMenu(short menuID, Point *startPt) {
     /* Invalidate cursor so it gets redrawn (menu operations corrupt cursor background) */
     extern void InvalidateCursor(void);
     InvalidateCursor();
+
+    if (tearOff) {                                   /* the menu is closed; the palette takes the pointer from here */
+        extern void DrawMenuBar(void); extern void AppPalette_TearOff(Point where);
+        DrawMenuBar();
+        AppPalette_TearOff(mousePt);
+    }
 
     /* Clear reentrancy flag before returning */
         // s_inTrackMenu cleared

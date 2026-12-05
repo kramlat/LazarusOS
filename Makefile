@@ -193,6 +193,7 @@ C_SOURCES_FINDER = \
     src/Finder/wallpaper_menu.c \
     src/Finder/folder_icon_file.c \
     src/Finder/app_list.c \
+    src/Finder/app_palette.c \
     src/Finder/launch_anim.c \
     src/Finder/AboutThisMac.c \
     src/Finder/GetInfo.c \

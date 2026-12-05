@@ -18,6 +18,7 @@ extern WindowPtr FrontWindow(void);
 extern Boolean IsFolderWindow(WindowPtr w);
 extern void MenuAppIcon_SetName(const char* name);
 extern void DrawMenuBar(void);
+extern void DisableItem(MenuHandle theMenu, short item);
 extern uint32_t TickCount(void);
 
 void AppList_Register(const AppListEntry* e) { if (e && g_count < MAX_APPS) g_apps[g_count++] = e; }
@@ -93,6 +94,9 @@ void AppList_UpdateMenu(void) {
         SetMenuItemText(m, (short)(4 + i), ps);
         CheckItem(m, (short)(4 + i), front && strcmp(front, open[i]->name) == 0);
     }
+    /* the tear-off bar: a dashed line at the foot of the menu. Drag from the menu past it and the list comes away as a palette. */
+    { Str255 bar = { 21, '-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-',' ','-' };
+      AppendMenu(m, bar); SetMenuItemText(m, (short)(4 + n), bar); DisableItem(m, (short)(4 + n)); }
 }
 
 void AppList_Choose(short item) {
