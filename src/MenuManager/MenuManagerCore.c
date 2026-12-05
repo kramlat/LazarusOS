@@ -274,7 +274,22 @@ MenuBarList* MenuMgr_GetMenuBarList(void)
  * bar for later. Swap installs a list and returns the one it replaced, undisposed, for its owner to keep.
  */
 Handle MenuMgr_NewEmptyBar(void);
+Handle MenuMgr_NewAppBar(Handle sysBar);
 Handle MenuMgr_SwapMenuBar(Handle newList);
+
+/* An application's bar starts with what the system keeps there for every application: the Apple menu, Help and the
+ * Application menu, copied from the system's bar. The application adds its own between them. */
+Handle MenuMgr_NewAppBar(Handle sysBar)
+{
+    MenuBarList* bar = (MenuBarList*)MenuMgr_NewEmptyBar();
+    MenuBarList* sys = (MenuBarList*)sysBar;
+    if (!bar || !sys) return (Handle)bar;
+    for (int i = 0; i < sys->numMenus && bar->numMenus < MAX_MENUS; i++) {
+        short id = sys->menus[i].menuID;
+        if (MenuIsAppleMenu(id) || id == (short)kHelpMenuID || id == (short)kApplicationMenuID) bar->menus[bar->numMenus++] = sys->menus[i];
+    }
+    return (Handle)bar;
+}
 
 Handle MenuMgr_NewEmptyBar(void)
 {
@@ -283,6 +298,8 @@ Handle MenuMgr_NewEmptyBar(void)
     if (bar) { memset(bar, 0, size); }
     return (Handle)bar;
 }
+
+Handle MenuMgr_GetCurrentBar(void) { return gMenuMgrInitialized ? (Handle)gMenuList : NULL; }
 
 Handle MenuMgr_SwapMenuBar(Handle newList)
 {
@@ -1025,7 +1042,9 @@ void InsertMenu(MenuHandle theMenu, short beforeID)
     }
 
     /* Find insertion point */
-    insertIndex = menuBar->numMenus; /* Default to end */
+    insertIndex = menuBar->numMenus; /* Default to end - but the Help and Application menus are the system's and stay at the right */
+    while (insertIndex > 0 && (menuBar->menus[insertIndex - 1].menuID == (short)kHelpMenuID ||
+                               menuBar->menus[insertIndex - 1].menuID == (short)kApplicationMenuID)) insertIndex--;
     if (beforeID != 0 && beforeID != hierMenu) {
         for (int i = 0; i < menuBar->numMenus; i++) {
             if (menuBar->menus[i].menuID == beforeID) {

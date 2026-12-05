@@ -343,6 +343,10 @@ void Sched_YieldProcess(void) { schedule(); }
 
 /* what the Toolbox bridge needs from here */
 UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &g_curp->tb : NULL; }
+const char* UserMode_NameOfToolbox(const UserToolbox* tb) {
+    for (int i = 1; i <= MAX_PROCS; i++) if (&g_procs[i].tb == tb && g_procs[i].state != P_FREE) return g_procs[i].name;
+    return NULL;
+}
 UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_PROCS && g_procs[slot].user && g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) ? &g_procs[slot].tb : NULL; }
 int  UserMode_RangeOK(uint64_t va, uint64_t len) { return user_range_ok(va, len); }
 void UserMode_UserAccess(int on) { if (g_smap) { if (on) __asm__ volatile("stac" ::: "memory"); else __asm__ volatile("clac" ::: "memory"); } }

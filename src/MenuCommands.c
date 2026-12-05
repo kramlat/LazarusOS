@@ -38,7 +38,6 @@
 #define MENU_LOG_INFO(fmt, ...)  serial_logf(kLogModuleMenu, kLogLevelInfo, fmt, ##__VA_ARGS__)
 
 /* Forward declarations */
-static void perform_power_off(void);
 
 /* Menu IDs - Standard System 7.1 */
 #define kAppleMenuID    128  /* Apple menu is ID 128 in our system */
@@ -83,13 +82,42 @@ static void perform_power_off(void);
 #define kByLabel        6
 #define kByDate         7
 
-static void perform_power_off(void) {
+/* Hardware power-off attempt; returns if the machine did not switch off. */
+static void perform_power_off_try(void) {
 #if defined(__i386__) || defined(__x86_64__)
-    /* ACPI power-off sequence for x86 hardware */
     hal_outw(0x604, 0x2000);
     hal_outb(0xB004, 0x53);
 #endif
-    platform_halt();
+}
+
+/* The classic "safe to switch off" box over the grey desktop, with a generic power-symbol icon. */
+static void show_safe_to_switch_off(void) {
+    extern void hal_framebuffer_present(void);
+    extern QDGlobals qd;
+    Pattern grayPat;
+    for (int i = 0; i < 8; i++) grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
+    FillRect(&qd.screenBits.bounds, &grayPat);
+
+    short cx = qd.screenBits.bounds.right / 2, cy = qd.screenBits.bounds.bottom / 2;
+    Rect box; SetRect(&box, cx - 230, cy - 45, cx + 230, cy + 45);
+    EraseRect(&box);
+    ForeColor(blackColor);
+    PenSize(1, 1);
+    FrameRect(&box);
+    Rect inner = box; InsetRect(&inner, 3, 3); FrameRect(&inner);
+
+    /* power symbol: a ring with a bar through its top */
+    Rect ring; SetRect(&ring, box.left + 24, box.top + 26, box.left + 56, box.top + 58);
+    PenSize(3, 3); FrameOval(&ring);
+    EraseRect(&(Rect){ring.top - 2, ring.left + 11, ring.top + 8, ring.left + 21});
+    MoveTo(ring.left + 16, ring.top - 2); LineTo(ring.left + 16, ring.top + 14);
+    PenSize(1, 1);
+
+    TextFont(0); TextSize(12);
+    const char* msg = "Now it is safe to switch off your computer...";
+    MoveTo(box.left + 74, cy + 4);
+    DrawText(msg, 0, 46);
+    hal_framebuffer_present();
 }
 
 static void perform_restart(void) {
@@ -994,38 +1022,11 @@ static void HandleSpecialMenu(short item)
                       "\000", "\000", "\000");
             if (CautionAlert(128, NULL) != 1) break;  /* Cancel */
 
-            /* Display the classic "It is now safe to turn off your Macintosh"
-             * shutdown screen before halting. */
-            {
-                extern void hal_framebuffer_present(void);
-                extern QDGlobals qd;
-
-                /* Fill entire screen with gray pattern */
-                Pattern grayPat;
-                for (int i = 0; i < 8; i++)
-                    grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
-                FillRect(&qd.screenBits.bounds, &grayPat);
-
-                /* Draw the shutdown message centered on screen */
-                ForeColor(blackColor);
-                TextFont(0);   /* Chicago */
-                TextSize(12);
-
-                const char* msg = "It is now safe to turn off your Macintosh.";
-                int msgLen = 42;
-                short screenW = qd.screenBits.bounds.right;
-                short screenH = qd.screenBits.bounds.bottom;
-                short textX = (screenW - msgLen * 7) / 2;
-                short textY = screenH / 2;
-
-                MoveTo(textX, textY);
-                DrawText(msg, 0, msgLen);
-
-                /* Present framebuffer so user sees the message */
-                hal_framebuffer_present();
-            }
-
-            perform_power_off();
+            /* Try the hardware power-off first. Once ACPI is in place this never returns and the
+             * message below is skipped; until then it is the fallback. */
+            perform_power_off_try();
+            show_safe_to_switch_off();
+    platform_halt();
             break;
         }
 

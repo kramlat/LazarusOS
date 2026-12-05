@@ -235,11 +235,14 @@ static int browser_app(void) {
 
 extern void PlotFileIcon(short vref, long dirID, ConstStr255Param name, short centerX, short topY, short selected);
 extern void LocalToGlobal(Point* p);
+extern void GetWindowPortBounds(void* w, Rect* r);
 
 #define FN_WINS  4
 #define FN_ITEMS 32
 typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; } FnItem;
-typedef struct { void* w; long dir; int n; int sel; FnItem it[FN_ITEMS]; } FnWin;
+typedef struct { void* w; long dir; int n; int sel; long vbar; FnItem it[FN_ITEMS]; } FnWin;
+extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
+extern void DrawControls(void* w);
 static FnWin g_fw[FN_WINS];
 
 static short fn_pos(FnWin* f, int i, short* h, short* v) {      /* where item i sits: the catalog's position, or the next free grid cell */
@@ -280,6 +283,7 @@ static void fn_draw(FnWin* f) {
         short h, v; fn_pos(f, i, &h, &v);
         PlotFileIcon(LZGetBootVRef(), f->dir, (ConstStr255Param)f->it[i].name, h, v, i == f->sel);
     }
+    DrawControls(f->w);
 }
 static void fn_inval(FnWin* f) { Rect all = { 0, 0, 400, 400 }; SetPort(f->w); InvalRect(&all); }
 static FnWin* fn_find(void* tok) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].w == tok) return &g_fw[i]; return 0; }
@@ -303,6 +307,8 @@ static void fn_open(long dir, ConstStr255Param title) {
     f->w = NewWindow(0, &b, title, 1, 0, (void*)-1, 1, 0);
     if (!f->w) return;
     fn_load(f);
+    { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
+      Rect sb = { pr.top, (short)(pr.right - 16), (short)(pr.bottom - 15), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); }
 }
 static int finder_app(void) {
     Rect drag = { 30, 0, 700, 1000 };

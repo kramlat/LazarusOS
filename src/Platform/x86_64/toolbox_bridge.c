@@ -49,7 +49,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -162,23 +162,32 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
 }
 
 /* ---- the menu bar: the front application's -------------------------------------------------------------------------------- */
-extern Handle MenuMgr_NewEmptyBar(void);
+extern Handle MenuMgr_NewAppBar(Handle sysBar);
+extern Handle MenuMgr_GetCurrentBar(void);
 extern Handle MenuMgr_SwapMenuBar(Handle newList);
 extern void DisposePtr(Ptr p);
 static UserToolbox* g_barOwner;      /* whose menus the bar shows; NULL = the system's (the Finder's) */
 static Handle       g_sysBar;        /* the system's menu list while a user process has the bar */
 
+/* The Apple and Application menus name the application in front. */
+static void NameFrontApplication(UserToolbox* owner) {
+    extern const char* UserMode_NameOfToolbox(const UserToolbox*);
+    extern void Finder_SetFrontApplication(const char* name);
+    Finder_SetFrontApplication(owner ? UserMode_NameOfToolbox(owner) : NULL);
+}
 static void BarAcquire(UserToolbox* tb) {
     if (g_barOwner == tb) return;
-    if (!tb->bar) tb->bar = MenuMgr_NewEmptyBar();
+    if (!tb->bar) tb->bar = MenuMgr_NewAppBar(g_barOwner ? g_sysBar : (Handle)MenuMgr_GetCurrentBar());     /* the system's Apple, Help and Application menus come with it */
     Handle old = MenuMgr_SwapMenuBar((Handle)tb->bar); tb->bar = NULL;
     if (g_barOwner) g_barOwner->bar = old; else g_sysBar = old;
     g_barOwner = tb;
+    NameFrontApplication(tb);
 }
 static void BarRelease(void) {
     if (!g_barOwner) return;
     Handle old = MenuMgr_SwapMenuBar(g_sysBar); g_sysBar = NULL;
     g_barOwner->bar = old; g_barOwner = NULL;
+    NameFrontApplication(NULL);
 }
 void UserToolbox_SyncMenuBar(void) {
     WindowPtr front = FrontWindow();
@@ -186,7 +195,6 @@ void UserToolbox_SyncMenuBar(void) {
     UserToolbox* owner = OwnerOf(front, NULL);
     if (owner && !owner->hasBar) owner = NULL;                 /* it has no menus of its own: the system's bar stays */
     if (owner == g_barOwner) return;
-    { extern void serial_puts(const char*); serial_puts(owner ? "[BAR] to a user process\n" : "[BAR] back to the system\n"); }
     if (owner) BarAcquire(owner); else BarRelease();
     DrawMenuBar();
 }
@@ -445,6 +453,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_TEXTFACE:  if (!tb->port) return -1; SetPort((GrafPtr)tb->port); TextFace((short)a0); return 0;
         case UT_PENSIZE:   if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenSize((short)a0, (short)a1); return 0;
         case UT_PENNORMAL: if (!tb->port) return -1; SetPort((GrafPtr)tb->port); PenNormal(); return 0;
+        case UT_GETPORTRECT: {    /* (window, Rect*): the content area in the window's own coordinates. NewWindow's rectangle includes the frame, so this is what an application lays out in. */
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            Rect r = ((GrafPtr)w)->portRect;
+            return CopyOut((uint64_t)a1, &r, sizeof r) ? 0 : -1;
+        }
         case UT_GETVOLNAME: {     /* (vRefNum, StringPtr name): the volume's current name, as a Pascal string */
             VolumeControlBlock vcb; VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
             if (!VFS_GetVolumeInfo(v, &vcb)) return kFnfErr;
@@ -588,7 +601,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_MENUSELECT: {                                  /* (start point) -> menuID << 16 | item; only for this process's own menus */
             Point pt; pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF);
             long r = MenuSelect(pt);
-            if (r && !OwnsMenuID(tb, (short)(r >> 16))) { HiliteMenu(0); return 0; }
+            if (r && !OwnsMenuID(tb, (short)(r >> 16)) && !((short)(r >> 16) == 128 && (short)(r & 0xFFFF) == 2 && tb == g_barOwner)) { HiliteMenu(0); return 0; }   /* its own menus, and "About <it>" in the Apple menu */
             return r;
         }
         case UT_MENUKEY: {

@@ -62,6 +62,11 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
     IconHandle h;
     memset(&h, 0, sizeof h);
     h.fam = IconSys_Finder();
+    if (strcmp(gAppName, "Finder") != 0) {          /* another application is in front: its own kind of icon, the generic application's */
+        FileKind fk; memset(&fk, 0, sizeof fk); fk.type = 'APPL';
+        IconHandle r; memset(&r, 0, sizeof r);
+        if (Icon_ResolveForNode(&fk, &r) && r.fam) h.fam = r.fam;
+    }
     Icon_Draw16(&h, left + kAppMenuPad, top + 2);
 
     /* The label, in black (white on the purple selection). */
