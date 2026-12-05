@@ -9,3 +9,4 @@ bool DT_Register(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator)
 bool DT_CanCarryBundle(uint32_t type);                                                   /* APPL, INIT, APPC, cdev, appe, GBLY */
 void DT_Purge(void);
 void DT_Rebuild(int16_t vref);                                                           /* purge, then crawl the volume (0 = the boot volume) */
+bool DT_FindApplication(uint32_t creator, int16_t* vref, uint32_t* fileID);                 /* the application the database holds for a creator code (never one in the Trash) */

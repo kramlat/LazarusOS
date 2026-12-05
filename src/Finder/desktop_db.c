@@ -103,6 +103,24 @@ static bool LoadSize(const uint8_t* f, uint32_t fsize, int size, int16_t id, Ico
 static struct { uint32_t type, creator; bool ok; IconFamily fam; } gDT[DT_MAX];
 static int gDTCount;
 
+/* the desktop database's application records: creator -> the application file */
+#define DT_MAXAPPS 96
+static struct { uint32_t creator; int16_t vref; uint32_t fileID; } gApp[DT_MAXAPPS];
+static int gAppCount;
+
+bool DT_FindApplication(uint32_t creator, int16_t* vref, uint32_t* fileID) {
+    if (creator == 'ttxt') { if (vref) *vref = 0; if (fileID) *fileID = 0; return true; }      /* SimpleText is built in: it opens its own documents, with no file of its own to find */
+    for (int i = 0; i < gAppCount; i++)
+        if (gApp[i].creator == creator) { if (vref) *vref = gApp[i].vref; if (fileID) *fileID = gApp[i].fileID; return true; }
+    return false;
+}
+static void NoteApplication(int16_t vref, uint32_t fileID, uint32_t creator) {
+    extern bool Trash_IsInside(VRefNum, FileID);
+    if (!creator || creator == 0x3F3F3F3F /* '????' */ || gAppCount >= DT_MAXAPPS || DT_FindApplication(creator, 0, 0)) return;
+    if (Trash_IsInside((VRefNum)vref, (FileID)fileID)) return;            /* an application in the Trash is not one the Finder can use */
+    gApp[gAppCount].creator = creator; gApp[gAppCount].vref = vref; gApp[gAppCount].fileID = fileID; gAppCount++;
+}
+
 static bool DT_ReadBundle(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator, IconFamily* out) {
     bool ok = false; IconFamily fam; memset(&fam, 0, sizeof fam);
     VFSFile* vf = VFS_OpenFile((VRefNum)vref, (FileID)fileID, true);
@@ -150,6 +168,7 @@ bool DT_Lookup(uint32_t creator, uint32_t type, const IconFamily** out) {
 
 /* a file the database has not seen: read its bundle (success or failure is remembered, so a file is read once) */
 bool DT_Register(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator) {
+    if (type == 'APPL') NoteApplication(vref, fileID, creator);
     for (int i = 0; i < gDTCount; i++) if (gDT[i].type == type && gDT[i].creator == creator) return gDT[i].ok;
     if (gDTCount >= DT_MAX) return false;
     bool ok = DT_ReadBundle(vref, fileID, type, creator, &gDT[gDTCount].fam);
@@ -161,7 +180,7 @@ bool DT_CanCarryBundle(uint32_t type) {
     return type == 'INIT' || type == 'APPL' || type == 'APPC' || type == 'cdev' || type == 'appe' || type == 'GBLY';
 }
 
-void DT_Purge(void) { gDTCount = 0; }        /* (the family buffers are not returned: a rebuild is rare) */
+void DT_Purge(void) { gDTCount = 0; gAppCount = 0; }        /* (the family buffers are not returned: a rebuild is rare) */
 
 static void Crawl(VRefNum v, DirID dir, int depth, int* files) {
     static CatEntry ents[4][48];

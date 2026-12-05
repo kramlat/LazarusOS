@@ -9,6 +9,7 @@
 #include "Finder/launch_anim.h"
 #include "Finder/finder_confirm.h"
 #include "FS/trash.h"
+#include "Finder/desktop_db.h"
 #include "Finder/FinderLabels.h"
 #include "ControlPanels/CdevRegistry.h"
 #include <stdio.h>
@@ -3258,6 +3259,17 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             }
         }
     } else {
+        /* A document: its creator's application opens it. With no such application, a translator could stand in
+         * (Easy Open); there are none yet, so the document cannot be opened at all. */
+        {
+            CatEntry de; int16_t av; uint32_t af;
+            if (VFS_Lookup(state->vref, state->currentDir, name, &de) && !DT_FindApplication(de.creator, &av, &af)) {
+                char msg[200];
+                snprintf(msg, sizeof msg, "The file, %s cannot be opened because the creator cannot be found and a proper translator cant be found either.", name);
+                Finder_Alert(msg);
+                return;
+            }
+        }
         /* Unknown document type - try to open with SimpleText as fallback */
         FINDER_LOG_DEBUG("FW: Opening document \"%s\" with SimpleText (fallback)\n", name);
         extern void SimpleText_Launch(void);

@@ -1209,6 +1209,9 @@ static void init_system71(void) {
                 if (inT) VFS_Delete(bv, inT); if (deep) VFS_Delete(bv, deep); if (sub) VFS_Delete(bv, sub); if (outT) VFS_Delete(bv, outT);
             }
             char b[64]; snprintf(b, sizeof b, "TRASH: rule test mask %d of 7\n", ok); serial_puts(b);
+            { extern bool DT_FindApplication(uint32_t, int16_t*, uint32_t*); int m = 0;
+              if (DT_FindApplication('ttxt', 0, 0)) m |= 1; if (!DT_FindApplication('zzzz', 0, 0)) m |= 2;
+              snprintf(b, sizeof b, "DesktopDB: creator lookup mask %d of 3\n", m); serial_puts(b); }
         }
         {   /* the first Finder-style ring-3 slice: a folder browser, started once the desktop exists so its window gets painted */
             extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
