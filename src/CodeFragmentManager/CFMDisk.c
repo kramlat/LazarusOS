@@ -169,3 +169,11 @@ void CFM_ShowBootIcons(void) {
     if (VFS_Lookup(v, dir, "Virtio Monitors Extension", &e) && e.type == 0x494E4954u /* 'INIT' */)
         BootScreen_ShowInitIcon((const uint32_t*)kBootIconVirtioMonitors, 1);
 }
+
+/* Is the extension file `name` (of file type `type`) in System Folder:Extensions? The drivers that ship as INITs
+ * (the Virtio Monitors Extension) run only when their file is there, as with any extension. */
+int CFM_ExtensionPresent(const char* name, unsigned type) {
+    VRefNum v; DirID dir = ExtensionsDir(&v);
+    CatEntry e;
+    return dir && VFS_Lookup(v, dir, name, &e) && e.type == type;
+}
