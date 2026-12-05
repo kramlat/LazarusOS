@@ -70,10 +70,10 @@ void DM_SetMirror(int on) {
 void DM_Init(void) {
     g_n = 0;
     /* display 0: the firmware framebuffer */
-    strcpy(g_d[0].info.name, "Main Display");
+    strcpy(g_d[0].info.name, "Main Display (at restart)");
     SetRect(&g_d[0].info.rect, 0, 0, (short)fb_width, (short)fb_height);
     g_d[0].info.width = (int)fb_width; g_d[0].info.height = (int)fb_height; g_d[0].info.depth = 32;
-    g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 0; g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
+    g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 1;      /* a change is saved in PRAM and applied by the EFI loader at the next start */ g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
     /* a virtio-gpu, if the driver found one: a second monitor to the right of the main screen */
     uint32_t hw = 0, hh = 0;
     if (VirtioGpu_Present_Ready() && VirtioGpu_DisplayInfo(&hw, &hh)) {
@@ -91,11 +91,10 @@ void DM_Init(void) {
 
 int DM_Count(void) { return g_n; }
 int DM_GetInfo(int d, DMDisplayInfo* out) { if (d < 0 || d >= g_n) return -1; *out = g_d[d].info; return 0; }
-int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return g_d[d].backend == BE_VIRTIO ? NVMODES : 1; }
+int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return NVMODES; }
 int DM_GetMode(int d, int m, int* w, int* h) {
     if (d < 0 || d >= g_n || m < 0 || m >= DM_CountModes(d)) return -1;
-    if (g_d[d].backend == BE_VIRTIO) { *w = kVirtioModes[m].w; *h = kVirtioModes[m].h; }
-    else { *w = g_d[d].info.width; *h = g_d[d].info.height; }
+    *w = kVirtioModes[m].w; *h = kVirtioModes[m].h;
     return 0;
 }
 
@@ -115,6 +114,7 @@ static int set_mode(int d, int w, int h) {
 
 /* The user's choice: switch, and remember it in PRAM. */
 int DM_SetMode(int d, int w, int h) {
+    if (d == 0) { PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h); return 0; }   /* the loader applies it next start */
     int r = set_mode(d, w, h);
     if (r == 0 && d == 1) { PRAM_SetWord(kPramMonitor2W, (uint16_t)w); PRAM_SetWord(kPramMonitor2H, (uint16_t)h); }
     return r;

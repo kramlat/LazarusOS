@@ -163,6 +163,10 @@ static int EFIAPI pram_load(uint8_t *buf) {
     UINTN sz = 256; uint32_t attr = 0;
     return !g_rt->GetVariable(kPramName, &GUID_LZ_PRAM, &attr, &sz, buf) && sz == 256;
 }
+static int pram_zap(void) {                       /* delete the variable: the next load finds none, so the defaults apply */
+    if (!g_rt) return 0;
+    return !g_rt->SetVariable(kPramName, &GUID_LZ_PRAM, 7, 0, (const void *)0);
+}
 static int EFIAPI pram_store(const uint8_t *buf) {
     if (!g_rt) return 0;
     return !g_rt->SetVariable(kPramName, &GUID_LZ_PRAM, 7 /* NV | BS | RT */, 256, buf);
@@ -241,6 +245,31 @@ static int sb16_chime(EFI_BOOT_SERVICES *BS) {
     return ok;
 }
 
+/* Cmd+Opt+P+R (Win+Alt+P+R): the keys held through the chime are still queued in the firmware's console input;
+ * if both P and R arrive with Alt and the logo key down, the parameter RAM is zapped. */
+typedef struct { uint16_t ScanCode, UnicodeChar; } EFI_INPUT_KEY;
+typedef struct { EFI_INPUT_KEY Key; uint32_t KeyShiftState; uint8_t KeyToggleState; } EFI_KEY_DATA;
+typedef struct EFI_TEXT_INPUT_EX {
+    EFI_STATUS (EFIAPI *Reset)(struct EFI_TEXT_INPUT_EX *, uint8_t);
+    EFI_STATUS (EFIAPI *ReadKeyStrokeEx)(struct EFI_TEXT_INPUT_EX *, EFI_KEY_DATA *);
+} EFI_TEXT_INPUT_EX;
+static const EFI_GUID GUID_TEXT_INPUT_EX = {0xdd9e7534, 0x7762, 0x4698, {0x8c, 0x14, 0xf5, 0x85, 0x17, 0xa6, 0x25, 0xaa}};
+static void check_pram_zap(EFI_BOOT_SERVICES *BS) {
+    EFI_TEXT_INPUT_EX *ex = 0;
+    if (BS->HandleProtocol(ST->ConsoleInHandle, &GUID_TEXT_INPUT_EX, (void **)&ex) || !ex) return;
+    int p = 0, r = 0;
+    for (int i = 0; i < 400; i++) {                                    /* what is queued now, then 200 ms more */
+        EFI_KEY_DATA k;
+        if (ex->ReadKeyStrokeEx(ex, &k)) { BS->Stall(500); continue; }
+        int alt = (k.KeyShiftState & 0x30) != 0, logo = (k.KeyShiftState & 0xC0) != 0;
+        uint16_t c = k.Key.UnicodeChar | 0x20;                          /* fold to lower case */
+        if (alt && logo && c == 'p') p = 1;
+        if (alt && logo && c == 'r') r = 1;
+        if (p && r) break;
+    }
+    if (p && r && pram_zap()) say("PRAM zapped (Win+Alt+P+R)\n");
+}
+
 static void boot_chime(EFI_BOOT_SERVICES *BS) {
     if (sb16_chime(BS)) return;         /* the real chord, through a Sound Blaster 16 */
     speaker_note(BS, 392, 110000);      /* G4 - the PC speaker's version: the chord as an arpeggio */
@@ -257,12 +286,22 @@ static EFI_GOP *g_gop;
  * the mode is chosen from what the firmware offers: the design size (1024x768) if it is there,
  * otherwise the firmware's own current mode (usually the panel's native one), and only if that
  * cannot be drawn into directly (blit-only), the largest mode that can. */
+#include "Platform/PRAM.h"
 static void video_init(EFI_BOOT_SERVICES *BS) {
     EFI_GOP *gop = 0;
     boot_chime(BS);
+    check_pram_zap(BS);                  /* the keys held through the chime */
     uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
     EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
     if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
+        /* PRAM remembers the resolution: the main screen's size chosen last time wins over the built-in default */
+        uint32_t want_w = LZ_GOP_W, want_h = LZ_GOP_H;
+        { uint8_t pr[256]; uint8_t sum = 0;
+          if (pram_load(pr) && pr[0] == 'L' && pr[1] == 'Z' && pr[2] == 'P' && pr[3] == 'R') {
+              for (int i = 0; i < 256; i++) if (i != kPramChecksum) sum = (uint8_t)(sum + pr[i]);
+              uint32_t pw = pr[kPramMainW] | (uint32_t)pr[kPramMainW + 1] << 8, ph = pr[kPramMainH] | (uint32_t)pr[kPramMainH + 1] << 8;
+              if ((uint8_t)(0 - sum) == pr[kPramChecksum] && pw && ph) { want_w = pw; want_h = ph; say("PRAM: main screen "); say_hex(pw); say("x"); say_hex(ph); say("\n"); }
+          } }
         uint32_t cur = gop->Mode->Mode, best = cur, bigMode = cur; int found = 0;
         uint64_t bigArea = 0;
         say("GOP modes ("); say_hex(gop->Mode->MaxMode); say("), current "); say_hex(cur); say(":\n");
@@ -271,7 +310,7 @@ static void video_init(EFI_BOOT_SERVICES *BS) {
             if (gop->QueryMode(gop, m, &isz, &inf)) continue;
             say("  "); say_hex(m); say(": "); say_hex(inf->HRes); say("x"); say_hex(inf->VRes); say(" fmt "); say_hex(inf->PixelFormat); say("\n");
             if (inf->PixelFormat >= 3) continue;                 /* blit-only: no framebuffer to draw into */
-            if (inf->HRes == LZ_GOP_W && inf->VRes == LZ_GOP_H && !found) { best = m; found = 1; }
+            if (inf->HRes == want_w && inf->VRes == want_h && !found) { best = m; found = 1; }
             uint64_t area = (uint64_t)inf->HRes * inf->VRes;
             if (area > bigArea) { bigArea = area; bigMode = m; }
         }

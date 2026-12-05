@@ -16,6 +16,8 @@ enum {
     kPramMirror      = 12,   /* u8: 1 = video mirroring on */
     kPramVolume      = 13,   /* u8: 0..7, 0xFF = never set */
     kPramAlertSound  = 14,   /* u8: index of the system alert sound */
+    kPramMainW       = 16,   /* u16 LE: the main screen's width, read by the EFI loader to pick the GOP mode (0 = default) */
+    kPramMainH       = 18,   /* u16 LE: its height */
     kPramFirstFree   = 32
 };
 
