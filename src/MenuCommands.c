@@ -91,6 +91,7 @@ static void perform_power_off_try(void) {
 }
 
 /* The classic "safe to switch off" box on a black screen, with a generic power-symbol icon. */
+static void perform_restart(void);
 static void show_safe_to_switch_off(void) {
     extern void hal_framebuffer_present(void);
     extern QDGlobals qd;
@@ -115,7 +116,23 @@ static void show_safe_to_switch_off(void) {
     const char* msg = "Now it is safe to switch off your computer...";
     MoveTo(box.left + 74, cy + 4);
     DrawText(msg, 0, 46);
+
+    /* Restart button, bottom right; clicking it (or Return/Enter) reboots */
+    Rect btn; SetRect(&btn, box.right - 90, box.bottom - 30, box.right - 14, box.bottom - 12);
+    PenSize(1, 1);
+    FrameRoundRect(&btn, 10, 10);
+    MoveTo(btn.left + 13, btn.top + 13);
+    DrawText("Restart", 0, 7);
     hal_framebuffer_present();
+
+    for (;;) {
+        EventRecord ev;
+        if (GetNextEvent(mDownMask | keyDownMask, &ev)) {
+            if (ev.what == mouseDown && PtInRect(ev.where, &btn)) break;
+            if (ev.what == keyDown && ((ev.message & charCodeMask) == 13 || (ev.message & charCodeMask) == 3)) break;
+        }
+    }
+    perform_restart();
 }
 
 static void perform_restart(void) {
