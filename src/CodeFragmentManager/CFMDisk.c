@@ -156,3 +156,16 @@ void CFM_LoadExtensions(void) {
         serial_printf("CFM: %s connected, %d exports\n", ents[i].name, (int)count);
     }
 }
+
+/* The boot icon row (ShowInitIcon): each extension file in System Folder:Extensions that has a boot icon
+ * puts it on the startup screen as the system loads. Under Extensions Off the caller skips this. */
+#include "BootIcon_VirtioMonitors.h"
+extern void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX);
+
+void CFM_ShowBootIcons(void) {
+    VRefNum v; DirID dir = ExtensionsDir(&v);
+    if (!dir) return;
+    CatEntry e;
+    if (VFS_Lookup(v, dir, "Virtio Monitors Extension", &e) && e.type == 0x494E4954u /* 'INIT' */)
+        BootScreen_ShowInitIcon((const uint32_t*)kBootIconVirtioMonitors, 1);
+}

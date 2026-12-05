@@ -55,3 +55,33 @@ void BootScreen_ExtensionsOff(void) {
     bc_text(&f, x0 + 14, y0 + 229, "Extensions Off", f.pack(0, 0, 0));
     hal_framebuffer_present();
 }
+
+/* ShowInitIcon: the extension icon row along the bottom-left of the startup screen. 32x32 ARGB icons start
+ * at left+8, bottom-40 and each advancing call moves 40 px right, wrapping to the row above when the
+ * right edge (minus 8) is reached. moveX false redraws in place. */
+static int g_iconH = 8, g_iconV = -1;
+
+void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX) {
+    if (!g_active || !argb32) return;
+    if (g_iconV < 0) g_iconV = (int)fb_height - 40;
+    if (g_iconH + 32 > (int)fb_width - 8) { g_iconH = 8; g_iconV -= 40; }
+    BootCardFB f; card_fb(&f);
+    for (int y = 0; y < 32; y++) {
+        int Y = g_iconV + y; if (Y < 0 || Y >= (int)fb_height) continue;
+        uint32_t* row = (uint32_t*)((uint8_t*)f.fb + (uint64_t)Y * f.pitch);
+        for (int x = 0; x < 32; x++) {
+            uint32_t p = argb32[y * 32 + x]; unsigned a = p >> 24; if (!a) continue;
+            int X = g_iconH + x; if (X >= (int)fb_width) continue;
+            unsigned r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            if (a < 255) {                                  /* blend over what is there (the checkerboard) */
+                uint32_t d = row[X];
+                uint32_t bg = f.pack(0, 0, 0), wh = f.pack(255, 255, 255);
+                unsigned base = (d == wh) ? 255 : (d == bg ? 0 : 128);
+                r = (r * a + base * (255 - a)) / 255; g = (g * a + base * (255 - a)) / 255; b = (b * a + base * (255 - a)) / 255;
+            }
+            row[X] = f.pack((uint8_t)r, (uint8_t)g, (uint8_t)b);
+        }
+    }
+    if (moveX) g_iconH += 40;
+    hal_framebuffer_present();
+}
