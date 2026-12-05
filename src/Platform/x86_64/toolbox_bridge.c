@@ -426,7 +426,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!CopyIn(more, sp + 8, sizeof more)) return 0;
             for (int i = 0; i < UT_MAX_CONTROLS; i++) if (!tb->ctl[i]) { slot = i; break; }
             if (slot < 0) return 0;
-            ControlHandle c = NewControl(w, &r, t, (Boolean)(a3 & 0xFF), (SInt16)a4, (SInt16)a5, (SInt16)more[0], (SInt16)more[1], (SInt32)more[2]);
+            ControlHandle c;
+            if (((SInt16)more[1] & 0xFFF0) == 16) {              /* a scroll bar needs its orientation set up: tall = vertical */
+                extern ControlHandle NewVScrollBar(WindowPtr, const Rect*, short, short, short);
+                extern ControlHandle NewHScrollBar(WindowPtr, const Rect*, short, short, short);
+                c = (r.bottom - r.top) >= (r.right - r.left) ? NewVScrollBar(w, &r, (short)a5, (short)more[0], (short)a4)
+                                                             : NewHScrollBar(w, &r, (short)a5, (short)more[0], (short)a4);
+            } else
+            c = NewControl(w, &r, t, (Boolean)(a3 & 0xFF), (SInt16)a4, (SInt16)a5, (SInt16)more[0], (SInt16)more[1], (SInt32)more[2]);
             if (!c) return 0;
             tb->ctl[slot] = c; tb->ctlWin[slot] = w;
             return UT_CTL_BASE + slot;
