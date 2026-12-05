@@ -254,7 +254,7 @@ OSErr InitializeFinder(void)
         extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
         VRefNum bootVref = VFS_GetBootVRef();
 
-        /* Get actual volume name from VFS instead of hardcoding "Macintosh HD" */
+        /* Get actual volume name from VFS instead of hardcoding "LazarusOS Root" */
         unsigned char hdTitle[256];
         VolumeControlBlock vcb;
         memset(&vcb, 0, sizeof(vcb));
@@ -266,7 +266,7 @@ OSErr InitializeFinder(void)
         } else {
             /* Fallback to default name */
             static Str255 defaultTitle;
-            c2pstrcpy(defaultTitle, "Macintosh HD");
+            c2pstrcpy(defaultTitle, "LazarusOS Root");
             memcpy(hdTitle, defaultTitle, sizeof(defaultTitle));
         }
 
@@ -557,7 +557,7 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
 
     if (!windowTitle || windowTitle[0] == 0) {
         /* Build default title as Pascal string */
-        const char* titleText = isTrash ? "Trash" : "Macintosh HD";
+        const char* titleText = isTrash ? "Trash" : "LazarusOS Root";
         int tLen = 0;
         while (titleText[tLen]) tLen++;
         if (tLen > 254) tLen = 254;
@@ -1038,8 +1038,8 @@ void HandleKeyDown(EventRecord* event) {
                                 pTitle[0] = (unsigned char)len;
                                 memcpy(&pTitle[1], parentName, len);
                             } else {
-                                pTitle[0] = 12;
-                                memcpy(&pTitle[1], "Macintosh HD", 12);
+                                pTitle[0] = 14;
+                                memcpy(&pTitle[1], "LazarusOS Root", 14);
                             }
                             FolderWindow_OpenFolder(vref, parentDir, pTitle);
                         }

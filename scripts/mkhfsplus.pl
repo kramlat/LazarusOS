@@ -12,7 +12,7 @@ use strict; use warnings; use utf8;
 use Getopt::Long qw(:config no_ignore_case);
 use File::Find (); use Encode ();
 
-my ($sizeMB, $volName, $bless, $frag, @types, @invisible) = (16, 'Macintosh HD', undef, 0);
+my ($sizeMB, $volName, $bless, $frag, @types, @invisible) = (16, 'LazarusOS Root', undef, 0);
 GetOptions('s=i' => \$sizeMB, 'n=s' => \$volName, 'b=s' => \$bless, 'f=i' => \$frag, 't=s' => \@types, 'i=s' => \@invisible) or die "bad options\n";
 my ($dir, $outFile) = @ARGV; die "usage: mkhfsplus.pl [options] DIR OUT.img\n" unless defined $outFile;
 my %invisible = map { $_ => 1 } @invisible;       # Finder-invisible items (fdFlags 0x4000)

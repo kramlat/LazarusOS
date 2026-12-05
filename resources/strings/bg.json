@@ -25,7 +25,7 @@
     { "type": "STR#", "id": 143, "name": "FinderTrash",
       "data": { "strings": ["Koshche", "Sigurni li ste, che iskate da premahne zavinagi elementite ot Koshcheto?", "elementi v Koshcheto"] }},
     { "type": "STR#", "id": 150, "name": "FinderDesktop",
-      "data": { "strings": ["Macintosh HD", "Koshche", "Prilozheniya", "Dokumenti", "Sistemna papka"] }},
+      "data": { "strings": ["LazarusOS Root", "Koshche", "Prilozheniya", "Dokumenti", "Sistemna papka"] }},
     { "type": "STR#", "id": 400, "name": "WindowManager",
       "data": { "strings": ["Bez zaglavie"] }},
     { "type": "STR#", "id": 500, "name": "DialogManager",

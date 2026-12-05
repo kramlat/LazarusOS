@@ -921,8 +921,8 @@ static void init_system71(void) {
     serial_puts("  Virtual File System initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(72); }
 
     /* Mount boot volume */
-    if (VFS_MountBootVolume("Macintosh HD")) {
-        serial_puts("  Boot volume 'Macintosh HD' mounted\n");
+    if (VFS_MountBootVolume("LazarusOS Root")) {
+        serial_puts("  Boot volume 'LazarusOS Root' mounted\n");
 
         /* Initialize trash system for boot volume */
         extern bool Trash_Init(void);

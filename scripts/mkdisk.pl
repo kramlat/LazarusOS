@@ -54,7 +54,7 @@ if (@forks) {
     run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { /^r:(.*)$/ ? "-r '$1'" : "-i $_" } @forks) . " >/dev/null");
 }
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
-run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'Macintosh HD' -b 'System Folder' "
+run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'LazarusOS Root' -b 'System Folder' "
   . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
@@ -68,8 +68,8 @@ run("truncate -s " . ($TOTAL * 512) . " $out");
 open my $sf, '|-', "sfdisk --quiet $out" or die;
 print $sf "label: gpt\nfirst-lba: 2048\n";
 print $sf "start=$ESP_START, size=$ESP_SECTORS, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI\"\n";
-print $sf "start=$VOL_START, size=$VOL_SECTORS, type=48465300-0000-11AA-AA11-00306543ECAC, name=\"Macintosh HD\"\n";
+print $sf "start=$VOL_START, size=$VOL_SECTORS, type=48465300-0000-11AA-AA11-00306543ECAC, name=\"LazarusOS Root\"\n";
 close $sf or die "sfdisk failed\n";
 run("dd if=$t/esp.img of=$out bs=512 seek=$ESP_START conv=notrunc status=none");
 run("dd if=$t/vol.img of=$out bs=512 seek=$VOL_START conv=notrunc status=none");
-printf "disk image %s: EFI %d MiB FAT + Macintosh HD %d MiB HFS+\n", $out, $ESP_SECTORS / 2048, $VOL_MB;
+printf "disk image %s: EFI %d MiB FAT + LazarusOS Root %d MiB HFS+\n", $out, $ESP_SECTORS / 2048, $VOL_MB;

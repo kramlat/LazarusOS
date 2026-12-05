@@ -25,7 +25,7 @@
     { "type": "STR#", "id": 143, "name": "FinderTrash",
       "data": { "strings": ["Papirkurv", "Er du sikker p\u00e5, at du vil fjerne elementerne i papirkurven permanent?", "elementer i papirkurven"] }},
     { "type": "STR#", "id": 150, "name": "FinderDesktop",
-      "data": { "strings": ["Macintosh HD", "Papirkurv", "Programmer", "Dokumenter", "Systemmappe"] }},
+      "data": { "strings": ["LazarusOS Root", "Papirkurv", "Programmer", "Dokumenter", "Systemmappe"] }},
     { "type": "STR#", "id": 400, "name": "WindowManager",
       "data": { "strings": ["Uden titel"] }},
     { "type": "STR#", "id": 500, "name": "DialogManager",

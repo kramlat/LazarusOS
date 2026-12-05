@@ -1739,7 +1739,7 @@ static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short dat
 
 /*
  * InitializeVolumeIcon - Initialize boot volume icon on desktop
- * Integrates with VFS to show Macintosh HD
+ * Integrates with VFS to show LazarusOS Root
  */
 OSErr InitializeVolumeIcon(void)
 {
@@ -1795,7 +1795,7 @@ OSErr InitializeVolumeIcon(void)
                 strncpy(item->name, vcb2.name, sizeof(item->name) - 1);
                 item->name[sizeof(item->name) - 1] = '\0';
             } else {
-                strncpy(item->name, "Macintosh HD", sizeof(item->name) - 1);
+                strncpy(item->name, "LazarusOS Root", sizeof(item->name) - 1);
                 item->name[sizeof(item->name) - 1] = '\0';
             }
         }
@@ -2446,7 +2446,7 @@ void OpenSelectedDesktopIcon(void)
         VolumeControlBlock vcbSel;
         memset(&vcbSel, 0, sizeof vcbSel);
         Str255 volTitle;
-        const char* volName = (VFS_GetVolumeInfo(gBootVolumeRef, &vcbSel) && vcbSel.name[0]) ? vcbSel.name : "Macintosh HD";
+        const char* volName = (VFS_GetVolumeInfo(gBootVolumeRef, &vcbSel) && vcbSel.name[0]) ? vcbSel.name : "LazarusOS Root";
         size_t vl = strlen(volName); if (vl > 255) vl = 255;
         volTitle[0] = (unsigned char)vl; memcpy(&volTitle[1], volName, vl);
         FolderWindow_OpenFolder(gBootVolumeRef, 2, volTitle);
@@ -2550,7 +2550,7 @@ Boolean Desktop_GetSelectedIconInfo(VRefNum* outVref, FileID* outFileID) {
  */
 void Desktop_SelectAllIcons(void) {
     /* In System 7, there's only single-select for desktop icons.
-     * Select the first icon (typically Macintosh HD). */
+     * Select the first icon (typically LazarusOS Root). */
     if (gDesktopIconCount > 0) {
         gSelectedIcon = 0;
         /* Trigger desktop redraw to show selection */

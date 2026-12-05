@@ -25,7 +25,7 @@
     { "type": "STR#", "id": 143, "name": "FinderTrash",
       "data": { "strings": ["Prullenmand", "Weet u zeker dat u de onderdelen in de Prullenmand definitief wilt verwijderen?", "onderdelen in de Prullenmand"] }},
     { "type": "STR#", "id": 150, "name": "FinderDesktop",
-      "data": { "strings": ["Macintosh HD", "Prullenmand", "Programma's", "Documenten", "Systeemmap"] }},
+      "data": { "strings": ["LazarusOS Root", "Prullenmand", "Programma's", "Documenten", "Systeemmap"] }},
     { "type": "STR#", "id": 400, "name": "WindowManager",
       "data": { "strings": ["Naamloos"] }},
     { "type": "STR#", "id": 500, "name": "DialogManager",

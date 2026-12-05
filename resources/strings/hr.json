@@ -25,7 +25,7 @@
     { "type": "STR#", "id": 143, "name": "FinderTrash",
       "data": { "strings": ["Sme\u0107e", "Jeste li sigurni da \u017eelite trajno ukloniti stavke iz Sme\u0107a?", "stavke u Sme\u0107u"] }},
     { "type": "STR#", "id": 150, "name": "FinderDesktop",
-      "data": { "strings": ["Macintosh HD", "Sme\u0107e", "Aplikacije", "Dokumenti", "Mapa sustava"] }},
+      "data": { "strings": ["LazarusOS Root", "Sme\u0107e", "Aplikacije", "Dokumenti", "Mapa sustava"] }},
     { "type": "STR#", "id": 400, "name": "WindowManager",
       "data": { "strings": ["Bez naslova"] }},
     { "type": "STR#", "id": 500, "name": "DialogManager",

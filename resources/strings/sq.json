@@ -25,7 +25,7 @@
     { "type": "STR#", "id": 143, "name": "FinderTrash",
       "data": { "strings": ["Koshi", "A jeni t\u00eb sigurt q\u00eb doni t\u00eb hiqni p\u00ebrfundimisht elementet nga Koshi?", "elemente n\u00eb Kosh"] }},
     { "type": "STR#", "id": 150, "name": "FinderDesktop",
-      "data": { "strings": ["Macintosh HD", "Koshi", "Aplikacionet", "Dokumentet", "Dosja e sistemit"] }},
+      "data": { "strings": ["LazarusOS Root", "Koshi", "Aplikacionet", "Dokumentet", "Dosja e sistemit"] }},
     { "type": "STR#", "id": 400, "name": "WindowManager",
       "data": { "strings": ["Pa titull"] }},
     { "type": "STR#", "id": 500, "name": "DialogManager",
