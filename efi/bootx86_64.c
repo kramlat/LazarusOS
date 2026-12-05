@@ -174,6 +174,21 @@ static void say_hex(uint64_t v) {
     say(b);
 }
 
+/* ---- the boot chime: a G major chord, arpeggiated (the PC speaker is one voice), played just before the video mode is set ---- */
+static void speaker_note(EFI_BOOT_SERVICES *BS, uint32_t hz, UINTN us) {
+    uint32_t div = 1193182u / hz;
+    outb(0x43, 0xB6); outb(0x42, (uint8_t)div); outb(0x42, (uint8_t)(div >> 8));
+    outb(0x61, inb(0x61) | 3);
+    BS->Stall(us);
+    outb(0x61, inb(0x61) & ~3);
+}
+static void boot_chime(EFI_BOOT_SERVICES *BS) {
+    speaker_note(BS, 392, 110000);      /* G4 */
+    speaker_note(BS, 494, 110000);      /* B4 */
+    speaker_note(BS, 587, 110000);      /* D5 */
+    speaker_note(BS, 784, 450000);      /* G5, held */
+}
+
 /* ---- video: set up first, so the screen shows life while the volume is read ---- */
 static struct { uint64_t addr; uint32_t w, h, pitch, fmt; EFI_PIXEL_BITMASK mask; int ok; } g_fb = { 0, 0, 0, 0, 3, {0, 0, 0, 0}, 0 };
 static EFI_GOP *g_gop;
@@ -184,6 +199,7 @@ static EFI_GOP *g_gop;
  * cannot be drawn into directly (blit-only), the largest mode that can. */
 static void video_init(EFI_BOOT_SERVICES *BS) {
     EFI_GOP *gop = 0;
+    boot_chime(BS);
     uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
     EFI_PIXEL_BITMASK fb_mask = {0, 0, 0, 0};
     if (!BS->LocateProtocol(&GUID_GOP, 0, (void **)&gop) && gop) {
