@@ -964,7 +964,10 @@ static void init_system71(void) {
             CFM_SeedBootExtensions();
             { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); extern void DM_Init(void); extern int CFM_ExtensionPresent(const char*, unsigned);
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
-              DM_Init(); }
+              DM_Init();
+              { extern int VirtioSnd_Probe(void);
+                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe()) {
+                    ; } } }
             { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
