@@ -217,6 +217,11 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
+    if (fk->type == 'INIT' && (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS')) {   /* an extension with no icon of its own: the puzzle piece */
+        out->fam = IconSys_Init();
+        out->selected = false;
+        return true;
+    }
     if (fk->type == 'LWFN') {   /* PostScript (LaserWriter) font file */
         out->fam = IconSys_FontLwfn();
         out->selected = false;
