@@ -245,6 +245,7 @@ C_SOURCES_PLATFORM_x86_64 = \
     src/Platform/x86_64/e1000.c \
     src/Platform/x86_64/mmio.c \
     src/Display/DisplayManager.c \
+    src/Platform/x86_64/virtio_pci.c \
     src/Platform/x86_64/virtio_gpu.c \
     src/Platform/x86_64/network.c \
     src/Platform/x86_64/gdt.c \
