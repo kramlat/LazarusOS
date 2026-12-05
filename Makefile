@@ -188,6 +188,7 @@ C_SOURCES_FINDER = \
     src/Finder/font_suitcase.c \
     src/Finder/finder_labels.c \
     src/Finder/finder_confirm.c \
+    src/Finder/finder_menus.c \
     src/Finder/app_list.c \
     src/Finder/launch_anim.c \
     src/Finder/AboutThisMac.c \
@@ -1334,7 +1335,8 @@ $(DISK_IMG): $(BUILD_DIR)/virtio_video.rsrc efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
 	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
 	@perl scripts/mkfld.pl $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "i:Virtio Video Extension:INIT/QEMU:$(BUILD_DIR)/virtio_video.rsrc" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" "r:fld#:0:Folder descriptors:$(BUILD_DIR)/fld.bin" "r:nfd#:0:Nested folder descriptors:$(BUILD_DIR)/nfd.bin" 
+	@perl scripts/mkfmn2.pl $(BUILD_DIR)
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "i:Virtio Video Extension:INIT/QEMU:$(BUILD_DIR)/virtio_video.rsrc" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" "r:fld#:0:Folder descriptors:$(BUILD_DIR)/fld.bin" "r:nfd#:0:Nested folder descriptors:$(BUILD_DIR)/nfd.bin" "r:fmn2:129:Finder menu:$(BUILD_DIR)/fmn2_129.bin" "r:fmn2:130:Finder menu:$(BUILD_DIR)/fmn2_130.bin" "r:fmn2:131:Finder menu:$(BUILD_DIR)/fmn2_131.bin" "r:fmn2:132:Finder menu:$(BUILD_DIR)/fmn2_132.bin" "r:fmn2:133:Finder menu:$(BUILD_DIR)/fmn2_133.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

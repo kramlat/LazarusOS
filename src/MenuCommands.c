@@ -7,6 +7,7 @@
  */
 
 #include "SystemTypes.h"
+#include "Finder/finder_commands.h"
 #include "System71StdLib.h"
 #include "MenuManager/MenuManager.h"
 #include "EventManager/EventManager.h"
@@ -580,8 +581,9 @@ static void HandleFileMenu(short item)
     extern WindowPtr FrontWindow(void);
     extern void DrawDesktop(void);
 
-    switch (item) {
-        case kNewFolderItem: {
+    unsigned cmd = FinderMenu_Command(129, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
+    switch (cmd) {
+        case kCmdNewFolder: {
             MENU_LOG_INFO("File > New Folder\n");
             /* Create new folder in current window or desktop */
             extern bool VFS_CreateFolder(VRefNum vref, DirID parent, const char* name, DirID* newID);
@@ -642,7 +644,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kOpenItem: {
+        case kCmdOpen: {
             MENU_LOG_INFO("File > Open\n");
             /* Open selected item in Finder window - or open front window's selected item */
             extern void OpenSelectedItems(void);
@@ -650,14 +652,14 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kPrintItem: {
+        case kCmdPrint: {
             MENU_LOG_INFO("File > Print\n");
             /* Print selected item - used for printing documents from Finder */
             MENU_LOG_DEBUG("Print not implemented for Finder\n");
             break;
         }
 
-        case kCloseItem: {
+        case kCmdClose: {
             MENU_LOG_INFO("File > Close\n");
             /* Close current window - standard close operation */
             extern void CloseWindow(WindowPtr window);
@@ -669,7 +671,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kGetInfoItem: {
+        case kCmdGetInfo: {
             MENU_LOG_INFO("File > Get Info\n");
             /* Show Get Info for selected item — works from folder windows and desktop */
             extern void ShowGetInfoDialog(WindowPtr w);
@@ -677,14 +679,14 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kSharingItem: {
+        case kCmdSharing: {
             MENU_LOG_INFO("File > Sharing...\n");
             /* Show Sharing settings for selected item */
             MENU_LOG_DEBUG("Sharing settings not implemented\n");
             break;
         }
 
-        case kDuplicateItem: {
+        case kCmdDuplicate: {
             MENU_LOG_INFO("File > Duplicate\n");
             /* Duplicate selected items in Finder */
             extern void DuplicateSelectedItems(WindowPtr w);
@@ -695,7 +697,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kMakeAliasItem: {
+        case kCmdMakeAlias: {
             MENU_LOG_INFO("File > Make Alias\n");
             /* Create alias of selected items */
             extern void MakeAliasOfSelectedItems(WindowPtr w);
@@ -706,7 +708,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kPutAwayItem: {
+        case kCmdPutAway: {
             MENU_LOG_INFO("File > Put Away\n");
             /* Put away selected item - move to trash or eject volume */
             extern void PutAwaySelectedItems(WindowPtr w);
@@ -717,7 +719,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kFindItem: {
+        case kCmdFind: {
             MENU_LOG_INFO("File > Find...\n");
             /* Show Find dialog to search for files */
             extern OSErr ShowFind(void);
@@ -728,7 +730,7 @@ static void HandleFileMenu(short item)
             break;
         }
 
-        case kFindAgainItem: {
+        case kCmdFindAgain: {
             MENU_LOG_INFO("File > Find Again\n");
             /* Repeat the last find operation */
             extern OSErr FindAgain(void);
@@ -767,43 +769,44 @@ static void HandleEditMenu(short item)
         }
     }
 
-    switch (item) {
-        case kUndoItem: {
+    unsigned cmd = FinderMenu_Command(130, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
+    switch (cmd) {
+        case kCmdUndo: {
             MENU_LOG_INFO("Edit > Undo\n");
             extern void Finder_Undo(void);
             Finder_Undo();
             break;
         }
 
-        case kCutItem: {
+        case kCmdCut: {
             MENU_LOG_INFO("Edit > Cut\n");
             extern void Finder_Cut(void);
             Finder_Cut();
             break;
         }
 
-        case kCopyItem: {
+        case kCmdCopy: {
             MENU_LOG_INFO("Edit > Copy\n");
             extern void Finder_Copy(void);
             Finder_Copy();
             break;
         }
 
-        case kPasteItem: {
+        case kCmdPaste: {
             MENU_LOG_INFO("Edit > Paste\n");
             extern void Finder_Paste(void);
             Finder_Paste();
             break;
         }
 
-        case kClearItem: {
+        case kCmdClear: {
             MENU_LOG_INFO("Edit > Clear\n");
             extern void Finder_Clear(void);
             Finder_Clear();
             break;
         }
 
-        case kSelectAllItem: {
+        case kCmdSelectAll: {
             MENU_LOG_INFO("Edit > Select All\n");
             extern void Finder_SelectAll(void);
             Finder_SelectAll();
@@ -841,38 +844,39 @@ static void HandleViewMenu(short item)
 
     WindowPtr front = FrontWindow();
 
-    switch (item) {
-        case 1:  /* by Icon */
+    unsigned cmd = FinderMenu_Command(131, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
+    switch (cmd) {
+        case kCmdViewIcon:  /* by Icon */
             MENU_LOG_INFO("View > by Icon\n");
             if (front) SetWindowViewMode(front, 1);
             UpdateViewMenuCheckmarks(1);
             break;
 
-        case 2:  /* by Name */
+        case kCmdViewName:  /* by Name */
             MENU_LOG_INFO("View > by Name\n");
             if (front) SetWindowViewMode(front, 2);
             UpdateViewMenuCheckmarks(2);
             break;
 
-        case 3:  /* by Size */
+        case kCmdViewSize:  /* by Size */
             MENU_LOG_INFO("View > by Size\n");
             if (front) SetWindowViewMode(front, 3);
             UpdateViewMenuCheckmarks(3);
             break;
 
-        case 4:  /* by Kind */
+        case kCmdViewKind:  /* by Kind */
             MENU_LOG_INFO("View > by Kind\n");
             if (front) SetWindowViewMode(front, 4);
             UpdateViewMenuCheckmarks(4);
             break;
 
-        case 5:  /* by Label */
+        case kCmdViewLabel:  /* by Label */
             MENU_LOG_INFO("View > by Label\n");
             if (front) SetWindowViewMode(front, 5);
             UpdateViewMenuCheckmarks(5);
             break;
 
-        case 6:  /* by Date */
+        case kCmdViewDate:  /* by Date */
             MENU_LOG_INFO("View > by Date\n");
             if (front) SetWindowViewMode(front, 6);
             UpdateViewMenuCheckmarks(6);
@@ -919,15 +923,16 @@ static void HandleLabelMenu(short item)
 
     WindowPtr front = FrontWindow();
 
-    /* Items: 1 = None, 2 = rule, 3..9 = labels 1..7 */
-    if (item == 1 || (item >= 3 && item <= 9)) {
-        short label = (item == 1) ? 0 : (short)(item - 2);
+    /* 'lbl0' is None, 'lbl1'..'lbl7' the labels; a rule has no command */
+    unsigned cmd = FinderMenu_Command(132, item);
+    if (cmd >= kCmdLabel0 && cmd <= kCmdLabel0 + 7) {
+        short label = (short)(cmd - kCmdLabel0);
         MENU_LOG_INFO("Label > %s\n", labelNames[label]);
         /* Apply label to selection */
         if (front) {
             ApplyLabelToSelection(front, label);
         }
-    } else if (item == 2) {
+    } else if (cmd == 0) {
         /* the rule */
     } else {
         MENU_LOG_WARN("Unknown Label menu item: %d\n", item);
@@ -940,8 +945,9 @@ static void HandleSpecialMenu(short item)
     extern void ArrangeDesktopIcons(void);
     extern OSErr EmptyTrash(Boolean force);
 
-    switch (item) {
-        case 1: {  /* Clean Up Selection / Window / Desktop */
+    unsigned cmd = FinderMenu_Command(133, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
+    switch (cmd) {
+        case kCmdCleanUp: {  /* Clean Up Selection / Window / Desktop */
             extern WindowPtr FrontWindow(void);
             WindowPtr front = FrontWindow();
             if (front && IsFolderWindow(front)) {
@@ -960,7 +966,7 @@ static void HandleSpecialMenu(short item)
             break;
         }
 
-        case 2: {  /* Empty Trash */
+        case kCmdEmptyTrash: {  /* Empty Trash */
             MENU_LOG_INFO("Special > Empty Trash\n");
             OSErr err = EmptyTrash(false);
             if (err == noErr) {
@@ -971,29 +977,25 @@ static void HandleSpecialMenu(short item)
             break;
         }
 
-        case 3: {  /* separator */
+        case 0: {  /* a rule */
             return;
         }
 
-        case 4: {  /* Eject */
+        case kCmdEject: {  /* Eject */
             MENU_LOG_INFO("Special > Eject\n");
             /* Eject removable media - platform specific */
             MENU_LOG_DEBUG("Eject: Ejecting removable media\n");
             break;
         }
 
-        case 5: {  /* Erase Disk */
+        case kCmdEraseDisk: {  /* Erase Disk */
             MENU_LOG_INFO("Special > Erase Disk\n");
             /* Show erase disk confirmation dialog */
             MENU_LOG_DEBUG("Erase Disk: Confirmation dialog would appear\n");
             break;
         }
 
-        case 6: {  /* separator */
-            return;
-        }
-
-        case 7: {  /* Restart */
+        case kCmdRestart: {  /* Restart */
             MENU_LOG_INFO("Special > Restart\n");
 
             /* Confirmation dialog — real System 7 asks before restarting */
@@ -1029,7 +1031,7 @@ static void HandleSpecialMenu(short item)
             break;
         }
 
-        case 8: {  /* Shut Down */
+        case kCmdShutDown: {  /* Shut Down */
             MENU_LOG_INFO("Special > Shut Down\n");
 
             /* Confirmation dialog — real System 7 asks before shutting down */

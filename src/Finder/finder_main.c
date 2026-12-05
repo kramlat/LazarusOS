@@ -392,106 +392,15 @@ static OSErr SetupMenus(void)
      * hierarchical instead, giving it a stray triangle.
      * Note: Do NOT insert into menu bar - keep as submenu only */
 
-    /* File Menu */
-    GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuFile);
-    gFileMenu = NewMenu(129, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrNewFolder);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrOpen);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrPrint);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrClose);
-    AppendMenu(gFileMenu, menuStr);
-    AppendMenu(gFileMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrGetInfo);
-    AppendMenu(gFileMenu, menuStr);
-    SetItemCmd(gFileMenu, 6, 'I');  /* Cmd+I for Get Info */
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrSharing);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrDuplicate);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrMakeAlias);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrPutAway);
-    AppendMenu(gFileMenu, menuStr);
-    AppendMenu(gFileMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrFindEllipsis);
-    AppendMenu(gFileMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderFileMenu, kStrFindAgain);
-    AppendMenu(gFileMenu, menuStr);
+    /* File, Edit, View, Label and Special come from the Finder's 'fmn2' resources: items carry command IDs. */
+    extern MenuHandle FinderMenu_Load(short id);
+    gFileMenu = FinderMenu_Load(129);
 
-    /* Edit Menu */
-    GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuEdit);
-    gEditMenu = NewMenu(130, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrUndo);
-    AppendMenu(gEditMenu, menuStr);
-    AppendMenu(gEditMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrCut);
-    AppendMenu(gEditMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrCopy);
-    AppendMenu(gEditMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrPaste);
-    AppendMenu(gEditMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrClear);
-    AppendMenu(gEditMenu, menuStr);
-    /* System 7 separates Select All from the cut/copy/paste group, which makes
-     * it item 8 - the number MenuCommands.c has always dispatched on. Without
-     * the divider it was item 7 and Select All fell through to the handler's
-     * "unknown item" case, so the command did nothing at all. */
-    AppendMenu(gEditMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderEditMenu, kStrSelectAll);
-    AppendMenu(gEditMenu, menuStr);
+    gEditMenu = FinderMenu_Load(130);
 
-    /* View Menu */
-    GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuView);
-    gViewMenu = NewMenu(131, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrByIcon);
-    AppendMenu(gViewMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrByName);
-    AppendMenu(gViewMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrBySize);
-    AppendMenu(gViewMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrByKind);
-    AppendMenu(gViewMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrByLabel);
-    AppendMenu(gViewMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderViewMenu, kStrByDate);
-    AppendMenu(gViewMenu, menuStr);
-    /* System 7's View menu is the view choices and nothing else. The two
-     * Clean Up commands that used to hang off the bottom of it belong to
-     * Special, which already had one of them - the menu carried a second,
-     * differently-behaving copy of a command sitting two menus away. */
+    gViewMenu = FinderMenu_Load(131);          /* folder windows open in icon view: its item is marked in the resource */
 
-    /* System 7 shows a check against the current view. Folder windows open in
-     * icon view, so item 1 starts checked; HandleViewMenu moves it from there.
-     * CheckItem was already being called on selection - nothing had set the
-     * initial state, so the menu opened with no view marked at all. */
-    {
-        extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
-        CheckItem(gViewMenu, 1, true);
-    }
-
-    /* Label Menu */
-    GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuLabel);
-    gLabelMenu = NewMenu(132, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelNone);
-    AppendMenu(gLabelMenu, menuStr);
-    AppendMenu(gLabelMenu, PSTR("(-"));      /* None, rule, then the seven labels (items 3..9) */
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelEssential);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelHot);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelInProgress);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelCool);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelPersonal);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelProject1);
-    AppendMenu(gLabelMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderLabelMenu, kStrLabelProject2);
-    AppendMenu(gLabelMenu, menuStr);
+    gLabelMenu = FinderMenu_Load(132);
 
     /* What the menu lists are the defaults: they seed the label model, which the Labels control
      * panel can rename and recolour. Menu, icon tint and list column all read it from there. */
@@ -511,23 +420,7 @@ static OSErr SetupMenus(void)
         Finder_LabelsChanged();
     }
 
-    /* Special Menu */
-    GetLocalizedString(menuStr, kSTRListFinderMenuTitles, kStrMenuSpecial);
-    gSpecialMenu = NewMenu(133, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrCleanUpDesktop);
-    AppendMenu(gSpecialMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrEmptyTrash);
-    AppendMenu(gSpecialMenu, menuStr);
-    AppendMenu(gSpecialMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrEject);
-    AppendMenu(gSpecialMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrEraseDisk);
-    AppendMenu(gSpecialMenu, menuStr);
-    AppendMenu(gSpecialMenu, PSTR("(-"));
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrRestart);
-    AppendMenu(gSpecialMenu, menuStr);
-    GetLocalizedString(menuStr, kSTRListFinderSpecialMenu, kStrShutDown);
-    AppendMenu(gSpecialMenu, menuStr);
+    gSpecialMenu = FinderMenu_Load(133);
 
     /* The Help menu's contents never change, so it is built once here and
      * reinstalled with the rest of the bar. */
