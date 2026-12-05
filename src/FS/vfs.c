@@ -817,7 +817,7 @@ bool VFS_PopulateSystemFolder(void) {
 
     /* The Control Strip's modules: 'sdev' files, one per built-in module (bound to their code by name). */
     if (stripModulesID) {
-        static const char* kModules[] = { "Control Panels", "Desktop Patterns", "Display", "Sound Volume" };
+        static const char* kModules[] = { "Control Panels", "Monitor Resolution", "Display", "Sound Volume" };
         for (unsigned i = 0; i < sizeof kModules / sizeof kModules[0]; i++) {
             CatEntry existing; FileID madeID = 0;
             if (!VFS_Lookup(vref, stripModulesID, kModules[i], &existing))

@@ -1,5 +1,6 @@
 /* control_strip.c - the Control Strip (see ControlStrip.h). */
 #define _FILE_DEFINED
+#include "Display/DisplayManager.h"
 #include <string.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -42,12 +43,12 @@ extern QDGlobals qd;
 /* ---------- the modules ---------- */
 typedef struct { const char* file; ControlStripModuleProc proc; int loaded; } StripModule;
 static int32_t mod_controlpanels(int32_t msg, intptr_t params, Rect* r, GrafPtr port);
-static int32_t mod_patterns(int32_t msg, intptr_t params, Rect* r, GrafPtr port);
+static int32_t mod_resolution(int32_t msg, intptr_t params, Rect* r, GrafPtr port);
 static int32_t mod_display(int32_t msg, intptr_t params, Rect* r, GrafPtr port);
 static int32_t mod_sound(int32_t msg, intptr_t params, Rect* r, GrafPtr port);
 static StripModule g_available[] = {                 /* file name in Control Strip Modules -> native module */
     { "Control Panels", mod_controlpanels, 0 },
-    { "Desktop Patterns", mod_patterns, 0 },
+    { "Monitor Resolution", mod_resolution, 0 },
     { "Display", mod_display, 0 },
     { "Sound Volume", mod_sound, 0 },
 };
@@ -290,7 +291,8 @@ static int32_t mod_display(int32_t msg, intptr_t params, Rect* r, GrafPtr port) 
     }
 }
 
-static int32_t mod_patterns(int32_t msg, intptr_t params, Rect* r, GrafPtr port) {
+/* Monitor Resolution (the grid icon): every display with its modes; a click on a mode switches that display. */
+static int32_t mod_resolution(int32_t msg, intptr_t params, Rect* r, GrafPtr port) {
     (void)port;
     switch (msg) {
         case sdevInitModule: return 0;
@@ -298,13 +300,24 @@ static int32_t mod_patterns(int32_t msg, intptr_t params, Rect* r, GrafPtr port)
         case sdevFeatures: return sdevWantMouseClicks;
         case sdevDrawStatus: icon_patterns(r); return 0;
         case sdevMouseClick: {
-            PopItem items[] = { { "Marble Purple", true, false }, { "Gray", true, false }, { "Desktop Patterns...", true, false } };
-            int c = popup_menu((int)(params & 0xFFFF), items, 3);
-            if (c == 2) Cdev_Open("Appearance");
-            else if (c == 0 || c == 1) {
-                DesktopPref p = PM_GetSavedDesktopPref();
-                p.usePixPat = (c == 0); p.patID = 16; p.ppatID = 16;
-                PM_ApplyDesktopPref(&p);
+            enum { MAXI = 40 };
+            static char text[MAXI][40]; PopItem items[MAXI]; int disp[MAXI], mode[MAXI]; int n = 0;
+            int count = DM_Count();
+            for (int d = 0; d < count && n < MAXI - 2; d++) {
+                DMDisplayInfo inf; if (DM_GetInfo(d, &inf)) continue;
+                if (count > 1) { snprintf(text[n], sizeof text[n], "%s", inf.name); items[n] = (PopItem){ text[n], false, false }; disp[n] = -1; mode[n] = -1; n++; }
+                int nm = DM_CountModes(d);
+                for (int m = 0; m < nm && n < MAXI; m++) {
+                    int w, h; if (DM_GetMode(d, m, &w, &h)) continue;
+                    snprintf(text[n], sizeof text[n], "%d x %d", w, h);
+                    items[n] = (PopItem){ text[n], inf.canSwitch ? true : false, (w == inf.width && h == inf.height) ? true : false };
+                    disp[n] = d; mode[n] = m; n++;
+                }
+            }
+            int c = popup_menu((int)(params & 0xFFFF), items, n);
+            if (c >= 0 && disp[c] >= 0) {
+                int w, h;
+                if (!DM_GetMode(disp[c], mode[c], &w, &h)) DM_SetMode(disp[c], w, h);
             }
             return 0;
         }
