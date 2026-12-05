@@ -307,7 +307,7 @@ OSErr LaunchApplication(LaunchParamBlockRec* launchParams)
     if (launchParams->launchAppSpec) {
         const FSSpec* sp = launchParams->launchAppSpec; char nm[34]; CatEntry ce;
         unsigned n = sp->name[0] > 32 ? 32 : sp->name[0]; memcpy(nm, sp->name + 1, n); nm[n] = 0;
-        if (VFS_Lookup(sp->vRefNum, sp->parID ? (DirID)sp->parID : 2, nm, &ce) && Trash_IsInside(sp->vRefNum, ce.id)) return -5000;   /* kTrashedErr: remove it from the Trash first */
+        if (VFS_Lookup(sp->vRefNum, sp->parID ? (DirID)sp->parID : 2, nm, &ce) && ce.kind != kNodeDir && Trash_IsInside(sp->vRefNum, ce.id)) return -5000;   /* kTrashedErr: remove it from the Trash first */
     }
 
     /* Remember the next PSN before creating the process */
