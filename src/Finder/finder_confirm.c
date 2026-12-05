@@ -14,6 +14,7 @@
 #include "Finder/finder_confirm.h"
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_types.h"
+static Boolean g_confirmStop;                              /* the next dialog shows the Stop icon: an error, not a note */
 
 extern QDGlobals qd;
 extern void SystemTask(void);
@@ -55,7 +56,8 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
     draw_message(msg);
     {   /* the Note alert icon: this dialog informs and offers, it does not warn */
         extern const IconFamily* IconSys_AlertNote(void);
-        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = IconSys_AlertNote();
+        extern const IconFamily* IconSys_AlertStop(void);
+        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = g_confirmStop ? IconSys_AlertStop() : IconSys_AlertNote();
         Icon_Draw32(&ih, 18, 18, false);
     }
     Rect r;
@@ -66,6 +68,7 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
         MoveTo((short)(W - 138 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
     }
 }
+Boolean Finder_ErrorAlert(const char* message) { g_confirmStop = true; Boolean r = Finder_Confirm(message, "OK", (const char*)0); g_confirmStop = false; return r; }
 
 Boolean Finder_Confirm(const char* message, const char* okLabel, const char* cancelLabel) {
     Rect b; short left = ((short)qd.screenBits.bounds.right - W) / 2, top = ((short)qd.screenBits.bounds.bottom - H) / 3;

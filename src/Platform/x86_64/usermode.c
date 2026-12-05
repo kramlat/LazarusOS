@@ -124,6 +124,8 @@ static int user_range_ok(uint64_t va, uint64_t len) {
 }
 
 /* ---- the system calls ------------------------------------------------------------------------------ */
+static const char* cur_proc_name(void);
+static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector);
 long syscall_dispatch(long* f) {
     long nr = f[0], a0 = f[1];
     switch (nr) {
@@ -154,7 +156,44 @@ long syscall_dispatch(long* f) {
                 __asm__ volatile("cli");
                 return rc;
             }
-            return -38;                                                             /* ENOSYS */
+            serial_puts("USER: call to a routine that does not exist - process ended\n");   /* an unimplemented trap: the application tried to run something the system does not have yet */
+            UserMode_NoteUnexpectedQuit(cur_proc_name(), 0xFFFF);
+            proc_exit(-1000 - 0xFFFF);
+            return -38;
+    }
+}
+
+/* A fault that ends an application is not fatal to the system, but the user is told: a modal dialog, "<name> has
+ * unexpectedly quit" with what went wrong. The fault handler only records it; the main loop shows the dialog. The
+ * self-test processes (named test, spin-*) fault on purpose and are not reported. */
+static const char* cur_proc_name(void);
+static struct { char name[16]; const char* what; int id; } g_quits[4];
+static volatile int g_quitN;
+static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {
+    if (!name || name[0] == 't' || (name[0] == 's' && name[1] == 'p')) return;
+    if (g_quitN >= 4) return;
+    int i = g_quitN;
+    for (int k = 0; k < 15 && name[k]; k++) { g_quits[i].name[k] = name[k]; g_quits[i].name[k + 1] = 0; }
+    switch (vector) {
+        case 0:  g_quits[i].what = "divide by zero"; g_quits[i].id = 4; break;
+        case 6:  g_quits[i].what = "illegal instruction"; g_quits[i].id = 3; break;
+        case 0xFFFF: g_quits[i].what = "unimplemented trap"; g_quits[i].id = 12; break;   /* a call to a routine that does not exist yet */
+        case 13: g_quits[i].what = "privilege violation"; g_quits[i].id = 7; break;
+        case 17: g_quits[i].what = "address error"; g_quits[i].id = 2; break;
+        default: g_quits[i].what = "bus error"; g_quits[i].id = 1; break;
+    }
+    g_quitN = i + 1;
+}
+void UserMode_ReportQuits(void) {
+    extern Boolean Finder_ErrorAlert(const char*);
+    extern int snprintf(char*, unsigned long, const char*, ...);
+    while (g_quitN > 0) {
+        char msg[160];
+        int i = 0;
+        snprintf(msg, sizeof msg, "The application \"%s\" has unexpectedly quit. (%s, Error %d)", g_quits[i].name, g_quits[i].what, g_quits[i].id);
+        for (int k = 1; k < g_quitN; k++) g_quits[k - 1] = g_quits[k];
+        g_quitN--;
+        (void)Finder_ErrorAlert(msg);
     }
 }
 
@@ -164,6 +203,7 @@ void user_fault(uint64_t vector, uint64_t err, uint64_t rip) {
     serial_puts("USER: fault, vector "); serial_hex(vector); serial_puts(" err "); serial_hex(err);
     serial_puts(" rip "); serial_hex(rip); if (vector == 14) { serial_puts(" cr2 "); serial_hex(cr2); }
     serial_puts(" - process killed\n");
+    UserMode_NoteUnexpectedQuit(cur_proc_name(), vector);
     proc_exit(-1000 - (int)vector);
 }
 
@@ -340,6 +380,8 @@ void Sched_Yield(void) {
 }
 /* a process gives up the rest of its slice (SystemTask) */
 void Sched_YieldProcess(void) { schedule(); }
+
+static const char* cur_proc_name(void) { return g_curp ? g_curp->name : 0; }
 
 /* what the Toolbox bridge needs from here */
 UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &g_curp->tb : NULL; }
