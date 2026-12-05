@@ -79,3 +79,12 @@ int VirtioSnd_Play(const void* pcm, uint32_t bytes) {
     }
     return 0;
 }
+
+/* Wait until everything queued has been played (the loader's chime must finish before the kernel resets the device). */
+void VirtioSnd_Drain(void) {
+    for (uint32_t spin = 0; spin < 400000000; spin++) {
+        VQ_Poll(&g_q[2]);
+        int idle = 1; for (int i = 0; i < SLOTS; i++) if (g_q[2].busy[i]) idle = 0;
+        if (idle) break;
+    }
+}

@@ -279,7 +279,34 @@ static void check_pram_zap(EFI_BOOT_SERVICES *BS) {
     if (p && r && pram_zap()) say("PRAM zapped (Win+Alt+P+R)\n");
 }
 
+#include "Platform/PRAM.h"
+/* ---- virtio, in the loader: the same drivers the kernel uses (src/Platform/x86_64/virtio_*.c), on the firmware's memory ---- */
+extern uint64_t (*shim_alloc)(size_t pages);
+extern void (*shim_free)(uint64_t addr, size_t pages);
+extern void (*shim_say)(const char *s);
+int VirtioSnd_Probe(void); int VirtioSnd_Play(const void *pcm, uint32_t bytes); void VirtioSnd_Drain(void);
+static EFI_BOOT_SERVICES *g_vbs;
+static uint64_t shim_alloc_pages(size_t pages) { uint64_t a = 0; if (g_vbs->AllocatePages(0, EfiBootServicesData, pages, &a)) return 0; memset((void *)a, 0, pages << 12); return a; }
+static void shim_free_pages(uint64_t a, size_t pages) { g_vbs->FreePages(a, pages); }
+static void virtio_loader_init(EFI_BOOT_SERVICES *BS) { g_vbs = BS; shim_alloc = shim_alloc_pages; shim_free = shim_free_pages; shim_say = say; }
+
+/* The chime through virtio-sound: 44.1 kHz 16-bit stereo is what the driver plays, so the 22.05 kHz mono samples are doubled and duplicated. */
+static int virtio_chime(EFI_BOOT_SERVICES *BS) {
+    (void)BS;
+    if (!VirtioSnd_Probe()) return 0;
+    uint32_t n = BOOT_CHIME_DATA_SIZE / 2, bytes = n * 8;
+    int16_t *pcm = (int16_t *)(uintptr_t)shim_alloc_pages((bytes + 4095) >> 12);
+    if (!pcm) return 0;
+    const int16_t *src = (const int16_t *)gBootChimePCM;
+    for (uint32_t i = 0; i < n; i++) for (int k = 0; k < 4; k++) pcm[i * 4 + k] = src[i];
+    int ok = VirtioSnd_Play(pcm, bytes) == 0;
+    VirtioSnd_Drain();
+    shim_free_pages((uint64_t)(uintptr_t)pcm, (bytes + 4095) >> 12);
+    return ok;
+}
+
 static void boot_chime(EFI_BOOT_SERVICES *BS) {
+    if (virtio_chime(BS)) return;       /* virtio-sound, the same chord: QEMU and other virtual machines */
     if (sb16_chime(BS)) return;         /* the real chord, through a Sound Blaster 16 */
     speaker_note(BS, 392, 110000);      /* G4 - the PC speaker's version: the chord as an arpeggio */
     speaker_note(BS, 494, 110000);      /* B4 */
@@ -291,6 +318,34 @@ static void boot_chime(EFI_BOOT_SERVICES *BS) {
 static struct { uint64_t addr; uint32_t w, h, pitch, fmt; EFI_PIXEL_BITMASK mask; int ok; } g_fb = { 0, 0, 0, 0, 3, {0, 0, 0, 0}, 0 };
 static EFI_GOP *g_gop;
 
+/* Any other display the firmware drives (OVMF's virtio-gpu GOP is the second monitor): PRAM's remembered size for it if the
+ * firmware offers that mode, then the classic 50% grey, so every screen has life before the kernel starts. The kernel
+ * then takes the device over with its own driver. (Blit-only: no framebuffer to hand on, so this is a splash only.) */
+typedef EFI_STATUS (EFIAPI *EFI_LOCATE_HANDLE)(int type, const EFI_GUID *guid, void *key, UINTN *size, EFI_HANDLE *buf);
+typedef EFI_STATUS (EFIAPI *EFI_GOP_BLT)(EFI_GOP *, void *, int op, UINTN sx, UINTN sy, UINTN dx, UINTN dy, UINTN w, UINTN h, UINTN delta);
+static void second_monitors(EFI_BOOT_SERVICES *BS) {
+    EFI_HANDLE hs[16]; UINTN sz = sizeof hs;
+    if (((EFI_LOCATE_HANDLE)BS->LocateHandle)(2, &GUID_GOP, 0, &sz, hs)) return;
+    uint32_t w2 = 0, h2 = 0;
+    { uint8_t pr[256]; uint8_t sum = 0;
+      if (pram_load(pr) && pr[0] == 'L' && pr[1] == 'Z' && pr[2] == 'P' && pr[3] == 'R') {
+          for (int i = 0; i < 256; i++) if (i != kPramChecksum) sum = (uint8_t)(sum + pr[i]);
+          if ((uint8_t)(0 - sum) == pr[kPramChecksum]) { w2 = pr[kPramMonitor2W] | (uint32_t)pr[kPramMonitor2W + 1] << 8; h2 = pr[kPramMonitor2H] | (uint32_t)pr[kPramMonitor2H + 1] << 8; }
+      } }
+    for (UINTN i = 0; i < sz / sizeof(EFI_HANDLE); i++) {
+        EFI_GOP *g = 0;
+        if (BS->HandleProtocol(hs[i], &GUID_GOP, (void **)&g) || !g || g == g_gop || (g->Mode->FrameBufferBase && g->Mode->FrameBufferBase == g_fb.addr)) continue;
+        if (g->Mode->Info->PixelFormat != 3) continue;                /* a blit-only display is a virtio-gpu; the console splitter mirrors the main screen */
+        for (uint32_t m = 0; w2 && m < g->Mode->MaxMode; m++) {
+            UINTN isz; EFI_GOP_INFO *inf;
+            if (!g->QueryMode(g, m, &isz, &inf) && inf->HRes == w2 && inf->VRes == h2) { if (m != g->Mode->Mode) g->SetMode(g, m); break; }
+        }
+        uint32_t grey = 0x00808080;
+        ((EFI_GOP_BLT)g->Blt)(g, &grey, 0, 0, 0, 0, 0, g->Mode->Info->HRes, g->Mode->Info->VRes, 0);
+        say("second display "); say_hex(g->Mode->Info->HRes); say("x"); say_hex(g->Mode->Info->VRes); say("\n");
+    }
+}
+
 /* Whatever the firmware supports. The kernel draws into a linear 32-bit framebuffer at any size, so
  * the mode is chosen from what the firmware offers: the design size (1024x768) if it is there,
  * otherwise the firmware's own current mode (usually the panel's native one), and only if that
@@ -298,6 +353,7 @@ static EFI_GOP *g_gop;
 #include "Platform/PRAM.h"
 static void video_init(EFI_BOOT_SERVICES *BS) {
     EFI_GOP *gop = 0;
+    virtio_loader_init(BS);
     boot_chime(BS);
     check_pram_zap(BS);                  /* the keys held through the chime */
     uint64_t fb_addr = 0; uint32_t fb_w = 0, fb_h = 0, fb_pitch = 0, fb_fmt = 3;
@@ -339,6 +395,7 @@ static void video_init(EFI_BOOT_SERVICES *BS) {
     g_gop = gop;
     g_fb.addr = fb_addr; g_fb.w = fb_w; g_fb.h = fb_h; g_fb.pitch = fb_pitch; g_fb.fmt = fb_fmt; g_fb.mask = fb_mask;
     g_fb.ok = (fb_addr && fb_fmt < 3);
+    second_monitors(BS);
 }
 
 /* The boot splash: the classic 50% grey (a one-pixel black/white checkerboard) with a sun in the

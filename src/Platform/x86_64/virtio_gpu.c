@@ -60,7 +60,8 @@ uint32_t* VirtioGpu_SetMode(uint32_t w, uint32_t h) {
     q[0] = 0x103; q[8] = w; q[9] = h; q[10] = 0; q[11] = id;                                  /* SET_SCANOUT 0 */
     if (vcmd(48, 24) != 0x1100) { serial_puts("virtio-gpu: scanout failed\n"); return 0; }
     if (gRes) {                                                                               /* drop the old resource + memory */
-        for (int i = 0; i < 40; i++) q[i] = 0; q[0] = 0x102; q[6] = gRes; vcmd(32, 24);
+        for (int i = 0; i < 40; i++) q[i] = 0;
+        q[0] = 0x102; q[6] = gRes; vcmd(32, 24);
         PhysPages_Free((uint64_t)(uintptr_t)gFb, ((uint64_t)gW * gH * 4 + 4095) / 4096);
     }
     gRes = id; gFb = (uint32_t*)(uintptr_t)mem; gW = w; gH = h;
