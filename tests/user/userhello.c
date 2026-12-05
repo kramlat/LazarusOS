@@ -428,6 +428,8 @@ int user_main(long mode) {
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
         case 1: return (int)*(volatile long*)0xFFFFFFFF82000000ull;
+        case 15: { volatile int z = 0; return 100 / z; }                         /* divide by zero: an unexpected quit */
+        case 16: __asm__ volatile("ud2"); return 0;                              /* illegal instruction: an unexpected quit */
         case 2: return (int)*(volatile long*)0x10000ull;
         case 3: *(volatile char*)0x8000000000ull = 1; return 0;
         case 4: DebugStr((ConstStr255Param)0xFFFFFFFF82000000ull); LZExit(9);

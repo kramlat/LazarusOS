@@ -176,7 +176,8 @@ static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {
     for (int k = 0; k < 15 && name[k]; k++) { g_quits[i].name[k] = name[k]; g_quits[i].name[k + 1] = 0; }
     switch (vector) {
         case 0:  g_quits[i].what = "divide by zero"; g_quits[i].id = 4; break;
-        case 6:  g_quits[i].what = "illegal instruction"; g_quits[i].id = 3; break;
+        case 6: case 7: g_quits[i].what = "illegal instruction"; g_quits[i].id = 3; break;
+        case 12: g_quits[i].what = "stack overflow"; g_quits[i].id = 28; break;
         case 0xFFFF: g_quits[i].what = "unimplemented trap"; g_quits[i].id = 12; break;   /* a call to a routine that does not exist yet */
         case 13: g_quits[i].what = "privilege violation"; g_quits[i].id = 7; break;
         case 17: g_quits[i].what = "address error"; g_quits[i].id = 2; break;
