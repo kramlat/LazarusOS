@@ -14,12 +14,16 @@
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
 #include "System71StdLib.h"
+#include "Appearance/Appearance.h"
+#include "EventManager/EventManager.h"
 #include <string.h>
 
 #define kAppIconSize   16
 #define kAppMenuGap    4     /* icon to label */
 #define kAppMenuPad    6     /* either side of the whole menu */
+#define kGripW         9     /* the resize grip at the menu's left edge (Mac OS 8.5+) */
 
+extern QDGlobals qd;
 static char gAppName[32] = "Finder";
 static Boolean gShowLabel = true;
 
@@ -43,7 +47,7 @@ static short LabelWidth(void) {
 
 /* Total width of the menu title: padding, icon, gap, label. */
 short MenuAppIcon_Width(void) {
-    short w = (short)(kAppMenuPad + kAppIconSize + kAppMenuPad);
+    short w = (short)(kGripW + kAppMenuPad + kAppIconSize + kAppMenuPad);
     short label = LabelWidth();
     if (label) w = (short)(w + kAppMenuGap + label);
     return w;
@@ -67,7 +71,15 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
         IconHandle r; memset(&r, 0, sizeof r);
         if (Icon_ResolveForNode(&fk, &r) && r.fam) h.fam = r.fam;
     }
-    Icon_Draw16(&h, left + kAppMenuPad, top + 2);
+    /* The grip: one groove, a dark line beside a light one, nearly the height of the bar, as the 8.5 handle between the clock
+     * and this menu. The Appearance Manager maps the colours to black and white in monochrome. */
+    {
+        Rect dark = { (short)(top + 2), (short)(left + 3), (short)(top + 17), (short)(left + 4) };
+        Rect light = dark; light.left++; light.right++;
+        Appearance_PaintRectRGB(&dark, 0xFF4D4A4Au);
+        Appearance_PaintRectRGB(&light, 0xFFF2F2F2u);
+    }
+    Icon_Draw16(&h, left + kGripW + kAppMenuPad, top + 2);
 
     /* The label, in black (white on the purple selection). */
     if (gShowLabel) {
@@ -77,7 +89,7 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
         TextSize(12);
         TextFace(bold);
         ForeColor(highlighted ? whiteColor : blackColor);
-        MoveTo(left + kAppMenuPad + kAppIconSize + kAppMenuGap, top + 14);
+        MoveTo(left + kGripW + kAppMenuPad + kAppIconSize + kAppMenuGap, top + 14);
         DrawString(p);
         ForeColor(blackColor);
     }
@@ -85,3 +97,24 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
     SetPort(prev);
     return width;
 }
+
+/* Is the point (global) on the grip? */
+Boolean MenuAppIcon_GripHit(Point where) {
+    short left = (short)(qd.screenBits.bounds.right - MenuAppIcon_Width());
+    return where.v >= 0 && where.v < 20 && where.h >= left && where.h < left + kGripW;
+}
+
+/* Drag the grip: left slides the name out, right slides it back in. The menu bar is redrawn as the width changes, which
+ * moves the grip under the pointer, so the drag is measured from where the last change happened. */
+void MenuAppIcon_TrackGrip(Point where) {
+    extern void DrawMenuBar(void);
+    Point start = where, cur;
+    while (Button()) {
+        GetMouse(&cur);
+        short dx = (short)(cur.h - start.h);
+        if (gShowLabel && dx > 10) { gShowLabel = false; start = cur; DrawMenuBar(); }
+        else if (!gShowLabel && dx < -10) { gShowLabel = true; start = cur; DrawMenuBar(); }
+    }
+}
+
+Boolean MenuAppIcon_LabelVisible(void) { return gShowLabel; }

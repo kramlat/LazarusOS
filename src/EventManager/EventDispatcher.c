@@ -356,6 +356,8 @@ Boolean HandleMouseDown(EventRecord* event)
 
     switch (windowPart) {
         case inMenuBar:
+            { extern Boolean MenuAppIcon_GripHit(Point); extern void MenuAppIcon_TrackGrip(Point);
+              if (MenuAppIcon_GripHit(event->where)) { MenuAppIcon_TrackGrip(event->where); return true; } }   /* the Application menu's grip resizes it; it does not open it */
             MenuBar_PrepareForTracking();
             MenuBar_DispatchChoice(MenuSelect(event->where));
             DiscardMenuTrackingClicks();

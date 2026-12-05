@@ -22,6 +22,11 @@ void MenuAppIcon_SetName(const char* name);
 /* Show or hide the name (the slider handle of Mac OS 8.5+ will drive this later). */
 void MenuAppIcon_SetLabelVisible(Boolean visible);
 
+/* The grip at the menu's left edge: hit-test it (global point) and track a drag that slides the name in or out. */
+Boolean MenuAppIcon_GripHit(Point where);
+void MenuAppIcon_TrackGrip(Point where);
+Boolean MenuAppIcon_LabelVisible(void);
+
 #ifdef __cplusplus
 }
 #endif
