@@ -3126,6 +3126,21 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     Boolean isTextFile = false;
     const char* name = itemName;
 
+    /* Files the system itself uses are not for opening. */
+    if (itemType == 'INIT' || itemType == 'appe' || itemType == 'GBLY') {
+        Finder_Alert("This file is used by System Software and cannot be opened.");
+        return;
+    }
+    /* The System suitcase can only be opened when nothing else is running. */
+    if (itemType == 'zsys') {
+        extern int ProcessMgr_ApplicationsRunning(void);
+        extern Boolean SimpleText_IsRunning(void);
+        if (ProcessMgr_ApplicationsRunning() > 0 || SimpleText_IsRunning()) {
+            Finder_Alert("You must exit all applications in order to open the System suitcase.");
+        }
+        return;   /* (the suitcase window itself is not built yet) */
+    }
+
     /* Check file type */
     if (itemType == 'TEXT') {
         isTextFile = true;

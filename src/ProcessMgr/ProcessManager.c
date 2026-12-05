@@ -287,6 +287,15 @@ OSErr Context_Switch(ProcessControlBlock* targetProcess)
     return noErr;
 }
 
+/* How many applications besides the Finder and the system itself are running: the System suitcase can only be opened with none. */
+int ProcessMgr_ApplicationsRunning(void)
+{
+    int n = 0;
+    for (int i = 0; i < kPM_MaxProcesses; i++)
+        if (gProcessTable[i].processState != kProcessTerminated && gProcessTable[i].processSignature != 'MACS') n++;
+    return n;
+}
+
 /*
  * Launch Application - Main entry point for starting new processes
 
