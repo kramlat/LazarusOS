@@ -74,7 +74,7 @@ static const char* const kTabNames[kTabCount] = { "Themes", "Appearance", "Fonts
 /* clickable things; each tab's draw pass fills the table, and a click looks the point up in it */
 enum { kHitNone, kHitTheme, kHitSetPattern, kHitPlacePicture, kHitRemovePicture, kHitPosition, kHitHighlight, kHitVariation,
        kHitSmooth, kHitSoundTrack, kHitSndMenus, kHitSndWindows, kHitSndControls, kHitSndFinder,
-       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitSaveTheme, kHitThemeCell0 };
+       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitSaveTheme, kHitThemeLeft, kHitThemeRight, kHitThemeCell0 };
 typedef struct { Rect r; int id; Boolean enabled; } Hit;
 static Hit gHits[16];
 static int gNHits;
@@ -109,7 +109,7 @@ static DesktopPref gPref;
 static uint32_t    gTile[512 * 512];
 static uint16_t    gTileW = 8, gTileH = 8;
 static int         gZoom = 4;
-static int         gThemeCount = 1, gCurrentTheme = 0;
+static int         gThemeCount = 1, gCurrentTheme = 0, gThemeFirst = 0;      /* gThemeFirst: the first theme the strip shows */
 static char        gThemeNames[8][32];
 static int         gPictureCount = 0, gSoundSetCount = 0;
 static char        gSoundSets[8][32];
@@ -324,16 +324,22 @@ static void theme_preview(short l, short t, short w, short h) {
 
 static void draw_tab_themes(void) {
     const short cellW = 186, cellH = 120, top = 40;
-    for (int i = 0; i < gThemeCount && i < 2; i++) {
-        short l = (short)(14 + i * (cellW + 4));
+    if (gThemeFirst > gThemeCount - 2) gThemeFirst = gThemeCount - 2;
+    if (gThemeFirst < 0) gThemeFirst = 0;
+    for (int k = 0; k < 2 && gThemeFirst + k < gThemeCount; k++) {
+        int i = gThemeFirst + k;
+        short l = (short)(14 + k * (cellW + 4));
         Boolean sel = (i == gCurrentTheme);
         paint_box(l, top, (short)(l + cellW), (short)(top + cellH + 20), sel ? Appearance_Accent(0xFFC4C1EAu) : 0xFFD9D9D9u);   /* the selected cell takes the selection colour */
         theme_preview((short)(l + 6), (short)(top + 6), (short)(cellW - 12), (short)(cellH - 12));
         text_at((short)(l + (cellW - text_w(gThemeNames[i])) / 2), (short)(top + cellH + 12), gThemeNames[i], 0);
         add_hit(l, top, (short)(l + cellW), (short)(top + cellH + 20), kHitThemeCell0 + i, true);
     }
-    /* the strip's scroll bar: every theme fits, so it has nothing to scroll and is drawn disabled */
-    { Rect sbr; SetRect(&sbr, 14, 186, 14 + 2 * cellW + 4, 202); ZincScrollBar_Draw((GrafPtr)gWin, &sbr, false, 0, 0, 1, 1, 0); }
+    /* the strip's scroll bar: Zinc's own theme and every theme file in Appearance:Theme Files; it scrolls when there are more than two */
+    { Rect sbr; SetRect(&sbr, 14, 186, 14 + 2 * cellW + 4, 202);
+      Boolean more = gThemeCount > 2;
+      ZincScrollBar_Draw((GrafPtr)gWin, &sbr, false, gThemeFirst, more ? gThemeCount - 2 : 0, 2, gThemeCount, 0);
+      if (more) { short mid = (short)((sbr.left + sbr.right) / 2); add_hit(sbr.left, sbr.top, mid, sbr.bottom, kHitThemeLeft, true); add_hit(mid, sbr.top, sbr.right, sbr.bottom, kHitThemeRight, true); } }
     char buf[64]; snprintf(buf, sizeof buf, "Current Theme: %s", gThemeNames[gCurrentTheme]);
     text_at(16, 224, buf, 1);
     text_at(16, 242, "To create a new theme, modify the settings in the", 0);
@@ -533,6 +539,8 @@ static void handle_hit(const Hit* h) {
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
         case kHitSoundTrack: gOpt.soundSet++; if (gOpt.soundSet >= gSoundSetCount) gOpt.soundSet = -1; break;
         case kHitSndMenus:   gOpt.sndMenus = !gOpt.sndMenus; break;
+        case kHitThemeLeft:  if (gThemeFirst > 0) gThemeFirst--; break;
+        case kHitThemeRight: if (gThemeFirst < gThemeCount - 2) gThemeFirst++; break;
         case kHitSndWindows: gOpt.sndWindows = !gOpt.sndWindows; break;
         case kHitSndControls: gOpt.sndControls = !gOpt.sndControls; break;
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;

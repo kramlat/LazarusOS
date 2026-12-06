@@ -727,23 +727,10 @@ static DialogPtr CreateAlertDialogFromTemplate(const AlertTemplate* alertTemplat
 
 static void PlayAlertSoundForStage(SInt16 alertType, SInt16 stage)
 {
-    SoundEffectId effect = kSoundEffectBeep;
-
-    if (alertType >= 0 && alertType <= 3) {
-        SInt16 soundID = gAlertState.alertSounds[alertType];
-        if (soundID == 0) {
-            switch (alertType) {
-                case 0: effect = kSoundEffectAlertStop; break;
-                case 1: effect = kSoundEffectAlertNote; break;
-                case 2: effect = kSoundEffectAlertCaution; break;
-                default: effect = kSoundEffectBeep; break;
-            }
-        } else {
-            /* Future: map custom sound IDs */
-        }
-    }
-
-    SoundEffects_Play(effect);
+    (void)alertType; (void)stage;
+    /* the alert sound chosen in Monitors & Sound is the sound of every dialog box's alert, whatever its icon */
+    extern int SoundManager_GetAlertEffect(void);
+    SoundEffects_Play((SoundEffectId)SoundManager_GetAlertEffect());
 }
 
 static void __attribute__((unused)) PositionAlertDialog(DialogPtr alertDialog)

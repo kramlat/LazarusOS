@@ -38,9 +38,10 @@ static const SoundEffectDataEntry kSoundEffectTable[kSoundEffectCount] = {
         BOOT_CHIME_BITS_PER_SAMPLE,
         0, 0  /* No fallback beep for startup chime - keep chime sound only */
     },
-    [kSoundEffectBeep] = EFFECT_ENTRY(gBeepPCM, SOUND_BEEP_SAMPLE_RATE, SOUND_BEEP_CHANNELS,
-                                      SOUND_BEEP_BITS_PER_SAMPLE, SOUND_BEEP_DATA_SIZE,
-                                      1000, 200),
+    [kSoundEffectBeep] = {                        /* Simple Beep is the startup chime */
+        gBootChimePCM, BOOT_CHIME_DATA_SIZE, BOOT_CHIME_SAMPLE_RATE, BOOT_CHIME_CHANNELS, BOOT_CHIME_BITS_PER_SAMPLE,
+        1000, 200
+    },
     [kSoundEffectAlertCaution] = EFFECT_ENTRY(gCautionPCM, SOUND_CAUTION_SAMPLE_RATE, SOUND_CAUTION_CHANNELS,
                                               SOUND_CAUTION_BITS_PER_SAMPLE, SOUND_CAUTION_DATA_SIZE,
                                               1200, 250),
