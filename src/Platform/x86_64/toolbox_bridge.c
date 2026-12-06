@@ -50,7 +50,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -169,7 +169,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */ };
+    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -618,6 +618,58 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             for (int i = 0; i < UT_FOLDER_SLOTS; i++) { if (g_winFolder[i].w == w) { slot = i; break; } if (slot < 0 && (!g_winFolder[i].w || !WM_IsLiveWindow(g_winFolder[i].w))) slot = i; }
             if (slot < 0) return -1;
             g_winFolder[slot].w = w; g_winFolder[slot].dir = (DirID)a1; return 0;
+        }
+        case UT_LISTBOX: {   /* (&ListBoxArgs): the table control - frame, header cells, striped rows - in the current port */
+            struct { Rect r; short headerH, nCols, selCol, rowH; long firstRow; short colRight[8]; } la;
+            extern void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow);
+            if (!tb->port || !CopyIn(&la, (uint64_t)a0, sizeof la)) return -1;
+            if (la.nCols < 0 || la.nCols > 8) return -1;
+            SetPort((GrafPtr)tb->port);
+            CTL_DrawListBox(&la.r, la.headerH, la.nCols, la.colRight, la.selCol, la.rowH, la.firstRow);
+            return 0;
+        }
+        case UT_DISCLOSURE: {   /* (left, top, open): the disclosure triangle, 12 x 12 */
+            extern void CTL_DrawDisclosure(short left, short top, Boolean open, Boolean enabled, Boolean pressed);
+            if (!tb->port) return -1;
+            SetPort((GrafPtr)tb->port);
+            CTL_DrawDisclosure((short)a0, (short)a1, a2 != 0, true, false);
+            return 0;
+        }
+        case UT_SMALLICON: {   /* (vRefNum, dirID, name, x, y, flags): an item's 16 x 16 icon at (x, y), no label */
+            unsigned char nm[256]; CatEntry e; char c[34];
+            extern void Icon_Draw16(const IconHandle* h, int x, int y);
+            if (!tb->port || !a2 || !CopyInPString(nm, (uint64_t)a2)) return kParamErr;
+            VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
+            DirID dir = (DirID)a1; if (dir == 0) dir = 2;
+            memcpy(c, nm + 1, nm[0] > 32 ? 32 : nm[0]); c[nm[0] > 32 ? 32 : nm[0]] = 0;
+            if (!VFS_Lookup(v, dir, c, &e)) return kFnfErr;
+            Icon_Init();
+            bool folder = e.kind == kNodeDir;
+            FileKind fk; memset(&fk, 0, sizeof fk);
+            fk.type = e.type; fk.creator = e.creator; fk.isFolder = folder; fk.vref = (int16_t)v; fk.fileID = (uint32_t)e.id;
+            IconHandle ih; memset(&ih, 0, sizeof ih);
+            if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = folder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
+            ih.selected = (a5 & 1) != 0;
+            ih.label = (uint8_t)((a5 >> 8) & 7);
+            SetPort((GrafPtr)tb->port);
+            Icon_Draw16(&ih, (int)a3, (int)a4);
+            return 0;
+        }
+        case UT_KIND: {   /* (type, isFolder, buf, size): the Finder's kind name for an item */
+            const char* k = "document";
+            unsigned t = (unsigned)a0;
+            if (a1) k = "folder";
+            else if (t == 0x4150504C) k = "application program";
+            else if (t == 0x54455854) k = "text document";
+            else if (t == 0x50494354) k = "picture";
+            else if (t == 0x616C6973) k = "alias";
+            else if (t == 0x7A737973 || t == 0x5A535953) k = "system file";
+            else if (t == 0x63646576) k = "control panel";
+            else if (t == 0x494E4954) k = "extension";
+            else if (t == 0x736E6420) k = "sound";
+            else if (t == 0x666F6E74 || t == 0x46464C54) k = "font file";
+            size_t n = strlen(k); if (n + 1 > (size_t)a3) return -1;
+            return CopyOut((uint64_t)a2, k, n + 1) ? (long)n : -1;
         }
         case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)a0; return 0;   /* (selected): what the Finder's menus need to know */
         case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
