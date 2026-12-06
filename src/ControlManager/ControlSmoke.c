@@ -208,6 +208,10 @@ static void ControlGallery_Draw(void) {
     SetRect(&r, 160, 140, 300, 154); CTL_DrawProgress(&r, 18, 100, true);
     SetRect(&r, 160, 162, 300, 176); CTL_DrawProgress(&r, 60, 100, true);
     SetRect(&r, 160, 184, 300, 198); CTL_DrawProgress(&r, 100, 100, true);
+    SetRect(&r, 160, 202, 300, 216); CTL_DrawProgressBusy(&r, 3, true);
+    SetRect(&r, 160, 217, 300, 224); CTL_DrawSplitterH(&r, true);
+    CTL_DrawChasingArrows(306, 138, 0, true); CTL_DrawChasingArrows(306, 156, 3, true);
+    CTL_DrawPlacard(306, 176, 0, true); CTL_DrawPlacard(306, 192, 1, true); CTL_DrawPlacard(306, 208, 2, true);
     { static const short cols[3] = { 60, 100, 136 };
       SetRect(&r, 10, 224, 150, 330); CTL_DrawListBox(&r, 14, 3, cols, 0, 14, 1); }
     { static const unsigned char gt[] = "\x05" "Group";

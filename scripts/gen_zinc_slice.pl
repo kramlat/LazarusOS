@@ -19,6 +19,10 @@ my @bitmaps = (                                        # [name, png, target widt
     ['stepcap',   'zinc_stepcap.png',   21, 22, ''],                       # little arrows: up on top, down below
     ['discloseclosed', 'zinc_disclose_closed.png', 12, 12, ''],
     ['discloseopen',   'zinc_disclose_open.png',   12, 12, ''],
+    ['chasing',  'zinc_chasing.png', 32, 32, '-background none -gravity center -extent 268x268 +repage'],   # drawn rotated at run time
+    ['placard0', 'zinc_placard.png', 16, 16, '-crop 189x187+0+0 +repage'],     # normal
+    ['placard1', 'zinc_placard.png', 16, 16, '-crop 189x187+0+190 +repage'],   # pressed
+    ['placard2', 'zinc_placard.png', 16, 16, '-crop 189x183+0+380 +repage'],   # selected (purple)
     ['sliderthumb', 'zinc_slider.png', 12, 20, '-crop 101x167+25+0 +repage'],   # the thumb only: it spans about x 26..124, the full height
 );
 

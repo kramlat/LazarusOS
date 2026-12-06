@@ -80,6 +80,18 @@ void CTL_DrawSplitter(const Rect* r, Boolean enabled);
 /* Window header (CDEF 21): a table header button's cell stretched across r, with its 2 px line along the bottom. */
 void CTL_DrawWindowHeader(const Rect* r);
 
+/* Horizontal splitter (panes stacked top and bottom): CTL_SPLITTER_W tall, as wide as r.
+ * Image well (CDEF 11): the text box frame around a picture.
+ * Placard (CDEF 14): a 16 x 16 diamond button; state 0 normal, 1 pressed, 2 selected.
+ * Chasing arrows (CDEF 7): 16 x 16, phase 0..11 turns it a step clockwise each. Busy progress bar: barber pole. */
+#define CTL_PLACARD_SIZE 16
+#define CTL_CHASING_SIZE 16
+void CTL_DrawSplitterH(const Rect* r, Boolean enabled);
+void CTL_DrawImageWell(const Rect* r, Boolean enabled);
+void CTL_DrawPlacard(short left, short top, short state, Boolean enabled);
+void CTL_DrawChasingArrows(short left, short top, short phase, Boolean enabled);
+void CTL_DrawProgressBusy(const Rect* r, long phase, Boolean enabled);
+
 /* Slider (CDEF 3): track across `r`, thumb (12 x 20) at value's place between minV and maxV. */
 void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed);
 

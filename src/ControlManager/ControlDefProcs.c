@@ -251,6 +251,71 @@ void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colR
     }
 }
 
+/* The horizontal splitter, for panes stacked top and bottom: the vertical one turned a quarter. */
+void CTL_DrawSplitterH(const Rect* r, Boolean enabled) {
+    if (!r || r->bottom - r->top < CTL_SPLITTER_W || r->right <= r->left) return;
+    UInt32 rail = Shade(0xFF727272u, 0, !enabled), dot = Shade(0xFF929292u, 0, !enabled);
+    FillSolid(r->left, r->top, r->right, (short)(r->top + 2), rail);
+    FillSolid(r->left, (short)(r->top + CTL_SPLITTER_W - 2), r->right, (short)(r->top + CTL_SPLITTER_W), rail);
+    short y = (short)(r->top + CTL_SPLITTER_W / 2), x0 = (short)((r->left + r->right) / 2 - 3);
+    if (x0 < r->left) return;
+    for (short i = 0; i < 4; i++) FillSolid((short)(x0 + 2 * i), y, (short)(x0 + 2 * i + 1), (short)(y + 1), dot);
+}
+
+/* Image well (CDEF 11): derived from the text box frame - the same inset border around the picture. */
+void CTL_DrawImageWell(const Rect* r, Boolean enabled) { CTL_DrawEditFrame(r, enabled); }
+
+/* Placard (CDEF 14): a small diamond button, three states from the drawing: 0 normal, 1 pressed, 2 selected (purple). */
+void CTL_DrawPlacard(short left, short top, short state, Boolean enabled) {
+    static const uint32_t* const bits[3] = { zbm_placard0, zbm_placard1, zbm_placard2 };
+    if (state < 0 || state > 2) state = 0;
+    Rect b; SetRect(&b, left, top, (short)(left + CTL_PLACARD_SIZE), (short)(top + CTL_PLACARD_SIZE));
+    PaintBaked(bits[state], CTL_PLACARD_SIZE, CTL_PLACARD_SIZE, &b, enabled, false);
+}
+
+/* Chasing arrows (CDEF 7): one drawing (32 x 32) turned in 30 degree steps; phase 0..11 is a full turn, clockwise. Each
+ * 16 x 16 output pixel samples the drawing four times, and is painted when at least two land on ink. */
+void CTL_DrawChasingArrows(short left, short top, short phase, Boolean enabled) {
+    static const short sinT[12] = { 0, 128, 222, 256, 222, 128, 0, -128, -222, -256, -222, -128 };
+    phase = (short)(((phase % 12) + 12) % 12);
+    int s = sinT[phase], c = sinT[(phase + 3) % 12];
+    for (int y = 0; y < CTL_CHASING_SIZE; y++) {
+        for (int x = 0; x < CTL_CHASING_SIZE; x++) {
+            int hits = 0; UInt32 ink = 0;
+            for (int i = 0; i < 4; i++) {
+                int qx = 4 * x + 1 + 2 * (i & 1) - 32, qy = 4 * y + 1 + 2 * (i >> 1) - 32;   /* quarter pixels from the centre */
+                int sx = 16 + ((qx * c - qy * s) >> 9), sy = 16 + ((qx * s + qy * c) >> 9);   /* back into the drawing */
+                if (sx < 0 || sy < 0 || sx >= ZBM_CHASING_W || sy >= ZBM_CHASING_H) continue;
+                UInt32 p = zbm_chasing[sy * ZBM_CHASING_W + sx];
+                if ((p >> 24) >= 128) { hits++; ink = p; }
+            }
+            if (hits >= 2) FillSolid((short)(left + x), (short)(top + y), (short)(left + x + 1), (short)(top + y + 1), Shade(ink, 0, !enabled));
+        }
+    }
+}
+
+/* Busy progress bar: a full bar with a barber pole, light and dark diagonal bands that creep to the right as `phase`
+ * (any number, one step per tick) grows. */
+void CTL_DrawProgressBusy(const Rect* r, long phase, Boolean enabled) {
+    if (!r || r->right - r->left < 4 || r->bottom - r->top < 6) return;
+    FillSolid(r->left, r->top, r->right, r->bottom, 0xFF000000u);
+    UInt32 dark = Shade(0xFF9694D8u, 0, !enabled), light = Shade(0xFFBDBAFFu, 0, !enabled), shade = Shade(0xFF7B79B1u, 0, !enabled);
+    short t = (short)(r->top + 1), b = (short)(r->bottom - 1);
+    for (short y = t; y < b; y++) {
+        short run = (short)(r->left + 1);
+        for (short x = (short)(r->left + 1); x < r->right - 1; x++) {
+            long k = (long)(x + y - r->top - r->left - 1) - phase;                 /* the diagonal: x + y is constant along a band */
+            UInt32 col = (y == b - 1) ? shade : ((((k % 12) + 12) % 12) < 6 ? light : dark);
+            UInt32 next = 0; Boolean last = (x == r->right - 2);
+            if (!last) {
+                long k2 = (long)(x + 1 + y - r->top - r->left - 1) - phase;
+                next = (y == b - 1) ? shade : ((((k2 % 12) + 12) % 12) < 6 ? light : dark);
+            }
+            if (last || next != col) { FillSolid(run, y, (short)(x + 1), (short)(y + 1), col); run = (short)(x + 1); }
+        }
+    }
+}
+
 /* Window header (CDEF 21): the strip under a title bar (the Finder's "n items / available" line) looks like a table
  * header button: the same grey cell, with the same 2 px line beneath it. */
 void CTL_DrawWindowHeader(const Rect* r) {
