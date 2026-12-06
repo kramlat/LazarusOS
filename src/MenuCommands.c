@@ -298,10 +298,16 @@ void Finder_AdjustMenus(void) {
     WindowPtr front = FrontWindow();
     Boolean hasFolderWindow = (front && IsFolderWindow(front));
     Boolean hasSelection = false;
+    short ring3Sel = 0;
+    extern Boolean UserToolbox_FrontFinderState(short* selected);
+    Boolean ring3Finder = UserToolbox_FrontFinderState(&ring3Sel);   /* a ring-3 Finder window in front: it says what is selected */
+    if (ring3Finder) hasFolderWindow = true;
 
     /* Check if any items are selected in the front folder window
      * or if a desktop icon is selected when no window is front */
-    if (hasFolderWindow) {
+    if (ring3Finder) {
+        hasSelection = ring3Sel > 0;
+    } else if (hasFolderWindow) {
         extern Boolean FolderWindow_HasSelection(WindowPtr w);
         hasSelection = FolderWindow_HasSelection(front);
     } else {

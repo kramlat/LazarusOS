@@ -33,6 +33,8 @@ typedef struct UserToolbox {
     ControlHandle ctl[UT_MAX_CONTROLS];  /* controls this process made, and the windows they sit in */
     WindowPtr   ctlWin[UT_MAX_CONTROLS];
     WindowPtr   port;                  /* the process's current port: one of its windows */
+    int         isFinder;              /* it reports Finder state (LZFinderState), so the menus enable for its windows */
+    short       finderSel;             /* how many items are selected in its front window, as it last said */
 } UserToolbox;
 
 /* the Toolbox call numbers (in the system call table after the basic ones) */
@@ -50,7 +52,7 @@ enum {
     UT_SETCONTROLVALUE, UT_GETCONTROLVALUE, UT_SETCONTROLMAXIMUM, UT_GETCONTROLMAXIMUM, UT_SETCONTROLTITLE, UT_TRACKCONTROL, UT_FINDCONTROL,   /* controls */
     UT_FRONTWINDOW, UT_INVALRECT, UT_VALIDRECT, UT_GETKEYS, UT_GLOBALTOLOCAL, UT_LOCALTOGLOBAL, UT_SETWTITLE, UT_MOVEWINDOW, UT_SIZEWINDOW,
     UT_GROWWINDOW, UT_DRAWGROWICON, UT_HIDEWINDOW, UT_EVENTAVAIL, UT_FLUSHEVENTS,   /* windows and events, the rest */
-    UT_TEXTFONT, UT_TEXTSIZE, UT_TEXTFACE, UT_PENSIZE, UT_PENNORMAL, UT_INVERTRECT, UT_PLOTFILEICON, UT_GETVOLNAME, UT_GETPORTRECT, UT_SETPAGESIZE, UT_OPENFILE, UT_FOLDERHEADER, UT_WALLPAPER, UT_TRACKBOX, UT_ZOOMWINDOW, UT_SHADEWINDOW, UT_WINFOLDER, UT_SETSTDSIZE,   /* drawing state */
+    UT_TEXTFONT, UT_TEXTSIZE, UT_TEXTFACE, UT_PENSIZE, UT_PENNORMAL, UT_INVERTRECT, UT_PLOTFILEICON, UT_GETVOLNAME, UT_GETPORTRECT, UT_SETPAGESIZE, UT_OPENFILE, UT_FOLDERHEADER, UT_WALLPAPER, UT_TRACKBOX, UT_ZOOMWINDOW, UT_SHADEWINDOW, UT_WINFOLDER, UT_SETSTDSIZE, UT_FINDERSTATE,   /* drawing state */
     /* the File Manager */
     UT_COUNT
 };

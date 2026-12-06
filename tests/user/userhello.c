@@ -119,6 +119,7 @@ extern short GetControlValue(long ctl);
 extern void SetControlValue(long ctl, short v);
 extern void SetControlMaximum(long ctl, short v);
 extern void SetControlPageSize(long ctl, short v);
+extern long LZFinderState(long selected);
 extern long LZOpenFile(long dirID, ConstStr255Param name, long fileID, long type);
 extern void* FrontWindow(void);
 extern short FindControl(Point pt, void* w, long* ctl);
@@ -465,6 +466,7 @@ static int finder_app(void) {
                 fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
             }
         }
+        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr && fr->sel >= 0 ? 1 : 0); }       /* what the kernel's menus enable by */
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
         if (e.what == 15 && (e.message >> 24) < 0x80) { fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */

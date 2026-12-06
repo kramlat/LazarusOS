@@ -50,7 +50,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -178,6 +178,14 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
     EventRecord ev; memset(&ev, 0, sizeof ev);
     ev.what = 15; ev.message = cmd;
     Post(tb, &ev);
+    return true;
+}
+
+/* Is the front window a ring-3 Finder's, and how many items does it have selected? The kernel's menus enable by this. */
+Boolean UserToolbox_FrontFinderState(short* selected) {
+    UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
+    if (!tb || !tb->isFinder) return false;
+    if (selected) *selected = tb->finderSel;
     return true;
 }
 
@@ -610,6 +618,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (slot < 0) return -1;
             g_winFolder[slot].w = w; g_winFolder[slot].dir = (DirID)a1; return 0;
         }
+        case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)a0; return 0;   /* (selected): what the Finder's menus need to know */
         case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
             extern void WM_SetWindowStdStateProc(WindowPtr window, Boolean (*proc)(WindowPtr, const Rect*, Rect*));
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
