@@ -23,7 +23,8 @@ my %menus = (
      ['shcb','Show Clipboard',''], ['-'], ['pref',"Preferences\xC9",''] ]],
   131 => ['View', [
      ['vicn','as Icons',''], ['vbtn','as Buttons',''], ['vlst','as List',''], ['-'],
-     ['clup','Clean Up',''], ['arng','Arrange',"\x1B",136], ['-'], ['rcol','Reset Column Positions',''], ['-'], ['vopt',"View Options\xC9",''] ]],
+     ['vwin','as Window',''], ['vpop','as Pop-up Window',''], ['-'],
+     ['clup','Clean Up',''], ['arng','Arrange',"\x1B",136], ['rcol','Reset Column Positions',''], ['vopt',"View Options\xC9",''] ]],
   132 => ['Label', [
      ['lbl0','None',''], ['-'], ['lbl1','Essential',''], ['lbl2','Hot',''], ['lbl3','In Progress',''], ['lbl4','Cool',''],
      ['lbl5','Personal',''], ['lbl6','Project 1',''], ['lbl7','Project 2',''] ]],
@@ -41,7 +42,7 @@ for my $id (sort keys %menus) {
   for my $it (@$items) {
     my ($cmd, $text, $key, $sub) = @$it;
     if ($cmd eq '-') { $b .= pack('N n C C C C n', 0, 0, 0, 0, 0, 0, 0) . pstr('-'); next; }
-    my $mark = $cmd eq 'vicn' ? 0x12 : (defined $sub ? $sub : 0);   # folder windows open in icon view; a submenu item carries its menu ID
+    my $mark = ($cmd eq 'vicn' || $cmd eq 'vwin') ? 0x12 : (defined $sub ? $sub : 0);   # folder windows open in icon view; a submenu item carries its menu ID
     my $mods = ($key ne '' && $key ne "\x1B") ? $C : 0;
     $b .= pack('N n C C C C n', unpack('N', $cmd), $mods, $key ne '' ? ord($key) : 0, $mark, 0, 0, 0) . pstr($text);
   }

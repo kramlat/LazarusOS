@@ -51,7 +51,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -170,7 +170,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */ };
+    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -186,7 +186,11 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
 /* Is the front window a ring-3 Finder's, and how many items does it have selected? The kernel's menus enable by this. */
 short UserToolbox_FrontFinderView(void) {
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
-    return (tb && tb->isFinder) ? tb->finderView : 0;
+    return (tb && tb->isFinder) ? (short)(tb->finderView & 0xF) : 0;      /* view in bits 0-2, 8 = a pop-up window */
+}
+short UserToolbox_FrontFinderSort(void) {          /* a list window's sort column, 1 name, 2 date, 3 size, 4 kind; 0 none */
+    UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
+    return (tb && tb->isFinder) ? (short)((tb->finderView >> 4) & 0xF) : 0;
 }
 Boolean UserToolbox_FrontFinderState(short* selected) {
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
@@ -611,6 +615,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             WindowShade_Toggle(w); return 0;
         }
+        case UT_GETINFO: { extern void GetInfo_Show(VRefNum vref, FileID fileID); VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef(); GetInfo_Show(v, (FileID)a1); return 0; }   /* (vRefNum, fileID): the Get Info window for an item */
+        case UT_TABLOOK: {                                /* (window, on): a pop-up window's title bar is a flat dark tab with no boxes */
+            WindowPtr w = Resolve(tb, a0); if (!w) return -1;
+            if (a1) { w->refCon = 0x54414254; w->goAwayFlag = 0; w->spareFlag = 0; }
+            else    { w->refCon = 0x55534552; w->goAwayFlag = 1; w->spareFlag = 1; }
+            return 0;
+        }
+        case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */
         case UT_WALLPAPER: {   /* (Rect*, dirID): paint that folder's Finder Wallpaper there if it has one; 1 when painted, 0 when the caller should paint white */
             extern Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir);

@@ -306,8 +306,20 @@ void Finder_AdjustMenus(void) {
         hasFolderWindow = true;
         extern short UserToolbox_FrontFinderView(void);
         static const short modeOfView[3] = { 1, 2, 7 };            /* icons, list, buttons */
-        short fv = UserToolbox_FrontFinderView(); if (fv < 0 || fv > 2) fv = 0;
+        short fv = UserToolbox_FrontFinderView(), popup = (short)((fv >> 3) & 1); fv &= 7; if (fv < 0 || fv > 2) fv = 0;
+        {   /* as Window / as Pop-up Window: one or the other */
+            MenuHandle vm = GetMenuHandle(131);
+            for (short i = 1; vm && i <= 12; i++) { unsigned c = FinderMenu_Command(131, i); if (c == kCmdViewWindow) CheckItem(vm, i, !popup); else if (c == kCmdViewPopup) CheckItem(vm, i, popup); }
+        }
         UpdateViewMenuCheckmarks(modeOfView[fv]);
+        {   /* Arrange: a list window's sort column is ticked; an icon window arranges once and keeps no mode */
+            extern short UserToolbox_FrontFinderSort(void);
+            short sc = UserToolbox_FrontFinderSort(); MenuHandle arr = GetMenuHandle(136);
+            for (short i = 1; arr && i <= 8; i++) {
+                unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : 0;
+                if (c) CheckItem(arr, i, fv == 1 && n && n == sc);
+            }
+        }
     }
 
     /* Check if any items are selected in the front folder window

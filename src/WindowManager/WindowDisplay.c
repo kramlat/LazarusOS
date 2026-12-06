@@ -771,6 +771,21 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         DrawString(titleStr);
         PenPat(&qd.black); ForeColor(blackColor);
     }
+    if (window->refCon == 0x54414254) {                  /* a pop-up window's tab: flat dark, no boxes, the title in white */
+        uint32_t dark = window->hilited ? 0xFF3A3A44u : 0xFF55555Du;
+        for (int y = frame.top; y < frame.top + ZF_TOP; y++)
+            for (int x = frame.left; x < frame.right; x++) {
+                Boolean edge = (y == frame.top || x == frame.left || x == frame.right - 1);
+                WM_ChromePixel(x, y, edge ? 0xFF000000u : dark);
+            }
+        if (haveTitle) {
+            extern void TextFace(short face);
+            TextFace(0); ForeColor(30);
+            MoveTo(textLeft, (short)(frame.top + 14));
+            DrawString(titleStr);
+            ForeColor(blackColor);
+        }
+    }
     if (window->titleHandle && *window->titleHandle) HUnlock((Handle)window->titleHandle);
 
     SetPort(savePort);

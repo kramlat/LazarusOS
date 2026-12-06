@@ -329,6 +329,15 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
     /* Invalidate old and new positions */
     if (theWindow->visible) {
         if (oldStrucRgn) {
+            extern void (*g_deskHook)(RgnHandle); if (g_deskHook) {                          /* what the window uncovered is desktop first, then the windows behind it */
+                GrafPtr sp; GetPort(&sp); GrafPtr wm; extern void GetWMgrPort(GrafPtr* port); GetWMgrPort(&wm);
+                if (wm) SetPort(wm);
+                SetClip(oldStrucRgn);
+                g_deskHook(oldStrucRgn);
+                RgnHandle full = NewRgn();
+                if (full) { SetRectRgn(full, -32768, -32768, 32767, 32767); SetClip(full); DisposeRgn(full); }
+                SetPort(sp);
+            }
             Local_InvalidateScreenRegion(oldStrucRgn);
         }
         if (theWindow->strucRgn) {
