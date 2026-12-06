@@ -19,6 +19,9 @@
 
 extern QDGlobals qd;
 extern void RGBForeColor(const RGBColor* c);
+extern void EventPumpYield(void);                 /* the platform's input pump: without it the mouse never moves and the button never comes up */
+extern void UpdateCursorDisplay(void);
+extern uint8_t GetMouseButtons(void);
 Handle SaveMenuBits(const Rect* menuRect);
 OSErr DiscardBits(Handle bitsHandle);
 OSErr RestoreBits(Handle bitsHandle);
@@ -65,6 +68,8 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
     Point start; GetMouse(&start);
     int spins = 0;
     while (!done) {
+        EventPumpYield();
+        UpdateCursorDisplay();                                              /* the pointer is drawn by this loop, as in menu tracking */
         Point p; GetMouse(&p);
         int item = (p.h >= left && p.h < left + width && p.v >= top + 2 && p.v < top + 2 + count * kRowH) ? (p.v - top - 2) / kRowH : -1;
         if (item != hot) {
@@ -72,7 +77,7 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
             if (item >= 0) DrawRow(d, left, (short)(top + 2 + item * kRowH), width, names[item], true);
             hot = item;
         }
-        Boolean down = StillDown();
+        Boolean down = (GetMouseButtons() & 1) != 0;
         if (!sticky) {
             if (!down) {                                                    /* the button came up */
                 if (hot >= 0 && (p.h != start.h || p.v != start.v || spins > 30)) { chosen = hot; done = true; }
@@ -80,7 +85,7 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
                 else done = true;
             }
         } else if (down) {                                                  /* sticky: the next press chooses (or dismisses) */
-            while (StillDown()) {}
+            while (GetMouseButtons() & 1) { EventPumpYield(); UpdateCursorDisplay(); }
             chosen = hot; done = true;
         }
         spins++;

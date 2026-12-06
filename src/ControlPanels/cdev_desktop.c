@@ -472,7 +472,7 @@ static Boolean track_button(const Hit* h) {
     Boolean inside = true;
     ThemeButtonDrawInfo info = { kThemeStatePressed, kThemeButtonOff, 0 };
     DrawThemeButton(&h->r, kThemePushButton, &info, NULL, NULL, NULL, 0);
-    while (StillDown()) { Point m; GetMouse(&m); inside = PtInRect(m, &h->r); }
+    while (StillDown()) { extern void EventPumpYield(void); EventPumpYield(); Point m; GetMouse(&m); inside = PtInRect(m, &h->r); }
     return inside;
 }
 
