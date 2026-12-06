@@ -1,7 +1,10 @@
-/* FolderManager.c - FindFolder from the 'fld#' / 'nfd#' descriptors in the System file.
+/* FolderManager.c - FindFolder from the 'fld#' / 'nfd#' / 'ufd#' descriptors in the System file.
  *
  * 'fld#' (ID 0): OSType type, uint16 version, Pascal name padded even - the folders of a System 7 volume.
  * 'nfd#' (ID 0): OSType type, OSType parent, uint32 flags, Pascal name padded even - nested and later folders.
+ * 'ufd#' (ID 0): like 'nfd#' for the user's folders and the root level, plus an SInt16 icon ID after the flags
+ *                (an 'ICN#' in the System file, 0 = none): OSType type, OSType parent, uint32 flags, SInt16 icon, Pascal name padded even.
+ *                Applications and Documents are defined here.
  * A type resolves through its parent: 'macs' is anchored to the volume's blessed System Folder, everything else is looked up
  * by name inside its parent. If the resources are missing only the three folders a volume cannot do without are known. */
 #include "FolderManager/FolderManager.h"
@@ -13,15 +16,15 @@
 extern void serial_puts(const char* s);
 
 #define FM_MAX 64
-typedef struct { OSType type, parent; uint32_t flags; char name[34]; } FMDesc;
+typedef struct { OSType type, parent; uint32_t flags; int16_t icon; char name[34]; } FMDesc;
 static FMDesc gFM[FM_MAX];
 static int    gFMCount;
 static int    gFMLoaded;
 
-static void Add(OSType type, OSType parent, uint32_t flags, const unsigned char* pname) {
+static void Add(OSType type, OSType parent, uint32_t flags, int16_t icon, const unsigned char* pname) {
     if (gFMCount >= FM_MAX) return;
     FMDesc* d = &gFM[gFMCount++];
-    d->type = type; d->parent = parent; d->flags = flags;
+    d->type = type; d->parent = parent; d->flags = flags; d->icon = icon;
     unsigned n = pname[0] > 31 ? 31 : pname[0]; memcpy(d->name, pname + 1, n); d->name[n] = 0;
 }
 static OSType BE32(const unsigned char* p) { return ((OSType)p[0] << 24) | ((OSType)p[1] << 16) | ((OSType)p[2] << 8) | p[3]; }
@@ -35,7 +38,7 @@ static void Load(void) {
         while (i + 7 <= n) {
             OSType t = BE32(p + i); unsigned len = p[i + 6]; long rec = 6 + 1 + len; if (rec & 1) rec++;
             if (i + rec > n) break;
-            Add(t, RootLevel(t) ? 0 : 'macs', 0, p + i + 6);
+            Add(t, RootLevel(t) ? 0 : 'macs', 0, 0, p + i + 6);
             i += rec;
         }
     }
@@ -45,15 +48,26 @@ static void Load(void) {
         while (i + 13 <= n) {
             OSType t = BE32(p + i), par = BE32(p + i + 4); uint32_t fl = BE32(p + i + 8); unsigned len = p[i + 12]; long rec = 12 + 1 + len; if (rec & 1) rec++;
             if (i + rec > n) break;
-            Add(t, par, fl, p + i + 12);
+            Add(t, par, fl, 0, p + i + 12);
+            i += rec;
+        }
+    }
+    h = GetResource('ufd#', 0);
+    if (h) {
+        const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
+        while (i + 15 <= n) {
+            OSType t = BE32(p + i), par = BE32(p + i + 4); uint32_t fl = BE32(p + i + 8);
+            int16_t ic = (int16_t)(((unsigned)p[i + 12] << 8) | p[i + 13]); unsigned len = p[i + 14]; long rec = 14 + 1 + len; if (rec & 1) rec++;
+            if (i + rec > n) break;
+            Add(t, par, fl, ic, p + i + 14);
             i += rec;
         }
     }
     if (gFMCount == 0) {                                       /* no resources: the three a volume cannot do without */
         serial_puts("[FolderMgr] no 'fld#' in the System file; only macs/desk/trsh are known\n");
-        Add('macs', 0, 0, (const unsigned char*)"\014System Folder");
-        Add('desk', 0, 0, (const unsigned char*)"\016Desktop Folder");
-        Add('trsh', 0, 0, (const unsigned char*)"\005Trash");
+        Add('macs', 0, 0, 0, (const unsigned char*)"\014System Folder");
+        Add('desk', 0, 0, 0, (const unsigned char*)"\016Desktop Folder");
+        Add('trsh', 0, 0, 0, (const unsigned char*)"\005Trash");
     } else {
         char b[64]; snprintf(b, sizeof b, "[FolderMgr] %d folder descriptors loaded\n", gFMCount); serial_puts(b);
     }
@@ -99,3 +113,6 @@ OSType FolderMgr_TypeOf(VRefNum vref, DirID dir) {
     }
     return 0;
 }
+
+/* The 'ICN#' ID the 'ufd#' descriptor gives a folder type (0 if the type has none). */
+int16_t FolderMgr_IconIDForType(OSType type) { Ensure(); const FMDesc* d = Find(type); return d ? d->icon : 0; }

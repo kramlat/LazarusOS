@@ -155,6 +155,33 @@ static IconCacheEntry* Icon_AddToCache(uint32_t type, uint32_t creator, int16_t 
     return entry;
 }
 
+/* The icon a folder type's 'ufd#' descriptor names ('ICN#' ID in the System file), kept in storage of its own: the loader
+ * hands back pointers into one shared buffer, so a second folder icon would otherwise overwrite the first. */
+#define UFD_ICON_SLOTS 8
+static struct { int16_t id; bool valid; IconFamily fam; uint8_t img[128], mask[128]; } gUfdIcons[UFD_ICON_SLOTS];
+
+static const IconFamily* Icon_FolderTypeIcon(OSType folderType) {
+    int16_t id = FolderMgr_IconIDForType(folderType);
+    if (!id) return NULL;
+    int freeSlot = -1;
+    for (int i = 0; i < UFD_ICON_SLOTS; i++) {
+        if (gUfdIcons[i].valid && gUfdIcons[i].id == id) return &gUfdIcons[i].fam;
+        if (!gUfdIcons[i].valid && freeSlot < 0) freeSlot = i;
+    }
+    if (freeSlot < 0) return NULL;                                   /* more distinct icons than slots: use the default */
+    IconFamily f;
+    if (!IconRes_LoadFamilyByID(id, &f)) return NULL;                /* the artwork is not in the System file (yet) */
+    gUfdIcons[freeSlot].fam = f;
+    if (f.large.img1b && f.large.mask1b && !f.large.argb32) {         /* a plain ICN#: copy it out of the shared buffer */
+        memcpy(gUfdIcons[freeSlot].img, f.large.img1b, 128);
+        memcpy(gUfdIcons[freeSlot].mask, f.large.mask1b, 128);
+        gUfdIcons[freeSlot].fam.large.img1b = gUfdIcons[freeSlot].img;
+        gUfdIcons[freeSlot].fam.large.mask1b = gUfdIcons[freeSlot].mask;
+    }
+    gUfdIcons[freeSlot].id = id; gUfdIcons[freeSlot].valid = true;
+    return &gUfdIcons[freeSlot].fam;
+}
+
 /* Resolve icon for file/folder */
 bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     static IconFamily tempFam;
@@ -201,6 +228,10 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
             FileKind* w = (FileKind*)fk;      /* the flags below are derived from the type */
             w->isSystemFolder = (ft == 'macs'); w->isFontsFolder = (ft == 'font'); w->isExtensionsFolder = (ft == 'extn');
             w->isControlPanelsFolder = (ft == 'ctrl'); w->isAppleMenuFolder = (ft == 'amnu');
+        }
+        if (ft) {                                   /* a 'ufd#' descriptor (Applications, Documents, the user's own folders) names its icon */
+            const IconFamily* uf = Icon_FolderTypeIcon(ft);
+            if (uf) { out->fam = uf; out->selected = false; return true; }
         }
         out->fam = fk->isSystemFolder ? IconSys_SystemFolder()
                  : fk->isFontsFolder  ? IconSys_FontsFolder()
