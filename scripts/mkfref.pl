@@ -9,11 +9,15 @@ use strict; use warnings;
 my $out = shift or die "usage: mkfref.pl OUTDIR\n";
 mkdir $out;
 my @types = qw(ZSYS FNDR INIT CLIP FDOC help zsys gbly);
+# In this System file a FREF's icon local ID is the icon's own resource ID (BNDL maps it to itself). Known from the real
+# FREF 2: INIT -> -16415. CLIP -> -16509 is read off the clipboard art. The others keep the provisional row number
+# until their real IDs are seen.
+my %LOCAL = (INIT => -16415, CLIP => -16509);
 my @args;
 for my $i (0 .. $#types) {
     my $t = $types[$i];
     open my $f, '>:raw', "$out/FREF_$i.bin" or die;
-    print $f $t, pack('n', $i), pack('C', 0);       # type, local ID, empty name
+    print $f $t, pack('n', (exists $LOCAL{$t} ? $LOCAL{$t} : $i) & 0xFFFF), pack('C', 0);       # type, local ID, empty name
     close $f;
     push @args, "r:FREF:$i:$t:$out/FREF_$i.bin";
 }
