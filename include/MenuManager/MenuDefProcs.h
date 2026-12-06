@@ -44,4 +44,8 @@ const MBDFProc* MBDF_Current(void);
 const MDEFProc* MDEF_Current(void);
 void MenuDef_Select(SInt16 mbdfID, SInt16 mdefID);
 
+/* Read MBDF 0 and MDEF 0 from the System file (needs the Resource Manager). A missing or malformed record leaves
+ * the built-in value for that definition. Returns how many of the two were taken from the file (0-2). */
+int MenuDef_LoadFromSystem(void);
+
 #endif /* MENU_DEF_PROCS_H */

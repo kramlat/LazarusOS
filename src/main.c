@@ -839,6 +839,10 @@ static void init_system71(void) {
                 serial_printf("  Loaded %d MDEF resources\n", mdefsLoaded);
             }
 
+            /* Our own menu definitions (MBDF 0, MDEF 0) are data records in the System file */
+            extern int MenuDef_LoadFromSystem(void);
+            MenuDef_LoadFromSystem();
+
             if (wdefsLoaded == 0 && ldefsLoaded == 0 && mdefsLoaded == 0) {
                 serial_puts("  No definition resources found\n");
             }
