@@ -382,6 +382,7 @@ C_SOURCES_CONTROL_PANELS = \
 
 C_SOURCES_CONTROL_PANELS = \
     src/ControlPanels/cdev_desktop.c \
+    src/ControlPanels/cdev_monsound.c \
     src/ControlPanels/cdev_registry.c \
     src/ControlPanels/labels_cdev.c \
     src/ColorPicker/GetColor.c \

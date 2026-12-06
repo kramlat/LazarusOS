@@ -34,6 +34,12 @@ static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow
 static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
 static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate };
 
+extern WindowPtr MonitorsSound_GetWindow(void);
+static Boolean ms_open(void) { return MonitorsSound_GetWindow() != NULL; }
+static Boolean ms_owns(WindowPtr w) { return w && w == MonitorsSound_GetWindow(); }
+static void ms_activate(void) { WindowPtr w = MonitorsSound_GetWindow(); if (w) SelectWindow(w); }
+static const AppListEntry kMonitorsSound = { "Monitors & Sound", 0x41505043u, ms_open, ms_owns, ms_activate };
+
 extern WindowPtr ControlStripPanel_GetWindow(void);
 static Boolean cs_open(void) { return ControlStripPanel_GetWindow() != NULL; }
 static Boolean cs_owns(WindowPtr w) { return w && w == ControlStripPanel_GetWindow(); }
@@ -56,7 +62,7 @@ void AppList_Init(void) {
     if (g_count) return;
     AppList_Register(&kFinder);
     AppList_Register(&kSimpleText); AppList_Register(&kMacPaint);
-    AppList_Register(&kDesktopPatterns); AppList_Register(&kControlStrip);
+    AppList_Register(&kDesktopPatterns); AppList_Register(&kMonitorsSound); AppList_Register(&kControlStrip);
 }
 
 static int open_entries(const AppListEntry** out) {

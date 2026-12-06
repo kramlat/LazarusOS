@@ -1,6 +1,7 @@
 /* cdev_registry.c - control panel registry and the boot-time APPC scan. See CdevRegistry.h. */
 #include "ControlPanels/CdevRegistry.h"
 #include "ControlPanels/DesktopPatterns.h"
+#include "ControlPanels/MonitorsSound.h"
 #include "FS/vfs.h"
 #include "FS/hfs_types.h"
 #include <string.h>
@@ -35,6 +36,7 @@ void Cdev_Register(const char* name, CdevOpenProc open) {
 static void register_builtins(void) {
     if (g_count) return;
     Cdev_Register("Appearance", OpenDesktopCdev);
+    Cdev_Register("Monitors & Sound", OpenMonitorsSoundCdev);
     Cdev_Register("Date & Time", DateTimePanel_Open);
     Cdev_Register("Sound", SoundPanel_Open);
     Cdev_Register("Mouse", MousePanel_Open);

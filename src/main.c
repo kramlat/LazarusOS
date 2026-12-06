@@ -1,5 +1,6 @@
 /* System 7.1 Kernel Main Entry Point */
 #include "multiboot.h"
+#include "Platform/PRAM.h"
 /* No external font header needed - we'll define inline */
 
 #include <stdint.h>
@@ -982,6 +983,11 @@ static void init_system71(void) {
                     SoundBackend_RegisterVirtio();                        /* the Virtio Audio Extension: virtio only */
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Soundblaster 16 Extension", 0x494E4954u /* INIT */))
                     SoundBackend_RegisterSB16(); } }              /* the Soundblaster 16 Extension: the SB16, only when its file is there */
+            {   /* the saved sound settings: system volume and alert sound (Monitors & Sound) */
+              extern long SetSysBeepVolume(long); extern void SoundManager_SetAlertEffect(int);
+              unsigned vol = PRAM_GetByte(kPramVolume), alert = PRAM_GetByte(kPramAlertSound);
+              if (vol <= 7) SetSysBeepVolume((long)vol);
+              if (alert < 9) SoundManager_SetAlertEffect((int)(1 + alert)); }
             { extern bool Wallpaper_Restore(void); extern void BootScreen_ShowWallpaper(void);          /* the saved wallpaper goes behind the startup card */
               if (Wallpaper_Restore()) BootScreen_ShowWallpaper(); }
             { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }

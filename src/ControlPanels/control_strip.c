@@ -335,9 +335,9 @@ static int32_t mod_controlpanels(int32_t msg, intptr_t params, Rect* r, GrafPtr 
         case sdevFeatures: return sdevWantMouseClicks;
         case sdevDrawStatus: icon_folder(r); return 0;
         case sdevMouseClick: {
-            static const char* names[] = { "Appearance", "Control Strip", "Date & Time", "Keyboard", "Labels", "Mouse", "Sound" };
-            PopItem items[7]; for (int i = 0; i < 7; i++) { items[i].text = names[i]; items[i].enabled = true; items[i].checked = false; }
-            int c = popup_menu((int)(params & 0xFFFF), items, 7);
+            static const char* names[] = { "Appearance", "Control Strip", "Date & Time", "Keyboard", "Labels", "Monitors & Sound", "Mouse", "Sound" };
+            PopItem items[8]; for (int i = 0; i < 8; i++) { items[i].text = names[i]; items[i].enabled = true; items[i].checked = false; }
+            int c = popup_menu((int)(params & 0xFFFF), items, 8);
             if (c >= 0) Cdev_Open(names[c]);
             return 0;
         }

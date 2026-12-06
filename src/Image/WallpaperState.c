@@ -132,6 +132,8 @@ bool Wallpaper_PicturesFolder(int* vref, long* dir) {
     return true;
 }
 
+bool Wallpaper_Relayout(void) { return gMode >= 0 && Wallpaper_SetMode(gMode); }
+
 bool Wallpaper_SetMode(int mode) { return gMode >= 0 && (gFolderD ? Wallpaper_SetFile(gFolderV, gFolderD, gName, mode) : Wallpaper_Set(gName, mode)); }
 
 void Wallpaper_Remove(void) {

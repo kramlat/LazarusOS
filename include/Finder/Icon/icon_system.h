@@ -15,6 +15,7 @@ const IconFamily* IconSys_AlertNote(void);      /* NoteAlert: a face in profile,
 const IconFamily* IconSys_AlertCaution(void);   /* CautionAlert: yellow triangle, ! (ICON 2) */
 const IconFamily* IconSys_ExtensionsFolder(void);   /* the Extensions folder: a puzzle piece on a folder */
 const IconFamily* IconSys_Init(void);            /* default for an INIT (extension) when the creator is not known: the puzzle piece */
+const IconFamily* IconSys_Appearance(void);     /* the Appearance control panel (APPC / creator 'appr') */
 const IconFamily* IconSys_ControlPanel(void);   /* default for cdev / APPC when the creator is not known */
 const IconFamily* IconSys_FontFile(void);       /* one font inside a suitcase: type 'tfil' */
 const IconFamily* IconSys_FontSuitcase(void);   /* a font suitcase: type 'FFIL' */

@@ -797,6 +797,8 @@ bool VFS_PopulateSystemFolder(void) {
             FileID madeID = 0;
             if (!VFS_Lookup(vref, prefsID, "Appearance Preferences", &existing))
                 VFS_CreateFile(vref, prefsID, "Appearance Preferences", 'pref', 'appr', &madeID);
+            if (!VFS_Lookup(vref, prefsID, "Monitors & Sound Preferences", &existing))
+                VFS_CreateFile(vref, prefsID, "Monitors & Sound Preferences", 'alpf', 'alav', &madeID);
         }
     }
 
@@ -851,6 +853,7 @@ bool VFS_PopulateSystemFolder(void) {
             "Appearance",
             "Keyboard",
             "Labels",
+            "Monitors & Sound",
             "Mouse",
             "Sound",
         };
@@ -859,8 +862,8 @@ bool VFS_PopulateSystemFolder(void) {
             FileID madeID = 0;
             /* Desktop Patterns is an APPC: an application carrying CDEV resources that
              * the system treats as a control panel at boot (see CdevRegistry.h). */
-            uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0) ? 'APPC' : 'cdev';
-            uint32_t panelCreator = (panelType == 'APPC') ? 'appr' : 'MACS';
+            uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0 || strcmp(kControlPanels[i], "Monitors & Sound") == 0) ? 'APPC' : 'cdev';
+            uint32_t panelCreator = strcmp(kControlPanels[i], "Monitors & Sound") == 0 ? 'alav' : (panelType == 'APPC') ? 'appr' : 'MACS';
             if (!VFS_Lookup(vref, controlPanelsID, kControlPanels[i], &existing)) {
                 VFS_CreateFile(vref, controlPanelsID, kControlPanels[i],
                                panelType, panelCreator, &madeID);

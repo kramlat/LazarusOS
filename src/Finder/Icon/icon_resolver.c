@@ -249,11 +249,16 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
+    if (fk->type == 'APPC' && fk->creator == 'appr') {   /* the Appearance control panel has its own icon */
+        out->fam = IconSys_Appearance();
+        out->selected = false;
+        return true;
+    }
     /* Control panels (cdev, or APPC: an application carrying CDEV resources) have one default icon
      * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
      * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */
     if ((fk->type == 'cdev' || fk->type == 'APPC' || fk->creator == 'cdev') &&
-        (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev')) {
+        (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev' || fk->creator == 'alav')) {
         out->fam = IconSys_ControlPanel();
         out->selected = false;
         return true;

@@ -32,5 +32,6 @@ int  Wallpaper_Count(void);                           /* files in Desktop Pictur
 bool Wallpaper_NameAt(int index, char* name, int cap);
 bool Wallpaper_SetFile(int vref, long dir, const char* fileName, int mode);   /* a file from anywhere (a Standard File choice); only the Desktop Pictures folder's files are remembered */
 bool Wallpaper_PicturesFolder(int* vref, long* dir);  /* where Place Picture opens */
-bool Wallpaper_SetMode(int mode);                     /* re-lays the current picture */
+bool Wallpaper_SetMode(int mode);
+bool Wallpaper_Relayout(void);                        /* the current picture laid out again for the present screen size (after a resolution change) */                     /* re-lays the current picture */
 #endif

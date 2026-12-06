@@ -46,6 +46,28 @@ static bool gStartupChimePlayed = false;
 static SndChannelPtr g_firstChannel = NULL;
 static SInt16 g_channelCount = 0;
 
+/* The system volume (0..7, 7 full) and the alert sound SysBeep plays: set from the Monitors & Sound panel and from the saved settings at boot. */
+static int gSystemVolume = 7;
+static int gAlertEffect = kSoundEffectBeep;
+void SoundManager_SetAlertEffect(int effect) { if (effect >= kSoundEffectBeep && effect < kSoundEffectCount) gAlertEffect = effect; }
+int  SoundManager_GetAlertEffect(void) { return gAlertEffect; }
+
+/* the sound scaled to the system volume, in a scratch buffer (the backend may still be reading the last one: sounds here are short) */
+static uint8_t gVolScratch[384 * 1024];
+static const uint8_t* ScaleToVolume(const uint8_t* data, uint32_t size, uint8_t bits) {
+    if (gSystemVolume >= 7 || size > sizeof gVolScratch) return data;
+    int g = gSystemVolume * gSystemVolume * 256 / 49;                  /* a squared curve: the steps sound even; 0..256 */
+    if (bits == 8) {                                                    /* unsigned, centred on 128 */
+        for (uint32_t i = 0; i < size; i++) gVolScratch[i] = (uint8_t)(128 + (((int)data[i] - 128) * g) / 256);
+    } else if (bits == 16) {                                            /* signed little-endian */
+        for (uint32_t i = 0; i + 1 < size; i += 2) {
+            int v = (int16_t)(data[i] | (data[i + 1] << 8)); v = v * g / 256;
+            gVolScratch[i] = (uint8_t)v; gVolScratch[i + 1] = (uint8_t)((unsigned)v >> 8);
+        }
+    } else return data;
+    return gVolScratch;
+}
+
 OSErr SoundManager_PlayPCM(const uint8_t* data,
                            uint32_t sizeBytes,
                            uint32_t sampleRate,
@@ -60,7 +82,8 @@ OSErr SoundManager_PlayPCM(const uint8_t* data,
         return notOpenErr;
     }
 
-    return g_soundBackendOps->play_pcm(data, sizeBytes, sampleRate, channels, bitsPerSample);
+    if (gSystemVolume <= 0) return noErr;                               /* muted */
+    return g_soundBackendOps->play_pcm(ScaleToVolume(data, sizeBytes, bitsPerSample), sizeBytes, sampleRate, channels, bitsPerSample);
 }
 
 /*
@@ -155,7 +178,7 @@ OSErr SoundManagerShutdown(void) {
  */
 void SysBeep(short duration) {
     (void)duration;
-    (void)SoundEffects_Play(kSoundEffectBeep);
+    (void)SoundEffects_Play((SoundEffectId)gAlertEffect);
 }
 
 /*
@@ -1251,11 +1274,11 @@ Boolean SoundDone(void) {
 
 /* Volume control stubs */
 void GetSysBeepVolume(SInt32* level) {
-    if (level) *level = 7;  /* Maximum volume */
+    if (level) *level = gSystemVolume;
 }
 
 OSErr SetSysBeepVolume(SInt32 level) {
-    /* No-op - PC speaker has no volume control */
+    gSystemVolume = level < 0 ? 0 : (level > 7 ? 7 : (int)level);
     return noErr;
 }
 
@@ -1269,9 +1292,9 @@ OSErr SetDefaultOutputVolume(SInt32 level) {
 }
 
 void GetSoundVol(SInt16* level) {
-    if (level) *level = 7;
+    if (level) *level = (SInt16)gSystemVolume;
 }
 
 void SetSoundVol(SInt16 level) {
-    /* No-op */
+    (void)SetSysBeepVolume(level);
 }

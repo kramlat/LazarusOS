@@ -160,6 +160,11 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
+    extern Boolean MonitorsSound_HandleEvent(EventRecord* event);
+    if (MonitorsSound_HandleEvent(event)) {
+        return true;
+    }
+
     extern Boolean ControlStripPanel_HandleEvent(EventRecord* event);
     if (ControlStripPanel_HandleEvent(event)) {
         return true;

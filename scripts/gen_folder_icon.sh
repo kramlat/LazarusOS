@@ -178,6 +178,10 @@ emit_mono() {
   echo
   emit_png gInit16_ARGB 16 resources/icons/init_default.png 6
   echo
+  emit_png gAppearance32_ARGB 32 resources/icons/appearance.png 1
+  echo
+  emit_png gAppearance16_ARGB 16 resources/icons/appearance.png 2
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
