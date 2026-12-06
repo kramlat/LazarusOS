@@ -18,6 +18,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "ControlManager/ControlManager.h"
+#include "ControlManager/AppearanceControls.h"
 #include "ControlManager/ControlTypes.h"
 /* ControlDrawing.h not needed */
 /* ControlTracking.h local */
@@ -94,6 +95,7 @@ void _InitControlManager(void) {
         /* Register standard control types */
         RegisterStandardControlTypes();
         RegisterScrollBarControlType();
+        RegisterAppearanceControlTypes();
 
         /* Set default action interval (60 ticks = 1 second) */
         gControlMgr.actionInterval = 60;

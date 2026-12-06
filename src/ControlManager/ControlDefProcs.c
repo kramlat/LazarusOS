@@ -63,6 +63,9 @@ const CDEFTab*        CDEF_Tab(void)        { return &kCDEF8; }
  * A mouse-down darkens the box; a disabled box fades toward the window grey. */
 #include "ControlManager/zinc_checkbox.h"
 
+/* every paint in this file goes through the selection colour (Appearance_Accent) */
+static void Paint(const Rect* r, UInt32 argb) { Appearance_PaintRectRGB(r, Appearance_Accent(argb)); }
+
 static UInt32 Shade(UInt32 argb, int pressed, int disabled) {
     int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
     if (pressed)  { r = r * 82 / 100; g = g * 82 / 100; b = b * 82 / 100; }
@@ -77,7 +80,7 @@ static void PaintBaked(const uint32_t* bits, int w, int h, const Rect* box, Bool
             UInt32 p = bits[y * w + x];
             if ((p >> 24) < 128) continue;                              /* outside the rounded corner / circle */
             Rect px; SetRect(&px, (short)(box->left + x), (short)(box->top + y), (short)(box->left + x + 1), (short)(box->top + y + 1));
-            Appearance_PaintRectRGB(&px, Shade(p, pressed && enabled, !enabled));
+            Paint(&px, Shade(p, pressed && enabled, !enabled));
         }
     }
 }
@@ -104,7 +107,7 @@ void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean presse
 static void FillSolid(short l, short t, short r, short b, UInt32 argb) {
     if (r <= l || b <= t) return;
     Rect q; SetRect(&q, l, t, r, b);
-    Appearance_PaintRectRGB(&q, argb);
+    Paint(&q, argb);
 }
 
 static void ZSlice_Draw(const ZSlice* s, const Rect* r, Boolean enabled, Boolean pressed) {
@@ -175,6 +178,23 @@ void CTL_DrawSplitter(const Rect* r, Boolean enabled) {
 #define kTrackDark   0xFF575757u
 #define kTrackLight  0xFF6D6D6Du
 
+void CTL_SliderThumbRect(const Rect* r, long value, long minV, long maxV, Rect* thumb) {
+    short midY = (short)((r->top + r->bottom) / 2);
+    long span = maxV - minV; if (span <= 0) span = 1;
+    long v = value < minV ? minV : (value > maxV ? maxV : value);
+    short travel = (short)(r->right - r->left - ZBM_SLIDERTHUMB_W);
+    short x = (short)(r->left + (short)((v - minV) * travel / span));
+    SetRect(thumb, x, (short)(midY - ZBM_SLIDERTHUMB_H / 2), (short)(x + ZBM_SLIDERTHUMB_W), (short)(midY - ZBM_SLIDERTHUMB_H / 2 + ZBM_SLIDERTHUMB_H));
+}
+
+long CTL_SliderValueAt(const Rect* r, short thumbLeft, long minV, long maxV) {
+    long span = maxV - minV; if (span <= 0) return minV;
+    short travel = (short)(r->right - r->left - ZBM_SLIDERTHUMB_W);
+    if (travel <= 0) return minV;
+    long off = thumbLeft - r->left; if (off < 0) off = 0; if (off > travel) off = travel;
+    return minV + (off * span + travel / 2) / travel;
+}
+
 void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed) {
     if (!r || r->right - r->left < ZBM_SLIDERTHUMB_W + 4) return;
     short midY = (short)((r->top + r->bottom) / 2);
@@ -182,13 +202,7 @@ void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean ena
     UInt32 dark = Shade(kTrackDark, 0, !enabled), light = Shade(kTrackLight, 0, !enabled);
     FillSolid(r->left, ty, r->right, (short)(ty + 4), dark);
     FillSolid((short)(r->left + 2), (short)(ty + 1), (short)(r->right - 2), (short)(ty + 3), light);
-
-    long span = maxV - minV; if (span <= 0) span = 1;
-    long v = value < minV ? minV : (value > maxV ? maxV : value);
-    short travel = (short)(r->right - r->left - ZBM_SLIDERTHUMB_W);
-    Rect thumb;
-    SetRect(&thumb, (short)(r->left + (short)((v - minV) * travel / span)), (short)(midY - ZBM_SLIDERTHUMB_H / 2),
-            (short)(r->left + (short)((v - minV) * travel / span) + ZBM_SLIDERTHUMB_W), (short)(midY - ZBM_SLIDERTHUMB_H / 2 + ZBM_SLIDERTHUMB_H));
+    Rect thumb; CTL_SliderThumbRect(r, value, minV, maxV, &thumb);
     PaintBaked(zbm_sliderthumb, ZBM_SLIDERTHUMB_W, ZBM_SLIDERTHUMB_H, &thumb, enabled, pressed);
 }
 
@@ -374,10 +388,10 @@ short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], shor
         if (w < 4) break;
 
         Rect tab; SetRect(&tab, x, bounds->top, (short)(x + w), bounds->bottom);
-        Appearance_PaintRectRGB(&tab, t->outline);                       /* border ... */
+        Paint(&tab, t->outline);                       /* border ... */
         Rect in = tab; in.left++; in.top++; in.right--;                    /* ... the face inside it */
         in.bottom = sel ? tab.bottom : (short)(tab.bottom - 1);          /* the selected tab is open at the bottom: it joins the pane */
-        Appearance_PaintRectRGB(&in, sel ? t->faceSelected : t->face);
+        Paint(&in, sel ? t->faceSelected : t->face);
 
         short textV = (short)(bounds->top + ((bounds->bottom - bounds->top) + 9) / 2 - 1);
         RGBColor ink = { (unsigned short)(((enabled ? t->text : t->textDisabled) >> 16 & 0xFF) * 0x101),
@@ -442,4 +456,19 @@ int ControlDef_LoadFromSystem(void) {
     serial_puts(taken == 3 ? "[ControlDef] CDEF 0, 1 and 8 loaded from the System file\n"
                            : "[ControlDef] using built-in control definitions (System file records missing or invalid)\n");
     return taken;
+}
+
+/* Which tab (0-based) is under `pt`, or -1: the same widths CTL_DrawTabs lays out. */
+short CTL_TabHit(const Rect* bounds, const unsigned char* const titles[], short count, Point pt) {
+    if (!bounds || !titles || !PtInRect(pt, bounds)) return -1;
+    TextFont(0); TextSize(12); TextFace(0);
+    short x = bounds->left;
+    for (short i = 0; i < count; i++) {
+        short w = (short)(StringWidth(titles[i]) + 2 * kCDEF8.padding);
+        if (x + w > bounds->right) w = (short)(bounds->right - x);
+        if (w < 4) break;
+        if (pt.h >= x && pt.h < x + w) return i;
+        x = (short)(x + w - 1);
+    }
+    return -1;
 }

@@ -11,6 +11,7 @@
 #include "WindowManager/WindowManager.h"
 #include "WindowManager/WindowManagerInternal.h"
 #include "WindowManager/WindowDefProcs.h"
+#include "Appearance/Appearance.h"
 #include "ResourceMgr/ResourceMgr.h"
 
 #define ZF_ARRAYS 1
@@ -140,7 +141,7 @@ static void WDEF1_DrawBox(WindowPtr window, const Rect* fr, int gapL, int gapR) 
     const WDEFProc* d = &kWDEF1;
     Rect frame = *fr;
     Boolean accent = WM_DialogHasTitleBar(window->windowProcID) && window->hilited;
-    uint32_t line = accent ? d->accentDark : d->outline, edge = accent ? d->accentEdge : d->edge;
+    uint32_t line = accent ? Appearance_Accent(d->accentDark) : d->outline, edge = accent ? Appearance_Accent(d->accentEdge) : d->edge;
     for (int x = frame.left; x < frame.right; x++) { WM_ChromePixel(x, frame.top, line); WM_ChromePixel(x, frame.bottom - 1, line); }
     for (int y = frame.top; y < frame.bottom; y++) { WM_ChromePixel(frame.left, y, line); WM_ChromePixel(frame.right - 1, y, line); }
     for (int y = frame.top + 1; y < frame.bottom - 1; y++)
@@ -156,10 +157,10 @@ static void WDEF1_DrawBox(WindowPtr window, const Rect* fr, int gapL, int gapR) 
             barBottom = (*window->contRgn)->rgnBBox.top - 1;        /* the content may start lower than the nominal bar: no gap between them */
         for (int y = frame.top + 1; y < barBottom; y++)
             for (int x = frame.left + 1; x < frame.right - 1; x++) {
-                uint32_t c = !window->hilited ? d->body : (y == frame.top + 1 ? d->accentLight : d->accent);
+                uint32_t c = !window->hilited ? d->body : (y == frame.top + 1 ? Appearance_Accent(d->accentLight) : Appearance_Accent(d->accent));
                 WM_ChromePixel(x, y, c);
             }
-        for (int x = frame.left; x < frame.right; x++) WM_ChromePixel(x, barBottom, accent ? d->accentDark : d->outline);
+        for (int x = frame.left; x < frame.right; x++) WM_ChromePixel(x, barBottom, accent ? Appearance_Accent(d->accentDark) : d->outline);
         /* The content's drawing origin sits a couple of rows below the bar, and the slate fill follows the origin: close
          * the strip between them with slate. (The white stripe the same offset leaves at the bottom is kept: an accent.) */
         for (int y = barBottom + 1; y < window->port.portBits.bounds.top; y++)

@@ -16,6 +16,7 @@
 #include "ControlManager/ControlManager.h"
 #include "ControlManager/ControlInternal.h"
 #include "ControlManager/ControlTypes.h"
+#include "ControlManager/AppearanceControls.h"
 #include "EventManager/EventManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "DialogManager/DialogManager.h"
@@ -87,6 +88,11 @@ SInt16 TrackControl(ControlHandle theControl, Point thePoint,
     partCode = TestControl(theControl, thePoint);
     if (partCode == 0) {
         return 0;
+    }
+
+    {   /* the controls drawn for LazarusOS (slider, disclosure triangle, tab bar, placard) track themselves */
+        SInt16 res;
+        if (Appearance_TrackControl(theControl, thePoint, partCode, &res)) return res;
     }
 
     /* Set up tracking state */

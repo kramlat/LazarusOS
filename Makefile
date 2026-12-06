@@ -385,6 +385,7 @@ C_SOURCES_CONTROL_MANAGER = \
     src/ControlManager/ControlManagerCore.c \
     src/ControlManager/ControlTracking.c \
     src/ControlManager/ScrollbarControls.c \
+    src/ControlManager/AppearanceControls.c \
     src/ControlManager/StandardControls.c \
     src/ControlManager/ControlDefProcs.c \
     src/ControlManager/ControlResources.c \

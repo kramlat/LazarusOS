@@ -16,6 +16,17 @@
 Boolean  Appearance_IsMonochrome(void);
 void     Appearance_SetMonochrome(Boolean mono);
 
+/* The selection colour (default purple 0xFFCD7DF7): the purple, pink and magenta of every control follows it.
+ * Appearance_Accent maps a colour from the art to the same colour in the selection hue (greys and other hues pass through). */
+uint32_t Appearance_GetSelectionColor(void);
+void     Appearance_SetSelectionColor(uint32_t argb);
+uint32_t Appearance_Accent(uint32_t argb);
+
+/* Where a scroll bar puts its two arrow buttons: one at each end, or both together at the bottom / right end. */
+enum { kScrollArrowsSplit = 0, kScrollArrowsTogether = 1 };
+short    Appearance_GetScrollArrows(void);
+void     Appearance_SetScrollArrows(short placement);
+
 /* A zinc colour (0xAARRGGBB) as the monochrome look draws it at (x, y). */
 uint32_t Appearance_MonoPixel(uint32_t argb, int x, int y);
 

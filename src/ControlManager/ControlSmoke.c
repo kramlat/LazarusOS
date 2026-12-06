@@ -12,7 +12,8 @@
 #include "SystemTypes.h"
 #include "ControlManager/ControlManager.h"
 #include "ControlManager/ControlTypes.h"
-#include "ControlManager/StandardControls.h"     /* SetRadioGroup */
+#include "ControlManager/StandardControls.h"
+#include "Appearance/Appearance.h"     /* SetRadioGroup */
 #include "WindowManager/WindowManager.h"
 #include "EventManager/EventManager.h"
 #include "QuickDraw/QuickDraw.h"
@@ -37,6 +38,7 @@ static ControlHandle gRadio1 = NULL;
 static ControlHandle gRadio2 = NULL;
 static ControlHandle gRadio3 = NULL;
 static WindowPtr gGalleryWindow = NULL;
+static WindowPtr gLiveWindow = NULL;
 static void ControlGallery_Draw(void);
 
 /**
@@ -169,6 +171,28 @@ void CreateControlSmokeWindow(void) {
         ControlGallery_Draw();
     }
 
+    /* a window of live controls (real NewControl objects, not painters): slider, disclosure, progress, tabs, arrows */
+    {
+        Rect lb; Str255 lt;
+        lb.left = 420; lb.top = 440; lb.right = 760; lb.bottom = 600;
+        lt[0] = 13; memcpy(&lt[1], "Live Controls", 13);
+        WindowPtr lw = NewWindow(NULL, &lb, lt, true, documentProc, (WindowPtr)-1, true, 0);
+        gLiveWindow = lw;
+        SetPort((GrafPtr)lw);
+        Rect cr; Str255 e = {0}, tabs, grp;
+        tabs[0] = 20; memcpy(&tabs[1], "Disk|Network|Trash  ", 20); tabs[0] = 18; 
+        grp[0] = 5; memcpy(&grp[1], "Group", 5);
+        SetRect(&cr, 10, 10, 160, 30);   NewControl(lw, &cr, e, true, 40, 0, 100, 48, 0);
+        SetRect(&cr, 170, 10, 190, 30);  NewControl(lw, &cr, e, true, 1, 0, 1, 64, 0);
+        SetRect(&cr, 200, 14, 320, 26);  NewControl(lw, &cr, e, true, 3, 0, 0, 80, 0);
+        SetRect(&cr, 10, 40, 150, 62);   NewControl(lw, &cr, tabs, true, 2, 1, 3, 128, 0);
+        SetRect(&cr, 160, 40, 181, 62);  NewControl(lw, &cr, e, true, 0, 0, 0, 96, 0);
+        SetRect(&cr, 190, 40, 210, 62);  NewControl(lw, &cr, e, true, 1, 0, 1, 224, 0);
+        SetRect(&cr, 220, 40, 236, 56);  NewControl(lw, &cr, e, true, 4, 0, 11, 112, 0);
+        SetRect(&cr, 10, 70, 330, 150);  NewControl(lw, &cr, grp, true, 0, 0, 0, 160, 0);
+        DrawControls(lw);
+    }
+
     CTRL_SMOKE_LOG("Try clicking buttons, checkbox, and radio buttons\n");
     CTRL_SMOKE_LOG("Keyboard: Tab/Shift+Tab=focus, Space=toggle, Return/Esc=activate\n");
 }
@@ -232,6 +256,7 @@ void ControlGallery_Tick(void) {
     if (!gGalleryWindow || now - last < 30) return;
     last = now;
     ControlGallery_Draw();
+    if (gLiveWindow) { GrafPtr sv; GetPort(&sv); SetPort((GrafPtr)gLiveWindow); DrawControls(gLiveWindow); SetPort(sv); }
 }
 
 /**

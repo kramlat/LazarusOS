@@ -15,6 +15,56 @@ static Boolean gMonochrome = LAZARUS_MONO;
 Boolean Appearance_IsMonochrome(void)        { return gMonochrome; }
 void    Appearance_SetMonochrome(Boolean m)  { gMonochrome = m; }
 
+/* ---- the selection colour and the scroll bar arrow placement (the Appearance Manager's own settings) ------------------
+ * Everything purple, pink or magenta in a control is "selection colour": the art was drawn in the default purple, and
+ * Appearance_Accent() turns any colour of the art into the same colour in the chosen hue, keeping each one's brightness
+ * and its saturation in proportion, so shading and bevels survive. A grey (saturation 0) or a colour outside the purple/
+ * pink range is returned as it is. With the default selection colour nothing changes at all. */
+#define kDefaultSelection 0xFFCD7DF7u
+static uint32_t gSelection = kDefaultSelection;
+static short gScrollArrows = kScrollArrowsSplit;
+
+uint32_t Appearance_GetSelectionColor(void)        { return gSelection; }
+void     Appearance_SetSelectionColor(uint32_t c)  { gSelection = 0xFF000000u | (c & 0xFFFFFFu); }
+short    Appearance_GetScrollArrows(void)          { return gScrollArrows; }
+void     Appearance_SetScrollArrows(short placement) { gScrollArrows = placement == kScrollArrowsTogether ? kScrollArrowsTogether : kScrollArrowsSplit; }
+
+/* hue in degrees (0..359), saturation and value 0..255; false for a grey */
+static Boolean ToHSV(uint32_t c, int* hue, int* sat, int* val) {
+    int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+    int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b), d = mx - mn;
+    *val = mx; *sat = mx ? d * 255 / mx : 0;
+    if (d == 0) { *hue = 0; return false; }
+    int h;                                                   /* 0..1535, 256 to a sextant */
+    if (mx == r)      h = (g - b) * 256 / d;
+    else if (mx == g) h = 512 + (b - r) * 256 / d;
+    else              h = 1024 + (r - g) * 256 / d;
+    h = ((h % 1536) + 1536) % 1536;
+    *hue = h * 360 / 1536;
+    return true;
+}
+
+static uint32_t FromHSV(int hue, int sat, int val, uint32_t alpha) {
+    hue = ((hue % 360) + 360) % 360;
+    int sext = hue / 60, f = (hue % 60) * 255 / 60;
+    int p = val * (255 - sat) / 255, q = val * (255 - sat * f / 255) / 255, t = val * (255 - sat * (255 - f) / 255) / 255;
+    int r, g, b;
+    switch (sext) { case 0: r = val; g = t; b = p; break; case 1: r = q; g = val; b = p; break; case 2: r = p; g = val; b = t; break;
+                    case 3: r = p; g = q; b = val; break; case 4: r = t; g = p; b = val; break; default: r = val; g = p; b = q; break; }
+    return (alpha & 0xFF000000u) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+uint32_t Appearance_Accent(uint32_t argb) {
+    if (gSelection == kDefaultSelection) return argb;
+    int h, s, v;
+    if (!ToHSV(argb, &h, &s, &v) || s < 8 || h < 225 || h > 345) return argb;     /* a grey, or not purple/pink/magenta */
+    int refH, refS, refV, selH, selS, selV;
+    ToHSV(kDefaultSelection, &refH, &refS, &refV);
+    ToHSV(gSelection, &selH, &selS, &selV);
+    int ns = refS ? s * selS / refS : s; if (ns > 255) ns = 255;
+    return FromHSV(h + (selH - refH), ns, v, argb);
+}
+
 /* 0 black, 1 white, 2 grey. The cut points put zinc's outlines (#6D) and the
  * purple selection in black, its faces (#B3 and lighter) in white, and the bars
  * and bevels between in grey. */

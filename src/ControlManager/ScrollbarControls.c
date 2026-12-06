@@ -120,7 +120,7 @@ static inline void FillSolidRectInPort(GrafPtr port, const Rect* r, UInt32 color
     GrafPtr save;
     GetPort(&save);
     SetPort(port);
-    Appearance_PaintRectRGB(r, color);   /* zinc colour, or its monochrome form */
+    Appearance_PaintRectRGB(r, Appearance_Accent(color));   /* zinc colour, or its monochrome form */
     SetPort(save);
 }
 
@@ -523,6 +523,20 @@ static void CalcScrollbarRegions(ControlHandle c)
     data = (ScrollBarData*)(*(*c)->contrlData);
     bounds = (*c)->contrlRect;
 
+    if (Appearance_GetScrollArrows() == kScrollArrowsTogether) {      /* both arrows at the bottom / right end */
+        data->trackRect = bounds;
+        data->downArrow = bounds; data->upArrow = bounds;
+        if (data->vertical) {
+            data->downArrow.top = bounds.bottom - SCROLLBAR_WIDTH;
+            data->upArrow.bottom = data->downArrow.top; data->upArrow.top = data->upArrow.bottom - SCROLLBAR_WIDTH;
+            data->trackRect.bottom = data->upArrow.top;
+        } else {
+            data->downArrow.left = bounds.right - SCROLLBAR_WIDTH;
+            data->upArrow.right = data->downArrow.left; data->upArrow.left = data->upArrow.right - SCROLLBAR_WIDTH;
+            data->trackRect.right = data->upArrow.left;
+        }
+        return;
+    }
     if (data->vertical) {
         /* Vertical: arrows at top/bottom */
         data->upArrow = bounds;
@@ -926,6 +940,11 @@ Boolean GetScrollBarLiveTracking(ControlHandle c)
 static void ZincBarParts(const Rect* r, Boolean vertical, Rect* a1, Rect* a2, Rect* track)
 {
     *a1 = *r; *a2 = *r; *track = *r;
+    if (Appearance_GetScrollArrows() == kScrollArrowsTogether) {      /* both arrows at the bottom / right end */
+        if (vertical) { a2->top = a2->bottom - SCROLLBAR_WIDTH; a1->bottom = a2->top; a1->top = a1->bottom - SCROLLBAR_WIDTH; track->bottom = a1->top; }
+        else          { a2->left = a2->right - SCROLLBAR_WIDTH; a1->right = a2->left; a1->left = a1->right - SCROLLBAR_WIDTH; track->right = a1->left; }
+        return;
+    }
     if (vertical) {
         a1->bottom = a1->top + SCROLLBAR_WIDTH;
         a2->top = a2->bottom - SCROLLBAR_WIDTH;

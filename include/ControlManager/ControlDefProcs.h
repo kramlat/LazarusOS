@@ -93,6 +93,10 @@ void CTL_DrawChasingArrows(short left, short top, short phase, Boolean enabled);
 void CTL_DrawProgressBusy(const Rect* r, long phase, Boolean enabled);
 
 /* Slider (CDEF 3): track across `r`, thumb (12 x 20) at value's place between minV and maxV. */
+/* Geometry the slider control needs: the thumb for a value, and the value for a thumb position. */
+void CTL_SliderThumbRect(const Rect* r, long value, long minV, long maxV, Rect* thumb);
+long CTL_SliderValueAt(const Rect* r, short thumbLeft, long minV, long maxV);
+short CTL_TabHit(const Rect* bounds, const unsigned char* const titles[], short count, Point pt);
 void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed);
 
 /* Progress bar (CDEF 5): black frame and track, bevelled fill for value/maxV. ~14 px tall looks right. */
