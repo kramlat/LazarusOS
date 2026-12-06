@@ -249,7 +249,7 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 #define FN_WINS  10
 #define FN_ITEMS 96
 typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; unsigned char selected; long pdir; long mod; short depth; unsigned char expanded; long cre; } FnItem;
-typedef struct { void* w; long dir; int n; int sel; long vbar; short scroll; short bmax, bpage, bval; char skipBar; short view; short sortCol; short popup, popW, popH; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
+typedef struct { void* w; long dir; int n; int sel; long vbar, hbar; short scroll, scrollX, hmax, hpage, hval; short bmax, bpage, bval; char skipBar; short view; short sortCol; short popup, popW, popH; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void DrawControls(void* w);
 extern void DisposeControl(long ctl);
@@ -297,7 +297,12 @@ static short lv_base(void) { return (short)(FN_INFOH + LV_RING + LV_HDR + 2); } 
 static short fn_viewh(FnWin* f) {
     Rect pr; GetWindowPortBounds(f->w, &pr);
     if (f->view == 1) { short h = (short)(pr.bottom - pr.top - lv_base() - LV_RING); return (short)(h / LV_ROWH * LV_ROWH); }   /* whole rows */
-    return (short)(pr.bottom - pr.top - 15);
+    return (short)(pr.bottom - pr.top - 15 - (f->hbar ? FN_BARW : 0));
+}
+static short fn_vieww(FnWin* f) { Rect pr; GetWindowPortBounds(f->w, &pr); return (short)(pr.right - pr.left - FN_BARW); }
+static int fn_extentx(FnWin* f) {                                  /* how wide the content is (icon and button views) */
+    int ext = 0; for (int i = 0; i < f->n; i++) { short h, vv; fn_pos(f, i, &h, &vv); if (h + 64 > ext) ext = h + 64; }
+    return ext;
 }
 static int fn_extent(FnWin* f) {                                   /* how tall the content is */
     if (f->view == 1) return f->n * LV_ROWH;
@@ -317,6 +322,16 @@ static void fn_setscroll(FnWin* f, int v) {                       /* clamp to th
         if (v != f->bval) { SetControlValue(f->vbar, (short)v); f->bval = (short)v; }
     }
     if (v != f->scroll) { f->scroll = (short)v; f->skipBar = 1; fn_inval(f); }          /* the bar is already right: the update leaves it alone */
+}
+static void fn_setscrollx(FnWin* f, int v) {
+    int max = fn_extentx(f) - fn_vieww(f); if (max < 0) max = 0;
+    if (v > max) v = max; if (v < 0) v = 0;
+    if (f->hbar) {
+        if (max != f->hmax) { SetControlMaximum(f->hbar, (short)max); f->hmax = (short)max; }
+        if (fn_vieww(f) != f->hpage) { SetControlPageSize(f->hbar, fn_vieww(f)); f->hpage = fn_vieww(f); }
+        if (v != f->hval) { SetControlValue(f->hbar, (short)v); f->hval = (short)v; }
+    }
+    if (v != f->scrollX) { f->scrollX = (short)v; f->skipBar = 1; fn_inval(f); }
 }
 static void fn_getinfo(long id, CInfoPBRec* pb, unsigned char* nm) {
     pb->ioNamePtr = nm; pb->ioVRefNum = LZGetBootVRef(); pb->u.hFileInfo.ioDirID = id; pb->u.hFileInfo.ioFDirIndex = -1;
@@ -466,10 +481,11 @@ static void fn_draw(FnWin* f) {
         Rect foot = { (short)(pr.bottom - 19), (short)(pr.right - FN_BARW), pr.bottom, pr.right };      /* under the bar: the grow box's corner */
         if (!LZWallpaper(&left, f->dir)) EraseRect(&left);                                  /* File > Finder Wallpaper, when this folder has one */
         EraseRect(&foot);
+        if (f->hbar) { Rect hf = { (short)(pr.bottom - FN_BARW), pr.left, pr.bottom, (short)(pr.right - FN_BARW) }; (void)hf; }
     }
     int nsel = 0; long selb = 0;
     for (int i = 0; i < f->n; i++) {
-        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);
+        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll); h = (short)(h - f->scrollX);
         FnItem* it = &f->it[i];
         int alias = it->type == 0x616C6973 || (it->flags & 0x8000);                         /* 'alis' or the alias flag */
         int open = 0; if (it->isDir) for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w && g_fw[k].dir == it->id) open = 1;
@@ -494,7 +510,7 @@ static void fn_inval(FnWin* f) { Rect all = { 0, 0, 1000, 1000 }; SetPort(f->w);
 static FnWin* fn_find(void* tok) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].w == tok) return &g_fw[i]; return 0; }
 static int fn_hit(FnWin* f, Point lp) {
     for (int i = f->n - 1; i >= 0; i--) {
-        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll);
+        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll); h = (short)(h - f->scrollX);
         if (lp.h >= h - 16 && lp.h < h + 48 && lp.v >= v && lp.v < v + 46) return i;
     }
     return -1;
@@ -528,12 +544,18 @@ static void fn_std(FnWin* f) {
 static void fn_layout(FnWin* f) {                                  /* after the window's size changed (grow, zoom, shade): the bar and the grid again */
     Rect pr; GetWindowPortBounds(f->w, &pr);
     if (f->vbar) { DisposeControl(f->vbar); f->vbar = 0; }
-    if (pr.bottom - pr.top > 40) {                                  /* a shaded window is its title bar alone: no content, no bar */
+    if (f->hbar) { DisposeControl(f->hbar); f->hbar = 0; }
+    if (pr.bottom - pr.top > 40) {
+        if (f->view != 1) {                                         /* icons and buttons scroll both ways; the table only down */
+            Rect hb = { (short)(pr.bottom - FN_BARW), pr.left, pr.bottom, (short)(pr.right - FN_BARW) };
+            f->hbar = NewControl(f->w, &hb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); f->hmax = f->hpage = f->hval = -1;
+        }                                  /* a shaded window is its title bar alone: no content, no bar */
         Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right };
         f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0);
         f->bmax = f->bpage = f->bval = -1;
         fn_setscroll(f, f->scroll);
     }
+    if (f->hbar) fn_setscrollx(f, f->scrollX); else f->scrollX = 0;
     fn_std(f);
     fn_inval(f);
 }
@@ -564,14 +586,13 @@ static void fn_open(long dir, ConstStr255Param title) {
     { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(dir, &pb, nm);
       Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
       if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
-    f->dir = dir; f->vbar = 0; f->scroll = 0; f->view = 0; f->sortCol = -1; f->popup = 0; f->popW = f->popH = 0; int popOnOpen = 0;
+    f->dir = dir; f->vbar = 0; f->hbar = 0; f->scrollX = 0; f->scroll = 0; f->view = 0; f->sortCol = -1; f->popup = 0; f->popW = f->popH = 0; int popOnOpen = 0;
     { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(dir, &pb, nm); short fv = pb.u.dirInfo.ioDrUsrWds.frView; if ((fv & 0xF) == 1 || (fv & 0xF) == 2) f->view = (short)(fv & 0xF); popOnOpen = (fv & 0x10) != 0; }   /* the view the folder was left in */
     f->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);                  /* 8: zoomDocProc, with the zoom and shade boxes */
     if (!f->w) return;
     LZWindowFolder(f->w, dir);
     fn_load(f); fn_std(f);
-    { Rect pr; GetWindowPortBounds(f->w, &pr);   /* lay out in the content area: the window's rectangle includes its frame */
-      Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); f->bmax = f->bpage = f->bval = -1; }
+    f->hbar = 0; f->scrollX = 0; fn_layout(f);              /* the bars, in the content area: the window's rectangle includes its frame */
     f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);        /* a new window asks for its first update itself */
     if (popOnOpen) fn_popdown(f);                           /* a folder left as a pop-up window comes back as its tab */
 }
@@ -709,7 +730,7 @@ static int finder_app(void) {
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
     
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2; void* titleWin = 0; UInt32 titleTick = 0;
-    FnWin* sbWin = 0; short sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
+    FnWin* sbWin = 0; int sbH = 0; short sbStartH = 0, sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
     FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
     for (;;) {
         int alive = 0; for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w) alive++;
@@ -717,6 +738,18 @@ static int finder_app(void) {
         EventRecord e;
         if (sbWin) {                                                                       /* the bar is tracked here, between events: the kernel never loops waiting on the button */
             if (!sbWin->w || !Button()) sbWin = 0;
+            else if (sbH) {                                                                /* the horizontal bar: the same, along x */
+                if (sbPart == 129) {
+                    Point cur; SetPort(sbWin->w); GetMouse(&cur);
+                    int view = fn_vieww(sbWin), track = view - 32, max = fn_extentx(sbWin) - view; if (max < 1) max = 1;
+                    int thumb = track * view / (max + view); if (thumb < 10) thumb = 10;
+                    int room = track - thumb; if (room < 1) room = 1;
+                    fn_setscrollx(sbWin, sbStartVal + (cur.h - sbStartH) * max / room);
+                } else if (TickCount() - sbLast >= 6) {
+                    int step = (sbPart == 22 || sbPart == 23) ? fn_vieww(sbWin) - 12 : 12;
+                    fn_setscrollx(sbWin, sbWin->scrollX + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
+                }
+            }
             else if (sbPart == 129) {                                                      /* thumb: follow the pointer along the track */
                 Point cur; SetPort(sbWin->w); GetMouse(&cur);
                 int view = fn_viewh(sbWin), track = view - 32;                              /* the track is the bar less its two arrow boxes */
@@ -807,8 +840,12 @@ static int finder_app(void) {
                 SelectWindow(f->w);
                 Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
                 { long c = 0; short cp = FindControl(lp, f->w, &c);
+                  if (cp && f->hbar && c == f->hbar) {                                         /* the horizontal bar */
+                      sbWin = f; sbH = 1; sbPart = cp; sbStartH = lp.h; sbStartVal = f->scrollX; sbLast = TickCount();
+                      if (cp != 129) { int step = (cp == 22 || cp == 23) ? fn_vieww(f) - 12 : 12; fn_setscrollx(f, f->scrollX + ((cp == 20 || cp == 22) ? -step : step)); sbLast = TickCount() + 24; }
+                      continue; }
                   if (cp && c == f->vbar) {                                                    /* the scroll bar: step now, then keep going while held */
-                      sbWin = f; sbPart = cp; sbStartV = lp.v; sbStartVal = f->scroll; sbLast = TickCount();
+                      sbH = 0; sbWin = f; sbPart = cp; sbStartV = lp.v; sbStartVal = f->scroll; sbLast = TickCount();
                       if (cp != 129) { int step = (cp == 22 || cp == 23) ? fn_viewh(f) - (f->view == 1 ? LV_ROWH : 12) : (f->view == 1 ? LV_ROWH : 12); fn_setscroll(f, f->scroll + ((cp == 20 || cp == 22) ? -step : step)); sbLast = TickCount() + 24; }
                       continue; } }
                 if (f->view == 1) {                                                           /* the list: header sorts, triangle expands, rows select and open */
