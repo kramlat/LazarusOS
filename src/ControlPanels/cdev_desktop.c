@@ -14,6 +14,7 @@
 #include "ControlPanels/DesktopPatterns.h"
 #include "PatternMgr/pattern_manager.h"
 #include "Image/Wallpaper.h"
+#include "StandardFile/StandardFile.h"
 #include "PatternMgr/pattern_resources.h"
 #include "WindowManager/WindowManager.h"
 #include "QuickDraw/QuickDraw.h"
@@ -464,6 +465,7 @@ static void set_desktop_pattern(void) {
     if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
     PM_SaveDesktopPref(&pref);
     PM_ApplyDesktopPref(&pref);
+    { extern void WM_InvalidateDisplay_Public(void); WM_InvalidateDisplay_Public(); }      /* PM invalidates in the current (window-local) port; this repaints the real desktop */
     gPref = pref;
 }
 
@@ -486,6 +488,14 @@ static int drop_down(const Hit* h, const char* const names[], int count, int cur
     return PopUpList_Choose(p.h, (short)(p.v + 20), (short)(h->r.right - h->r.left), names, count, current);
 }
 
+/* the wallpaper changed (a new picture, a new position, or none): repaint the desktop, and the panel's own preview and buttons */
+static void wallpaper_changed(void) {
+    extern void WM_InvalidateDisplay_Public(void);
+    WM_InvalidateDisplay_Public();
+    SetPort((GrafPtr)gWin);
+    draw_all();
+}
+
 static void handle_hit(const Hit* h) {
     int id = h->id;
     if (!h->enabled) return;
@@ -504,17 +514,21 @@ static void handle_hit(const Hit* h) {
         case kHitVariation: { int v = drop_down(h, kVariationNames, kVariationCount, gOpt.variation);      /* the controls' colour */
             if (v >= 0) { gOpt.variation = v; Appearance_SetSelectionColor(kVariations[v]); Appearance_Refresh(); } break; }
         case kHitPosition: { int v = drop_down(h, kPositionNames, kPositionCount, gOpt.position);
-            if (v >= 0) { gOpt.position = v; if (Wallpaper_SetMode(v)) PM_ApplyDesktopPref(&gPref); } break; }
-        case kHitPlacePicture: {                              /* the pictures in the Desktop Pictures folder, as a list to pick from */
-            static char names[32][32]; const char* list[32]; int n = Wallpaper_Count(), cur = -1; char now[32] = "";
-            if (n > 32) n = 32;
-            Wallpaper_Current(now, sizeof now, NULL);
-            for (int i = 0; i < n; i++) { Wallpaper_NameAt(i, names[i], 32); list[i] = names[i]; if (strcmp(names[i], now) == 0) cur = i; }
-            int v = n ? drop_down(h, list, n, cur) : -1;
-            if (v >= 0 && Wallpaper_Set(names[v], gOpt.position)) PM_ApplyDesktopPref(&gPref);
+            if (v >= 0) { gOpt.position = v; if (Wallpaper_SetMode(v)) wallpaper_changed(); else draw_all(); } break; }
+        case kHitPlacePicture: {                              /* a push button: the Open dialog, in the Desktop Pictures folder */
+            if (!track_button(h)) break;
+            int pv; long pd;
+            if (Wallpaper_PicturesFolder(&pv, &pd)) StandardFile_SetStartFolder((short)pv, pd);
+            StandardFileReply reply;
+            StandardGetFile(NULL, -1, NULL, &reply);
+            if (reply.sfGood) {
+                char nm[64]; unsigned n = reply.sfFile.name[0]; if (n > 63) n = 63;
+                memcpy(nm, reply.sfFile.name + 1, n); nm[n] = 0;
+                if (Wallpaper_SetFile(reply.sfFile.vRefNum, reply.sfFile.parID, nm, gOpt.position)) wallpaper_changed();
+            }
             break; }
         case kHitRemovePicture:
-            if (track_button(h)) { Wallpaper_Remove(); PM_ApplyDesktopPref(&gPref); }
+            if (track_button(h)) { Wallpaper_Remove(); wallpaper_changed(); }
             break;
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
         case kHitSoundTrack: gOpt.soundSet++; if (gOpt.soundSet >= gSoundSetCount) gOpt.soundSet = -1; break;

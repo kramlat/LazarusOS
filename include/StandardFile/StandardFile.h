@@ -122,4 +122,8 @@ void CustomGetFile(FileFilterYDProcPtr fileFilter,
                   void *yourDataPtr,
                   ConstStr255Param prompt);
 
+/* Where the next Standard File dialog opens (the classic CurDirStore / SFSaveDisk): used once, by the next Open or Save dialog
+ * only; without it they open at the root of the boot volume. */
+void StandardFile_SetStartFolder(short vRefNum, long dirID);
+
 #endif /* STANDARDFILE_H */

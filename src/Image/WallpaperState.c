@@ -19,7 +19,7 @@ extern uint32_t fb_width, fb_height, desk_width, desk_height;
 extern void serial_puts(const char* s);
 extern const BootExtension* g_boot_extensions; extern uint32_t g_boot_extension_count;
 
-static char gName[32]; static int gMode = -1;                        /* gMode -1: none */
+static char gName[32]; static int gMode = -1; static int gFolderV; static long gFolderD;   /* gFolderD 0: the Desktop Pictures folder */                        /* gMode -1: none */
 #define BG_COLOUR 0x000000u
 
 static VRefNum PicturesDir(DirID* dir) {
@@ -64,14 +64,15 @@ bool Wallpaper_NameAt(int index, char* name, int cap) {
 }
 
 /* read the file and lay it out; the buffer (screen-sized) is returned, 0 if anything fails */
-static uint32_t* Build(const char* fileName, int mode, int* outW, int* outH) {
+static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int* outW, int* outH) {   /* fd 0: System Folder:Appearance:Desktop Pictures */
     int sw = (int)(desk_width ? desk_width : fb_width), sh = (int)(desk_height ? desk_height : fb_height);
     if (sw <= 0 || sh <= 0) return 0;
     uint8_t* data = 0; uint32_t size = 0; bool owned = false;
-    const BootExtension* bp = BootPic(fileName, 0);
+    const BootExtension* bp = fd ? 0 : BootPic(fileName, 0);
     if (bp) { data = (uint8_t*)(uintptr_t)bp->data_addr; size = (uint32_t)bp->data_size; }
     else {
-        DirID d; VRefNum v = PicturesDir(&d); CatEntry e;
+        DirID d = fd; VRefNum v = fv; CatEntry e;
+        if (!d) v = PicturesDir(&d);
         if (!d || !VFS_Lookup(v, d, fileName, &e) || e.kind != kNodeFile) return 0;
         VFSFile* f = VFS_OpenFile(v, e.id, false);
         if (!f) return 0;
@@ -102,15 +103,36 @@ static void Save(void) {
 bool Wallpaper_Set(const char* fileName, int mode) {
     if (!fileName || mode < 0 || mode >= WP_MODES) return false;
     int w = 0, h = 0;
-    uint32_t* buf = Build(fileName, mode, &w, &h);
+    uint32_t* buf = Build(0, 0, fileName, mode, &w, &h);
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
-    strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode;
+    strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode; gFolderD = 0;
     Save();
     return true;
 }
 
-bool Wallpaper_SetMode(int mode) { return gMode >= 0 && Wallpaper_Set(gName, mode); }
+bool Wallpaper_SetFile(int vref, long dir, const char* fileName, int mode) {
+    DirID pd; VRefNum pv = PicturesDir(&pd);
+    if (!fileName || mode < 0 || mode >= WP_MODES) return false;
+    if (dir == 0 || ((long)pd == dir && (int)pv == vref)) return Wallpaper_Set(fileName, mode);   /* in the Desktop Pictures folder: remembered across restarts */
+    int w = 0, h = 0;
+    uint32_t* buf = Build((VRefNum)vref, (DirID)dir, fileName, mode, &w, &h);   /* anywhere else: for this session; the folder's file system is in RAM */
+    if (!buf) return false;
+    PM_SetWallpaper(buf, w, h);
+    strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode; gFolderV = vref; gFolderD = dir;
+    PRAM_SetByte(kPramWallMode, 0);
+    return true;
+}
+
+bool Wallpaper_PicturesFolder(int* vref, long* dir) {
+    DirID d; VRefNum v = PicturesDir(&d);
+    if (!d) return false;
+    if (vref) *vref = (int)v;
+    if (dir) *dir = (long)d;
+    return true;
+}
+
+bool Wallpaper_SetMode(int mode) { return gMode >= 0 && (gFolderD ? Wallpaper_SetFile(gFolderV, gFolderD, gName, mode) : Wallpaper_Set(gName, mode)); }
 
 void Wallpaper_Remove(void) {
     PM_SetWallpaper(0, 0, 0);
@@ -124,7 +146,7 @@ bool Wallpaper_Restore(void) {
     char name[32]; PRAM_Read(kPramWallName, name, 32); name[31] = 0;
     if (!name[0]) return false;
     int w = 0, h = 0;
-    uint32_t* buf = Build(name, m - 1, &w, &h);
+    uint32_t* buf = Build(0, 0, name, m - 1, &w, &h);
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
     strcpy(gName, name); gMode = m - 1;

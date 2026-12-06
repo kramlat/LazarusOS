@@ -120,6 +120,14 @@ static DirID ExtensionsDir(VRefNum* v) {
     return ex.id;
 }
 
+/* System Folder:Appearance:Desktop Pictures */
+static DirID PicturesDir(VRefNum* v) {
+    *v = VFS_GetBootVRef();
+    CatEntry sf, ap, pd;
+    if (!VFS_Lookup(*v, 2, "System Folder", &sf) || !VFS_Lookup(*v, sf.id, "Appearance", &ap) || !VFS_Lookup(*v, ap.id, "Desktop Pictures", &pd)) return 0;
+    return pd.id;
+}
+
 static void WriteFork(VRefNum v, FileID id, Boolean rsrc, uint64_t addr, uint64_t size) {
     if (!size) return;
     VFSFile* f = VFS_OpenFile(v, id, rsrc);
@@ -137,7 +145,18 @@ void CFM_SeedBootExtensions(void) {
     if (!dir) return;
     for (uint32_t i = 0; i < g_boot_extension_count; i++) {
         const BootExtension* x = &g_boot_extensions[i];
-        if (x->folder != BOOT_FOLDER_EXTENSIONS) continue;          /* wallpapers stay in the loader's memory (WallpaperState.c); the heap is too small to copy them */
+        if (x->folder == BOOT_FOLDER_PICTURES) {
+            /* A picture is also given a file, so the Standard File dialog and the Finder can see it; the wallpaper itself is read from the
+             * loader's copy (WallpaperState.c). The heap is small, so only pictures up to 1 MB are copied. */
+            VRefNum pv; DirID pd = PicturesDir(&pv); CatEntry pe; FileID pid = 0;
+            if (pd && x->data_size <= (1u << 20)) {
+                if (VFS_Lookup(pv, pd, x->name, &pe)) pid = pe.id;
+                else if (!VFS_CreateFile(pv, pd, x->name, x->type, x->creator, &pid)) pid = 0;
+                if (pid) WriteFork(pv, pid, false, x->data_addr, x->data_size);
+            }
+            continue;
+        }
+        if (x->folder != BOOT_FOLDER_EXTENSIONS) continue;
         CatEntry e; FileID id = 0;
         if (VFS_Lookup(v, dir, x->name, &e)) id = e.id;
         else if (!VFS_CreateFile(v, dir, x->name, x->type, x->creator, &id)) continue;

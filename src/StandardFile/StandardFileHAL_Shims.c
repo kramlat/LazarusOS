@@ -846,7 +846,16 @@ Boolean StandardFile_HAL_ConfirmReplace(ConstStr255Param fileName) {
 /*
  * StandardFile_HAL_GetDefaultLocation - Get default save/open location
  */
+static short gStartV; static long gStartDir; static Boolean gStartSet;
+void StandardFile_SetStartFolder(short vRefNum, long dirID) { gStartV = vRefNum; gStartDir = dirID; gStartSet = true; }
+
 OSErr StandardFile_HAL_GetDefaultLocation(short *vRefNum, long *dirID) {
+    if (gStartSet) {                                   /* a caller asked for a folder: once */
+        gStartSet = false;
+        if (vRefNum) *vRefNum = gStartV;
+        if (dirID) *dirID = gStartDir;
+        return noErr;
+    }
     SF_HAL_LOG_DEBUG("StandardFile HAL: GetDefaultLocation\n");
     /* Declared in FS/vfs.h as returning VRefNum, which is 32 bits wide. A
      * local extern here said short, cutting the top half off. The caller's

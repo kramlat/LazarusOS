@@ -30,5 +30,7 @@ bool Wallpaper_Restore(void);                         /* from parameter RAM, at 
 bool Wallpaper_Current(char* name, int cap, int* mode);   /* the file and mode in use; false if none */
 int  Wallpaper_Count(void);                           /* files in Desktop Pictures */
 bool Wallpaper_NameAt(int index, char* name, int cap);
+bool Wallpaper_SetFile(int vref, long dir, const char* fileName, int mode);   /* a file from anywhere (a Standard File choice); only the Desktop Pictures folder's files are remembered */
+bool Wallpaper_PicturesFolder(int* vref, long* dir);  /* where Place Picture opens */
 bool Wallpaper_SetMode(int mode);                     /* re-lays the current picture */
 #endif
