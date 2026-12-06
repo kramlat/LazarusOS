@@ -340,6 +340,10 @@ static void fn_draw(FnWin* f) {
     f->skipBar = 0;
     DrawGrowIcon(f->w);
 }
+static FnWin* fn_find(void* tok);
+static void fn_open(long dir, ConstStr255Param title);
+static void fn_inval(FnWin* f);
+static void fn_command(unsigned cmd);                              /* a Finder menu command, sent by the kernel's menu bar */
 static void fn_inval(FnWin* f) { Rect all = { 0, 0, 1000, 1000 }; SetPort(f->w); InvalRect(&all); }
 static FnWin* fn_find(void* tok) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].w == tok) return &g_fw[i]; return 0; }
 static int fn_hit(FnWin* f, Point lp) {
@@ -399,6 +403,41 @@ static void fn_open(long dir, ConstStr255Param title) {
       Rect sb = { (short)(pr.top + FN_INFOH), (short)(pr.right - FN_BARW), (short)(pr.bottom - 19), pr.right }; f->vbar = NewControl(f->w, &sb, (ConstStr255Param)"\000", 1, 0, 0, 1, 16, 0); f->bmax = f->bpage = f->bval = -1; }
     f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);        /* a new window asks for its first update itself */
 }
+
+/* ---- Finder menu commands (the kernel's menu bar sends them; see UserToolbox_ForwardFinderCommand) ---------------------------------- */
+#define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
+static void fn_command(unsigned cmd) {
+    FnWin* f = fn_find(FrontWindow());
+    if (!f) return;
+    if (cmd == FCMD('c','l','o','s')) { DisposeWindow(f->w); f->w = 0; return; }
+    if (cmd == FCMD('o','p','e','n')) {
+        if (f->sel < 0 || f->sel >= f->n) return;
+        FnItem* it = &f->it[f->sel];
+        if (it->isDir) fn_open(it->id, (ConstStr255Param)it->name);
+        else LZOpenFile(f->dir, (ConstStr255Param)it->name, it->id, it->type);
+        return;
+    }
+    if (cmd == FCMD('c','l','u','p')) {                            /* Clean Up: every icon back on the grid, and the catalog forgets where it was */
+        for (int i = 0; i < f->n; i++) { f->it[i].h = f->it[i].v = 0; fn_saveloc(&f->it[i]); }
+        fn_std(f); fn_inval(f);
+        return;
+    }
+    if (cmd == FCMD('n','e','w','f')) {                            /* New Folder: "untitled folder", then "untitled folder 2" ... */
+        unsigned char nm[40]; long nd = 0;
+        for (int n = 1; n < 100; n++) {
+            static const char base[] = "untitled folder"; unsigned k = 0;
+            for (; base[k]; k++) nm[1 + k] = (unsigned char)base[k];
+            if (n > 1) { nm[1 + k++] = ' '; if (n >= 10) nm[1 + k++] = (unsigned char)('0' + n / 10); nm[1 + k++] = (unsigned char)('0' + n % 10); }
+            nm[0] = (unsigned char)k;
+            if (DirCreate(LZGetBootVRef(), f->dir, nm, &nd) == 0) break;
+        }
+        if (!nd) return;
+        fn_load(f);
+        for (int i = 0; i < f->n; i++) if (f->it[i].isDir && f->it[i].id == nd) f->sel = i;
+        fn_std(f); fn_inval(f);
+        return;
+    }
+}
 static int finder_app(void) {
     Rect drag = { 30, 0, 700, 1000 };
     
@@ -427,6 +466,7 @@ static int finder_app(void) {
             }
         }
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        if (e.what == 15 && (e.message >> 24) < 0x80) { fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());
             if (f) fn_setscroll(f, f->scroll - (short)(e.message & 0xFFFF) * 24);

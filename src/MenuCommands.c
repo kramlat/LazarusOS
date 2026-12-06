@@ -214,6 +214,14 @@ void DoMenuCommand(short menuID, short item)
     serial_printf("*** DoMenuCommand: CALLED with menu=%d, item=%d\n", menuID, item);
     MENU_LOG_DEBUG("DoMenuCommand: menu=%d, item=%d\n", menuID, item);
 
+    {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
+        extern Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
+        if (menuID >= 129 && menuID <= 136) {
+            unsigned c = FinderMenu_Command(menuID, item);
+            if (c && UserToolbox_ForwardFinderCommand(c)) return;
+        }
+    }
+
     switch (menuID) {
         case kAppleMenuID:
             serial_printf("*** DoMenuCommand: Calling HandleAppleMenu(%d)\n", item);

@@ -163,6 +163,24 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
     return true;
 }
 
+/* A Finder menu command for the front window, when that window is a ring-3 process's: the kernel builds the menus (from 'fmn2') and
+ * the process carries the command out. The command goes into its queue as an app4 event whose message is the command ID (a
+ * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
+ * not a process's, or the command is one the process does not take. */
+Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
+    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */ };
+    int taken = 0;
+    for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
+    if (!taken) return false;
+    long token = 0;
+    UserToolbox* tb = OwnerOf(FrontWindow(), &token);
+    if (!tb) return false;
+    EventRecord ev; memset(&ev, 0, sizeof ev);
+    ev.what = 15; ev.message = cmd;
+    Post(tb, &ev);
+    return true;
+}
+
 /* ---- the menu bar: the front application's -------------------------------------------------------------------------------- */
 extern Handle MenuMgr_NewAppBar(Handle sysBar);
 extern Handle MenuMgr_GetCurrentBar(void);
