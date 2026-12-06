@@ -652,7 +652,15 @@ static SInt16 RunAlertDialog(SInt16 alertID, ModalFilterProcPtr filterProc, SInt
         Handle itemHandle;
         Rect itemRect;
         GetDialogItem(alertDialog, defItem, &itemType, &itemHandle, &itemRect);
+        /* Only a real control may take the focus ring. The built-in alerts' buttons are plain dialog items whose handle is
+         * their title text; treating that as a ControlHandle drew the ring through a garbage port and crashed on the next click. */
+        Boolean isControl = false;
         if (itemHandle) {
+            int guard = 0;
+            for (ControlHandle q = _GetFirstControl((WindowPtr)alertDialog); q && guard++ < 64; q = (*q)->nextControl)
+                if ((Handle)q == itemHandle) { isControl = true; break; }
+        }
+        if (isControl) {
             DM_SetKeyboardFocus((WindowPtr)alertDialog, (ControlHandle)itemHandle);
         } else {
             /* Fallback to first focusable control */

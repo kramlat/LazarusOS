@@ -98,6 +98,10 @@ static void perform_restart(void);
 static void show_safe_to_switch_off(void) {
     extern void hal_framebuffer_present(void);
     extern QDGlobals qd;
+    /* Draw on the screen itself: the current port is whichever window the menu command came from, and filling that port
+     * only blackened one window. */
+    { extern void GetWMgrPort(GrafPtr* port); GrafPtr wp = NULL; GetWMgrPort(&wp); if (wp) SetPort(wp); }
+    ClipRect(&qd.screenBits.bounds);
     FillRect(&qd.screenBits.bounds, &qd.black);
 
     short cx = qd.screenBits.bounds.right / 2, cy = qd.screenBits.bounds.bottom / 2;
@@ -138,6 +142,8 @@ static void show_safe_to_switch_off(void) {
                 Boolean inside = true, hit = false;
                 InvertRoundRect(&btn, 10, 10); hal_framebuffer_present();
                 for (;;) {
+                    { extern void SystemTask(void); extern void EventPumpYield(void); extern void UpdateCursorDisplay(void);
+                      SystemTask(); EventPumpYield(); UpdateCursorDisplay(); }   /* the button state only changes when the events are pumped */
                     Point m; GetMouse(&m);
                     Boolean now = PtInRect(m, &btn);
                     if (now != inside) { inside = now; InvertRoundRect(&btn, 10, 10); hal_framebuffer_present(); }

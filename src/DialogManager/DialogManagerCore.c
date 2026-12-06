@@ -29,7 +29,15 @@
 
 
 /* Global Dialog Manager state */
-static DialogManagerState gDialogManagerState = {0};
+/* The edit-text code (DialogEditText.c) reaches this state through the extended view, which carries 256 TextEdit handles
+ * and an owner after the common fields. The storage has to be the extended size: it used to be the short struct, so those
+ * slots were whatever global happened to follow it, and adding an unrelated static elsewhere turned them into garbage
+ * handles that DisposeDialog then passed to TEDispose. */
+static DialogManagerState_Extended gDialogManagerStateStorage = {0};
+#define gDialogManagerState (*(DialogManagerState*)&gDialogManagerStateStorage)
+_Static_assert(sizeof(DialogManagerState_Extended) >= sizeof(DialogManagerState), "extended view must cover the state");
+_Static_assert(__builtin_offsetof(DialogManagerState_Extended, caretVisible) == __builtin_offsetof(DialogManagerState, caretVisible), "state views must share a prefix");
+_Static_assert(__builtin_offsetof(DialogManagerState_Extended, modalStack) == __builtin_offsetof(DialogManagerState, modalStack), "state views must share a prefix");
 static Boolean gDialogManagerInitialized = false;
 
 /* External dependencies that need to be linked */
