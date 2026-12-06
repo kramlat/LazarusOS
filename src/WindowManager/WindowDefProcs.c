@@ -47,11 +47,11 @@ const WDEFProc* WDEF_ForWindow(WindowPtr window) {
 
 static uint32_t ZF_Grey(uint8_t g) { return 0xFF000000u | ((uint32_t)g << 16) | ((uint32_t)g << 8) | g; }
 
-/* A window that is out of focus takes the look of the thumb (the slider's and scroll bar's purple box): its frame art's greys
- * are mapped onto the range from the thumb's dark outline (the art's outline grey, 0x6D) to the thumb's purple fill (the
- * art's body grey, 0xD9), so the border and title bar are outline and purple and the bevels in between stay in between. */
-#define kInactiveOutline 0x575757u
-#define kInactiveFill    0xCD7DF7u
+/* A window that is out of focus is black and white: its frame art's greys are mapped onto the range from black (the art's
+ * outline grey, 0x6D) to white (the art's body grey, 0xD9), so the border is black, the title bar white and the bevels
+ * in between stay in between. */
+#define kInactiveOutline 0x000000u
+#define kInactiveFill    0xFFFFFFu
 static uint32_t ZF_Col(Boolean active, uint8_t g) {
     if (active) return ZF_Grey(g);
     int t = (int)g - 0x6D; if (t < 0) t = 0; if (t > 0xD9 - 0x6D) t = 0xD9 - 0x6D;
