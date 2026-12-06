@@ -844,6 +844,8 @@ static void init_system71(void) {
             MenuDef_LoadFromSystem();
             extern int WindowDef_LoadFromSystem(void);      /* ... and so are the window definitions (WDEF 0, WDEF 1) */
             WindowDef_LoadFromSystem();
+            extern int ControlDef_LoadFromSystem(void);     /* ... and the control definitions (CDEF 0, 1, 8) */
+            ControlDef_LoadFromSystem();
 
             if (wdefsLoaded == 0 && ldefsLoaded == 0 && mdefsLoaded == 0) {
                 serial_puts("  No definition resources found\n");

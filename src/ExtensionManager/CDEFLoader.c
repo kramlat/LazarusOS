@@ -117,6 +117,15 @@ OSErr CDEFLoader_LoadCDEF(SInt16 resourceID, SInt16 *outProcID)
         return extBadResource;
     }
 
+    /* LazarusOS's own control definitions (ControlDefProcs.c) are data records, signed 'LZDF': they are read by
+     * ControlDef_LoadFromSystem and must never be registered as code. */
+    {
+        const unsigned char* sig = (const unsigned char*)*resourceHandle;
+        if (GetResourceSizeOnDisk(resourceHandle) >= 4 && sig[0] == 'L' && sig[1] == 'Z' && sig[2] == 'D' && sig[3] == 'F') {
+            return extNoErr;
+        }
+    }
+
     /* Get resource info */
     ResID resID = 0;
     ResType resType = 0;

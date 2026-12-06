@@ -23,6 +23,7 @@
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
+#include "ControlManager/ControlDefProcs.h"
 
 /* External QuickDraw functions */
 extern void GetPort(GrafPtr* port);
@@ -97,14 +98,15 @@ static short CalcThumbValue(ControlHandle c, Point pt);
 /* Zinc scroll bar (from the supplied art: a dark frame, white arrow boxes with line
  * arrows, a white track). The thumb is a purple box; the colour is a fixed choice
  * for now and the Appearance Manager will make it configurable. */
-#define ZSB_FRAME        0xFF6D6D6Du
-#define ZSB_FACE         0xFFFFFFFFu
-#define ZSB_FACE_PRESSED 0xFFB5B5B5u
-#define ZSB_ARROW        0xFF000000u
-#define ZSB_ARROW_OFF    0xFFA7A7A7u   /* arrows of a bar with nothing to scroll */
-#define ZSB_THUMB        0xFF7E43FFu
-#define ZSB_THUMB_DOWN   0xFF5B2DCCu
-#define ZSB_MARGIN       2             /* dark frame around each part, in pixels */
+/* the colours and margin belong to CDEF 1 (ControlDefProcs.c), which the System file's record overrides */
+#define ZSB_FRAME        (CDEF_ScrollBar()->border)
+#define ZSB_FACE         (CDEF_ScrollBar()->face)
+#define ZSB_FACE_PRESSED (CDEF_ScrollBar()->facePressed)
+#define ZSB_ARROW        (CDEF_ScrollBar()->arrow)
+#define ZSB_ARROW_OFF    (CDEF_ScrollBar()->arrowOff)   /* arrows of a bar with nothing to scroll */
+#define ZSB_THUMB        (CDEF_ScrollBar()->thumb)
+#define ZSB_THUMB_DOWN   (CDEF_ScrollBar()->thumbPressed)
+#define ZSB_MARGIN       (CDEF_ScrollBar()->margin)     /* dark frame around each part, in pixels */
 
 static inline UInt32 ScrollGray(UInt8 level) {
     return QDPlatform_RGBToPixel(level, level, level);

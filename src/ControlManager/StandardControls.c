@@ -40,6 +40,7 @@
 #include "FontManager/FontManager.h"
 #include "System71StdLib.h"
 #include "SystemTypes.h"
+#include "ControlManager/ControlDefProcs.h"
 
 /* External QuickDraw functions */
 extern void GetPort(GrafPtr* port);
@@ -481,7 +482,11 @@ void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
     /* LazarusOS push button: a flat, slightly dark Platinum - a rounded face (light grey) in a 2 px dark-grey border with a bold title;
      * the default button has a second, heavier ring around it with a grey gap between. */
     extern void RGBForeColor(const RGBColor*);
-    const RGBColor dark = {0x4444, 0x4444, 0x4444}, face = {0xCCCC, 0xCCCC, 0xCCCC}, gap = {0xA0A0, 0xA0A0, 0xA0A0}, press = {0x8E8E, 0x8E8E, 0x8E8E}, dim = {0x8888, 0x8888, 0x8888};
+    /* the colours belong to CDEF 0 (ControlDefProcs.c), which the System file's record overrides */
+#define RGB16(argb) { (unsigned short)((((argb) >> 16) & 0xFF) * 0x101), (unsigned short)((((argb) >> 8) & 0xFF) * 0x101), (unsigned short)(((argb) & 0xFF) * 0x101) }
+    const CDEFPushButton* look = CDEF_PushButton();
+    const RGBColor dark = RGB16(look->edge), face = RGB16(look->face), gap = RGB16(look->gap), press = RGB16(look->pressed), dim = RGB16(look->dim);
+#undef RGB16
     Rect btnRect = *bounds;
     const RGBColor* edge = isEnabled ? &dark : &dim;
 
