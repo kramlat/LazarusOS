@@ -246,8 +246,8 @@ extern void PlotFileIcon(short vref, long dirID, ConstStr255Param name, short ce
 extern void LocalToGlobal(Point* p);
 extern void GetWindowPortBounds(void* w, Rect* r);
 
-#define FN_WINS  4
-#define FN_ITEMS 32
+#define FN_WINS  10
+#define FN_ITEMS 64
 typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; } FnItem;
 typedef struct { void* w; long dir; int n; int sel; long vbar; short scroll; short bmax, bpage, bval; char skipBar; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);

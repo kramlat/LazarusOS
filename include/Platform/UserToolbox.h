@@ -12,12 +12,12 @@
 
 #include "SystemTypes.h"
 
-#define UT_MAX_WINDOWS 8
+#define UT_MAX_WINDOWS 16
 #define UT_QUEUE       32
 #define UT_MAX_FILES   8
 #define UT_MAX_MENUS   12
 #define UT_MENU_BASE   0x2000          /* a menu token is UT_MENU_BASE + its slot */
-#define UT_MAX_CONTROLS 16
+#define UT_MAX_CONTROLS 24
 #define UT_CTL_BASE    0x3000          /* a control token is UT_CTL_BASE + its slot */
 #define UT_TOKEN_BASE  0x1000          /* a window token is UT_TOKEN_BASE + its slot (never a plausible kernel pointer) */
 

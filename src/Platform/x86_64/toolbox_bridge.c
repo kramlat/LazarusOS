@@ -158,6 +158,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
         }
     }
     if (!tb) return false;
+    if ((e->what == 3 || e->what == 5) && tb->isFinder && (e->modifiers & 0x0100 /* cmdKey */)) return false;   /* the Finder has no menus of its own: the kernel's bar takes the shortcut and sends the command back */
     if (e->what == 6) { PostUpdate(tb, token); return true; }       /* the kernel reports a dirty window on every call until the app has drawn: one waiting update is enough */
     Post(tb, &copy);
     return true;
