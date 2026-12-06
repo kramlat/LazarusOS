@@ -5,7 +5,7 @@
  * the fields they share. A 32-bit bitmap with an all-zero fourth byte is treated as opaque, as most programs write it that way.
  */
 #include "Image/ImageDecode.h"
-#include <stdlib.h>
+#include "Image/ImageMem.h"
 #include <string.h>
 
 static uint32_t le32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }

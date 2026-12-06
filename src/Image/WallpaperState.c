@@ -1,0 +1,139 @@
+/*
+ * WallpaperState.c - the wallpaper in the running system
+ *
+ * The pictures are the files of System Folder:Appearance:Desktop Pictures (the loader hands them over at boot like the shared
+ * libraries). Choosing one reads the file, decodes it (Image_Decode finds out what it is from its first bytes, whatever its
+ * name), lays it out for the whole desktop (Wallpaper_Compose) and gives the result to the Pattern Manager, which the desktop
+ * and the startup screen paint from. The choice - file name and position - is kept in parameter RAM, so the next boot's
+ * startup screen already shows it.
+ */
+#include "Image/Wallpaper.h"
+#include "Image/ImageMem.h"
+#include "FS/vfs.h"
+#include "Platform/PRAM.h"
+#include "PatternMgr/pattern_manager.h"
+#include "ToolboxROM_BootExt.h"
+#include <string.h>
+
+extern uint32_t fb_width, fb_height, desk_width, desk_height;
+extern void serial_puts(const char* s);
+extern const BootExtension* g_boot_extensions; extern uint32_t g_boot_extension_count;
+
+static char gName[32]; static int gMode = -1;                        /* gMode -1: none */
+#define BG_COLOUR 0x000000u
+
+static VRefNum PicturesDir(DirID* dir) {
+    VRefNum v = VFS_GetBootVRef();
+    CatEntry sf, ap, pd;
+    *dir = 0;
+    if (VFS_Lookup(v, 2, "System Folder", &sf) && VFS_Lookup(v, sf.id, "Appearance", &ap) && VFS_Lookup(v, ap.id, "Desktop Pictures", &pd)) *dir = pd.id;
+    return v;
+}
+
+/* The candidates: the loader's pictures (kept in its memory, never copied into the small heap), then any other file of the folder. */
+static const BootExtension* BootPic(const char* name, int index) {
+    int k = 0;
+    for (uint32_t i = 0; i < g_boot_extension_count; i++) {
+        const BootExtension* x = &g_boot_extensions[i];
+        if (x->folder != BOOT_FOLDER_PICTURES) continue;
+        if (name ? strcmp(x->name, name) == 0 : k == index) return x;
+        k++;
+    }
+    return 0;
+}
+
+static int ListAll(int index, char* name, int cap) {      /* index < 0: just count; else copy name `index` out. returns the count */
+    static CatEntry ents[32]; int n = 0, k = 0; DirID d;
+    for (const BootExtension* x; (x = BootPic(0, k)) != 0; ) { if (k == index && name) { strncpy(name, x->name, (size_t)cap - 1); name[cap - 1] = 0; } k++; }
+    VRefNum v = PicturesDir(&d);
+    if (d && VFS_Enumerate(v, d, ents, 32, &n)) {
+        for (int i = 0; i < n; i++) {
+            if (ents[i].kind != kNodeFile || BootPic(ents[i].name, 0)) continue;
+            if (k == index && name) { strncpy(name, ents[i].name, (size_t)cap - 1); name[cap - 1] = 0; }
+            k++;
+        }
+    }
+    return k;
+}
+
+int Wallpaper_Count(void) { return ListAll(-1, 0, 0); }
+bool Wallpaper_NameAt(int index, char* name, int cap) {
+    if (!name || cap < 1 || index < 0 || index >= ListAll(-1, 0, 0)) return false;
+    ListAll(index, name, cap);
+    return true;
+}
+
+/* read the file and lay it out; the buffer (screen-sized) is returned, 0 if anything fails */
+static uint32_t* Build(const char* fileName, int mode, int* outW, int* outH) {
+    int sw = (int)(desk_width ? desk_width : fb_width), sh = (int)(desk_height ? desk_height : fb_height);
+    if (sw <= 0 || sh <= 0) return 0;
+    uint8_t* data = 0; uint32_t size = 0; bool owned = false;
+    const BootExtension* bp = BootPic(fileName, 0);
+    if (bp) { data = (uint8_t*)(uintptr_t)bp->data_addr; size = (uint32_t)bp->data_size; }
+    else {
+        DirID d; VRefNum v = PicturesDir(&d); CatEntry e;
+        if (!d || !VFS_Lookup(v, d, fileName, &e) || e.kind != kNodeFile) return 0;
+        VFSFile* f = VFS_OpenFile(v, e.id, false);
+        if (!f) return 0;
+        uint32_t got = 0; size = VFS_GetFileSize(f);
+        data = size ? (uint8_t*)Img_Malloc(size) : 0; owned = true;
+        if (!data || !VFS_ReadFile(f, data, size, &got) || got != size) { VFS_CloseFile(f); Img_Free(data); return 0; }
+        VFS_CloseFile(f);
+    }
+    ImageRGBA img;
+    bool ok = Image_Decode(data, size, &img);
+    if (owned) Img_Free(data);
+    if (!ok) { serial_puts("Wallpaper: cannot decode the picture\n"); return 0; }
+    uint32_t* buf = (uint32_t*)Img_Malloc((size_t)sw * (size_t)sh * 4);
+    if (buf && !Wallpaper_Compose(&img, mode, sw, sh, BG_COLOUR, buf)) { Img_Free(buf); buf = 0; }
+    Image_Free(&img);
+    if (!buf) { serial_puts("Wallpaper: no memory to lay the picture out\n"); return 0; }
+    *outW = sw; *outH = sh;
+    return buf;
+}
+
+static void Save(void) {
+    char name[32]; memset(name, 0, sizeof name);
+    if (gMode >= 0) strncpy(name, gName, 31);
+    PRAM_Write(kPramWallName, name, 32);
+    PRAM_SetByte(kPramWallMode, gMode >= 0 ? (uint8_t)(gMode + 1) : 0);
+}
+
+bool Wallpaper_Set(const char* fileName, int mode) {
+    if (!fileName || mode < 0 || mode >= WP_MODES) return false;
+    int w = 0, h = 0;
+    uint32_t* buf = Build(fileName, mode, &w, &h);
+    if (!buf) return false;
+    PM_SetWallpaper(buf, w, h);
+    strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode;
+    Save();
+    return true;
+}
+
+bool Wallpaper_SetMode(int mode) { return gMode >= 0 && Wallpaper_Set(gName, mode); }
+
+void Wallpaper_Remove(void) {
+    PM_SetWallpaper(0, 0, 0);
+    gMode = -1; gName[0] = 0;
+    Save();
+}
+
+bool Wallpaper_Restore(void) {
+    uint8_t m = PRAM_GetByte(kPramWallMode);
+    if (m == 0 || m > WP_MODES) return false;
+    char name[32]; PRAM_Read(kPramWallName, name, 32); name[31] = 0;
+    if (!name[0]) return false;
+    int w = 0, h = 0;
+    uint32_t* buf = Build(name, m - 1, &w, &h);
+    if (!buf) return false;
+    PM_SetWallpaper(buf, w, h);
+    strcpy(gName, name); gMode = m - 1;
+    return true;
+}
+
+bool Wallpaper_Current(char* name, int cap, int* mode) {
+    if (gMode < 0) return false;
+    if (name && cap > 0) { strncpy(name, gName, (size_t)cap - 1); name[cap - 1] = 0; }
+    if (mode) *mode = gMode;
+    return true;
+}

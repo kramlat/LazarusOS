@@ -5,7 +5,7 @@
  * (opaque), and a pixel of the transparent colour index gets alpha 0. Animation frames after the first are ignored.
  */
 #include "Image/ImageDecode.h"
-#include <stdlib.h>
+#include "Image/ImageMem.h"
 #include <string.h>
 
 static uint32_t le16(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8); }
@@ -92,11 +92,11 @@ bool Gif_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
             if (np == 0 || iw <= 0 || ih <= 0 || pos >= n) return false;
             if (sw <= 0 || sh <= 0) { sw = ix + iw; sh = iy + ih; }
             if ((uint64_t)iw * ih > IMAGE_MAX_PIXELS) return false;
-            uint8_t* idx = (uint8_t*)calloc((size_t)iw * ih, 1);
+            uint8_t* idx = (uint8_t*)Img_Calloc((size_t)iw * ih, 1);
             if (!idx) return false;
             int minCode = d[pos++];
-            if (!Lzw(d, n, &pos, idx, (size_t)iw * ih, minCode)) { free(idx); return false; }
-            if (!Image_Alloc(out, sw, sh)) { free(idx); return false; }
+            if (!Lzw(d, n, &pos, idx, (size_t)iw * ih, minCode)) { Img_Free(idx); return false; }
+            if (!Image_Alloc(out, sw, sh)) { Img_Free(idx); return false; }
             uint32_t bg = (ng && bgIndex < ng && transparent != bgIndex) ? gpal[bgIndex] : 0x00000000u;
             for (size_t k = 0; k < (size_t)sw * sh; k++) out->px[k] = bg;
             for (int y = 0; y < ih; y++) {
@@ -109,7 +109,7 @@ bool Gif_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
                     out->px[(size_t)py * sw + px2] = ci < np ? pal[ci] : 0xFF000000u;
                 }
             }
-            free(idx);
+            Img_Free(idx);
             return true;
         } else if (b == 0x3B) break;
         else return false;

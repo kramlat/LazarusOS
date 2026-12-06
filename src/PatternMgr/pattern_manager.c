@@ -241,3 +241,19 @@ bool PM_GetColorPattern(uint32_t** patternData) {
     }
     return false;
 }
+/* ---- the wallpaper ---------------------------------------------------------------------------------------------- */
+#include "Image/ImageMem.h"
+static uint32_t* gWallpaper; static int gWallW, gWallH;
+
+void PM_SetWallpaper(uint32_t* pixels, int w, int h) {
+    if (gWallpaper && gWallpaper != pixels) Img_Free(gWallpaper);
+    gWallpaper = pixels; gWallW = pixels ? w : 0; gWallH = pixels ? h : 0;
+}
+
+bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h) {
+    if (!gWallpaper) return false;
+    if (pixels) *pixels = gWallpaper;
+    if (w) *w = gWallW;
+    if (h) *h = gWallH;
+    return true;
+}

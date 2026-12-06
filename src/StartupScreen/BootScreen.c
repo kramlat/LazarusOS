@@ -18,7 +18,7 @@ extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 extern void hal_framebuffer_present(void);
 extern const LoaderServices* g_loader_services;
 
-static int g_active;
+static int g_active, g_percent, g_extOff;
 extern void BootKeys_Poll(void);
 
 static void card_fb(BootCardFB* f) {
@@ -46,6 +46,7 @@ void BootScreen_Show(void) {
 void BootScreen_Progress(int percent) {
     if (!g_active) return;
     BootKeys_Poll();                                   /* keep track of the held keys while stage 2 runs */
+    g_percent = percent;
     BootCardFB f; card_fb(&f);
     bc_progress(&f, percent);
     hal_framebuffer_present();
@@ -53,6 +54,7 @@ void BootScreen_Progress(int percent) {
 
 /* "Extensions Off" between the caption and the progress bar. */
 void BootScreen_ExtensionsOff(void) {
+    g_extOff = 1;
     if (!g_active) return;
     BootCardFB f; card_fb(&f);
     int x0, y0; bc_origin(&f, &x0, &y0);
@@ -87,5 +89,26 @@ void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX) {
         }
     }
     if (moveX) g_iconH += 40;
+    hal_framebuffer_present();
+}
+
+/* The chosen wallpaper behind the card: stage 1 (the loader) can only show the checkerboard, but once the file system and
+ * parameter RAM are up the kernel loads the saved picture and redraws the whole screen over it - the same wallpaper the
+ * desktop is about to show, so the startup screen flows into it. */
+void BootScreen_ShowWallpaper(void) {
+    extern _Bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h);
+    const uint32_t* wp = 0; int w = 0, h = 0;
+    if (!g_active || !PM_GetWallpaper(&wp, &w, &h)) return;
+    BootCardFB f; card_fb(&f);
+    for (uint32_t y = 0; y < f.h && (int)y < h; y++) {
+        uint32_t* row = (uint32_t*)(f.fb + (uint64_t)y * f.pitch);
+        for (uint32_t x = 0; x < f.w && (int)x < w; x++) { uint32_t c = wp[(uint64_t)y * (uint32_t)w + x]; row[x] = f.pack((c >> 16) & 255, (c >> 8) & 255, c & 255); }
+    }
+    const uint8_t* pict = 0; uint32_t pictSize = 0;
+    if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices)) { pict = g_loader_services->startup_pict; pictSize = g_loader_services->startup_pict_size; }
+    bc_card(&f, pict, pictSize, "LazarusOS is starting...", 0, 0);
+    bc_progress(&f, g_percent);
+    if (g_extOff) { int x0, y0; bc_origin(&f, &x0, &y0); bc_text(&f, x0 + 14, y0 + 229, "Extensions Off", f.pack(0, 0, 0)); }
+    g_iconH = 8; g_iconV = -1;
     hal_framebuffer_present();
 }

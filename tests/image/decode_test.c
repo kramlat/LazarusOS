@@ -2,7 +2,14 @@
 #include "Image/ImageDecode.h"
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef USE_ARENA
+#include "Image/ImageMem.h"
+static char gArena[96u << 20];
+#endif
 int main(int argc, char** argv) {
+#ifdef USE_ARENA
+    Img_ArenaInit(gArena, sizeof gArena);
+#endif
     if (argc < 3) return 2;
     FILE* f = fopen(argv[1], "rb"); if (!f) return 2;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);

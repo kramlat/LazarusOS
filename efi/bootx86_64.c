@@ -501,7 +501,7 @@ static bool ext_cb(void *u, const HPEntry *e) {
     if (e->isFolder || (e->type != 0x73686C62u /* 'shlb' */ && e->type != 0x494E4954u /* 'INIT' */) || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
     BootExtension *x = &g_ext[g_ext_count];
     memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
-    x->type = e->type; x->creator = e->creator;
+    x->type = e->type; x->creator = e->creator; x->folder = BOOT_FOLDER_EXTENSIONS;
     for (int fork = 0; fork < 2; fork++) {
         uint64_t sz = fork ? e->rsrcFork.logicalSize : e->dataFork.logicalSize;
         if (!sz || sz > (16u << 20)) continue;
@@ -510,6 +510,23 @@ static bool ext_cb(void *u, const HPEntry *e) {
         if (HP_ReadFork(&g_vol, e, fork == 1, 0, (void *)a, sz) != (int64_t)sz) return true;
         if (fork) { x->rsrc_addr = a; x->rsrc_size = sz; } else { x->data_addr = a; x->data_size = sz; }
     }
+    g_ext_count++;
+    return true;
+}
+
+/* The pictures of System Folder:Appearance:Desktop Pictures: any file up to 16 MB, handed over like the libraries (data fork only). */
+static bool pic_cb(void *u, const HPEntry *e) {
+    (void)u;
+    if (e->isFolder || e->name[0] == '.' || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
+    uint64_t sz = e->dataFork.logicalSize;
+    if (!sz || sz > (16u << 20)) return true;
+    BootExtension *x = &g_ext[g_ext_count];
+    memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
+    x->type = e->type; x->creator = e->creator; x->folder = BOOT_FOLDER_PICTURES;
+    uint64_t a = 0xFFFFFFFFULL;
+    if (ST->BootServices->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)) return true;
+    if (HP_ReadFork(&g_vol, e, false, 0, (void *)a, sz) != (int64_t)sz) return true;
+    x->data_addr = a; x->data_size = sz;
     g_ext_count++;
     return true;
 }
@@ -674,6 +691,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             HP_Enumerate(&g_vol, ef.id, ext_cb, NULL);
             say("shared libraries: "); say_hex(g_ext_count); say("\n");
         }
+        HPEntry ap, dp;
+        if (HP_LookupChild(&g_vol, blessed, "Appearance", &ap) && ap.isFolder && HP_LookupChild(&g_vol, ap.id, "Desktop Pictures", &dp) && dp.isFolder) {
+            HP_Enumerate(&g_vol, dp.id, pic_cb, NULL);
+            say("wallpapers on the volume: "); say_hex(g_ext_count);  say("\n");
+        }
     }
 
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
@@ -756,6 +778,14 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         uint8_t *t = mb2_tag(&mb, MB2_TAG_LOADER_SERVICES, 16); *(uint64_t *)(t + 8) = (uint64_t)&g_services;
     }
     if (g_ext_count) {
+        /* the arena the picture decoders work in (claimed after the kernel's fixed address): up to 128 MB, down to 24 */
+        for (uint64_t mb = 128; mb >= 24 && g_ext_count < BOOT_EXT_MAX; mb /= 2) {
+            uint64_t a = 0xFFFFFFFFULL;
+            if (ST->BootServices->AllocatePages(AllocateMaxAddress, EfiLoaderData, (mb << 20) >> 12, &a)) continue;
+            BootExtension *ax = &g_ext[g_ext_count++];
+            memset(ax, 0, sizeof *ax); memcpy(ax->name, "Image Arena", 12); ax->folder = BOOT_FOLDER_ARENA; ax->data_addr = a; ax->data_size = mb << 20;
+            break;
+        }
         uint8_t *t = mb2_tag(&mb, MB2_TAG_EXTENSIONS, 8 + 8 + g_ext_count * sizeof(BootExtension));
         *(uint32_t *)(t + 8) = g_ext_count;
         memcpy(t + 16, g_ext, g_ext_count * sizeof(BootExtension));

@@ -1,6 +1,6 @@
 /* ImageDecode.c - format detection and the shared allocation; see include/Image/ImageDecode.h */
 #include "Image/ImageDecode.h"
-#include <stdlib.h>
+#include "Image/ImageMem.h"
 #include <string.h>
 
 ImageFormat Image_Sniff(const uint8_t* d, size_t n) {
@@ -14,14 +14,14 @@ ImageFormat Image_Sniff(const uint8_t* d, size_t n) {
 bool Image_Alloc(ImageRGBA* img, int w, int h) {
     img->w = img->h = 0; img->px = NULL;
     if (w <= 0 || h <= 0 || w > IMAGE_MAX_DIM || h > IMAGE_MAX_DIM || (uint64_t)w * (uint64_t)h > IMAGE_MAX_PIXELS) return false;
-    img->px = (uint32_t*)calloc((size_t)w * (size_t)h, 4);
+    img->px = (uint32_t*)Img_Calloc((size_t)w * (size_t)h, 4);
     if (!img->px) return false;
     img->w = w; img->h = h;
     return true;
 }
 
 void Image_Free(ImageRGBA* img) {
-    if (img && img->px) free(img->px);
+    if (img && img->px) Img_Free(img->px);
     if (img) { img->px = NULL; img->w = img->h = 0; }
 }
 

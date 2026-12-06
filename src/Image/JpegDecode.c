@@ -6,7 +6,7 @@
  * No floating point is used, so the same code runs in the kernel. Arithmetic coding, lossless and 12-bit files are refused.
  */
 #include "Image/ImageDecode.h"
-#include <stdlib.h>
+#include "Image/ImageMem.h"
 #include <string.h>
 
 static const uint8_t kZigzag[64] = {
@@ -247,7 +247,7 @@ static void Idct(const int16_t* in, const uint16_t* q, uint8_t* out, int stride)
 /* ---- markers ---------------------------------------------------------------------------------------------------- */
 static uint32_t U16(const uint8_t* p) { return ((uint32_t)p[0] << 8) | p[1]; }
 
-static void FreeAll(Jpg* j) { for (int i = 0; i < 4; i++) { free(j->comp[i].coef); free(j->comp[i].plane); } }
+static void FreeAll(Jpg* j) { for (int i = 0; i < 4; i++) { Img_Free(j->comp[i].coef); Img_Free(j->comp[i].plane); } }
 
 /* a sample of component c at output position (x, y) after upsampling: a triangle filter for 2:1, replication otherwise */
 static int Sample(const Comp* c, int hmax, int vmax, int x, int y) {
@@ -275,7 +275,7 @@ static int Sample(const Comp* c, int hmax, int vmax, int x, int y) {
 
 bool Jpeg_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
     out->w = out->h = 0; out->px = NULL;
-    Jpg* j = (Jpg*)calloc(1, sizeof(Jpg));
+    Jpg* j = (Jpg*)Img_Calloc(1, sizeof(Jpg));
     if (!j) return false;
     bool ok = false, sawSof = false, sawScan = false;
     j->d = d; j->n = n; j->pos = 2;
@@ -333,8 +333,8 @@ bool Jpeg_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
                 Comp* c = &j->comp[i];
                 c->bw = mcusX * c->h; c->bh = mcusY * c->v;
                 c->cw = (j->w * c->h + j->hmax - 1) / j->hmax; c->ch = (j->h * c->v + j->vmax - 1) / j->vmax;
-                c->coef = (int16_t*)calloc((size_t)c->bw * c->bh * 64, 2);
-                c->plane = (uint8_t*)calloc((size_t)c->bw * 8 * c->bh * 8, 1);
+                c->coef = (int16_t*)Img_Calloc((size_t)c->bw * c->bh * 64, 2);
+                c->plane = (uint8_t*)Img_Calloc((size_t)c->bw * 8 * c->bh * 8, 1);
                 if (!c->coef || !c->plane) goto fail;
             }
             sawSof = true;
@@ -390,7 +390,7 @@ bool Jpeg_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
     }
     ok = true;
 fail:
-    FreeAll(j); free(j);
+    FreeAll(j); Img_Free(j);
     if (!ok) Image_Free(out);
     return ok;
 }

@@ -11,6 +11,7 @@
 #include "FS/vfs.h"
 #include "ToolboxROM_BootExt.h"
 #include <string.h>
+#include "Image/ImageMem.h"
 
 extern Ptr NewPtr(Size byteCount);
 extern void DisposePtr(Ptr p);
@@ -129,11 +130,14 @@ static void WriteFork(VRefNum v, FileID id, Boolean rsrc, uint64_t addr, uint64_
 }
 
 void CFM_SeedBootExtensions(void) {
+    for (uint32_t i = 0; i < g_boot_extension_count; i++)          /* the picture arena first: the decoders need it */
+        if (g_boot_extensions[i].folder == BOOT_FOLDER_ARENA) Img_ArenaInit((void*)(uintptr_t)g_boot_extensions[i].data_addr, (size_t)g_boot_extensions[i].data_size);
     VRefNum v; DirID dir = ExtensionsDir(&v);
     serial_printf("CFM: %d boot libraries, Extensions folder %s\n", (int)g_boot_extension_count, dir ? "found" : "missing");
     if (!dir) return;
     for (uint32_t i = 0; i < g_boot_extension_count; i++) {
         const BootExtension* x = &g_boot_extensions[i];
+        if (x->folder != BOOT_FOLDER_EXTENSIONS) continue;          /* wallpapers stay in the loader's memory (WallpaperState.c); the heap is too small to copy them */
         CatEntry e; FileID id = 0;
         if (VFS_Lookup(v, dir, x->name, &e)) id = e.id;
         else if (!VFS_CreateFile(v, dir, x->name, x->type, x->creator, &id)) continue;

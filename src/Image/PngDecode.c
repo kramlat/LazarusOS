@@ -5,7 +5,7 @@
  * undoes the five scanline filters. Gamma and colour-profile chunks are ignored: the picture is shown as its numbers say.
  */
 #include "Image/ImageDecode.h"
-#include <stdlib.h>
+#include "Image/ImageMem.h"
 #include <string.h>
 
 static uint32_t be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
@@ -111,7 +111,7 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
             if (!haveHdr) goto done;
             if (idatLen + len > idatCap) {
                 size_t nc = idatCap ? idatCap : 65536; while (nc < idatLen + len) nc *= 2;
-                uint8_t* t = (uint8_t*)realloc(idat, nc); if (!t) goto done; idat = t; idatCap = nc;
+                uint8_t* t = (uint8_t*)Img_Realloc(idat, nc); if (!t) goto done; idat = t; idatCap = nc;
             }
             memcpy(idat + idatLen, body, len); idatLen += len;
         } else if (!memcmp(type, "IEND", 4)) break;
@@ -128,7 +128,7 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
         pw[p] = (hd.w - px0[p] + dx[p] - 1) / dx[p]; ph[p] = (hd.h - py0[p] + dy[p] - 1) / dy[p];
         if (pw[p] > 0 && ph[p] > 0) rawSize += (size_t)ph[p] * (1 + ((size_t)pw[p] * hd.bitsPerPixel + 7) / 8);
     }
-    raw = (uint8_t*)malloc(rawSize + 1);
+    raw = (uint8_t*)Img_Malloc(rawSize + 1);
     if (!raw) goto done;
     if ((idat[0] & 0x0F) != 8 || (idat[1] & 0x20)) goto done;      /* zlib: deflate, no preset dictionary */
     long got = Inflate_Raw(idat + 2, idatLen - 2, raw, rawSize);
@@ -153,6 +153,6 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
     }
     ok = true;
 done:
-    free(raw); free(idat);
+    Img_Free(raw); Img_Free(idat);
     return ok;
 }

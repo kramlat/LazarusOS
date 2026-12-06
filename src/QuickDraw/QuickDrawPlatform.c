@@ -1079,6 +1079,22 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
     }
 
     /* Handle erase mode with Pattern Manager color patterns */
+    if (mode == erase) {                                  /* a wallpaper, if one is set, is painted by screen position */
+        extern bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h);
+        const uint32_t* wp = NULL; int wpW = 0, wpH = 0;
+        if (PM_GetWallpaper(&wp, &wpW, &wpH)) {
+            int left = (r.left < 0) ? 0 : r.left, top = (r.top < 0) ? 0 : r.top;
+            int right = (r.right > wpW) ? wpW : r.right, bottom = (r.bottom > wpH) ? wpH : r.bottom;
+            for (int y = top; y < bottom; y++) {
+                uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + left * 4);
+                for (int x = left; x < right; x++, pixel++) {
+                    uint32_t c = wp[(size_t)y * wpW + x];
+                    *pixel = pack_color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+                }
+            }
+            return;
+        }
+    }
     if (mode == erase) {
         extern bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h);
         uint32_t* colorPattern = NULL;

@@ -55,6 +55,11 @@ Handle PM_LoadPPAT(int16_t id);  /* Raw 'ppat' handle; ownership to caller */
 bool PM_GetColorPattern(uint32_t** patternData);
 bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h);   /* with the tile's size */
 
+/* A wallpaper: a screen-sized picture (0xFFRRGGBB, from Image/ImageMem) the desktop and the startup screen paint instead of the
+ * pattern. PM takes the buffer and frees it when it is replaced or cleared. */
+void PM_SetWallpaper(uint32_t* pixels, int w, int h);   /* NULL clears */
+bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h);
+
 #ifdef __cplusplus
 }
 #endif

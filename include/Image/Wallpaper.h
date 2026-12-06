@@ -1,0 +1,34 @@
+/*
+ * Wallpaper.h - a picture laid on the desktop
+ *
+ * Wallpaper_Compose turns a decoded picture into a screen-sized 0xFFRRGGBB buffer the way the old Desktop Pictures panel's
+ * Position menu laid it out. The rest (Wallpaper_Set and friends) finds the picture file, remembers the choice in
+ * parameter RAM, and hands the result to the Pattern Manager, which the desktop and the startup screen paint from.
+ */
+#ifndef WALLPAPER_H
+#define WALLPAPER_H
+#include <stdint.h>
+#include <stdbool.h>
+#include "Image/ImageDecode.h"
+
+typedef enum {
+    WP_TILE = 0,        /* the picture at its own size, repeated */
+    WP_CENTER,          /* its own size, in the middle, the rest the background colour */
+    WP_SCALE,           /* stretched to the screen's shape */
+    WP_FILL,            /* scaled to cover the screen keeping its shape, the overhang cropped */
+    WP_FIT,             /* scaled to fit inside the screen keeping its shape, the rest the background colour */
+    WP_MODES
+} WallpaperMode;
+
+/* out receives sw*sh pixels (0xFFRRGGBB). Pictures with transparency are laid over `bg`. Returns false on a bad argument. */
+bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, uint32_t* out);
+
+/* ---- in the system (WallpaperState.c) ---- */
+bool Wallpaper_Set(const char* fileName, int mode);   /* a file of System Folder:Appearance:Desktop Pictures; saves the choice; false if it cannot be shown */
+void Wallpaper_Remove(void);                          /* back to the desktop pattern; saves */
+bool Wallpaper_Restore(void);                         /* from parameter RAM, at boot; true if a wallpaper is now set */
+bool Wallpaper_Current(char* name, int cap, int* mode);   /* the file and mode in use; false if none */
+int  Wallpaper_Count(void);                           /* files in Desktop Pictures */
+bool Wallpaper_NameAt(int index, char* name, int cap);
+bool Wallpaper_SetMode(int mode);                     /* re-lays the current picture */
+#endif

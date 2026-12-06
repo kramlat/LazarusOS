@@ -4,10 +4,14 @@
 #ifndef TOOLBOXROM_BOOTEXT_H
 #define TOOLBOXROM_BOOTEXT_H
 #include <stdint.h>
-#define BOOT_EXT_MAX 16
+#define BOOT_EXT_MAX 32
+#define BOOT_FOLDER_EXTENSIONS 0      /* System Folder:Extensions */
+#define BOOT_FOLDER_PICTURES   1      /* System Folder:Appearance:Desktop Pictures: the wallpaper candidates (data fork only, kept where the loader put it) */
+#define BOOT_FOLDER_ARENA      2      /* not a file: memory the loader reserved for pictures (data_addr, data_size) */
 typedef struct {
     char     name[32];
     uint32_t type, creator;
+    uint32_t folder, pad;          /* BOOT_FOLDER_* */
     uint64_t data_addr, data_size, rsrc_addr, rsrc_size;
 } BootExtension;
 #endif

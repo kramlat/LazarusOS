@@ -22,7 +22,9 @@ enum {
     kPramHighlight   = 36,   /* u32 LE: the Appearance highlight colour; 0 = never set */
     kPramScrollArrows = 40,  /* u8: 0 one at each end, 1 together at the bottom / right end */
     kPramThemeName   = 44,   /* 32 bytes: the Appearance theme's name, NUL-terminated; empty = Zinc */
-    kPramFirstFree   = 80
+    kPramWallMode    = 80,   /* u8: 0 = no wallpaper, else the Wallpaper mode + 1 */
+    kPramWallName    = 81,   /* 32 bytes: the picture's file name in System Folder:Appearance:Desktop Pictures, NUL-terminated */
+    kPramFirstFree   = 120
 };
 
 void PRAM_Init(void);                                         /* load from NVRAM; defaults if there is none or it is damaged */

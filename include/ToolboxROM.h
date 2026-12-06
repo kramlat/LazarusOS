@@ -204,7 +204,9 @@ typedef struct RomHost {
     X(void,   PM_SetBackPat,        (const Pattern* pat),                    (pat)) \
     X(bool,   PM_GetColorPattern,   (uint32_t** patternData),                (patternData)) \
     X(bool,   PM_GetColorPatternEx, (uint32_t** patternData, uint16_t* w, uint16_t* h), (patternData, w, h)) \
-    X(bool,   DecodePixPat,         (const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH), (d, n, out, outW, outH))
+    X(bool,   DecodePixPat,         (const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH), (d, n, out, outW, outH)) \
+    X(void,   PM_SetWallpaper,      (uint32_t* pixels, int w, int h),        (pixels, w, h)) \
+    X(bool,   PM_GetWallpaper,      (const uint32_t** pixels, int* w, int* h), (pixels, w, h))
 
 typedef struct ToolboxROM {
     uint32_t magic;

@@ -13,6 +13,7 @@
 
 #include "ControlPanels/DesktopPatterns.h"
 #include "PatternMgr/pattern_manager.h"
+#include "Image/Wallpaper.h"
 #include "PatternMgr/pattern_resources.h"
 #include "WindowManager/WindowManager.h"
 #include "QuickDraw/QuickDraw.h"
@@ -93,7 +94,9 @@ static const char* const kVariationNames[] = { "Red", "Orange", "Yellow", "Green
 static const uint32_t kHighlights[] = { 0xFF6F6BB8u, 0xFF4F7FC8u, 0xFF4FA36Au, 0xFFC8884Fu, 0xFFB85F8Fu };
 static const char* const kHighlightNames[] = { "Lavender", "Blue", "Green", "Amber", "Rose" };
 #define kHighlightCount 5
-static const char* const kPositionNames[] = { "Tile on Screen", "Center on Screen", "Scale to Screen", "Fill Screen" };
+/* in the order of WallpaperMode */
+static const char* const kPositionNames[] = { "Tile on Screen", "Center on Screen", "Scale to Screen", "Fill Screen", "Fit to Screen" };
+#define kPositionCount 5
 
 /* ---- state -------------------------------------------------------------------------- */
 
@@ -190,7 +193,8 @@ static void scan_folders(void) {
     char cur[32]; GetTheme(cur, sizeof cur);
     for (int i = 0; i < gThemeCount; i++) if (strcmp(gThemeNames[i], cur) == 0) gCurrentTheme = i;
     gPictureCount = 0;
-    if ((d = appearance_subfolder(&v, "Desktop Pictures")) && VFS_Enumerate(v, d, ents, 32, &n)) gPictureCount = n;
+    gPictureCount = Wallpaper_Count();                       /* the loader's pictures and any other file in System Folder:Appearance:Desktop Pictures */
+    { int m; if (Wallpaper_Current(NULL, 0, &m)) gOpt.position = m; }
     gSoundSetCount = 0;
     n = 0;
     if ((d = appearance_subfolder(&v, "Sound Sets")) && VFS_Enumerate(v, d, ents, 32, &n)) {
@@ -238,6 +242,20 @@ static void load_tile(int i) {
 /* ---- the Desktop tab's pattern preview and scroll bar -------------------------------- */
 
 static void draw_preview(void) {
+    const uint32_t* wp; int wpW, wpH;
+    if (PM_GetWallpaper(&wp, &wpW, &wpH)) {                    /* the picture as laid out, shrunk to the preview */
+        int pw = kPrevR - kPrevL - 2, ph = kPrevB - kPrevT - 2;
+        for (int y = 0; y < ph; y++) {
+            int sy0 = (int)((int64_t)y * wpH / ph), sy1 = (int)((int64_t)(y + 1) * wpH / ph); if (sy1 <= sy0) sy1 = sy0 + 1;
+            for (int x = 0; x < pw; x++) {
+                int sx0 = (int)((int64_t)x * wpW / pw), sx1 = (int)((int64_t)(x + 1) * wpW / pw); if (sx1 <= sx0) sx1 = sx0 + 1;
+                unsigned r = 0, g = 0, b = 0, n = 0;
+                for (int j = sy0; j < sy1; j += 2) for (int i = sx0; i < sx1; i += 2) { uint32_t c = wp[(size_t)j * wpW + i]; r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++; }
+                if (!n) n = 1;
+                IconPort_WritePixel(kPrevL + 1 + x, kPrevT + 1 + y, 0xFF000000u | (r / n) << 16 | (g / n) << 8 | (b / n));
+            }
+        }
+    } else
     for (int y = kPrevT + 1; y < kPrevB - 1; y++) {
         int ty = (((y - kPrevT - 1) / gZoom) % gTileH);
         const uint32_t* row = gTile + ty * gTileW;
@@ -349,13 +367,14 @@ static void draw_tab_desktop(void) {
     draw_counter();
     draw_bar();
     button(kPrevL, 244, kPrevL + 170, 266, "Set Desktop Pattern", kHitSetPattern, true);
-    button(276, 44, 384, 66, "Place Picture...", kHitPlacePicture, false);
-    button(276, 74, 384, 96, "Remove Picture", kHitRemovePicture, false);
+    button(276, 44, 384, 66, "Place Picture...", kHitPlacePicture, gPictureCount > 0);
+    button(276, 74, 384, 96, "Remove Picture", kHitRemovePicture, Wallpaper_Current(NULL, 0, NULL));
     text_at(276, 120, "Position:", 0);
     popup(0, 270, 126, 118, "", kPositionNames[gOpt.position], kHitPosition);
     char buf[40]; snprintf(buf, sizeof buf, "%d picture%s in", gPictureCount, gPictureCount == 1 ? "" : "s");
     text_at(276, 174, buf, 0);
     text_at(276, 188, "Desktop Pictures", 0);
+    { char cur[32]; if (Wallpaper_Current(cur, sizeof cur, NULL)) { text_at(276, 148, cur, 1); } }
 }
 
 static void draw_tab_sound(void) {
@@ -439,6 +458,7 @@ static void track_bar(Point pt) {
 }
 
 static void set_desktop_pattern(void) {
+    Wallpaper_Remove();                                      /* a pattern replaces the picture */
     DesktopPref pref = gPref;
     pref.usePixPat = index_is_ppat(gIndex);
     if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
@@ -483,7 +503,19 @@ static void handle_hit(const Hit* h) {
             if (v >= 0) { gOpt.highlight = v; Appearance_SetHighlightColor(kHighlights[v]); Appearance_Refresh(); } break; }
         case kHitVariation: { int v = drop_down(h, kVariationNames, kVariationCount, gOpt.variation);      /* the controls' colour */
             if (v >= 0) { gOpt.variation = v; Appearance_SetSelectionColor(kVariations[v]); Appearance_Refresh(); } break; }
-        case kHitPosition: { int v = drop_down(h, kPositionNames, 4, gOpt.position); if (v >= 0) gOpt.position = v; break; }
+        case kHitPosition: { int v = drop_down(h, kPositionNames, kPositionCount, gOpt.position);
+            if (v >= 0) { gOpt.position = v; if (Wallpaper_SetMode(v)) PM_ApplyDesktopPref(&gPref); } break; }
+        case kHitPlacePicture: {                              /* the pictures in the Desktop Pictures folder, as a list to pick from */
+            static char names[32][32]; const char* list[32]; int n = Wallpaper_Count(), cur = -1; char now[32] = "";
+            if (n > 32) n = 32;
+            Wallpaper_Current(now, sizeof now, NULL);
+            for (int i = 0; i < n; i++) { Wallpaper_NameAt(i, names[i], 32); list[i] = names[i]; if (strcmp(names[i], now) == 0) cur = i; }
+            int v = n ? drop_down(h, list, n, cur) : -1;
+            if (v >= 0 && Wallpaper_Set(names[v], gOpt.position)) PM_ApplyDesktopPref(&gPref);
+            break; }
+        case kHitRemovePicture:
+            if (track_button(h)) { Wallpaper_Remove(); PM_ApplyDesktopPref(&gPref); }
+            break;
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
         case kHitSoundTrack: gOpt.soundSet++; if (gOpt.soundSet >= gSoundSetCount) gOpt.soundSet = -1; break;
         case kHitSndMenus:   gOpt.sndMenus = !gOpt.sndMenus; break;
