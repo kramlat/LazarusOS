@@ -796,17 +796,17 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     /* 5. Memory map + ExitBootServices. Nothing may allocate between GetMemoryMap and Exit. */
     UINTN msize = 0, mkey, dsize; uint32_t dver;
     BS->GetMemoryMap(&msize, 0, &mkey, &dsize, &dver);
-    msize += 16 * dsize;
+    msize += 64 * dsize;                            /* room for the map to grow between the calls below */
+    UINTN mcap = msize;                             /* what the buffer really holds; every call is offered all of it */
     EFI_MEMORY_DESCRIPTOR *map;
-    if ((st = BS->AllocatePool(EfiLoaderData, msize, (void **)&map))) die("no memory for memory map", st);
+    if ((st = BS->AllocatePool(EfiLoaderData, mcap, (void **)&map))) die("no memory for memory map", st);
     for (int tries = 0; ; tries++) {
-        UINTN sz = msize;
+        UINTN sz = mcap;
         if ((st = BS->GetMemoryMap(&sz, map, &mkey, &dsize, &dver))) die("GetMemoryMap failed", st);
         msize = sz;
         st = BS->ExitBootServices(image, mkey);
-        if (!st) break;
+        if (!st) break;                             /* a stale key just means the map changed: fetch it again */
         if (tries > 4) die("ExitBootServices failed", st);
-        msize = sz + 16 * dsize;                    /* the map grew between calls; retry */
     }
     g_bs_gone = 1;   /* boot services are gone: no firmware calls, no console. COM1 only from here. */
 
