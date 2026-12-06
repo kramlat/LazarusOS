@@ -13,6 +13,7 @@
 
 // #include "CompatibilityFix.h" // Removed
 #include "SystemTypes.h"
+#include "ControlManager/ControlDefProcs.h"
 /* PopupControls.h local */
 #include "ControlManager/ControlManager.h"
 /* ControlDrawing.h not needed */
@@ -533,26 +534,10 @@ static void DrawPopupFrame(ControlHandle popup) {
 
     popupData = (PopupData *)*(*popup)->contrlData;
 
-    /* Draw menu area frame */
-    frameRect = popupData->menuRect;
-    PenPat(&black);
-    FrameRect(&frameRect);
-
-    /* Fill menu background */
-    InsetRect(&frameRect, 1, 1);
-    PenPat(&white);
-    PaintRect(&frameRect);
-
-    /* Draw triangle area frame */
-    frameRect = popupData->triangleRect;
-    PenPat(&black);
-    FrameRect(&frameRect);
-
-    /* Fill triangle background */
-    InsetRect(&frameRect, 1, 1);
-    PenPat(&ltGray);
-    PaintRect(&frameRect);
-
+    /* The pop-up is one bar with its arrow cap built in: the supplied drawing, through CDEF 25 (ControlDefProcs.c),
+     * covering the menu area and the arrow area together. */
+    UnionRect(&popupData->menuRect, &popupData->triangleRect, &frameRect);
+    CTL_DrawPopupButton(&frameRect, (*popup)->contrlHilite != inactiveHilite, false);
     PenPat(&black);
 }
 
@@ -655,6 +640,7 @@ static void DrawPopupTriangle(ControlHandle popup) {
     if (!popup || !(*popup)->contrlData) {
         return;
     }
+    return;     /* the arrow is part of the pop-up's drawing (DrawPopupFrame); the classic triangle below is no longer drawn */
 
     popupData = (PopupData *)*(*popup)->contrlData;
 

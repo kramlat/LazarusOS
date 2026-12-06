@@ -13,6 +13,7 @@
 
 // #include "CompatibilityFix.h" // Removed
 #include "SystemTypes.h"
+#include "ControlManager/ControlDefProcs.h"
 /* TextControls.h local */
 #include "ControlManager/ControlManager.h"
 /* ControlDrawing.h not needed */
@@ -558,23 +559,9 @@ static void DrawEditTextFrame(ControlHandle control) {
     editData = (EditTextData *)*(*control)->contrlData;
     frameRect = editData->frameRect;
 
-    /* Draw frame */
-    if (editData->isActive) {
-        /* Active frame - thicker border */
-        PenSize(2, 2);
-        PenPat(&black);
-        FrameRect(&frameRect);
-        PenSize(1, 1);
-    } else {
-        /* Inactive frame */
-        PenPat(&black);
-        FrameRect(&frameRect);
-    }
-
-    /* Fill background */
-    InsetRect(&frameRect, EDIT_FRAME_WIDTH, EDIT_FRAME_WIDTH);
-    RGBForeColor(&editData->backgroundColor);
-    PaintRect(&frameRect);
+    /* The text box is the supplied drawing, through CDEF 17 (ControlDefProcs.c): a rounded frame with its own light
+     * face. (The drawing has no separate active ring, so an active box looks like an inactive one for now.) */
+    CTL_DrawEditFrame(&frameRect, (*control)->contrlHilite != inactiveHilite);
     ForeColor(blackColor);
 }
 

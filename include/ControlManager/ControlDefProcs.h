@@ -58,6 +58,24 @@ void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pre
 /* Draw a radio button's circle, the same size and states as the checkbox (0 off, 1 on, 2 mixed). */
 void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean pressed);
 
+/* The controls drawn from the supplied art, all in the current port and local coordinates.
+ * Pop-up button (CDEF 25): the rounded bar with its arrow cap at the right; 22 px tall is the drawing's height.
+ * Text box (CDEF 17): the frame only; the text is the caller's. */
+void CTL_DrawPopupButton(const Rect* r, Boolean enabled, Boolean pressed);
+void CTL_DrawEditFrame(const Rect* r, Boolean enabled);
+
+/* Slider (CDEF 3): track across `r`, thumb (12 x 20) at value's place between minV and maxV. */
+void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed);
+
+/* Progress bar (CDEF 5): black frame and track, bevelled fill for value/maxV. ~14 px tall looks right. */
+void CTL_DrawProgress(const Rect* r, long value, long maxV, Boolean enabled);
+
+/* Table (CDEF 22): the frame, an optional header of cells and striped rows. colRight[i] is column i's right edge from
+ * r->left; selCol is the sorted column (-1 none); headerH 0 means no header; firstRow sets the stripe phase. The scroll
+ * bars, header titles and row contents are the caller's. CTL_ListRowColour(row) is a row's background. */
+void   CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow);
+UInt32 CTL_ListRowColour(long row);
+
 /* Draw a row of tabs filling `bounds` in the current port (local coordinates): titles[0..count-1] left to right, each
  * as wide as its title plus the padding, `selected` (0-based, or -1) drawn light and joined to the pane below. Returns the
  * x position just past the last tab, so a caller can place something after it. */

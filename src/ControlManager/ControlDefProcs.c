@@ -70,11 +70,11 @@ static UInt32 Shade(UInt32 argb, int pressed, int disabled) {
     return 0xFF000000u | ((UInt32)r << 16) | ((UInt32)g << 8) | (UInt32)b;
 }
 
-/* paint an n x n baked bitmap with its top left at box->left/top; pixels that are mostly transparent are left alone */
-static void PaintBaked(const uint32_t* bits, int n, const Rect* box, Boolean enabled, Boolean pressed) {
-    for (short y = 0; y < n; y++) {
-        for (short x = 0; x < n; x++) {
-            UInt32 p = bits[y * n + x];
+/* paint a baked w x h bitmap with its top left at box->left/top; pixels that are mostly transparent are left alone */
+static void PaintBaked(const uint32_t* bits, int w, int h, const Rect* box, Boolean enabled, Boolean pressed) {
+    for (short y = 0; y < h; y++) {
+        for (short x = 0; x < w; x++) {
+            UInt32 p = bits[y * w + x];
             if ((p >> 24) < 128) continue;                              /* outside the rounded corner / circle */
             Rect px; SetRect(&px, (short)(box->left + x), (short)(box->top + y), (short)(box->left + x + 1), (short)(box->top + y + 1));
             Appearance_PaintRectRGB(&px, Shade(p, pressed && enabled, !enabled));
@@ -85,7 +85,7 @@ static void PaintBaked(const uint32_t* bits, int n, const Rect* box, Boolean ena
 void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed) {
     if (!box) return;
     if (state < 0 || state > 2) state = 0;
-    PaintBaked(kZincCheckbox[state], ZCB_SIZE, box, enabled, pressed);
+    PaintBaked(kZincCheckbox[state], ZCB_SIZE, ZCB_SIZE, box, enabled, pressed);
 }
 
 /* the radio button (CDEF 0, radio variant): the supplied circles, off / on (dot) / mixed */
@@ -94,7 +94,121 @@ void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pre
 void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean pressed) {
     if (!box) return;
     if (state < 0 || state > 2) state = 0;
-    PaintBaked(kZincRadio[state], ZRB_SIZE, box, enabled, pressed);
+    PaintBaked(kZincRadio[state], ZRB_SIZE, ZRB_SIZE, box, enabled, pressed);
+}
+
+/* ---- the resizable controls drawn from slices: pop-up button (CDEF 25) and edit text frame (CDEF 17) -------------------
+ * The art is cut into nine pieces at the control's real height (scripts/gen_zinc_slice.pl); these paint them at any size. */
+#include "ControlManager/zinc_slices.h"
+
+static void FillSolid(short l, short t, short r, short b, UInt32 argb) {
+    if (r <= l || b <= t) return;
+    Rect q; SetRect(&q, l, t, r, b);
+    Appearance_PaintRectRGB(&q, argb);
+}
+
+static void ZSlice_Draw(const ZSlice* s, const Rect* r, Boolean enabled, Boolean pressed) {
+    short W = (short)(r->right - r->left), H = (short)(r->bottom - r->top);
+    if (W < s->lw + s->rw || H < s->th + s->bh) return;                 /* smaller than its own corners: nothing sensible */
+    #define SH(c) Shade((c), pressed && enabled, !enabled)
+    /* corners */
+    for (short y = 0; y < s->th; y++) for (short x = 0; x < s->lw; x++) {
+        UInt32 p = s->tl[y * s->lw + x]; if ((p >> 24) >= 128) FillSolid((short)(r->left + x), (short)(r->top + y), (short)(r->left + x + 1), (short)(r->top + y + 1), SH(p)); }
+    for (short y = 0; y < s->th; y++) for (short x = 0; x < s->rw; x++) {
+        UInt32 p = s->tr[y * s->rw + x]; if ((p >> 24) >= 128) FillSolid((short)(r->right - s->rw + x), (short)(r->top + y), (short)(r->right - s->rw + x + 1), (short)(r->top + y + 1), SH(p)); }
+    for (short y = 0; y < s->bh; y++) for (short x = 0; x < s->lw; x++) {
+        UInt32 p = s->bl[y * s->lw + x]; if ((p >> 24) >= 128) FillSolid((short)(r->left + x), (short)(r->bottom - s->bh + y), (short)(r->left + x + 1), (short)(r->bottom - s->bh + y + 1), SH(p)); }
+    for (short y = 0; y < s->bh; y++) for (short x = 0; x < s->rw; x++) {
+        UInt32 p = s->br[y * s->rw + x]; if ((p >> 24) >= 128) FillSolid((short)(r->right - s->rw + x), (short)(r->bottom - s->bh + y), (short)(r->right - s->rw + x + 1), (short)(r->bottom - s->bh + y + 1), SH(p)); }
+    /* edges: each strip pixel spans the whole edge */
+    for (short y = 0; y < s->th; y++) FillSolid((short)(r->left + s->lw), (short)(r->top + y), (short)(r->right - s->rw), (short)(r->top + y + 1), SH(s->t[y]));
+    for (short y = 0; y < s->bh; y++) FillSolid((short)(r->left + s->lw), (short)(r->bottom - s->bh + y), (short)(r->right - s->rw), (short)(r->bottom - s->bh + y + 1), SH(s->b[y]));
+    for (short x = 0; x < s->lw; x++) FillSolid((short)(r->left + x), (short)(r->top + s->th), (short)(r->left + x + 1), (short)(r->bottom - s->bh), SH(s->l[x]));
+    for (short x = 0; x < s->rw; x++) FillSolid((short)(r->right - s->rw + x), (short)(r->top + s->th), (short)(r->right - s->rw + x + 1), (short)(r->bottom - s->bh), SH(s->r[x]));
+    /* the middle */
+    FillSolid((short)(r->left + s->lw), (short)(r->top + s->th), (short)(r->right - s->rw), (short)(r->bottom - s->bh), SH(s->c[0]));
+    #undef SH
+}
+
+void CTL_DrawPopupButton(const Rect* r, Boolean enabled, Boolean pressed) { if (r) ZSlice_Draw(&kZS_popup, r, enabled, pressed); }
+void CTL_DrawEditFrame(const Rect* r, Boolean enabled)                    { if (r) ZSlice_Draw(&kZS_editframe, r, enabled, false); }
+
+/* ---- the slider (CDEF 3) --------------------------------------------------------------------------------------------
+ * A dark 4 px track with a lighter 2 px line inside it, and the supplied purple thumb (zinc_slices.h: 12 x 20). */
+#define kTrackDark   0xFF575757u
+#define kTrackLight  0xFF6D6D6Du
+
+void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed) {
+    if (!r || r->right - r->left < ZBM_SLIDERTHUMB_W + 4) return;
+    short midY = (short)((r->top + r->bottom) / 2);
+    short ty = (short)(midY - 2);                                        /* the track: 4 rows centred on the control */
+    UInt32 dark = Shade(kTrackDark, 0, !enabled), light = Shade(kTrackLight, 0, !enabled);
+    FillSolid(r->left, ty, r->right, (short)(ty + 4), dark);
+    FillSolid((short)(r->left + 2), (short)(ty + 1), (short)(r->right - 2), (short)(ty + 3), light);
+
+    long span = maxV - minV; if (span <= 0) span = 1;
+    long v = value < minV ? minV : (value > maxV ? maxV : value);
+    short travel = (short)(r->right - r->left - ZBM_SLIDERTHUMB_W);
+    Rect thumb;
+    SetRect(&thumb, (short)(r->left + (short)((v - minV) * travel / span)), (short)(midY - ZBM_SLIDERTHUMB_H / 2),
+            (short)(r->left + (short)((v - minV) * travel / span) + ZBM_SLIDERTHUMB_W), (short)(midY - ZBM_SLIDERTHUMB_H / 2 + ZBM_SLIDERTHUMB_H));
+    PaintBaked(zbm_sliderthumb, ZBM_SLIDERTHUMB_W, ZBM_SLIDERTHUMB_H, &thumb, enabled, pressed);
+}
+
+/* ---- the progress bar (CDEF 5) ------------------------------------------------------------------------------------
+ * From the supplied drawing: a 1 px black frame on a black track, and a bevelled periwinkle fill (light top two rows,
+ * a darker bottom row and right edge). */
+void CTL_DrawProgress(const Rect* r, long value, long maxV, Boolean enabled) {
+    if (!r || r->right - r->left < 4 || r->bottom - r->top < 6) return;
+    FillSolid(r->left, r->top, r->right, r->bottom, 0xFF000000u);
+    long span = maxV > 0 ? maxV : 1;
+    long v = value < 0 ? 0 : (value > span ? span : value);
+    short inner = (short)(r->right - r->left - 2);
+    short w = (short)(v * inner / span);
+    if (w <= 0) return;
+    short l = (short)(r->left + 1), t = (short)(r->top + 1), b = (short)(r->bottom - 1), rr = (short)(l + w);
+    FillSolid(l, t, rr, b, Shade(0xFF9694D8u, 0, !enabled));                         /* face */
+    FillSolid(l, t, rr, (short)(t + 1), Shade(0xFFBDBAFFu, 0, !enabled));            /* highlight rows */
+    FillSolid(l, (short)(t + 1), rr, (short)(t + 2), Shade(0xFFB9B7FFu, 0, !enabled));
+    FillSolid(l, (short)(b - 1), rr, b, Shade(0xFF7B79B1u, 0, !enabled));            /* bottom shade */
+    if (w > 2) FillSolid((short)(rr - 1), (short)(t + 2), rr, (short)(b - 1), Shade(0xFF8280BBu, 0, !enabled));   /* right edge */
+}
+
+/* ---- the table / list box (CDEF 22) ---------------------------------------------------------------------------------
+ * From the supplied drawing: a header of cells (the sorted column in purple, the others grey) with 2 px grey gaps, and
+ * rows alternating lavender and white, the first row lavender. The outer frame uses the text box's shading (the same
+ * border rings, read from the text box's own art) but with square corners (the user's direction). Scroll bars are the
+ * caller's. */
+UInt32 CTL_ListRowColour(long row) { return (row & 1) ? 0xFFF7F7F7u : 0xFFD0CAD4u; }
+
+void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow) {
+    if (!r || r->right - r->left < 6 || r->bottom - r->top < 6) return;
+    const UInt32 gridColour = 0xFF808080u;                                /* the gaps inside the header, from the drawing */
+    /* the text box's border rings, outermost first: the left strip of its art runs from the edge to its face colour */
+    short ring = 0;
+    while (ring < kZS_editframe.lw && kZS_editframe.l[ring] != kZS_editframe.c[0]) ring++;
+    if (ring == 0) ring = 1;
+    if (r->right - r->left < 2 * ring + 4 || r->bottom - r->top < 2 * ring + 4) return;
+    for (short i = 0; i < ring; i++)                                      /* square rings: no rounded corners */
+        FillSolid((short)(r->left + i), (short)(r->top + i), (short)(r->right - i), (short)(r->bottom - i), Shade(kZS_editframe.l[i], 0, 0));
+    short bodyTop = (short)(r->top + ring);
+    short inL = (short)(r->left + ring), inR = (short)(r->right - ring), inB = (short)(r->bottom - ring);
+    if (headerH > 0 && nCols > 0 && colRight) {
+        FillSolid(inL, bodyTop, inR, (short)(bodyTop + headerH + 2), gridColour);   /* header strip and the line under it */
+        short x = inL;
+        for (short i = 0; i < nCols; i++) {
+            short xr = (short)(r->left + colRight[i]); if (xr > inR) xr = inR;
+            if (xr > x) FillSolid(x, bodyTop, xr, (short)(bodyTop + headerH), i == selCol ? 0xFFA386B4u : 0xFF9D9D9Du);
+            x = (short)(xr + 2);                                          /* a 2 px gap between cells */
+        }
+        bodyTop = (short)(bodyTop + headerH + 2);
+    }
+    if (rowH < 4) rowH = 4;
+    long row = firstRow;
+    for (short y = bodyTop; y < inB; y = (short)(y + rowH), row++) {
+        short yb = (short)(y + rowH); if (yb > inB) yb = inB;
+        FillSolid(inL, y, inR, yb, CTL_ListRowColour(row));
+    }
 }
 
 short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], short count, short selected, Boolean enabled) {

@@ -12,6 +12,7 @@
 #include "SystemTypes.h"
 #include "ControlManager/ControlManager.h"
 #include "ControlManager/ControlTypes.h"
+#include "ControlManager/StandardControls.h"     /* SetRadioGroup */
 #include "WindowManager/WindowManager.h"
 #include "EventManager/EventManager.h"
 #include "QuickDraw/QuickDraw.h"
@@ -35,6 +36,8 @@ static ControlHandle gCheckbox = NULL;
 static ControlHandle gRadio1 = NULL;
 static ControlHandle gRadio2 = NULL;
 static ControlHandle gRadio3 = NULL;
+static WindowPtr gGalleryWindow = NULL;
+static void ControlGallery_Draw(void);
 
 /**
  * Create smoke test window with controls
@@ -157,8 +160,67 @@ void CreateControlSmokeWindow(void) {
         CTRL_SMOKE_LOG("Initial focus set to OK button\n");
     }
 
+    /* the gallery window beside it */
+    {
+        Rect gb; Str255 gt;
+        gb.left = 420; gb.top = 60; gb.right = 760; gb.bottom = 420;
+        gt[0] = 15; memcpy(&gt[1], "Control Gallery", 15);
+        gGalleryWindow = NewWindow(NULL, &gb, gt, true, documentProc, (WindowPtr)-1, true, 0);
+        ControlGallery_Draw();
+    }
+
     CTRL_SMOKE_LOG("Try clicking buttons, checkbox, and radio buttons\n");
     CTRL_SMOKE_LOG("Keyboard: Tab/Shift+Tab=focus, Space=toggle, Return/Esc=activate\n");
+}
+
+/**
+ * The control gallery: every painter in ControlDefProcs.c drawn once, so the art can be checked by eye
+ * (checkbox and radio in all three states, push buttons, pop-up, text box, slider, progress, table, tabs).
+ */
+#include "ControlManager/ControlDefProcs.h"
+
+static void ControlGallery_Draw(void) {
+    if (!gGalleryWindow) return;
+    GrafPtr save; GetPort(&save);
+    SetPort((GrafPtr)gGalleryWindow);
+    Rect r;
+    /* checkboxes and radios: normal, pressed, inactive, for the three states */
+    for (short st = 0; st < 3; st++) {
+        SetRect(&r, (short)(10 + st * 20), 10, (short)(24 + st * 20), 24); CTL_DrawCheckBox(&r, st, true, false);
+        SetRect(&r, (short)(10 + st * 20), 30, (short)(24 + st * 20), 44); CTL_DrawCheckBox(&r, st, true, true);
+        SetRect(&r, (short)(10 + st * 20), 50, (short)(24 + st * 20), 64); CTL_DrawCheckBox(&r, st, false, false);
+        SetRect(&r, (short)(90 + st * 20), 10, (short)(104 + st * 20), 24); CTL_DrawRadio(&r, st, true, false);
+        SetRect(&r, (short)(90 + st * 20), 30, (short)(104 + st * 20), 44); CTL_DrawRadio(&r, st, true, true);
+        SetRect(&r, (short)(90 + st * 20), 50, (short)(104 + st * 20), 64); CTL_DrawRadio(&r, st, false, false);
+    }
+    SetRect(&r, 10, 74, 150, 96);   CTL_DrawPopupButton(&r, true, false);
+    SetRect(&r, 160, 74, 300, 96);  CTL_DrawEditFrame(&r, true);
+    SetRect(&r, 10, 104, 150, 126); CTL_DrawPopupButton(&r, false, false);
+    SetRect(&r, 160, 104, 300, 126); CTL_DrawEditFrame(&r, false);
+    SetRect(&r, 10, 136, 150, 160);  CTL_DrawSlider(&r, 0, 0, 100, true, false);
+    SetRect(&r, 10, 164, 150, 188);  CTL_DrawSlider(&r, 50, 0, 100, true, true);
+    SetRect(&r, 10, 192, 150, 216);  CTL_DrawSlider(&r, 100, 0, 100, false, false);
+    SetRect(&r, 160, 140, 300, 154); CTL_DrawProgress(&r, 18, 100, true);
+    SetRect(&r, 160, 162, 300, 176); CTL_DrawProgress(&r, 60, 100, true);
+    SetRect(&r, 160, 184, 300, 198); CTL_DrawProgress(&r, 100, 100, true);
+    { static const short cols[3] = { 60, 100, 136 };
+      SetRect(&r, 10, 224, 150, 330); CTL_DrawListBox(&r, 14, 3, cols, 0, 14, 0); }
+    { static const unsigned char t1[] = "\x0c" "LazarusOS HD", t2[] = "\x06" "Google", t3[] = "\x05" "Trash";
+      const unsigned char* titles[3] = { t1, t2, t3 };
+      SetRect(&r, 160, 224, 330, 246); CTL_DrawTabs(&r, titles, 3, 1, true); }
+    SetPort(save);
+}
+
+/* called from the main loop in a CTRL_SMOKE_TEST build: the Window Manager repaints the gallery window's content when it
+ * updates, so the gallery is simply redrawn every half second */
+void ControlGallery_Tick(void);
+void ControlGallery_Tick(void) {
+    extern UInt32 TickCount(void);
+    static UInt32 last = 0;
+    UInt32 now = TickCount();
+    if (!gGalleryWindow || now - last < 30) return;
+    last = now;
+    ControlGallery_Draw();
 }
 
 /**
