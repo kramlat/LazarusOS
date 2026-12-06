@@ -1,0 +1,39 @@
+# Moving the Finder to ring 3
+
+Goal: one Finder, running as a ring-3 process (`tests/user/userhello.c`, mode 14, `finder_app`), so the kernel's
+Finder (`src/Finder/*`, the Finder-facing half of `src/MenuCommands.c`, `EventDispatcher.c`, `WindowResizing.c`) can be
+deleted. The kernel keeps only services the Finder asks for through the Toolbox bridge
+(`src/Platform/x86_64/toolbox_bridge.c`, `include/Platform/UserToolbox.h`).
+
+## Where things are today
+
+| Piece | Kernel (to retire) | Ring 3 now |
+|---|---|---|
+| Folder windows | `folder_window.c` (3.9k lines): icon + list view, selection, drag, rename, type-ahead, Clean Up | `finder_app`: one icon-view window per folder, catalog positions, drag to reposition, scroll bar, zoom/shade, open files |
+| Menus | `finder_menus.c` (fmn2 commands), `MenuCommands.c` (New Folder, Open, Get Info, Duplicate, Make Alias, Put Away, Undo/Cut/Copy/Paste/Clear, Select All, View, Label) | nothing: the kernel's bar shows, and its commands act only on kernel folder windows |
+| Desktop | `desktop_manager.c` (2.6k): volume icons, Trash icon, desktop items, drag to Trash, eject | nothing |
+| Trash | `trash_folder.c`, `finder_confirm.c` | nothing |
+| Aliases, labels, Get Info, Find, About This Computer | `alias_manager.c`, `finder_labels.c`, `GetInfo.c`, `Find.c`, `AboutThisMac.c` | nothing |
+| Control Panels folder (virtual IDs -100..-107) | `folder_window.c` | nothing |
+
+Bridge limits to lift first: `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 12, `UT_MAX_CONTROLS` 16.
+
+## Stages (each ends with a boot test and a commit)
+
+1. **Finder commands as a service.** Ring 3 installs its own menu bar (File, Edit, View, Special, Label) from the
+   `fmn2` command table and acts on its own windows: New Folder, Open, Close Window, Select All, Clean Up, View as
+   Icons/List, Label. Needs: resource access from ring 3 (`GetResource` for `fmn2`), selection + keyboard in
+   `finder_app`, raising the window/menu limits.
+2. **List view in ring 3** with the real columns (Name, Date Modified, Size, Kind, Label; fcol 4512 / 9.x table),
+   disclosure triangles and in-place expansion. Needs `FnItem` to carry date, label, kind; Appearance Manager drawers.
+3. **File operations**: Duplicate, Make Alias, Put Away, Move to Trash, Get Info (window), rename, Undo, Cut/Copy/Paste via
+   the Scrap Manager, drag between windows, type-ahead, Tab.
+4. **Desktop and Trash**: a backdrop "desktop window" owned by the Finder (volume icons, Trash, desktop folder items),
+   drag to Trash, Empty Trash, Eject, Restart, Shut Down (Special menu), About This Computer, Find.
+5. **Virtual folders and the rest**: Control Panels / Apple Menu Items folders as real catalog folders opened by their
+   owners; Finder Wallpaper; alert dialogs.
+6. **Retire**: delete `folder_window.c`, `desktop_manager.c` and friends, drop the `IsFolderWindow` branches in
+   `MenuCommands.c`/`EventDispatcher.c`/`WindowResizing.c`, remove the kernel startup path. The kernel keeps the Toolbox
+   bridge and the system services.
+
+Nothing in the kernel Finder is removed before its ring-3 replacement boots and works.
