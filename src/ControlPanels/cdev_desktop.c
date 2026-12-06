@@ -82,8 +82,8 @@ static struct {
     int highlight, variation, position, soundSet;
 } gOpt = { true, true, true, true, true, true, true, false, 0, 0, 0, -1 };
 
-static const uint32_t kHighlights[] = { 0xFF6F6BB8u, 0xFF4F7FC8u, 0xFF4FA36Au, 0xFFC8884Fu, 0xFFB85F8Fu };
-static const char* const kHighlightNames[] = { "Lavender", "Blue", "Green", "Amber", "Rose" };
+static const uint32_t kHighlights[] = { 0xFFCD7DF7u, 0xFF4F7FC8u, 0xFF4FA36Au, 0xFFC8884Fu, 0xFFB85F8Fu };
+static const char* const kHighlightNames[] = { "Purple", "Blue", "Green", "Amber", "Rose" };
 static const char* const kVariationNames[] = { "Default", "Graphite", "Light" };
 static const char* const kPositionNames[] = { "Tile on Screen", "Center on Screen", "Scale to Screen", "Fill Screen" };
 
@@ -456,7 +456,7 @@ static void handle_hit(const Hit* h) {
         case kHitSetPattern:
             if (track_button(h)) set_desktop_pattern();
             break;
-        case kHitHighlight:  gOpt.highlight = (gOpt.highlight + 1) % 5; break;
+        case kHitHighlight:  gOpt.highlight = (gOpt.highlight + 1) % 5; Appearance_SetSelectionColor(kHighlights[gOpt.highlight]); break;   /* controls, dialog frames follow it */
         case kHitVariation:  gOpt.variation = (gOpt.variation + 1) % 3; break;
         case kHitPosition:   gOpt.position = (gOpt.position + 1) % 4; break;
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
@@ -467,8 +467,8 @@ static void handle_hit(const Hit* h) {
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;
         case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; break;
         case kHitScrollProportional: gOpt.scrollProportional = !gOpt.scrollProportional; break;
-        case kHitArrowsApart:    gOpt.arrowsTogether = false; break;
-        case kHitArrowsTogether: gOpt.arrowsTogether = true; break;
+        case kHitArrowsApart:    gOpt.arrowsTogether = false; Appearance_SetScrollArrows(kScrollArrowsSplit); break;
+        case kHitArrowsTogether: gOpt.arrowsTogether = true; Appearance_SetScrollArrows(kScrollArrowsTogether); break;
         default:
             if (id >= kHitThemeCell0 && id < kHitThemeCell0 + 8) {
                 int t = id - kHitThemeCell0;
