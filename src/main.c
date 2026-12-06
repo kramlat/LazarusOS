@@ -842,6 +842,8 @@ static void init_system71(void) {
             /* Our own menu definitions (MBDF 0, MDEF 0) are data records in the System file */
             extern int MenuDef_LoadFromSystem(void);
             MenuDef_LoadFromSystem();
+            extern int WindowDef_LoadFromSystem(void);      /* ... and so are the window definitions (WDEF 0, WDEF 1) */
+            WindowDef_LoadFromSystem();
 
             if (wdefsLoaded == 0 && ldefsLoaded == 0 && mdefsLoaded == 0) {
                 serial_puts("  No definition resources found\n");

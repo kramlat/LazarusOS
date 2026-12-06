@@ -506,6 +506,7 @@ C_SOURCES_TEXTEDIT = \
 
 C_SOURCES_WINDOW_MANAGER = \
     src/WindowManager/WindowDisplay.c \
+    src/WindowManager/WindowDefProcs.c \
     src/WindowManager/WindowEvents.c \
     src/WindowManager/WindowManagerCore.c \
     src/WindowManager/WindowManagerHelpers.c \
@@ -1323,6 +1324,12 @@ $(BUILD_DIR)/menudef/.stamp: scripts/mkmenudef.pl
 	@perl scripts/mkmenudef.pl $(BUILD_DIR)/menudef
 	@touch $@
 
+# the System file's own window definitions (WDEF 0, WDEF 1), see scripts/mkwindef.pl
+$(BUILD_DIR)/windef/.stamp: scripts/mkwindef.pl
+	@mkdir -p $(BUILD_DIR)/windef
+	@perl scripts/mkwindef.pl $(BUILD_DIR)/windef
+	@touch $@
+
 # the startup card at the other depths and sizes (PICT -16505..-16501), see scripts/mksunvars.pl
 $(BUILD_DIR)/sunvars/.stamp: $(BUILD_DIR)/startup_sun.pict scripts/mksunvars.pl scripts/mkpict.pl
 	@mkdir -p $(BUILD_DIR)/sunvars
@@ -1380,13 +1387,13 @@ $(BUILD_DIR)/virtio_monitors.rsrc: resources/icons/init_qemu.png scripts/mkbundl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mkbundle.pl $@ QEMU INIT resources/icons/init_qemu.png "Virtio Monitors Extension" >/dev/null
 
-$(DISK_IMG): $(BUILD_DIR)/virtio_monitors.rsrc $(BUILD_DIR)/virtio_audio.rsrc efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/fref/.stamp $(BUILD_DIR)/menudef/.stamp $(BUILD_DIR)/sunvars/.stamp $(BUILD_DIR)/str_20242.bin $(BUILD_DIR)/str_20241.bin $(BUILD_DIR)/str_20240.bin $(BUILD_DIR)/str_20238.bin $(BUILD_DIR)/about_logo.pict $(BUILD_DIR)/lib/AppearanceLib.pef scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+$(DISK_IMG): $(BUILD_DIR)/virtio_monitors.rsrc $(BUILD_DIR)/virtio_audio.rsrc efi $(ROM_BIN) $(KERNEL) $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $(BUILD_DIR)/marble_purple.ppat $(BUILD_DIR)/pats/.stamp $(BUILD_DIR)/fref/.stamp $(BUILD_DIR)/menudef/.stamp $(BUILD_DIR)/windef/.stamp $(BUILD_DIR)/sunvars/.stamp $(BUILD_DIR)/str_20242.bin $(BUILD_DIR)/str_20241.bin $(BUILD_DIR)/str_20240.bin $(BUILD_DIR)/str_20238.bin $(BUILD_DIR)/about_logo.pict $(BUILD_DIR)/lib/AppearanceLib.pef scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mklabels_rsrc.pl $(BUILD_DIR)
 	@perl scripts/mkdsat.pl $(BUILD_DIR)/dsat2.bin
 	@perl scripts/mkfld.pl $(BUILD_DIR)
 	@perl scripts/mkfmn2.pl $(BUILD_DIR)
-	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) $$(cat $(BUILD_DIR)/fref/args.txt) $$(cat $(BUILD_DIR)/menudef/args.txt) $$(cat $(BUILD_DIR)/sunvars/args.txt) "r:STR :-20242:Startup caption 1:$(BUILD_DIR)/str_20242.bin" "r:STR :-20241:Startup caption 2:$(BUILD_DIR)/str_20241.bin" "r:STR :-20240:Debugger Installed:$(BUILD_DIR)/str_20240.bin" "r:STR :-20238:Extensions Disabled:$(BUILD_DIR)/str_20238.bin" "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "i:Virtio Monitors Extension:INIT/QEMU:$(BUILD_DIR)/virtio_monitors.rsrc" "i:Virtio Audio Extension:INIT/QEMU:$(BUILD_DIR)/virtio_audio.rsrc" "i:Soundblaster 16 Extension:INIT/QEMU:$(BUILD_DIR)/virtio_audio.rsrc" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" "r:fld#:0:Folder descriptors:$(BUILD_DIR)/fld.bin" "r:nfd#:0:Nested folder descriptors:$(BUILD_DIR)/nfd.bin" "r:ufd#:0:User folder descriptors:$(BUILD_DIR)/ufd.bin" "r:fmn2:129:Finder menu:$(BUILD_DIR)/fmn2_129.bin" "r:fmn2:130:Finder menu:$(BUILD_DIR)/fmn2_130.bin" "r:fmn2:131:Finder menu:$(BUILD_DIR)/fmn2_131.bin" "r:fmn2:132:Finder menu:$(BUILD_DIR)/fmn2_132.bin" "r:fmn2:133:Finder menu:$(BUILD_DIR)/fmn2_133.bin" 
+	@perl scripts/mkdisk.pl efi/bootx86_64.efi $(KERNEL) $(ROM_BIN) $@ $(RSRC_BIN) $(BUILD_DIR)/Strings_en.rsrc $$(cat $(BUILD_DIR)/pats/args.txt) $$(cat $(BUILD_DIR)/fref/args.txt) $$(cat $(BUILD_DIR)/menudef/args.txt) $$(cat $(BUILD_DIR)/windef/args.txt) $$(cat $(BUILD_DIR)/sunvars/args.txt) "r:STR :-20242:Startup caption 1:$(BUILD_DIR)/str_20242.bin" "r:STR :-20241:Startup caption 2:$(BUILD_DIR)/str_20241.bin" "r:STR :-20240:Debugger Installed:$(BUILD_DIR)/str_20240.bin" "r:STR :-20238:Extensions Disabled:$(BUILD_DIR)/str_20238.bin" "r:PICT:128:LazarusOS:$(BUILD_DIR)/about_logo.pict" "x:AppearanceLib:$(BUILD_DIR)/lib/AppearanceLib.pef:$(BUILD_DIR)/lib/AppearanceLib.cfrg" "i:Virtio Monitors Extension:INIT/QEMU:$(BUILD_DIR)/virtio_monitors.rsrc" "i:Virtio Audio Extension:INIT/QEMU:$(BUILD_DIR)/virtio_audio.rsrc" "i:Soundblaster 16 Extension:INIT/QEMU:$(BUILD_DIR)/virtio_audio.rsrc" "r:ppat:128:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:ppat:16:Marble Purple:$(BUILD_DIR)/marble_purple.ppat" "r:PICT:-16506:Smiling Sun:$(BUILD_DIR)/startup_sun.pict" "r:DSAT:2:System Error:$(BUILD_DIR)/dsat2.bin" "r:STR#:-16505:Label names:$(BUILD_DIR)/labels_str.bin" "r:clut:-16505:Label colors:$(BUILD_DIR)/labels_clut.bin" "r:fld#:0:Folder descriptors:$(BUILD_DIR)/fld.bin" "r:nfd#:0:Nested folder descriptors:$(BUILD_DIR)/nfd.bin" "r:ufd#:0:User folder descriptors:$(BUILD_DIR)/ufd.bin" "r:fmn2:129:Finder menu:$(BUILD_DIR)/fmn2_129.bin" "r:fmn2:130:Finder menu:$(BUILD_DIR)/fmn2_130.bin" "r:fmn2:131:Finder menu:$(BUILD_DIR)/fmn2_131.bin" "r:fmn2:132:Finder menu:$(BUILD_DIR)/fmn2_132.bin" "r:fmn2:133:Finder menu:$(BUILD_DIR)/fmn2_133.bin" 
 
 esp: $(DISK_IMG)
 	@echo "✓ disk image ready: $(DISK_IMG)"

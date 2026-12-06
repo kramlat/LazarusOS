@@ -173,6 +173,8 @@ void LiveDrag_Resize(short newFrameW, short newFrameH);     /* a resize step: th
 void LiveDrag_EndResize(WindowPtr w);                                      /* the grey XOR outline drawn while a window is dragged or resized */
 void WindowShade_Toggle(WindowPtr window);                                  /* collapse to the title bar / restore */
 Boolean WindowShade_IsShaded(WindowPtr window);
+/* One pixel of window chrome (WindowDisplay.c): to the screen, clipped to what the window owns, or to an off-screen image. */
+void WM_ChromePixel(int x, int y, uint32_t colour);
 void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* growRect);
 
 /*

@@ -13,6 +13,7 @@
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "sys71_stubs.h"
+#include "WindowManager/WindowDefProcs.h"
 
 /* Color constants */
 #define blackColor 33
@@ -224,7 +225,7 @@ static void WM_EndChromeClip(AutoRgnHandle* holder) {
 static uint32_t* gChromeBuf;                 /* when set, chrome pixels go to this off-screen image instead of the screen */
 static int gChromeBufW, gChromeBufH;
 
-static void WM_ChromePixel(int x, int y, uint32_t colour) {
+void WM_ChromePixel(int x, int y, uint32_t colour) {
     if (Appearance_IsMonochrome()) colour = Appearance_MonoPixel(colour, x, y);
     if (gChromeBuf) {                        /* off-screen: x, y are relative to the image, and nothing is in front of it */
         if (x >= 0 && y >= 0 && x < gChromeBufW && y < gChromeBufH) gChromeBuf[y * gChromeBufW + x] = colour;
@@ -246,106 +247,6 @@ static void WM_ChromePixel(int x, int y, uint32_t colour) {
     ((uint32_t*)framebuffer)[y * (int)(fb_pitch / 4) + x] = colour;
 }
 
-
-/* Internal helper to draw window frame */
-/* Zinc window frame palette (sampled from the supplied frame art). The geometry is
- * still the System 7 window's; the zinc look is its colours and bevel for now. */
-#define ZINC_OUTLINE    0xFF6D6D6Du   /* frame outline, box borders, grow lines */
-#define ZINC_BODY       0xFFD9D9D9u   /* title bar body, box faces */
-#define ZINC_BAR        0xFF828282u   /* the bars either side of the title */
-#define ZINC_BAR_TOP    0xFF9A9A9Au   /* lighter edge above the bar */
-#define ZINC_BAR_BOTTOM 0xFFA4A4A4u   /* lighter edge below the bar */
-#define ZINC_EDGE       0xFF7A7A7Au   /* inner bevel line */
-#define ZINC_ACCENT       0xFF7E43FFu /* the accent (purple; Platinum's is red): a modal dialog's title bar */
-#define ZINC_ACCENT_LIGHT 0xFFA582FFu
-#define ZINC_ACCENT_DARK  0xFF4B22B8u
-#define ZINC_ACCENT_EDGE  0xFF5B2DCCu
-
-#define ZF_ARRAYS 1
-#include "WindowManager/zinc_frame.h"
-
-/* ============================================================================
- * The Zinc window frame, drawn from the supplied art (see scripts/gen_zinc_frame.pl)
- *
- * Any window size is built from the art's pieces: the top-left corner (with the close box), the stripe column
- * repeated across the title bar, the top-right corner (shade and zoom boxes), the left and right border columns
- * repeated down the sides, the bottom edge repeated along the bottom, and the bottom-right corner with the resize
- * box. A window that is not in front has no title-bar buttons and a flat title bar, and its resize box is drawn in
- * black and white without its grooves.
- * ========================================================================== */
-static uint32_t ZF_Grey(uint8_t g) { return 0xFF000000u | ((uint32_t)g << 16) | ((uint32_t)g << 8) | g; }
-
-/* does this kind of window have the zinc frame? (modal dialog boxes are plain boxes) */
-static Boolean ZF_HasFrame(WindowPtr window) {
-    return !(window->windowProcID == dBoxProc || window->windowProcID == plainDBox || window->windowProcID == altDBoxProc);
-}
-
-/* One pixel of the resize-box corner. An unfocused window's is black and white and has no grooves: the box's border in
- * black, everything inside it white. */
-static uint8_t ZF_CornerGrey(Boolean active, int x, int y) {
-    uint8_t g = ZF_BR[y][x];
-    if (active) return g;
-    Boolean inside = (x >= 3 && x <= ZF_BR_W - 3 && y >= 2 && y <= ZF_BR_H - 4);
-    return inside ? 0xFF : (g < 0xA0 ? 0x00 : 0xFF);
-}
-
-/* the bottom-right corner: with the resize box, or (for a window that has none) just the border turning the corner */
-static void ZF_DrawCorner(const Rect* f, Boolean active, Boolean grow) {
-    int W = f->right - f->left, H = f->bottom - f->top;
-    if (!grow) {                                              /* the last six columns and rows of the art's corner */
-        for (int y = 0; y < ZF_BOTTOM; y++)
-            for (int x = 0; x < ZF_RIGHT; x++)
-                WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BR[ZF_BR_H - ZF_BOTTOM + y][ZF_BR_W - ZF_RIGHT + x]));
-        return;
-    }
-    for (int y = 0; y < ZF_BR_H; y++)
-        for (int x = 0; x < ZF_BR_W; x++)
-            WM_ChromePixel(f->left + W - ZF_BR_W + x, f->top + H - ZF_BR_H + y, ZF_Grey(ZF_CornerGrey(active, x, y)));
-}
-
-/* Draw the whole frame of a window with the zinc look. gapL/gapR (frame-relative, 0 = none) leave the title's room
- * clear of stripes. */
-static void ZF_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR) {
-    int W = f->right - f->left, H = f->bottom - f->top;
-    Boolean active = window->hilited;
-    Boolean hasClose = window->goAwayFlag, hasZoom = window->spareFlag;
-    Boolean grow = (window->windowKind >= 0) && !WindowShade_IsShaded(window) && H >= ZF_BR_H + ZF_TOP;
-    if (W < ZF_TL_W + ZF_TR_W + 8) return;                    /* narrower than the art's two corners: nothing sensible to draw */
-
-    /* the sides */
-    for (int y = ZF_TOP; y < H - ZF_BOTTOM; y++) {
-        for (int x = 0; x < ZF_LEFT; x++)  WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(ZF_L[x]));
-        for (int x = 0; x < ZF_RIGHT; x++) WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + y, ZF_Grey(ZF_R[x]));
-    }
-
-    /* the title bar */
-    for (int y = 0; y < ZF_TOP; y++) {
-        for (int x = 0; x < W; x++) {
-            uint8_t g;
-            if (x < ZF_TL_W)               g = ZF_TL[y][x];
-            else if (x >= W - ZF_TR_W)     g = ZF_TR[y][x - (W - ZF_TR_W)];
-            else                           g = ZF_TS[y];
-            Boolean inBar = (y >= 3 && y <= 15);               /* the rows the stripes and the boxes live in */
-            if (inBar) {
-                int closeL = ZF_CLOSE_X, closeR = ZF_CLOSE_X + ZF_BOX;
-                int shadeL = W - ZF_SHADE_FROM_RIGHT, zoomL = W - ZF_ZOOM_FROM_RIGHT;
-                Boolean inClose = x >= closeL && x < closeR;
-                Boolean inShadeZoom = (x >= shadeL && x < shadeL + ZF_BOX) || (x >= zoomL && x < zoomL + ZF_BOX);
-                if (!active && x >= 4 && x < W - 4) g = 0xD9;                            /* no stripes, no buttons */
-                else if (active && ((inClose && !hasClose) || (inShadeZoom && !hasZoom))) g = 0xD9;
-                else if (active && gapR > gapL && x >= gapL && x < gapR) g = (x == gapL && y >= 4 && y <= 13) ? 0xA7 : 0xD9;   /* room for the title */
-            }
-            WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(g));
-        }
-    }
-
-    /* the bottom */
-    for (int y = 0; y < ZF_BOTTOM; y++) {
-        for (int x = 0; x < ZF_LEFT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BL[y][x]));
-        for (int x = ZF_LEFT; x < W - ZF_RIGHT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BM[y]));
-    }
-    ZF_DrawCorner(f, active, grow);
-}
 
 /* The window's image at a different size, composed off-screen from its image at the old size (LiveDrag.c): the zinc frame is
  * drawn fresh at the new size into `out`, the title's pixels are carried over to its new centre, and the content is the old
@@ -378,7 +279,7 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
     /* the frame, drawn off-screen */
     gChromeBuf = out; gChromeBufW = nw; gChromeBufH = nh;
     Rect f = { 0, 0, (short)nh, (short)nw };
-    ZF_DrawFrame(w, &f, gapL, gapR);
+    WDEF_Get(0)->drawFrame(w, &f, gapL, gapR);          /* only windows with the zinc frame are resized this way */
     gChromeBuf = NULL;
 
     /* the title's pixels, from the old image to the new place */
@@ -831,36 +732,9 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
 
     Rect frame = (*window->strucRgn)->rgnBBox;
 
-    if (!ZF_HasFrame(window)) {
-        /* A modal dialog box is a plain box: a one-pixel outline and a two-pixel shadow on the right and bottom. With the
-         * Appearance Manager it also has a blank title bar, and the outline and shadow take the accent colour (purple;
-         * Platinum's is red) while the dialog is in front. */
-        Boolean accent = WM_DialogHasTitleBar(window->windowProcID) && window->hilited;
-        uint32_t line = accent ? ZINC_ACCENT_DARK : ZINC_OUTLINE, edge = accent ? ZINC_ACCENT_EDGE : ZINC_EDGE;
-        for (int x = frame.left; x < frame.right; x++) { WM_ChromePixel(x, frame.top, line); WM_ChromePixel(x, frame.bottom - 1, line); }
-        for (int y = frame.top; y < frame.bottom; y++) { WM_ChromePixel(frame.left, y, line); WM_ChromePixel(frame.right - 1, y, line); }
-        for (int y = frame.top + 1; y < frame.bottom - 1; y++)
-            for (int dx = 1; dx <= 2; dx++) WM_ChromePixel(frame.right - 1 - dx, y, edge);
-        for (int dy = 1; dy <= 2; dy++)
-            for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 1 - dy, edge);
-        /* The accent: a one-pixel white stripe just inside the shadow along the bottom of every dialog that cannot be resized
-         * (modal ones above all). It began as an accident of the content fill and the user adopted it as part of the look. */
-        for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 4, 0xFFFFFFFFu);
-        if (WM_DialogHasTitleBar(window->windowProcID)) {
-            int barBottom = frame.top + ZF_TOP - 1;                         /* the bar's separator row, just above the content */
-            if (window->contRgn && *window->contRgn && (*window->contRgn)->rgnBBox.top - 1 > barBottom)
-                barBottom = (*window->contRgn)->rgnBBox.top - 1;        /* the content may start lower than the nominal bar: no gap between them */
-            for (int y = frame.top + 1; y < barBottom; y++)
-                for (int x = frame.left + 1; x < frame.right - 1; x++) {
-                    uint32_t c = !window->hilited ? ZINC_BODY : (y == frame.top + 1 ? ZINC_ACCENT_LIGHT : ZINC_ACCENT);
-                    WM_ChromePixel(x, y, c);
-                }
-            for (int x = frame.left; x < frame.right; x++) WM_ChromePixel(x, barBottom, accent ? ZINC_ACCENT_DARK : ZINC_OUTLINE);
-            /* The content's drawing origin sits a couple of rows below the bar, and the slate fill follows the origin: close
-             * the strip between them with slate. (The white stripe the same offset leaves at the bottom is kept: an accent.) */
-            for (int y = barBottom + 1; y < window->port.portBits.bounds.top; y++)
-                for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, y, 0xFF708090);
-        }
+    /* A dialog box (WDEF 1) is a plain box that WDEF 1 draws whole; every other window gets WDEF 0's frame below. */
+    if (WDEF_ForWindow(window)->id == 1) {
+        WDEF_ForWindow(window)->drawFrame(window, &frame, 0, 0);
         SetPort(savePort);
         return;
     }
@@ -887,7 +761,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     int gapL = 0, gapR = 0;
     if (haveTitle) { gapL = textLeft - frame.left - 4; gapR = textLeft - frame.left + textWidth + 3; if (gapR > W - ZF_TR_W) gapR = W - ZF_TR_W; if (gapL < ZF_TL_W) gapL = ZF_TL_W; }
 
-    ZF_DrawFrame(window, &frame, gapL, gapR);
+    WDEF_ForWindow(window)->drawFrame(window, &frame, gapL, gapR);
 
     if (haveTitle) {
         extern void TextFace(short face);
@@ -1018,7 +892,7 @@ void DrawWindow(WindowPtr window) {
 
 void DrawGrowIcon(WindowPtr window) {
     if (!window || !window->visible || window->windowKind < 0) return;
-    if (WindowShade_IsShaded(window) || !ZF_HasFrame(window)) return;
+    if (WindowShade_IsShaded(window) || WDEF_ForWindow(window)->id == 1) return;
 
     /* An application that has just painted its content calls this to put the resize box back. The part of the art's
      * corner that lies over the content (its top 19 rows and left 21 columns) is drawn through QuickDraw into the
@@ -1038,12 +912,12 @@ void DrawGrowIcon(WindowPtr window) {
     for (int y = 0; y < ZF_BR_H - ZF_BOTTOM; y++) {
         int x = 0;
         while (x < ZF_BR_W - ZF_RIGHT) {
-            uint8_t g = ZF_CornerGrey(active, x, y);
+            uint32_t g = WDEF0_ResizeBoxPixel(active, x, y);
             int run = x;
-            while (run < ZF_BR_W - ZF_RIGHT && ZF_CornerGrey(active, run, y) == g) run++;
+            while (run < ZF_BR_W - ZF_RIGHT && WDEF0_ResizeBoxPixel(active, run, y) == g) run++;
             Rect r;
             SetRect(&r, (short)(ox + x), (short)(oy + y), (short)(ox + run), (short)(oy + y + 1));
-            Appearance_PaintRectRGB(&r, ZF_Grey(g));
+            Appearance_PaintRectRGB(&r, g);
             x = run;
         }
     }
