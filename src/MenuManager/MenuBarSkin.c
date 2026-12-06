@@ -14,12 +14,18 @@
 #include "MenuManager/MenuManager.h"
 #include "zinc_menubar.h"
 #include "Appearance/Appearance.h"
+#include "MenuManager/MenuDefProcs.h"
 
-#define kSystem7MenuBarHeight 20
-
-/* Paint the part of `r` that lies on the menu bar with the zinc background,
- * one row of the skin at a time through QuickDraw (RGBForeColor + PaintRect). */
+/* The managers paint the bar through the current MBDF; MBDF 0's routine is MBDF0_PaintBar below. */
 void MenuBar_PaintBackground(const Rect* r) {
+    if (!r) return;
+    MBDF_Current()->paintBar(r);
+}
+
+/* MBDF 0: paint the part of `r` that lies on the menu bar with the zinc background,
+ * one row of the skin at a time through QuickDraw (RGBForeColor + PaintRect). */
+void MBDF0_PaintBar(const Rect* r) {
+    const short kSystem7MenuBarHeight = MBDF_Current()->height;
     if (!r) return;
 
     PenNormal();
@@ -44,7 +50,7 @@ static void MenuSkin_Fill(const Rect* r, unsigned rgb) {
 }
 
 void MenuBar_PaintMenuFace(const Rect* r) {
-    if (r) MenuSkin_Fill(r, 0xD6D6D6);
+    if (r) MenuSkin_Fill(r, MDEF_Current()->face & 0xFFFFFFu);
 }
 
 /* A separator: a darker line over a lighter one, spanning `lineRect` (2 rows high). */
@@ -54,6 +60,6 @@ void MenuBar_PaintSeparator(const Rect* lineRect) {
     top.bottom = (short)(top.top + 1);
     bottom.top = top.bottom;
     bottom.bottom = (short)(bottom.top + 1);
-    MenuSkin_Fill(&top, 0x9A9A9A);
-    MenuSkin_Fill(&bottom, 0xF2F2F2);
+    MenuSkin_Fill(&top, MDEF_Current()->ruleDark & 0xFFFFFFu);
+    MenuSkin_Fill(&bottom, MDEF_Current()->ruleLight & 0xFFFFFFu);
 }

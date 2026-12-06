@@ -323,6 +323,7 @@ C_SOURCES_MENU = \
     src/MenuManager/MenuTrack.c \
     src/MenuManager/MenuAppleIcon.c \
     src/MenuManager/MenuBarSkin.c \
+    src/MenuManager/MenuDefProcs.c \
     src/MenuManager/MenuAppIcon.c \
     src/MenuManager/MenuItems.c \
     src/MenuManager/MenuResources.c \

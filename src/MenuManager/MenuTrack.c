@@ -12,6 +12,7 @@
 #include "System71StdLib.h"
 #include "FontManager/FontTypes.h"
 #include "MenuManager/MenuLogging.h"
+#include "MenuManager/MenuDefProcs.h"
 #include "MenuManager/MenuTypes.h"
 #include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontManager.h"
@@ -79,14 +80,15 @@ extern void InvalRect(const Rect* rect);
 /* Draw filled rectangle */
 /* The zinc look of a pull-down menu (from the supplied mock-up): a light grey face,
  * a two-tone divider, and a dark shadow down the right and bottom edges. */
-#define MENU_FACE        0xFFD6D6D6u
-#define MENU_RULE_DARK   0xFF9A9A9Au
-#define MENU_RULE_LIGHT  0xFFF2F2F2u
-#define MENU_SHADOW      0xFF434343u
+/* The values belong to the current MDEF (MenuDefProcs.c), not to this file. */
+#define MENU_FACE        (MDEF_Current()->face)
+#define MENU_RULE_DARK   (MDEF_Current()->ruleDark)
+#define MENU_RULE_LIGHT  (MDEF_Current()->ruleLight)
+#define MENU_SHADOW      (MDEF_Current()->shadow)
 /* Selection colour: purple, from the zinc mock-up. A fixed choice for now; the
  * Appearance Manager will make it configurable. */
-#define MENU_HILITE      0xFF7E43FFu
-#define kMenuShadow      3
+#define MENU_HILITE      (MDEF_Current()->hilite)
+#define kMenuShadow      (MDEF_Current()->shadowSize)
 
 static void DrawMenuRect(short left, short top, short right, short bottom, uint32_t color) {
     if (!framebuffer) return;
