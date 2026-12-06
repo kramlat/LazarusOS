@@ -151,7 +151,16 @@ void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit)
 
     // DIALOG_LOG_DEBUG("ModalDialog: Starting modal loop for dialog %p\n", (void*)dlg);
 
+    /* The dialog was just drawn over the screen: forget what the pointer saved beneath it. */
+    extern void InvalidateCursor(void);
+    extern void UpdateCursorDisplay(void);
+    extern void CursorManager_ForceVisible(void);
+    CursorManager_ForceVisible();
+    InitCursor();
+
     for (;;) {
+        InitCursor();            /* a modal dialog always shows the arrow, whatever window lies beneath it */
+        UpdateCursorDisplay();   /* a modal loop still owns a visible, moving pointer: you cannot click without one */
 
         /* Wait for next event (use GetNextEvent if WaitNextEvent unavailable) */
         if (!GetNextEvent(eventMask, &evt)) {
@@ -219,6 +228,7 @@ void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit)
         if (evt.what == updateEvt) {
             /* UpdateDialog handles Begin/EndUpdate internally, don't nest them */
             UpdateDialog(dlg, ((WindowPtr)dlg)->updateRgn);
+            InvalidateCursor();   /* the update repainted under the pointer: draw it again on top, saving the new background */
         }
     }
 }

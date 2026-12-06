@@ -338,11 +338,9 @@ Point CursorManager_GetCursorHotspot(void) {
 
 /* Show/hide cursor */
 void ShowCursor(void) {
-    /* Don't show cursor while menu is being tracked */
-    if (IsMenuTrackingNew()) {
-        return;
-    }
-
+    /* The hide level must always balance, even while a menu is tracked: TrackMenu lifts the pointer itself
+     * (CursorLift), so it stays hidden for the whole track, and an early return here leaked one level per
+     * menu draw and left the pointer gone for every dialog afterwards. */
     Boolean wasVisible = CursorManager_ShouldBeVisible();
     if (gCursorState.hideLevel > 0) {
         gCursorState.hideLevel--;
@@ -352,6 +350,13 @@ void ShowCursor(void) {
     if (!wasVisible && isVisible) {
         InvalidateCursor();
     }
+}
+
+/* A modal loop always owns a visible pointer: whatever hid it (menu, drag, animation) must not carry into the dialog. */
+void CursorManager_ForceVisible(void) {
+    gCursorState.hideLevel = 0;
+    gCursorState.obscured = false;
+    InvalidateCursor();
 }
 
 void HideCursor(void) {

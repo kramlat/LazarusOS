@@ -41,7 +41,7 @@ static const short kTitleIndex[] = { 129, kStrMenuFile, 130, kStrMenuFile + 1, 1
 
 /* Commands whose action is not built yet: their items are dimmed rather than silently doing nothing. */
 static const unsigned kNotYet[] = { kCmdTrash, kCmdAddFavorites, kCmdShowOriginal, kCmdPageSetup, kCmdPrintWindow, kCmdMemory, kCmdSharing,
-    kCmdShowClipboard, kCmdPreferences, kCmdSleep, kCmdViewButtons, kCmdResetColumns, kCmdViewOptions, kCmdSortModified, kCmdSortCreated, kCmdPrint };
+    kCmdShowClipboard, kCmdPreferences, kCmdSleep, kCmdHibernate, kCmdViewButtons, kCmdResetColumns, kCmdViewOptions, kCmdSortModified, kCmdSortCreated, kCmdPrint };
 
 static unsigned BE32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
 static unsigned BE16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[1]; }

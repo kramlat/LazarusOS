@@ -34,6 +34,8 @@
 #include "Platform/include/io.h"
 
 #include <string.h>
+#include "Finder/Icon/icon_system.h"
+#include "Finder/Icon/icon_types.h"
 
 #define MENU_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleMenu, kLogLevelDebug, "[MENU] " fmt, ##__VA_ARGS__)
 #define MENU_LOG_WARN(fmt, ...)  serial_logf(kLogModuleMenu, kLogLevelWarn,  "[MENU] " fmt, ##__VA_ARGS__)
@@ -89,25 +91,8 @@ static short ItemOf(short menuID, unsigned cmd) {
 #define kByLabel        6
 #define kByDate         7
 
-/* Hardware power-off attempt; returns if the machine did not switch off. */
-static void firmware_reset(int type) {
-#if defined(__x86_64__)
-    extern const LoaderServices* g_loader_services;
-    if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices) && g_loader_services->version >= 6 && g_loader_services->reset_system)
-        g_loader_services->reset_system(type);
-#else
-    (void)type;
-#endif
-}
-static void perform_power_off_try(void) {
-#if defined(__i386__) || defined(__x86_64__)
-    hal_outw(0x604, 0x2000);       /* ACPI PM1a sleep type 5 + enable: QEMU q35 / Bochs */
-    hal_outw(0xB004, 0x2000);      /* older QEMU / Bochs */
-    hal_outw(0x4004, 0x3400);      /* VirtualBox */
-    firmware_reset(2);              /* the firmware's own power-off, which knows the real machine */
-#endif
-}
-
+/* Shut Down and Restart work like the days of the physical power switch: no ACPI, no firmware and no
+ * emulator callbacks. Shut Down shows the "safe to switch off" box; Restart pulses the reset lines. */
 /* The classic "safe to switch off" box on a black screen, with a generic power-symbol icon. */
 static void perform_restart(void);
 static void show_safe_to_switch_off(void) {
@@ -123,17 +108,16 @@ static void show_safe_to_switch_off(void) {
     FrameRect(&box);
     Rect inner = box; InsetRect(&inner, 3, 3); FrameRect(&inner);
 
-    /* power symbol: a ring with a bar through its top */
-    Rect ring; SetRect(&ring, box.left + 24, box.top + 26, box.left + 56, box.top + 58);
-    PenSize(3, 3); FrameOval(&ring);
-    EraseRect(&(Rect){ring.top - 2, ring.left + 11, ring.top + 8, ring.left + 21});
-    MoveTo(ring.left + 16, ring.top - 2); LineTo(ring.left + 16, ring.top + 14);
-    PenSize(1, 1);
+    {   /* the Note alert icon (alert_note.svg) */
+        extern const IconFamily* IconSys_AlertNote(void);
+        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = IconSys_AlertNote();
+        Icon_Draw32(&ih, box.left + 20, box.top + 20, false);
+    }
 
     TextFont(0); TextSize(12);
-    const char* msg = "Now it is safe to switch off your computer...";
+    const char* msg = "It is now safe to switch off your computer.";
     MoveTo(box.left + 74, cy + 4);
-    DrawText(msg, 0, 46);
+    DrawText(msg, 0, (short)strlen(msg));
 
     /* Restart button, bottom right; clicking it (or Return/Enter) reboots */
     Rect btn; SetRect(&btn, box.right - 90, box.bottom - 30, box.right - 14, box.bottom - 12);
@@ -143,10 +127,26 @@ static void show_safe_to_switch_off(void) {
     DrawText("Restart", 0, 7);
     hal_framebuffer_present();
 
+    InitCursor();
     for (;;) {
         EventRecord ev;
         if (GetNextEvent(mDownMask | keyDownMask, &ev)) {
-            if (ev.what == mouseDown && PtInRect(ev.where, &btn)) break;
+            if (ev.what == mouseDown && PtInRect(ev.where, &btn)) {
+                /* track the button like any other: inverted while the pointer is inside, fires on release inside */
+                extern void GetMouse(Point* pt);
+                extern Boolean StillDown(void);
+                Boolean inside = true, hit = false;
+                InvertRoundRect(&btn, 10, 10); hal_framebuffer_present();
+                for (;;) {
+                    Point m; GetMouse(&m);
+                    Boolean now = PtInRect(m, &btn);
+                    if (now != inside) { inside = now; InvertRoundRect(&btn, 10, 10); hal_framebuffer_present(); }
+                    if (!StillDown()) { hit = inside; break; }
+                }
+                if (inside) { InvertRoundRect(&btn, 10, 10); hal_framebuffer_present(); }
+                if (hit) break;
+                continue;
+            }
             if (ev.what == keyDown && ((ev.message & charCodeMask) == 13 || (ev.message & charCodeMask) == 3)) break;
         }
     }
@@ -154,29 +154,7 @@ static void show_safe_to_switch_off(void) {
 }
 
 static void restart_now(void) {
-    /* Display restart message before rebooting */
-    {
-            extern void hal_framebuffer_present(void);
-            extern QDGlobals qd;
-
-            Pattern grayPat;
-            for (int i = 0; i < 8; i++)
-                grayPat.pat[i] = (i & 1) ? 0xAA : 0x55;
-            FillRect(&qd.screenBits.bounds, &grayPat);
-
-            ForeColor(blackColor);
-            TextFont(0);
-            TextSize(12);
-
-            const char* msg = "Your Macintosh is restarting.";
-            int msgLen = 28;
-            short textX = (qd.screenBits.bounds.right - msgLen * 7) / 2;
-            short textY = qd.screenBits.bounds.bottom / 2;
-            MoveTo(textX, textY);
-            DrawText(msg, 0, msgLen);
-
-            hal_framebuffer_present();
-    }
+    /* Classic Mac OS shows nothing: the machine just restarts. */
     perform_restart();
 }
 
@@ -186,7 +164,6 @@ static void perform_restart(void) {
     hal_outb(0xCF9, 0x0E);
     for (int i = 0; i < 100000; i++) { if (!(hal_inb(0x64) & 2)) break; }
     hal_outb(0x64, 0xFE);                               /* the keyboard controller's reset line */
-    firmware_reset(0);                                  /* the firmware's cold reset */
     /* Load a zero-length IDT, then fault: no handler can be found, so the CPU
      * triple-faults and the machine resets. */
     __asm__ volatile(
@@ -1062,11 +1039,9 @@ static void HandleSpecialMenu(short item)
             ParamText("\000", "\000", "\000", "\000");
             { short hit = CautionAlert(9010, NULL);          /* Shut Down, Cancel, Restart, Sleep */
               if (hit == 3) { restart_now(); break; }
+              /* Sleep (hit 4) waits for LAPIC + ACPI; until then it behaves as Cancel. */
               if (hit != 1) break; }
 
-            /* Try the hardware power-off first. Once ACPI is in place this never returns and the
-             * message below is skipped; until then it is the fallback. */
-            perform_power_off_try();
             show_safe_to_switch_off();
     platform_halt();
             break;

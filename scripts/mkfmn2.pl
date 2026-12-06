@@ -29,7 +29,7 @@ my %menus = (
      ['lbl5','Personal',''], ['lbl6','Project 1',''], ['lbl7','Project 2',''] ]],
   133 => ['Special', [
      ['empt',"Empty Trash\xC9",''], ['-'], ['ejct','Eject','E'], ['eras',"Erase Disk\xC9",''], ['-'],
-     ['slep','Sleep',''], ['rest','Restart',''], ['shut','Shut Down',''] ]],
+     ['slep','Sleep',''], ['hibe','Hibernate',''], ['rest','Restart',''], ['shut','Shut Down',''] ]],
   135 => ['Get Info', [
      ['ginf','General Information','I'], ['shar',"Sharing\xC9",''], ['memi','Memory',''] ]],
   136 => ['Arrange', [

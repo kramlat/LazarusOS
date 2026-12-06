@@ -24,7 +24,7 @@ enum {
     kCmdLabel0 = FCMD('l','b','l','0'),
     /* Special */
     kCmdCleanUp = FCMD('c','l','u','p'), kCmdEmptyTrash = FCMD('e','m','p','t'), kCmdEject = FCMD('e','j','c','t'),
-    kCmdEraseDisk = FCMD('e','r','a','s'), kCmdRestart = FCMD('r','e','s','t'), kCmdShutDown = FCMD('s','h','u','t'), kCmdSleep = FCMD('s','l','e','p')
+    kCmdEraseDisk = FCMD('e','r','a','s'), kCmdRestart = FCMD('r','e','s','t'), kCmdShutDown = FCMD('s','h','u','t'), kCmdSleep = FCMD('s','l','e','p'), kCmdHibernate = FCMD('h','i','b','e')
 };
 /* The command behind (menuID, item), 0 for a rule or an item that is not the Finder's. */
 unsigned FinderMenu_Command(short menuID, short item);

@@ -241,6 +241,7 @@ SInt16 RunModalDialogBox(DialogPtr dlg, SInt16 defaultItem, SInt16 cancelItem)
 
         EventPumpYield();
         SystemTask();
+        { extern void UpdateCursorDisplay(void); UpdateCursorDisplay(); }
     }
 
     return itemHit;

@@ -88,7 +88,7 @@ void CheckWindowsNeedingUpdate(void) {
         }
         (void)isEmpty; /* Used only in WM_LOG_TRACE (debug builds) */
 
-        if (window->visible && window->updateRgn && !EmptyRgn(window->updateRgn)) {
+        if (window->visible && window->updateRgn && *window->updateRgn && !EmptyRgn(window->updateRgn)) {
             /* Deliberately does NOT post an event here - see
              * WM_FindWindowNeedingUpdate() below and its use in GetNextEvent. */
             WM_LOG_TRACE("CheckWindowsNeedingUpdate: window %p needs update\n", (void*)window);
@@ -142,7 +142,7 @@ WindowPtr WM_FindWindowNeedingUpdate(void) {
     WindowPtr window = FrontWindow();
     int guard = 0;
     while (window && guard++ < 64) {
-        if (window->visible && window->updateRgn && !EmptyRgn(window->updateRgn)) {
+        if (window->visible && window->updateRgn && *window->updateRgn && !EmptyRgn(window->updateRgn)) {
             return window;
         }
         window = window->nextWindow;
