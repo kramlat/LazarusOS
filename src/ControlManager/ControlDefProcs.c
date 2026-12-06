@@ -133,6 +133,43 @@ static void ZSlice_Draw(const ZSlice* s, const Rect* r, Boolean enabled, Boolean
 void CTL_DrawPopupButton(const Rect* r, Boolean enabled, Boolean pressed) { if (r) ZSlice_Draw(&kZS_popup, r, enabled, pressed); }
 void CTL_DrawEditFrame(const Rect* r, Boolean enabled)                    { if (r) ZSlice_Draw(&kZS_editframe, r, enabled, false); }
 
+/* ---- little arrows (CDEF 6), the stepper field, disclosure triangles (CDEF 4) and the splitter -------------------------
+ * The little arrows are the 21 x 22 cap bitmap; the up half is the top 11 rows, the down half the rest. */
+void CTL_DrawLittleArrows(short left, short top, Boolean enabled, short pressedPart) {
+    Rect b;
+    SetRect(&b, left, top, (short)(left + ZBM_STEPCAP_W), (short)(top + ZBM_STEPCAP_H));
+    const short half = ZBM_STEPCAP_H / 2;
+    Rect up = b, dn = b;
+    up.bottom = (short)(top + half);
+    dn.top = (short)(top + half);
+    PaintBaked(zbm_stepcap, ZBM_STEPCAP_W, half, &up, enabled, pressedPart == 1);
+    PaintBaked(zbm_stepcap + ZBM_STEPCAP_W * half, ZBM_STEPCAP_W, ZBM_STEPCAP_H - half, &dn, enabled, pressedPart == 2);
+}
+
+void CTL_DrawStepperField(const Rect* r, Boolean enabled, short pressedPart) {
+    if (!r || r->right - r->left < ZBM_STEPCAP_W + 16) return;
+    Rect field = *r;
+    field.right = (short)(r->right - ZBM_STEPCAP_W);
+    ZSlice_Draw(&kZS_stepfield, &field, enabled, false);
+    CTL_DrawLittleArrows(field.right, r->top, enabled, pressedPart);
+}
+
+void CTL_DrawDisclosure(short left, short top, Boolean open, Boolean enabled, Boolean pressed) {
+    Rect b; SetRect(&b, left, top, (short)(left + ZBM_DISCLOSEOPEN_W), (short)(top + ZBM_DISCLOSEOPEN_H));
+    PaintBaked(open ? zbm_discloseopen : zbm_discloseclosed, ZBM_DISCLOSEOPEN_W, ZBM_DISCLOSEOPEN_H, &b, enabled, pressed);
+}
+
+/* The splitter: two grey 2 px rails, a see-through gap, and four 1 px grip dots down the middle (every other row). */
+void CTL_DrawSplitter(const Rect* r, Boolean enabled) {
+    if (!r || r->right - r->left < CTL_SPLITTER_W || r->bottom <= r->top) return;
+    UInt32 rail = Shade(0xFF727272u, 0, !enabled), dot = Shade(0xFF929292u, 0, !enabled);
+    FillSolid(r->left, r->top, (short)(r->left + 2), r->bottom, rail);
+    FillSolid((short)(r->left + CTL_SPLITTER_W - 2), r->top, (short)(r->left + CTL_SPLITTER_W), r->bottom, rail);
+    short x = (short)(r->left + CTL_SPLITTER_W / 2), y0 = (short)((r->top + r->bottom) / 2 - 3);
+    if (y0 < r->top) return;
+    for (short i = 0; i < 4; i++) FillSolid(x, (short)(y0 + 2 * i), (short)(x + 1), (short)(y0 + 2 * i + 1), dot);
+}
+
 /* ---- the slider (CDEF 3) --------------------------------------------------------------------------------------------
  * A dark 4 px track with a lighter 2 px line inside it, and the supplied purple thumb (zinc_slices.h: 12 x 20). */
 #define kTrackDark   0xFF575757u
@@ -212,6 +249,14 @@ void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colR
         short yb = (short)(y + rowH); if (yb > inB) yb = inB;
         FillSolid(inL, y, inR, yb, CTL_ListRowColour(row));
     }
+}
+
+/* Window header (CDEF 21): the strip under a title bar (the Finder's "n items / available" line) looks like a table
+ * header button: the same grey cell, with the same 2 px line beneath it. */
+void CTL_DrawWindowHeader(const Rect* r) {
+    if (!r || r->bottom - r->top < 3) return;
+    FillSolid(r->left, r->top, r->right, (short)(r->bottom - 2), 0xFF9D9D9Du);
+    FillSolid(r->left, (short)(r->bottom - 2), r->right, r->bottom, 0xFF808080u);
 }
 
 /* ---- the group box (CDEF 10) ---------------------------------------------------------------------------------------

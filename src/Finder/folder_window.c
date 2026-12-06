@@ -34,6 +34,7 @@
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/ControlManager.h"   /* ZincScrollBar_* */
+#include "ControlManager/ControlDefProcs.h"
 #include "Appearance/Appearance.h"
 #include "FS/vfs_ops.h"
 #include "FS/hfs_types.h"
@@ -2331,14 +2332,11 @@ void FolderWindow_DrawInfoText(const Rect* pr, VRefNum vref, short itemCount, sh
         /* The info header across the top, as the classic Finder has it: item count
          * at the left, disk use in the middle, space available at the right, a rule
          * beneath. Painted after the icons so anything scrolled under it is hidden. */
-        /* Zinc: a lighter shade of the menu bar's grey (#B3B3B3 halfway to white),
-         * edged below in the menu bar's dark edge colour. */
+        /* Zinc: the header is a table header button: its grey cell and the line beneath it. */
         {
-            Rect band, rule;
-            SetRect(&band, left, top, right, (short)(top + kFWInfoH - 1));
-            SetRect(&rule, left, (short)(top + kFWInfoH - 1), right, (short)(top + kFWInfoH));
-            Appearance_PaintRectRGB(&band, 0xFFD9D9D9u);
-            Appearance_PaintRectRGB(&rule, 0xFF4D4A4Au);
+            Rect band;
+            SetRect(&band, left, top, right, (short)(top + kFWInfoH));
+            CTL_DrawWindowHeader(&band);   /* looks like a table header button */
         }
 
         uint64_t diskUsed = 0, diskFree = 0;

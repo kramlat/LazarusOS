@@ -64,6 +64,22 @@ void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean presse
 void CTL_DrawPopupButton(const Rect* r, Boolean enabled, Boolean pressed);
 void CTL_DrawEditFrame(const Rect* r, Boolean enabled);
 
+/* Little arrows (CDEF 6): the 21 x 22 up/down pair with its top left at (left, top). pressedPart: 0 none, 1 up, 2 down.
+ * Stepper field: a text frame with the little arrows at its right edge, for number fields (and the clock); 22 px tall.
+ * Disclosure triangle (CDEF 4): a 12 x 12 chevron, right-pointing closed, down-pointing open.
+ * Splitter: a vertical pane divider, CTL_SPLITTER_W wide, as tall as r, with four grip dots in the middle. */
+#define CTL_LITTLE_ARROWS_W 21
+#define CTL_LITTLE_ARROWS_H 22
+#define CTL_DISCLOSURE_SIZE 12
+#define CTL_SPLITTER_W 7
+void CTL_DrawLittleArrows(short left, short top, Boolean enabled, short pressedPart);
+void CTL_DrawStepperField(const Rect* r, Boolean enabled, short pressedPart);
+void CTL_DrawDisclosure(short left, short top, Boolean open, Boolean enabled, Boolean pressed);
+void CTL_DrawSplitter(const Rect* r, Boolean enabled);
+
+/* Window header (CDEF 21): a table header button's cell stretched across r, with its 2 px line along the bottom. */
+void CTL_DrawWindowHeader(const Rect* r);
+
 /* Slider (CDEF 3): track across `r`, thumb (12 x 20) at value's place between minV and maxV. */
 void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean enabled, Boolean pressed);
 

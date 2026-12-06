@@ -13,8 +13,12 @@ my @slices = (
     # name        png                 H   left right top bot
     ['popup',     'zinc_popup.png',     22, 7,   22,  7,  7],
     ['editframe', 'zinc_editframe.png', 22, 7,   7,   7,  7],
+    ['stepfield', 'zinc_stepfield.png', 22, 7,   1,   7,  7],   # the text field of a stepper; its cap is the bitmap below
 );
 my @bitmaps = (                                        # [name, png, target width, target height]
+    ['stepcap',   'zinc_stepcap.png',   21, 22, ''],                       # little arrows: up on top, down below
+    ['discloseclosed', 'zinc_disclose_closed.png', 12, 12, ''],
+    ['discloseopen',   'zinc_disclose_open.png',   12, 12, ''],
     ['sliderthumb', 'zinc_slider.png', 12, 20, '-crop 101x167+25+0 +repage'],   # the thumb only: it spans about x 26..124, the full height
 );
 

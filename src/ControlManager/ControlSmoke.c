@@ -193,6 +193,11 @@ static void ControlGallery_Draw(void) {
         SetRect(&r, (short)(90 + st * 20), 30, (short)(104 + st * 20), 44); CTL_DrawRadio(&r, st, true, true);
         SetRect(&r, (short)(90 + st * 20), 50, (short)(104 + st * 20), 64); CTL_DrawRadio(&r, st, false, false);
     }
+    SetRect(&r, 170, 10, 296, 32);  CTL_DrawStepperField(&r, true, 0);
+    SetRect(&r, 170, 38, 296, 60);  CTL_DrawStepperField(&r, false, 0);
+    CTL_DrawLittleArrows(300, 10, true, 1); CTL_DrawLittleArrows(300, 38, true, 2);
+    CTL_DrawDisclosure(303, 66, false, true, false); CTL_DrawDisclosure(318, 66, true, true, true);
+    SetRect(&r, 325, 10, 332, 62);  CTL_DrawSplitter(&r, true);
     SetRect(&r, 10, 74, 150, 96);   CTL_DrawPopupButton(&r, true, false);
     SetRect(&r, 160, 74, 300, 96);  CTL_DrawEditFrame(&r, true);
     SetRect(&r, 10, 104, 150, 126); CTL_DrawPopupButton(&r, false, false);
