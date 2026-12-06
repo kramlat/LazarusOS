@@ -80,10 +80,12 @@ static int gNHits;
 static struct {
     Boolean smooth, sndMenus, sndWindows, sndControls, sndFinder, windowShade, scrollProportional, arrowsTogether;
     int highlight, variation, position, soundSet;
-} gOpt = { true, true, true, true, true, true, true, false, 0, 0, 0, -1 };
+} gOpt = { true, true, true, true, true, true, true, false, 7 /* Purple */, 0, 0, -1 };
 
-static const uint32_t kHighlights[] = { 0xFFCD7DF7u, 0xFF4F7FC8u, 0xFF4FA36Au, 0xFFC8884Fu, 0xFFB85F8Fu };
-static const char* const kHighlightNames[] = { "Purple", "Blue", "Green", "Amber", "Rose" };
+/* the rainbow, each at the default purple's saturation and brightness; Purple (7) is the art as drawn */
+static const uint32_t kHighlights[] = { 0xFFF77C7Cu, 0xFFF7BA7Cu, 0xFFF7ED7Cu, 0xFF7CF77Cu, 0xFF7CF7EDu, 0xFF7CAFF7u, 0xFF867CF7u, 0xFFCD7DF7u, 0xFFF77CC4u };
+#define kHighlightCount 9
+static const char* const kHighlightNames[] = { "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink" };
 static const char* const kVariationNames[] = { "Default", "Graphite", "Light" };
 static const char* const kPositionNames[] = { "Tile on Screen", "Center on Screen", "Scale to Screen", "Fill Screen" };
 
@@ -456,7 +458,7 @@ static void handle_hit(const Hit* h) {
         case kHitSetPattern:
             if (track_button(h)) set_desktop_pattern();
             break;
-        case kHitHighlight:  gOpt.highlight = (gOpt.highlight + 1) % 5; Appearance_SetSelectionColor(kHighlights[gOpt.highlight]); break;   /* controls, dialog frames follow it */
+        case kHitHighlight:  gOpt.highlight = (gOpt.highlight + 1) % kHighlightCount; Appearance_SetSelectionColor(kHighlights[gOpt.highlight]); break;   /* controls, dialog frames follow it */
         case kHitVariation:  gOpt.variation = (gOpt.variation + 1) % 3; break;
         case kHitPosition:   gOpt.position = (gOpt.position + 1) % 4; break;
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
