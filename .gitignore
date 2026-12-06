@@ -71,3 +71,4 @@ NEXT_IMPLEMENTATION_TARGETS.md
 
 # EFI loader output
 *.efi
+tests/image/decode_test
