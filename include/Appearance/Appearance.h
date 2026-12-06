@@ -47,11 +47,12 @@ void     Appearance_PaintRectRGB(const Rect* r, uint32_t argb);
  * The Appearance Manager API, after Apple's Universal Interfaces 3.2 (AppearanceLib 1.1), with
  * Zinc (kThemeZincAppearance, 'zinc') as the default and only built-in theme. Types, constants
  * and calls follow the Apple names and argument orders so Appearance-aware code ports as is.
- * Implemented so far (src/Appearance/Appearance.c): the client calls, SetThemeBackground /
- * SetThemePen / SetThemeTextColor, the separator, placard, well, focus rect, group, tab pane,
- * tab and push-button drawers, GetThemeMetric (the Zinc metrics), and GetTheme / SetTheme /
- * IterateThemes. The rest of the API (track, menu and window drawers, theme text, sounds,
- * cursors) is still to come; nothing is declared here that is not implemented.
+ * Implemented so far (src/Appearance/Appearance.c): the client calls; brushes, pen, text colour and window background;
+ * the separator, placard, well, focus rect, group, tab pane, tab, push/check/radio/popup button, edit text frame, list box
+ * frame, window header, popup arrow, chasing arrows, grow box and scroll bar delimiter drawers; button geometry; the drawing
+ * state; theme fonts; the track API (scroll bars, sliders, progress bars: draw, hit test, thumb geometry); GetThemeMetric;
+ * and GetTheme / SetTheme / IterateThemes. Still to come: menu and window frame drawers, theme text boxes (they take
+ * CFStrings), cursors and sounds. Nothing is declared here that is not implemented.
  * ======================================================================================== */
 typedef SInt16 ThemeBrush;
 typedef SInt16 ThemeTextColor;
@@ -157,5 +158,85 @@ OSStatus GetTheme(char* outName, UInt32 nameSize);
 OSStatus SetTheme(const char* name);
 OSStatus IterateThemes(ThemeIteratorProc proc, void* userData);
 void     Appearance_FindTheme(const char* name, Boolean* found);
+
+/* ---- Tier 1 additions: more drawers, button geometry, grow boxes, drawing state, fonts ---------------------------------- */
+typedef SInt16 ThemeFontIDValue;
+typedef UInt16 ThemeArrowOrientation;
+typedef UInt16 ThemePopupArrowSize;
+typedef UInt16 ThemeGrowDirection;
+typedef UInt16 ThemeBackgroundKind;
+typedef UInt32 ThemeWindowAttributes;
+typedef void (*ThemeEraseProcPtr)(const Rect* bounds, UInt32 eraseData, SInt16 depth, Boolean isColorDev);
+typedef struct ThemeDrawingStateRec* ThemeDrawingState;
+
+enum { kThemeArrowLeft = 0, kThemeArrowDown = 1, kThemeArrowRight = 2, kThemeArrowUp = 3 };
+enum { kThemeArrow3pt = 0, kThemeArrow5pt = 1, kThemeArrow7pt = 2, kThemeArrow9pt = 3 };
+enum { kThemeGrowLeft = 1, kThemeGrowRight = 2, kThemeGrowUp = 4, kThemeGrowDown = 8 };
+enum { kThemeBackgroundTabPane = 1, kThemeBackgroundPlacard = 2, kThemeBackgroundWindowHeader = 3,
+       kThemeBackgroundListViewWindowHeader = 4, kThemeBackgroundSecondaryGroupBox = 5 };
+enum { kThemeSystemFont = 0, kThemeSmallSystemFont = 1, kThemeSmallEmphasizedSystemFont = 2, kThemeViewsFont = 3,
+       kThemeEmphasizedSystemFont = 4, kThemeApplicationFont = 5, kThemeLabelFont = 6, kThemeMenuTitleFont = 100,
+       kThemeMenuItemFont = 101, kThemeMenuItemMarkFont = 102, kThemeMenuItemCmdKeyFont = 103, kThemeWindowTitleFont = 104,
+       kThemePushButtonFont = 105, kThemeUtilityWindowTitleFont = 106, kThemeAlertHeaderFont = 107,
+       kThemeToolbarFont = 108, kThemeMiniSystemFont = 109 };
+enum { kThemeWindowHasGrow = 1, kThemeWindowHasHorizontalScrollBar = 2, kThemeWindowHasVerticalScrollBar = 4,
+       kThemeWindowHasFullZoom = 8, kThemeWindowHasCloseBox = 0x10, kThemeWindowHasCollapseBox = 0x20 };
+
+Boolean  IsThemeInColor(SInt16 inDepth, Boolean inIsColorDevice);
+OSStatus SetThemeWindowBackground(WindowPtr inWindow, ThemeBrush inBrush, Boolean inUpdate);
+OSStatus ApplyThemeBackground(ThemeBackgroundKind inKind, const Rect* bounds, ThemeDrawState state, SInt16 inDepth, Boolean inIsColorDevice);
+
+OSStatus DrawThemeWindowHeader(const Rect* bounds, ThemeDrawState state);
+OSStatus DrawThemeWindowListViewHeader(const Rect* bounds, ThemeDrawState state);
+OSStatus DrawThemeEditTextFrame(const Rect* bounds, ThemeDrawState state);
+OSStatus DrawThemeListBoxFrame(const Rect* bounds, ThemeDrawState state);
+OSStatus DrawThemeModelessDialogFrame(const Rect* bounds, ThemeDrawState state);
+OSStatus DrawThemePopupArrow(const Rect* bounds, ThemeArrowOrientation orientation, ThemePopupArrowSize size,
+                             ThemeDrawState state, ThemeEraseProcPtr eraseProc, UInt32 eraseData);
+OSStatus DrawThemeChasingArrows(const Rect* bounds, UInt32 index, ThemeDrawState state, ThemeEraseProcPtr eraseProc, UInt32 eraseData);
+OSStatus DrawThemeStandaloneGrowBox(Point origin, ThemeGrowDirection growDirection, Boolean isSmall, ThemeDrawState state);
+OSStatus DrawThemeStandaloneNoGrowBox(Point origin, ThemeGrowDirection growDirection, Boolean isSmall, ThemeDrawState state);
+OSStatus GetThemeStandaloneGrowBoxBounds(Point origin, ThemeGrowDirection growDirection, Boolean isSmall, Rect* outBounds);
+OSStatus DrawThemeScrollBarDelimiters(ThemeWindowType flavor, const Rect* inContRect, ThemeDrawState state, ThemeWindowAttributes attributes);
+
+OSStatus GetThemeButtonContentBounds(const Rect* inBounds, ThemeButtonKind inKind, const ThemeButtonDrawInfo* inDrawInfo, Rect* outBounds);
+OSStatus GetThemeButtonBackgroundBounds(const Rect* inBounds, ThemeButtonKind inKind, const ThemeButtonDrawInfo* inDrawInfo, Rect* outBounds);
+
+OSStatus NormalizeThemeDrawingState(void);
+OSStatus GetThemeDrawingState(ThemeDrawingState* outState);
+OSStatus SetThemeDrawingState(ThemeDrawingState inState, Boolean inDisposeNow);
+OSStatus DisposeThemeDrawingState(ThemeDrawingState inState);
+
+OSStatus UseThemeFont(ThemeFontID inFontID, ScriptCode inScript);
+OSStatus GetThemeFont(ThemeFontID inFontID, ScriptCode inScript, Str255 outFontName, SInt16* outFontSize, Style* outStyle);
+
+/* ---- Tier 2: tracks (scroll bars, sliders, progress bars) ---- */
+typedef UInt8 ThemeTrackEnableState;
+typedef UInt32 ThemeTrackAttributes;
+enum { kThemeScrollBarMedium = 0, kThemeSmallScrollBar = 1, kThemeSliderMedium = 3, kThemeProgressBarMedium = 12,
+       kThemeIndeterminateBarMedium = 13, kThemeRelevanceBar = 14 };
+enum { kThemeTrackHorizontal = 1, kThemeTrackRightToLeft = 2, kThemeTrackShowThumb = 4, kThemeTrackThumbRgnIsNotGhost = 8,
+       kThemeTrackNoScrollBarArrows = 16, kThemeTrackHasFocus = 32 };
+enum { kThemeTrackActive = 0, kThemeTrackDisabled = 1, kThemeTrackNothingToScroll = 2, kThemeTrackInactive = 3 };
+enum { kThemePartUpButton = 20, kThemePartDownButton = 21, kThemePartPageUpArea = 22, kThemePartPageDownArea = 23, kThemePartIndicator = 129 };
+
+typedef struct { SInt32 viewsize; UInt8 pressState; } ScrollBarTrackInfo;
+typedef struct { UInt8 thumbDir; UInt8 pressState; } SliderTrackInfo;
+typedef struct { UInt8 phase; } ProgressTrackInfo;
+typedef struct {
+    ThemeTrackKind kind; Rect bounds; SInt32 min, max, value; UInt32 reserved; ThemeTrackAttributes attributes;
+    ThemeTrackEnableState enableState; UInt8 filler1;
+    union { ScrollBarTrackInfo scrollbar; SliderTrackInfo slider; ProgressTrackInfo progress; } trackInfo;
+} ThemeTrackDrawInfo;
+
+OSStatus DrawThemeTrack(const ThemeTrackDrawInfo* drawInfo, RgnHandle rgnGhost, ThemeEraseProcPtr eraseProc, UInt32 eraseData);
+Boolean  HitTestThemeTrack(const ThemeTrackDrawInfo* drawInfo, Point mouse, ControlPartCode* partHit);
+OSStatus GetThemeTrackBounds(const ThemeTrackDrawInfo* drawInfo, Rect* bounds);
+OSStatus GetThemeTrackThumbBounds(const ThemeTrackDrawInfo* drawInfo, Rect* thumb);
+OSStatus GetThemeTrackThumbRgn(const ThemeTrackDrawInfo* drawInfo, RgnHandle thumbRgn);
+OSStatus GetThemeTrackDragRect(const ThemeTrackDrawInfo* drawInfo, Rect* dragRect);
+OSStatus GetThemeTrackThumbPositionFromOffset(const ThemeTrackDrawInfo* drawInfo, Point thumbOffset, SInt32* relativePosition);
+OSStatus GetThemeTrackLiveValue(const ThemeTrackDrawInfo* drawInfo, SInt32 relativePosition, SInt32* currentValue);
+OSStatus DrawThemeTrackTickMarks(const ThemeTrackDrawInfo* drawInfo, UInt32 numTicks, ThemeEraseProcPtr eraseProc, UInt32 eraseData);
 
 #endif
