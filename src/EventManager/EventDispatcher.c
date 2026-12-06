@@ -409,6 +409,12 @@ Boolean HandleMouseDown(EventRecord* event)
         case inDrag:
             /* Drag window */
             if (whichWindow) {
+                {   /* a double-click on the title bar collapses the window to it (Appearance Options), as the shade box does */
+                    extern Boolean Appearance_GetShadeOnDoubleClick(void);
+                    extern void WindowShade_Toggle(WindowPtr window);
+                    UInt16 clicks = (event->message >> 16) & 0xFFFF;
+                    if (clicks >= 2 && Appearance_GetShadeOnDoubleClick()) { SelectWindow(whichWindow); WindowShade_Toggle(whichWindow); return true; }
+                }
                 /* CRITICAL: Select window first to bring it to front and activate it! */
                 SelectWindow(whichWindow);
                 EVT_LOG_DEBUG("HandleMouseDown: inDrag - called SelectWindow for window=%p\n",

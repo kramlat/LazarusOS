@@ -4,6 +4,7 @@
  * Every pointer a user process passes is checked to lie in its own address space and be mapped for it, and is copied in or out
  * with the kernel's explicit user-access bracket (SMAP). A window is named by a token that only the owner's table resolves.
  */
+#include "Appearance/Appearance.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
@@ -50,7 +51,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -169,7 +170,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */ };
+    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -183,6 +184,10 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
 }
 
 /* Is the front window a ring-3 Finder's, and how many items does it have selected? The kernel's menus enable by this. */
+short UserToolbox_FrontFinderView(void) {
+    UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
+    return (tb && tb->isFinder) ? tb->finderView : 0;
+}
 Boolean UserToolbox_FrontFinderState(short* selected) {
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
     if (!tb || !tb->isFinder) return false;
@@ -606,6 +611,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             WindowShade_Toggle(w); return 0;
         }
+        case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */
         case UT_WALLPAPER: {   /* (Rect*, dirID): paint that folder's Finder Wallpaper there if it has one; 1 when painted, 0 when the caller should paint white */
             extern Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir);
             Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return 0;
@@ -655,6 +661,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             Icon_Draw16(&ih, (int)a3, (int)a4);
             return 0;
         }
+        case UT_BEVEL: {   /* (rect*, pressed): a bevel button's face in the Appearance theme - the Finder's "as Buttons" items */
+            Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
+            SetPort((GrafPtr)tb->port);
+            ThemeButtonDrawInfo di = { a1 ? kThemeStatePressed : kThemeStateActive, a1 ? kThemeButtonOn : kThemeButtonOff, 0 };
+            return DrawThemeButton(&r, kThemeBevelButton, &di, 0, 0, 0, 0);
+        }
         case UT_KIND: {   /* (type, isFolder, buf, size): the Finder's kind name for an item */
             const char* k = "document";
             unsigned t = (unsigned)a0;
@@ -671,7 +683,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             size_t n = strlen(k); if (n + 1 > (size_t)a3) return -1;
             return CopyOut((uint64_t)a2, k, n + 1) ? (long)n : -1;
         }
-        case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)a0; return 0;   /* (selected): what the Finder's menus need to know */
+        case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)(a0 & 0xFF); tb->finderView = (short)((a0 >> 8) & 0xFF); return 0;   /* (selected): what the Finder's menus need to know */
         case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
             extern void WM_SetWindowStdStateProc(WindowPtr window, Boolean (*proc)(WindowPtr, const Rect*, Rect*));
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;

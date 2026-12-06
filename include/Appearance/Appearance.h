@@ -151,6 +151,8 @@ OSStatus DrawThemeTab(const Rect* bounds, ThemeTabStyle style, ThemeTabDirection
                       ThemeTabTitleDrawProcPtr labelProc, UInt32 userData);
 OSStatus DrawThemeButton(const Rect* bounds, ThemeButtonKind kind, const ThemeButtonDrawInfo* newInfo,
                          const ThemeButtonDrawInfo* prevInfo, void* eraseProc, ThemeButtonDrawProcPtr labelProc, UInt32 userData);
+Boolean  Appearance_GetShadeOnDoubleClick(void);               /* Options > collapse windows when double-clicking the title bar */
+void     Appearance_SetShadeOnDoubleClick(Boolean on);
 OSStatus GetThemeMetric(ThemeMetric metric, SInt32* outMetric);
 
 /* Themes: Zinc is built in; every other theme is a 'thme' file in System Folder:Appearance:Theme Files. */

@@ -287,6 +287,7 @@ void DoMenuCommand(short menuID, short item)
  * Called before MenuSelect to ensure grayed items reflect selection state.
  * This is the standard System 7 menu adjustment pattern.
  */
+static void UpdateViewMenuCheckmarks(short activeViewMode);
 void Finder_AdjustMenus(void) {
     { extern void AppList_UpdateMenu(void); AppList_UpdateMenu(); }   /* the Application menu lists what is running */
     extern WindowPtr FrontWindow(void);
@@ -301,7 +302,13 @@ void Finder_AdjustMenus(void) {
     short ring3Sel = 0;
     extern Boolean UserToolbox_FrontFinderState(short* selected);
     Boolean ring3Finder = UserToolbox_FrontFinderState(&ring3Sel);   /* a ring-3 Finder window in front: it says what is selected */
-    if (ring3Finder) hasFolderWindow = true;
+    if (ring3Finder) {
+        hasFolderWindow = true;
+        extern short UserToolbox_FrontFinderView(void);
+        static const short modeOfView[3] = { 1, 2, 7 };            /* icons, list, buttons */
+        short fv = UserToolbox_FrontFinderView(); if (fv < 0 || fv > 2) fv = 0;
+        UpdateViewMenuCheckmarks(modeOfView[fv]);
+    }
 
     /* Check if any items are selected in the front folder window
      * or if a desktop icon is selected when no window is front */
@@ -904,7 +911,8 @@ static void UpdateViewMenuCheckmarks(short activeViewMode) {
     for (short i = 1; viewMenu && i <= 12; i++) {
         unsigned c = FinderMenu_Command(131, i);
         if (c == kCmdViewIcon) CheckItem(viewMenu, i, activeViewMode == 1);
-        else if (c == kCmdViewList) CheckItem(viewMenu, i, activeViewMode >= 2);
+        else if (c == kCmdViewList) CheckItem(viewMenu, i, activeViewMode >= 2 && activeViewMode != 7);
+        else if (c == kCmdViewButtons) CheckItem(viewMenu, i, activeViewMode == 7);
     }
     MenuHandle arr = GetMenuHandle(136);
     for (short i = 1; arr && i <= 8; i++) {

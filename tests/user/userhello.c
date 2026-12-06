@@ -278,6 +278,8 @@ extern long LZListBox(const void* args);
 extern long LZDisclosure(short left, short top, short open);
 extern long LZSmallIcon(short vref, long dir, ConstStr255Param name, short x, short y, short flags);
 extern long LZKind(long type, long isDir, char* buf, long size);
+extern long LZBevel(const Rect* r, long pressed);
+extern long LZShadeOnDoubleClick(void);
 
 static short fn_pos(FnWin* f, int i, short* h, short* v) {      /* where item i sits: the catalog's position, or the next free grid cell */
     if (f->it[i].h || f->it[i].v) { *h = f->it[i].h; *v = f->it[i].v; return 0; }
@@ -330,8 +332,10 @@ static int fn_scan(FnItem* dst, int max, long dir, short depth) {          /* th
     }
     return n;
 }
+static void fn_place(FnWin* f);
 static void fn_load(FnWin* f) {
     f->n = fn_scan(f->it, FN_ITEMS, f->dir, 0); f->sel = -1;
+    if (f->view != 1) fn_place(f);                                  /* the icons the catalog has no place for get one now, and keep it */
 }
 /* ---- the list view's outline: a folder's contents sit right below it with depth + 1 ---- */
 static FnItem g_scanTmp[FN_ITEMS];
@@ -358,6 +362,36 @@ static void fn_saveloc(FnItem* it) {                               /* the positi
     pb.ioNamePtr = nm; pb.u.hFileInfo.ioDirID = it->id; pb.u.hFileInfo.ioFDirIndex = -1;
     PBSetCatInfoSync(&pb);
 }
+static void fn_place(FnWin* f) {                                    /* every icon without a catalog position takes the first grid cell nothing else is on, and the catalog is told */
+    Rect pr; GetWindowPortBounds(f->w, &pr);
+    int cols = (pr.right - pr.left - FN_BARW - FN_LEFT) / FN_PITCHH; if (cols < 1) cols = 1;
+    for (int i = 0; i < f->n; i++) {
+        if (f->it[i].h || f->it[i].v) continue;
+        for (int c = 0; c < 4000; c++) {
+            short gh = (short)(FN_LEFT + (c % cols) * FN_PITCHH), gv = (short)(FN_TOP + (c / cols) * FN_PITCHV); int taken = 0;
+            for (int k = 0; k < f->n; k++) {
+                if (k == i || (!f->it[k].h && !f->it[k].v)) continue;
+                int dh = f->it[k].h - gh, dv = f->it[k].v - gv; if (dh < 0) dh = -dh; if (dv < 0) dv = -dv;
+                if (dh < FN_PITCHH - 20 && dv < FN_PITCHV - 12) { taken = 1; break; }
+            }
+            if (!taken) { f->it[i].h = gh; f->it[i].v = gv; break; }
+        }
+        fn_saveloc(&f->it[i]);
+    }
+}
+static void fn_savewin(FnWin* f) {                                  /* where the window is and how it shows the folder, kept in the folder's catalog record (frRect in global coordinates, frView) */
+    Rect pr; GetWindowPortBounds(f->w, &pr);
+    if (pr.bottom - pr.top < 40) return;                            /* a window rolled up to its title bar is not a size worth keeping */
+    SetPort(f->w); Point tl = { pr.top, pr.left }; LocalToGlobal(&tl);
+    unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(f->dir, &pb, nm);
+    if (!pb.u.hFileInfo.ioFlAttrib || !(pb.u.hFileInfo.ioFlAttrib & 0x10)) return;
+    pb.u.dirInfo.ioDrUsrWds.frRect.top = tl.v; pb.u.dirInfo.ioDrUsrWds.frRect.left = tl.h;
+    pb.u.dirInfo.ioDrUsrWds.frRect.bottom = (short)(tl.v + pr.bottom - pr.top); pb.u.dirInfo.ioDrUsrWds.frRect.right = (short)(tl.h + pr.right - pr.left);
+    pb.u.dirInfo.ioDrUsrWds.frView = f->view;
+    pb.ioNamePtr = nm; pb.u.hFileInfo.ioDirID = f->dir; pb.u.hFileInfo.ioFDirIndex = -1;
+    PBSetCatInfoSync(&pb);
+}
+static void fn_close(FnWin* f) { fn_savewin(f); DisposeWindow(f->w); f->w = 0; }
 static void fn_str(short h, short v, const char* s) {
     unsigned char b[64]; int n = 0; while (s[n] && n < 62) { b[1 + n] = (unsigned char)s[n]; n++; }
     b[0] = (unsigned char)n; MoveTo(h, v); DrawString(b);
@@ -432,6 +466,7 @@ static void fn_draw(FnWin* f) {
         int alias = it->type == 0x616C6973 || (it->flags & 0x8000);                         /* 'alis' or the alias flag */
         int open = 0; if (it->isDir) for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w && g_fw[k].dir == it->id) open = 1;
         long fl = (it->selected ? 1 : 0) | (alias ? 2 : 0) | (open ? 4 : 0) | ((long)((it->flags >> 1) & 7) << 8);
+        if (f->view == 2) { Rect br = { (short)(v - 2), (short)(h - 2), (short)(v + 31), (short)(h + 34) };       /* the icon's 32 x 32 and a margin: the label stays below the button */ LZBevel(&br, it->selected); fl &= ~1L; }   /* as Buttons: the same icon on a button face, pressed while selected */
         PlotFileIcon(LZGetBootVRef(), f->dir, (ConstStr255Param)it->name, (short)(h + 16), v, (short)fl);
         if (it->selected) { nsel++; selb += it->size; }
     }
@@ -504,6 +539,7 @@ static void fn_open(long dir, ConstStr255Param title) {
       Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
       if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
     f->dir = dir; f->vbar = 0; f->scroll = 0; f->view = 0; f->sortCol = -1;
+    { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(dir, &pb, nm); short fv = pb.u.dirInfo.ioDrUsrWds.frView; if (fv == 1 || fv == 2) f->view = fv; }   /* the view the folder was left in */
     f->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);                  /* 8: zoomDocProc, with the zoom and shade boxes */
     if (!f->w) return;
     LZWindowFolder(f->w, dir);
@@ -550,7 +586,7 @@ static int lv_hit(FnWin* f, Point lp, int* zone) {
 static void fn_command(unsigned cmd) {
     FnWin* f = fn_find(FrontWindow());
     if (!f) return;
-    if (cmd == FCMD('c','l','o','s')) { DisposeWindow(f->w); f->w = 0; return; }
+    if (cmd == FCMD('c','l','o','s')) { fn_close(f); return; }
     if (cmd == FCMD('o','p','e','n')) {
         for (int i = 0; i < f->n; i++) {
             if (!f->it[i].selected) continue;
@@ -560,11 +596,11 @@ static void fn_command(unsigned cmd) {
         }
         return;
     }
-    if (cmd == FCMD('v','l','s','t') || cmd == FCMD('v','i','c','n')) {                        /* View: as List / as Icons */
-        f->view = cmd == FCMD('v','l','s','t') ? 1 : 0; f->sortCol = -1; fn_load(f); f->scroll = 0; f->bval = -1;
+    if (cmd == FCMD('v','l','s','t') || cmd == FCMD('v','i','c','n') || cmd == FCMD('v','b','t','n')) {   /* View: as List / as Icons / as Buttons */
+        f->view = cmd == FCMD('v','l','s','t') ? 1 : (cmd == FCMD('v','b','t','n') ? 2 : 0); f->sortCol = -1; fn_load(f); f->scroll = 0; f->bval = -1;
         if (f->view == 1) { Rect pr; GetWindowPortBounds(f->w, &pr); short need = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW);
                             if (pr.right - pr.left < need) SizeWindow(f->w, need, (short)(pr.bottom - pr.top), 1); }
-        fn_layout(f);
+        fn_layout(f); fn_savewin(f);
         return;
     }
     if (cmd == FCMD('s','e','l','a')) {                            /* Select All */
@@ -589,7 +625,8 @@ static void fn_command(unsigned cmd) {
                 fn_saveloc(&f->it[i]);
             }
         } else {
-            for (int i = 0; i < f->n; i++) { f->it[i].h = f->it[i].v = 0; fn_saveloc(&f->it[i]); }
+            for (int i = 0; i < f->n; i++) f->it[i].h = f->it[i].v = 0;
+            fn_place(f);
         }
         fn_std(f); fn_inval(f);
         return;
@@ -597,7 +634,8 @@ static void fn_command(unsigned cmd) {
     if (cmd == FCMD('v','w','n','m') || cmd == FCMD('v','w','s','z') || cmd == FCMD('v','w','k','d') || cmd == FCMD('v','w','l','b') || cmd == FCMD('v','w','d','t')) {   /* Arrange by ...: sorted, then onto the grid */
         if (f->view == 1) { fn_load(f); fn_sortitems(f, cmd); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); return; }   /* a list just re-sorts */
         fn_sortitems(f, cmd);
-        for (int i = 0; i < f->n; i++) { f->it[i].h = f->it[i].v = 0; fn_saveloc(&f->it[i]); }
+        for (int i = 0; i < f->n; i++) f->it[i].h = f->it[i].v = 0;
+        fn_place(f);
         f->sel = -1; fn_std(f); fn_inval(f);
         return;
     }
@@ -622,7 +660,7 @@ static int finder_app(void) {
     
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
     
-    UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2;
+    UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2; void* titleWin = 0; UInt32 titleTick = 0;
     FnWin* sbWin = 0; short sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
     FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
     for (;;) {
@@ -643,8 +681,9 @@ static int finder_app(void) {
                 fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
             }
         }
-        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr ? fn_selcount(fr) : 0); }       /* what the kernel's menus enable by */
-        if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr ? fn_selcount(fr) | (fr->view << 8) : 0); }       /* what the kernel's menus enable by */
+        if (dragWin && !Button()) e.what = 2;                                              /* the button came up: the drop, whether or not a mouse-up event was queued */
+        else if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
         if (e.what == 15 && (e.message >> 24) < 0x80) { fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());
@@ -668,6 +707,10 @@ static int finder_app(void) {
                     fn_saveloc(it);
                 }
                 fn_std(dragWin); fn_inval(dragWin);
+            } else if (dragWin->view == 2 && dragItem >= 0 && dragItem < dragWin->n) {                    /* as Buttons: a click that did not move the button presses it - it opens */
+                FnItem* it = &dragWin->it[dragItem];
+                if (it->isDir) fn_open(it->id, (ConstStr255Param)it->name);
+                else LZOpenFile(it->pdir, (ConstStr255Param)it->name, it->id, it->type);
             }
             dragWin = 0; continue;
         }
@@ -679,12 +722,15 @@ static int finder_app(void) {
             if (part == 5) {                                                               /* the resize box: the window follows the pointer, then the bar and the grid are laid out again */
                 if (FrontWindow() != f->w) SelectWindow(f->w);
                 Rect lim = { 120, 140, 700, 1000 }; long sz = GrowWindow(f->w, e.where, &lim);
-                if (sz) { SizeWindow(f->w, (short)(sz & 0xFFFF), (short)(sz >> 16), 1); fn_layout(f); }
+                if (sz) { SizeWindow(f->w, (short)(sz & 0xFFFF), (short)(sz >> 16), 1); fn_layout(f); fn_savewin(f); }
             }
-            else if (part == 7 || part == 8) { if (FrontWindow() != f->w) SelectWindow(f->w); if (TrackBox(f->w, e.where, part)) { ZoomWindow(f->w, part, 1); fn_layout(f); } }   /* the zoom box */
+            else if (part == 7 || part == 8) { if (FrontWindow() != f->w) SelectWindow(f->w); if (TrackBox(f->w, e.where, part)) { ZoomWindow(f->w, part, 1); fn_layout(f); fn_savewin(f); } }   /* the zoom box */
             else if (part == 20) { if (TrackBox(f->w, e.where, part)) { LZShadeWindow(f->w); fn_layout(f); } }                                                  /* the window-shade box */
-            else if (part == 6) { if (TrackGoAway(f->w, e.where)) { DisposeWindow(f->w); f->w = 0; } }
-            else if (part == 4) { if (FrontWindow() != f->w) SelectWindow(f->w); DragWindow(f->w, e.where, &drag); }       /* a click on the title bar of a window behind brings it forward, then drags it */
+            else if (part == 6) { if (TrackGoAway(f->w, e.where)) fn_close(f); }
+            else if (part == 4) {
+                if (f->w == titleWin && e.when - titleTick < 30 && LZShadeOnDoubleClick()) { titleWin = 0; if (FrontWindow() != f->w) SelectWindow(f->w); LZShadeWindow(f->w); fn_layout(f); fn_savewin(f); continue; }   /* a double-click on the title bar collapses the window, as its shade box does */
+                titleWin = f->w; titleTick = e.when;
+                if (FrontWindow() != f->w) SelectWindow(f->w); DragWindow(f->w, e.where, &drag); fn_savewin(f); }       /* a click on the title bar of a window behind brings it forward, then drags it */
             else if (part == 3) {
                 SelectWindow(f->w);
                 Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
@@ -713,7 +759,7 @@ static int finder_app(void) {
                     continue;
                 }
                 int i = fn_hit(f, lp);
-                if (i >= 0 && f->w == lastWin && i == lastItem && e.when - lastTick < 30) {        /* double-click: a folder opens in a window of its own */
+                if (f->view != 2 && i >= 0 && f->w == lastWin && i == lastItem && e.when - lastTick < 30) {        /* double-click: a folder opens in a window of its own */
                     if (f->it[i].isDir) fn_open(f->it[i].id, (ConstStr255Param)f->it[i].name);
                     else LZOpenFile(f->it[i].pdir, (ConstStr255Param)f->it[i].name, f->it[i].id, f->it[i].type);   /* the system's own rules apply: Trash, creator, system files */
                     lastItem = -2; continue;

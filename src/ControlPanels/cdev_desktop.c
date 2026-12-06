@@ -544,7 +544,7 @@ static void handle_hit(const Hit* h) {
         case kHitSndWindows: gOpt.sndWindows = !gOpt.sndWindows; break;
         case kHitSndControls: gOpt.sndControls = !gOpt.sndControls; break;
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;
-        case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; break;
+        case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; Appearance_SetShadeOnDoubleClick(gOpt.windowShade); break;
         case kHitScrollProportional: gOpt.scrollProportional = !gOpt.scrollProportional; break;
         case kHitArrowsApart:    gOpt.arrowsTogether = false; Appearance_SetScrollArrows(kScrollArrowsSplit); Appearance_Refresh(); break;
         case kHitArrowsTogether: gOpt.arrowsTogether = true; Appearance_SetScrollArrows(kScrollArrowsTogether); Appearance_Refresh(); break;

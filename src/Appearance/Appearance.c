@@ -306,6 +306,10 @@ OSStatus DrawThemeButton(const Rect* r, ThemeButtonKind kind, const ThemeButtonD
     return 0;
 }
 
+static Boolean gShadeOnDoubleClick = true;
+Boolean Appearance_GetShadeOnDoubleClick(void) { return gShadeOnDoubleClick; }
+void Appearance_SetShadeOnDoubleClick(Boolean on) { gShadeOnDoubleClick = on; }
+
 OSStatus GetThemeMetric(ThemeMetric m, SInt32* out) {
     if (!out) return -50;
     switch (m) {
