@@ -169,7 +169,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */ };
+    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;

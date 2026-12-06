@@ -248,7 +248,7 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 
 #define FN_WINS  10
 #define FN_ITEMS 64
-typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; } FnItem;
+typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; unsigned char selected; } FnItem;
 typedef struct { void* w; long dir; int n; int sel; long vbar; short scroll; short bmax, bpage, bval; char skipBar; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
 extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void DrawControls(void* w);
@@ -301,7 +301,7 @@ static void fn_load(FnWin* f) {
         unsigned char nm[256]; CInfoPBRec pb;
         pb.ioNamePtr = nm; pb.ioVRefNum = LZGetBootVRef(); pb.u.hFileInfo.ioDirID = f->dir; pb.u.hFileInfo.ioFDirIndex = i;
         if (PBGetCatInfoSync(&pb) != 0) break;
-        FnItem* it = &f->it[f->n++];
+        FnItem* it = &f->it[f->n++]; it->selected = 0;
         unsigned n = nm[0] > 31 ? 31 : nm[0]; it->name[0] = (unsigned char)n;
         for (unsigned j = 1; j <= n; j++) it->name[j] = nm[j];
         it->isDir = (pb.u.hFileInfo.ioFlAttrib & 0x10) != 0;
@@ -332,15 +332,17 @@ static void fn_draw(FnWin* f) {
         FnItem* it = &f->it[i];
         int alias = it->type == 0x616C6973 || (it->flags & 0x8000);                         /* 'alis' or the alias flag */
         int open = 0; if (it->isDir) for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w && g_fw[k].dir == it->id) open = 1;
-        long fl = (i == f->sel ? 1 : 0) | (alias ? 2 : 0) | (open ? 4 : 0) | ((long)((it->flags >> 1) & 7) << 8);
+        long fl = (it->selected ? 1 : 0) | (alias ? 2 : 0) | (open ? 4 : 0) | ((long)((it->flags >> 1) & 7) << 8);
         PlotFileIcon(LZGetBootVRef(), f->dir, (ConstStr255Param)it->name, (short)(h + 16), v, (short)fl);
-        if (i == f->sel) { nsel++; selb += it->size; }
+        if (it->selected) { nsel++; selb += it->size; }
     }
     LZFolderHeader(LZGetBootVRef(), (short)f->n, (short)nsel, selb);                       /* painted after the icons, so anything scrolled under it is hidden */
     if (!f->skipBar) DrawControls(f->w);                                                   /* a scroll leaves the bar as it is; an exposure draws it */
     f->skipBar = 0;
     DrawGrowIcon(f->w);
 }
+static int fn_selcount(FnWin* f) { int c = 0; for (int i = 0; i < f->n; i++) if (f->it[i].selected) c++; return c; }
+static void fn_selectonly(FnWin* f, int i) { for (int k = 0; k < f->n; k++) f->it[k].selected = (unsigned char)(k == i); f->sel = i; }
 static FnWin* fn_find(void* tok);
 static void fn_open(long dir, ConstStr255Param title);
 static void fn_inval(FnWin* f);
@@ -412,10 +414,17 @@ static void fn_command(unsigned cmd) {
     if (!f) return;
     if (cmd == FCMD('c','l','o','s')) { DisposeWindow(f->w); f->w = 0; return; }
     if (cmd == FCMD('o','p','e','n')) {
-        if (f->sel < 0 || f->sel >= f->n) return;
-        FnItem* it = &f->it[f->sel];
-        if (it->isDir) fn_open(it->id, (ConstStr255Param)it->name);
-        else LZOpenFile(f->dir, (ConstStr255Param)it->name, it->id, it->type);
+        for (int i = 0; i < f->n; i++) {
+            if (!f->it[i].selected) continue;
+            FnItem* it = &f->it[i];
+            if (it->isDir) fn_open(it->id, (ConstStr255Param)it->name);
+            else LZOpenFile(f->dir, (ConstStr255Param)it->name, it->id, it->type);
+        }
+        return;
+    }
+    if (cmd == FCMD('s','e','l','a')) {                            /* Select All */
+        for (int i = 0; i < f->n; i++) f->it[i].selected = 1;
+        f->sel = f->n ? 0 : -1; fn_inval(f);
         return;
     }
     if (cmd == FCMD('c','l','u','p')) {                            /* Clean Up: every icon back on the grid, and the catalog forgets where it was */
@@ -434,7 +443,7 @@ static void fn_command(unsigned cmd) {
         }
         if (!nd) return;
         fn_load(f);
-        for (int i = 0; i < f->n; i++) if (f->it[i].isDir && f->it[i].id == nd) f->sel = i;
+        for (int i = 0; i < f->n; i++) if (f->it[i].isDir && f->it[i].id == nd) fn_selectonly(f, i);
         fn_std(f); fn_inval(f);
         return;
     }
@@ -466,7 +475,7 @@ static int finder_app(void) {
                 fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
             }
         }
-        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr && fr->sel >= 0 ? 1 : 0); }       /* what the kernel's menus enable by */
+        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr ? fn_selcount(fr) : 0); }       /* what the kernel's menus enable by */
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
         if (e.what == 15 && (e.message >> 24) < 0x80) { fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
@@ -514,7 +523,9 @@ static int finder_app(void) {
                     lastItem = -2; continue;
                 }
                 lastWin = f->w; lastItem = i; lastTick = e.when;
-                if (f->sel != i) { f->sel = i; fn_inval(f); }
+                if (i >= 0 && (e.modifiers & 0x0200 /* shiftKey */)) { f->it[i].selected ^= 1; f->sel = i; fn_inval(f); }   /* shift-click toggles one */
+                else if (i >= 0 && !f->it[i].selected) { fn_selectonly(f, i); fn_inval(f); }
+                else if (i < 0 && fn_selcount(f)) { fn_selectonly(f, -1); fn_inval(f); }
                 if (i >= 0) { dragWin = f; dragItem = i; dragFrom = lp; fn_pos(f, i, &dragH, &dragV); }   /* the drag runs on the events that follow: mouse-up ends it */
             }
         }
