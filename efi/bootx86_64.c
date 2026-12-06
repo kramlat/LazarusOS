@@ -426,12 +426,22 @@ static void splash_field(int black) {
     }
 }
 
-/* Stage 1 of the startup screen: the card with "Welcome to LazarusOS" on the grey checkerboard. */
-static void splash_card(void) {
+/* The grey checkerboard, right away: the screen is alive while the volume is read, and the loader's messages go to
+ * the serial port only (failures show the Sad Sun). The card follows once the System file has been read. */
+static void splash_backdrop(void) {
     if (!g_fb.ok) return;
     BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
     bc_checker(&f);
-    bc_card(&f, lz_pict_start, (uint32_t)(lz_pict_end - lz_pict_start), "Welcome to LazarusOS", 1, -1);
+    g_quiet = 1;
+}
+
+/* Stage 1 of the startup screen: the card with its caption on the grey checkerboard. The caption comes from the
+ * System file (STR -20242); NULL draws the built-in "Welcome to LazarusOS" (a System with no such string). */
+static void splash_card(const char *caption) {
+    if (!g_fb.ok) return;
+    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+    bc_checker(&f);
+    bc_card(&f, lz_pict_start, (uint32_t)(lz_pict_end - lz_pict_start), caption ? caption : "Welcome to LazarusOS", 1, -1);
     g_quiet = 1;
 }
 
@@ -588,7 +598,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     say("LazarusOS EFI loader (bootx86_64)\n");
     video_init(BS);
-    splash_card();                            /* the startup card right away: the screen is alive while the volume is read */
+    splash_backdrop();
+    int card_drawn = 0;                       /* the startup card is drawn once the System file is read: its caption is a System string */
 
     /* 1. Find the Volume partition (HFS+) and its blessed System Folder. The EFI System Partition
      * we were started from is FAT and holds only this loader; the OS lives on the HFS+ volume. */
@@ -629,6 +640,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             }
             say("System version: "); { char b2[40]; uint32_t k = sv[2] < 39 ? sv[2] : 39; memcpy(b2, sv + 3, k); b2[k] = 0; say(b2); } say("\n");
 
+            /* STR -20242: the stage 1 caption, read straight from the System file */
+            {
+                uint32_t cl; const uint8_t *cs = rf_find((const uint8_t *)a, sz, 0x53545220u /* 'STR ' */, -20242, &cl);
+                char cap[96];
+                if (cs && cl >= 1 && cs[0] && cs[0] < sizeof cap && (uint32_t)cs[0] + 1 <= cl) { memcpy(cap, cs + 1, cs[0]); cap[cs[0]] = 0; say("startup caption (STR -20242): "); say(cap); say("\n"); splash_card(cap); }
+                else splash_card(0);
+                card_drawn = 1;
+            }
+
             /* boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name */
             uint32_t bl; const uint8_t *bt = rf_find((const uint8_t *)a, sz, 0x626F6F74u /* 'boot' */, 1, &bl);
             if (bt && bl > 9 && rf16(bt) == 1) {
@@ -643,6 +663,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             say("System file has no resource fork (the ROM will use its built-in resources)\n");
         }
     }
+
+    if (!card_drawn) splash_card(0);          /* no System resource fork: the built-in caption */
 
     /* 1c. The shared libraries ('shlb' files in System Folder:Extensions): both forks of each go to memory,
      * and the kernel (whose file system is still in RAM) seeds its Extensions folder with them. */
