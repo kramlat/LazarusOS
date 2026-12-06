@@ -14,6 +14,7 @@
 typedef struct {
     uint8_t* fb; uint32_t pitch, w, h;                    /* the framebuffer */
     uint32_t (*pack)(uint8_t r, uint8_t g, uint8_t b);   /* RGB -> the framebuffer's pixel format */
+    uint32_t fillRGB, fillHiRGB;                          /* progress fill and its highlight row as 0xRRGGBB; 0 = the default periwinkle */
 } BootCardFB;
 
 #define BC_W 272
@@ -57,7 +58,8 @@ static inline void bc_progress(const BootCardFB* f, int percent) {
     bc_rect(f, x, y + h - 1, w, 1, f->pack(0xE8, 0xE8, 0xE8)); bc_rect(f, x + w - 1, y, 1, h, f->pack(0xE8, 0xE8, 0xE8));
     bc_rect(f, x + 1, y + 1, w - 2, h - 2, f->pack(0, 0, 0));
     int fill = (w - 4) * percent / 100;
-    if (fill > 0) { bc_rect(f, x + 2, y + 2, fill, h - 4, f->pack(0x9D, 0x99, 0xD6)); bc_rect(f, x + 2, y + 2, fill, 1, f->pack(0xC4, 0xC1, 0xEA)); }
+    if (fill > 0) { uint32_t c1 = f->fillRGB ? f->fillRGB : 0x9D99D6u, c2 = f->fillHiRGB ? f->fillHiRGB : 0xC4C1EAu;
+        bc_rect(f, x + 2, y + 2, fill, h - 4, f->pack((uint8_t)(c1 >> 16), (uint8_t)(c1 >> 8), (uint8_t)c1)); bc_rect(f, x + 2, y + 2, fill, 1, f->pack((uint8_t)(c2 >> 16), (uint8_t)(c2 >> 8), (uint8_t)c2)); }
 }
 
 /* Draws the whole card. caption is the line under the picture; centered for stage 1; progress < 0 = no bar. */

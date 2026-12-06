@@ -375,6 +375,23 @@ void CTL_DrawGroupBox(const Rect* r, const unsigned char* title, Boolean enabled
     }
 }
 
+/* One tab's box: the 1 px border and the face; a selected tab is open at the bottom so it joins the pane. */
+void CTL_DrawTab(const Rect* tab, Boolean selected) {
+    const CDEFTab* t = &kCDEF8;
+    Paint(tab, t->outline);
+    Rect in = *tab; in.left++; in.top++; in.right--;
+    in.bottom = selected ? tab->bottom : (short)(tab->bottom - 1);
+    Paint(&in, selected ? t->faceSelected : t->face);
+}
+
+/* The pane under a tab bar: the tab outline round the selected tab's face. */
+void CTL_DrawTabPane(const Rect* r, Boolean enabled) {
+    const CDEFTab* t = &kCDEF8;
+    Paint(r, Shade(t->outline, 0, !enabled));
+    Rect in = *r; InsetRect(&in, 1, 1);
+    Paint(&in, Shade(t->faceSelected, 0, !enabled));
+}
+
 short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], short count, short selected, Boolean enabled) {
     if (!bounds || !titles || count <= 0) return bounds ? bounds->left : 0;
     const CDEFTab* t = &kCDEF8;
@@ -388,10 +405,7 @@ short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], shor
         if (w < 4) break;
 
         Rect tab; SetRect(&tab, x, bounds->top, (short)(x + w), bounds->bottom);
-        Paint(&tab, t->outline);                       /* border ... */
-        Rect in = tab; in.left++; in.top++; in.right--;                    /* ... the face inside it */
-        in.bottom = sel ? tab.bottom : (short)(tab.bottom - 1);          /* the selected tab is open at the bottom: it joins the pane */
-        Paint(&in, sel ? t->faceSelected : t->face);
+        CTL_DrawTab(&tab, sel);
 
         short textV = (short)(bounds->top + ((bounds->bottom - bounds->top) + 9) / 2 - 1);
         RGBColor ink = { (unsigned short)(((enabled ? t->text : t->textDisabled) >> 16 & 0xFF) * 0x101),

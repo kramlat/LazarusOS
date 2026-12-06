@@ -430,7 +430,7 @@ static void splash_field(int black) {
  * the serial port only (failures show the Sad Sun). The card follows once the System file has been read. */
 static void splash_backdrop(void) {
     if (!g_fb.ok) return;
-    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack, 0, 0 };
     bc_checker(&f);
     g_quiet = 1;
 }
@@ -439,7 +439,7 @@ static void splash_backdrop(void) {
  * System file (STR -20242); NULL draws the built-in "Welcome to LazarusOS" (a System with no such string). */
 static void splash_card(const char *caption) {
     if (!g_fb.ok) return;
-    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack, 0, 0 };
     bc_checker(&f);
     bc_card(&f, lz_pict_start, (uint32_t)(lz_pict_end - lz_pict_start), caption ? caption : "Welcome to LazarusOS", 1, -1);
     g_quiet = 1;

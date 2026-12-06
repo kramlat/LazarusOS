@@ -117,7 +117,7 @@ static void se_bold(const BootCardFB *f, int x, int y, const char *s, uint32_t i
 static void se_draw_builtin(uint32_t id, const char *name, const char *idline) {
     (void)id;
     if (g_fb.ok) {
-        BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+        BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack, 0, 0 };
         uint32_t black = fb_pack(0, 0, 0), white = fb_pack(255, 255, 255);
         const int dw = 480, dh = 184;
         int x0 = ((int)g_fb.w - dw) / 2, y0 = ((int)g_fb.h - dh) / 3;
@@ -182,7 +182,7 @@ static int se_draw_dsat(uint32_t id, const uint8_t *d, uint32_t n, const char *i
     for (int i = 0; i < count; i++) if (e[i].type == 5) { int eid = se_be16(e[i].p); if (eid == (int)id) map = &e[i]; if (eid == 0) any = &e[i]; }
     if (!map) map = any;
     if (!map) return 0;
-    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack };
+    BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack, 0, 0 };
     uint32_t black = fb_pack(0, 0, 0), white = fb_pack(255, 255, 255);
     int dw = se_be16(frame->p + 6) - se_be16(frame->p + 2), dh = se_be16(frame->p + 4) - se_be16(frame->p);
     int x0 = ((int)g_fb.w - dw) / 2, y0 = ((int)g_fb.h - dh) / 3;

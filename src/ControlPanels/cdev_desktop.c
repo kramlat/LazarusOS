@@ -19,6 +19,8 @@
 #include "QuickDrawConstants.h"
 #include "EventManager/EventManager.h"
 #include "Appearance/Appearance.h"
+#include "ControlManager/ControlDefProcs.h"
+#include "MenuManager/MenuManager.h"
 #include "ControlManager/ControlManager.h"
 #include "Finder/Icon/icon_port.h"
 #include "FS/vfs.h"
@@ -68,7 +70,7 @@ static const char* const kTabNames[kTabCount] = { "Themes", "Appearance", "Fonts
 #define kThumbW  18
 
 /* clickable things; each tab's draw pass fills the table, and a click looks the point up in it */
-enum { kHitNone, kHitSetPattern, kHitPlacePicture, kHitRemovePicture, kHitPosition, kHitHighlight, kHitVariation,
+enum { kHitNone, kHitTheme, kHitSetPattern, kHitPlacePicture, kHitRemovePicture, kHitPosition, kHitHighlight, kHitVariation,
        kHitSmooth, kHitSoundTrack, kHitSndMenus, kHitSndWindows, kHitSndControls, kHitSndFinder,
        kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitSaveTheme, kHitThemeCell0 };
 typedef struct { Rect r; int id; Boolean enabled; } Hit;
@@ -80,13 +82,17 @@ static int gNHits;
 static struct {
     Boolean smooth, sndMenus, sndWindows, sndControls, sndFinder, windowShade, scrollProportional, arrowsTogether;
     int highlight, variation, position, soundSet;
-} gOpt = { true, true, true, true, true, true, true, false, 7 /* Purple */, 0, 0, -1 };
+} gOpt = { true, true, true, true, true, true, true, false, 0 /* Lavender */, 7 /* Purple */, 0, -1 };
 
-/* the rainbow, each at the default purple's saturation and brightness; Purple (7) is the art as drawn */
-static const uint32_t kHighlights[] = { 0xFFF77C7Cu, 0xFFF7BA7Cu, 0xFFF7ED7Cu, 0xFF7CF77Cu, 0xFF7CF7EDu, 0xFF7CAFF7u, 0xFF867CF7u, 0xFFCD7DF7u, 0xFFF77CC4u };
-#define kHighlightCount 9
-static const char* const kHighlightNames[] = { "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink" };
-static const char* const kVariationNames[] = { "Default", "Graphite", "Light" };
+/* Variation: the rainbow, each at the default purple's saturation and brightness; it is the colour of every control
+ * (Appearance_SetSelectionColor). Purple (7) is the art as drawn. */
+static const uint32_t kVariations[] = { 0xFFF77C7Cu, 0xFFF7BA7Cu, 0xFFF7ED7Cu, 0xFF7CF77Cu, 0xFF7CF7EDu, 0xFF7CAFF7u, 0xFF867CF7u, 0xFFCD7DF7u, 0xFFF77CC4u };
+static const char* const kVariationNames[] = { "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink" };
+#define kVariationCount 9
+/* Highlight Color: the colour of selected text and list rows (Appearance_SetHighlightColor). */
+static const uint32_t kHighlights[] = { 0xFF6F6BB8u, 0xFF4F7FC8u, 0xFF4FA36Au, 0xFFC8884Fu, 0xFFB85F8Fu };
+static const char* const kHighlightNames[] = { "Lavender", "Blue", "Green", "Amber", "Rose" };
+#define kHighlightCount 5
 static const char* const kPositionNames[] = { "Tile on Screen", "Center on Screen", "Scale to Screen", "Fill Screen" };
 
 /* ---- state -------------------------------------------------------------------------- */
@@ -151,12 +157,11 @@ static void radio(short x, short y, const char* label, Boolean on, int id)    { 
 /* a pop-up: its label to the left, a placard-faced box with the current choice and a down arrow */
 static void popup(short labelX, short x, short y, short w, const char* label, const char* value, int id) {
     if (label[0]) text_at(labelX, (short)(y + 14), label, 0);
-    Rect rc; SetRect(&rc, x, y, x + w, y + 20);
-    DrawThemePlacard(&rc, kThemeStateActive);
-    paint_box((short)(x + 1), (short)(y + 1), (short)(x + w - 1), (short)(y + 2), 0xFFFFFFFFu);
-    text_at((short)(x + 8), (short)(y + 14), value, 0);
-    for (int k = 0; k < 4; k++) paint_box((short)(x + w - 16 + k), (short)(y + 7 + k), (short)(x + w - 6 - k), (short)(y + 8 + k), 0xFF303030u);
-    add_hit(x, y, (short)(x + w), (short)(y + 20), id, id != kHitNone);
+    Rect rc; SetRect(&rc, x, y, x + w, y + 22);
+    ThemeButtonDrawInfo pinfo = { kThemeStateActive, kThemeButtonOff, 0 };
+    DrawThemeButton(&rc, kThemePopupButton, &pinfo, NULL, NULL, NULL, 0);          /* the control set's pop-up button */
+    text_at((short)(x + 10), (short)(y + 15), value, 0);
+    add_hit(x, y, (short)(x + w), (short)(y + 22), id, id != kHitNone);
 }
 
 /* ---- the folders under System Folder:Appearance ------------------------------------- */
@@ -293,10 +298,8 @@ static void theme_preview(short l, short t, short w, short h) {
     SetRect(&cb, l + 26, t + 34, l + 38, t + 46); DrawThemeButton(&cb, kThemeRadioButton, &off, NULL, NULL, NULL, 0);
     SetRect(&cb, l + 26, t + 50, l + 38, t + 62); DrawThemeButton(&cb, kThemeRadioButton, &on, NULL, NULL, NULL, 0);
     SetRect(&cb, l + 60, t + 34, l + 72, t + 46); DrawThemeButton(&cb, kThemeCheckBox, &on, NULL, NULL, NULL, 0);
-    Rect pb; SetRect(&pb, l + 50, t + 76, l + w - 28, t + 96);                                   /* a progress bar */
-    Appearance_PaintRectRGB(&pb, 0xFF4A4A4Au);
-    paint_box((short)(pb.left + 1), (short)(pb.top + 1), (short)(pb.right - 1), (short)(pb.bottom - 1), 0xFF000000u);
-    paint_box((short)(pb.left + 2), (short)(pb.top + 2), (short)(pb.left + (pb.right - pb.left) / 2), (short)(pb.bottom - 2), 0xFF9D99D6u);
+    Rect pb; SetRect(&pb, l + 50, t + 80, l + w - 28, t + 94);                                   /* a progress bar */
+    CTL_DrawProgress(&pb, 50, 100, true);
     paint_box((short)(l + w - 40), (short)(t + 22), (short)(l + w - 20), (short)(t + 42), 0xFFB4B4B4u);   /* a folder */
 }
 
@@ -305,7 +308,7 @@ static void draw_tab_themes(void) {
     for (int i = 0; i < gThemeCount && i < 2; i++) {
         short l = (short)(14 + i * (cellW + 4));
         Boolean sel = (i == gCurrentTheme);
-        paint_box(l, top, (short)(l + cellW), (short)(top + cellH + 20), sel ? 0xFFC4C1EAu : 0xFFD9D9D9u);   /* the selected cell is lavender */
+        paint_box(l, top, (short)(l + cellW), (short)(top + cellH + 20), sel ? Appearance_Accent(0xFFC4C1EAu) : 0xFFD9D9D9u);   /* the selected cell takes the selection colour */
         theme_preview((short)(l + 6), (short)(top + 6), (short)(cellW - 12), (short)(cellH - 12));
         text_at((short)(l + (cellW - text_w(gThemeNames[i])) / 2), (short)(top + cellH + 12), gThemeNames[i], 0);
         add_hit(l, top, (short)(l + cellW), (short)(top + cellH + 20), kHitThemeCell0 + i, true);
@@ -320,13 +323,15 @@ static void draw_tab_themes(void) {
 }
 
 static void draw_tab_appearance(void) {
-    popup(24, 130, 52, 220, "Appearance:", gThemeNames[gCurrentTheme], kHitNone);
+    popup(24, 130, 52, 220, "Appearance:", gThemeNames[gCurrentTheme], kHitTheme);
     popup(24, 130, 84, 220, "Highlight Color:", kHighlightNames[gOpt.highlight], kHitHighlight);
     paint_box(358, 86, 374, 102, 0xFF303030u);
     paint_box(359, 87, 373, 101, kHighlights[gOpt.highlight]);
     popup(24, 130, 116, 220, "Variation:", kVariationNames[gOpt.variation], kHitVariation);
-    text_at(24, 166, "The highlight colour is used for selections, progress", 0);
-    text_at(24, 180, "bars and focus rings in every window.", 0);
+    paint_box(358, 118, 374, 134, 0xFF303030u);
+    paint_box(359, 119, 373, 133, kVariations[gOpt.variation]);
+    text_at(24, 166, "The highlight colour is used for selected text and", 0);
+    text_at(24, 180, "list rows; the variation colours every control.", 0);
 }
 
 static void draw_tab_fonts(void) {
@@ -370,7 +375,7 @@ static void draw_tab_options(void) {
     checkbox(40, 106, "Scroll box is proportional to the document", gOpt.scrollProportional, kHitScrollProportional);
     text_at(24, 142, "Scroll arrows:", 1);
     radio(40, 156, "At the top and bottom", !gOpt.arrowsTogether, kHitArrowsApart);
-    radio(40, 176, "Together, at both ends", gOpt.arrowsTogether, kHitArrowsTogether);
+    radio(40, 176, "Together, at the bottom or right end", gOpt.arrowsTogether, kHitArrowsTogether);
 }
 
 static void draw_all(void) {
@@ -451,6 +456,16 @@ static Boolean track_button(const Hit* h) {
     return inside;
 }
 
+
+/* A drop-down: the choices open as a pop-up menu at the control, the current one under the pointer. Returns the item
+ * chosen (0-based), or -1 if the menu was dismissed. */
+static int drop_down(const Hit* h, const char* const names[], int count, int current) {
+    Point p; p.v = h->r.top; p.h = h->r.left;
+    GrafPtr save; GetPort(&save); SetPort((GrafPtr)gWin); LocalToGlobal(&p); SetPort(save);
+    extern int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current);
+    return PopUpList_Choose(p.h, (short)(p.v + 20), (short)(h->r.right - h->r.left), names, count, current);
+}
+
 static void handle_hit(const Hit* h) {
     int id = h->id;
     if (!h->enabled) return;
@@ -458,9 +473,17 @@ static void handle_hit(const Hit* h) {
         case kHitSetPattern:
             if (track_button(h)) set_desktop_pattern();
             break;
-        case kHitHighlight:  gOpt.highlight = (gOpt.highlight + 1) % kHighlightCount; Appearance_SetSelectionColor(kHighlights[gOpt.highlight]); break;   /* controls, dialog frames follow it */
-        case kHitVariation:  gOpt.variation = (gOpt.variation + 1) % 3; break;
-        case kHitPosition:   gOpt.position = (gOpt.position + 1) % 4; break;
+        case kHitTheme: {
+            const char* names[8]; for (int i = 0; i < gThemeCount; i++) names[i] = gThemeNames[i];
+            int t = drop_down(h, names, gThemeCount, gCurrentTheme);
+            if (t >= 0 && SetTheme(gThemeNames[t]) == 0) { gCurrentTheme = t; Appearance_Refresh(); }
+            break;
+        }
+        case kHitHighlight: { int v = drop_down(h, kHighlightNames, kHighlightCount, gOpt.highlight);
+            if (v >= 0) { gOpt.highlight = v; Appearance_SetHighlightColor(kHighlights[v]); Appearance_Refresh(); } break; }
+        case kHitVariation: { int v = drop_down(h, kVariationNames, kVariationCount, gOpt.variation);      /* the controls' colour */
+            if (v >= 0) { gOpt.variation = v; Appearance_SetSelectionColor(kVariations[v]); Appearance_Refresh(); } break; }
+        case kHitPosition: { int v = drop_down(h, kPositionNames, 4, gOpt.position); if (v >= 0) gOpt.position = v; break; }
         case kHitSmooth:     gOpt.smooth = !gOpt.smooth; break;
         case kHitSoundTrack: gOpt.soundSet++; if (gOpt.soundSet >= gSoundSetCount) gOpt.soundSet = -1; break;
         case kHitSndMenus:   gOpt.sndMenus = !gOpt.sndMenus; break;
@@ -469,8 +492,8 @@ static void handle_hit(const Hit* h) {
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;
         case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; break;
         case kHitScrollProportional: gOpt.scrollProportional = !gOpt.scrollProportional; break;
-        case kHitArrowsApart:    gOpt.arrowsTogether = false; Appearance_SetScrollArrows(kScrollArrowsSplit); break;
-        case kHitArrowsTogether: gOpt.arrowsTogether = true; Appearance_SetScrollArrows(kScrollArrowsTogether); break;
+        case kHitArrowsApart:    gOpt.arrowsTogether = false; Appearance_SetScrollArrows(kScrollArrowsSplit); Appearance_Refresh(); break;
+        case kHitArrowsTogether: gOpt.arrowsTogether = true; Appearance_SetScrollArrows(kScrollArrowsTogether); Appearance_Refresh(); break;
         default:
             if (id >= kHitThemeCell0 && id < kHitThemeCell0 + 8) {
                 int t = id - kHitThemeCell0;
@@ -498,6 +521,10 @@ void OpenDesktopCdev(void) {
     ForeColor(33);
     BackColor(30);
 
+    /* the panel shows what the system is using - what was saved in PRAM and applied at boot */
+    for (int i = 0; i < kVariationCount; i++) if ((kVariations[i] & 0xFFFFFFu) == (Appearance_GetSelectionColor() & 0xFFFFFFu)) gOpt.variation = i;
+    for (int i = 0; i < kHighlightCount; i++) if ((kHighlights[i] & 0xFFFFFFu) == (Appearance_GetHighlightColor() & 0xFFFFFFu)) gOpt.highlight = i;
+    gOpt.arrowsTogether = Appearance_GetScrollArrows() == kScrollArrowsTogether;
     scan_folders();
     gPref = PM_GetSavedDesktopPref();
     gIndex = index_from_pref(&gPref);

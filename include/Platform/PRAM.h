@@ -18,7 +18,11 @@ enum {
     kPramAlertSound  = 14,   /* u8: index of the system alert sound */
     kPramMainW       = 16,   /* u16 LE: the main screen's width, read by the EFI loader to pick the GOP mode (0 = default) */
     kPramMainH       = 18,   /* u16 LE: its height */
-    kPramFirstFree   = 32
+    kPramSelection   = 32,   /* u32 LE: the Appearance variation (selection colour, 0xAARRGGBB); 0 = never set, the default purple */
+    kPramHighlight   = 36,   /* u32 LE: the Appearance highlight colour; 0 = never set */
+    kPramScrollArrows = 40,  /* u8: 0 one at each end, 1 together at the bottom / right end */
+    kPramThemeName   = 44,   /* 32 bytes: the Appearance theme's name, NUL-terminated; empty = Zinc */
+    kPramFirstFree   = 80
 };
 
 void PRAM_Init(void);                                         /* load from NVRAM; defaults if there is none or it is damaged */

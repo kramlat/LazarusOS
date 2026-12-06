@@ -321,6 +321,7 @@ C_SOURCES_MENU = \
     src/MenuManager/MenuBitsPool.c \
     src/MenuManager/MenuTitleTracking.c \
     src/MenuManager/MenuTrack.c \
+    src/MenuManager/PopUpList.c \
     src/MenuManager/MenuAppleIcon.c \
     src/MenuManager/MenuBarSkin.c \
     src/MenuManager/MenuDefProcs.c \
@@ -509,6 +510,7 @@ C_SOURCES_TEXTEDIT = \
 C_SOURCES_WINDOW_MANAGER = \
     src/WindowManager/WindowDisplay.c \
     src/WindowManager/WindowDefProcs.c \
+    src/WindowManager/AppearanceRefresh.c \
     src/WindowManager/WindowEvents.c \
     src/WindowManager/WindowManagerCore.c \
     src/WindowManager/WindowManagerHelpers.c \

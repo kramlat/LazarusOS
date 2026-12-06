@@ -116,6 +116,8 @@ void CTL_DrawGroupBox(const Rect* r, const unsigned char* title, Boolean enabled
 /* Draw a row of tabs filling `bounds` in the current port (local coordinates): titles[0..count-1] left to right, each
  * as wide as its title plus the padding, `selected` (0-based, or -1) drawn light and joined to the pane below. Returns the
  * x position just past the last tab, so a caller can place something after it. */
+void CTL_DrawTab(const Rect* tab, Boolean selected);
+void CTL_DrawTabPane(const Rect* r, Boolean enabled);
 short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], short count, short selected, Boolean enabled);
 
 /* Read CDEF 0 and CDEF 1 from the System file (needs the Resource Manager). A missing or malformed record leaves the

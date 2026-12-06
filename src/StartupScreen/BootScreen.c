@@ -23,6 +23,10 @@ extern void BootKeys_Poll(void);
 
 static void card_fb(BootCardFB* f) {
     f->fb = (uint8_t*)framebuffer; f->pitch = fb_pitch; f->w = fb_width; f->h = fb_height; f->pack = pack_color;
+    /* the progress bar is drawn in the chosen Appearance variation: the periwinkle of the default look, turned to its hue */
+    extern uint32_t Appearance_Accent(uint32_t argb);
+    f->fillRGB = Appearance_Accent(0xFF9D99D6u) & 0xFFFFFFu;
+    f->fillHiRGB = Appearance_Accent(0xFFC4C1EAu) & 0xFFFFFFu;
 }
 
 void BootScreen_Show(void) {

@@ -2,6 +2,9 @@
  * Appearance.c - monochrome setting and the zinc-to-black-and-white rule
  */
 #include "Appearance/Appearance.h"
+#include "Platform/PRAM.h"
+#include "ControlManager/ControlDefProcs.h"
+#include "ControlManager/StandardControls.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDrawConstants.h"
@@ -23,11 +26,33 @@ void    Appearance_SetMonochrome(Boolean m)  { gMonochrome = m; }
 #define kDefaultSelection 0xFFCD7DF7u
 static uint32_t gSelection = kDefaultSelection;
 static short gScrollArrows = kScrollArrowsSplit;
+static uint32_t gHighlight = 0xFF6F6BB8u;          /* the colour of selected text and rows: Primary Highlight */
 
-uint32_t Appearance_GetSelectionColor(void)        { return gSelection; }
-void     Appearance_SetSelectionColor(uint32_t c)  { gSelection = 0xFF000000u | (c & 0xFFFFFFu); }
-short    Appearance_GetScrollArrows(void)          { return gScrollArrows; }
-void     Appearance_SetScrollArrows(short placement) { gScrollArrows = placement == kScrollArrowsTogether ? kScrollArrowsTogether : kScrollArrowsSplit; }
+/* The settings live in PRAM (Platform/PRAM.h), so they survive a restart and the startup card already draws in them:
+ * they are read the first time anything asks (the boot screen does, before the Window Manager exists) and written through
+ * when they change. */
+static char gTheme[32];                                   /* defined with its initial value below */
+static Boolean gLoaded = false;
+static void LoadSettings(void) {
+    if (gLoaded) return;
+    gLoaded = true;
+    uint8_t b[4]; uint32_t v;
+    PRAM_Read(kPramSelection, b, 4); v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    if (v) gSelection = 0xFF000000u | (v & 0xFFFFFFu);
+    PRAM_Read(kPramHighlight, b, 4); v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    if (v) gHighlight = 0xFF000000u | (v & 0xFFFFFFu);
+    gScrollArrows = PRAM_GetByte(kPramScrollArrows) == kScrollArrowsTogether ? kScrollArrowsTogether : kScrollArrowsSplit;
+    char nm[32]; PRAM_Read(kPramThemeName, nm, 32); nm[31] = 0;
+    if (nm[0]) { strncpy(gTheme, nm, sizeof gTheme - 1); gTheme[sizeof gTheme - 1] = 0; }   /* a saved theme other than Zinc */
+}
+static void SaveWord(unsigned off, uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; PRAM_Write(off, b, 4); }
+
+uint32_t Appearance_GetSelectionColor(void)        { LoadSettings(); return gSelection; }
+void     Appearance_SetSelectionColor(uint32_t c)  { LoadSettings(); gSelection = 0xFF000000u | (c & 0xFFFFFFu); SaveWord(kPramSelection, gSelection == kDefaultSelection ? 0 : (gSelection & 0xFFFFFFu)); }
+uint32_t Appearance_GetHighlightColor(void)        { LoadSettings(); return gHighlight; }
+void     Appearance_SetHighlightColor(uint32_t c)  { LoadSettings(); gHighlight = 0xFF000000u | (c & 0xFFFFFFu); SaveWord(kPramHighlight, gHighlight & 0xFFFFFFu); }
+short    Appearance_GetScrollArrows(void)          { LoadSettings(); return gScrollArrows; }
+void     Appearance_SetScrollArrows(short placement) { LoadSettings(); gScrollArrows = placement == kScrollArrowsTogether ? kScrollArrowsTogether : kScrollArrowsSplit; PRAM_SetByte(kPramScrollArrows, (uint8_t)gScrollArrows); }
 
 /* hue in degrees (0..359), saturation and value 0..255; false for a grey */
 static Boolean ToHSV(uint32_t c, int* hue, int* sat, int* val) {
@@ -55,6 +80,7 @@ static uint32_t FromHSV(int hue, int sat, int val, uint32_t alpha) {
 }
 
 uint32_t Appearance_Accent(uint32_t argb) {
+    LoadSettings();
     if (gSelection == kDefaultSelection) return argb;
     int h, s, v;
     if (!ToHSV(argb, &h, &s, &v) || s < 8 || h < 225 || h > 345) return argb;     /* a grey, or not purple/pink/magenta */
@@ -133,7 +159,7 @@ uint32_t Appearance_BrushRGB(ThemeBrush b) {
     switch (b) {
         case kThemeBrushBlack:                         return 0xFF000000u;
         case kThemeBrushWhite:                         return 0xFFFFFFFFu;
-        case kThemeBrushPrimaryHighlightColor:         return 0xFF6F6BB8u;
+        case kThemeBrushPrimaryHighlightColor:         LoadSettings(); return gHighlight;
         case kThemeBrushSecondaryHighlightColor:       return 0xFFC4C1EAu;
         case kThemeBrushDialogBackgroundActive:
         case kThemeBrushAlertBackgroundActive:
@@ -221,20 +247,20 @@ OSStatus DrawThemeSeparator(const Rect* r, ThemeDrawState st) {
 }
 OSStatus DrawThemePlacard(const Rect* r, ThemeDrawState st) {
     if (!r) return -50;
-    Box(r, st == kThemeStateInactive ? 0xFFA8A8A8u : 0xFF6A6A6Au, Appearance_BrushRGB(kThemeBrushButtonFaceActive));
+    CTL_DrawWindowHeader(r);                   /* a placard is the table header button's cell */
     return 0;
 }
 OSStatus DrawThemeGenericWell(const Rect* r, ThemeDrawState st, Boolean fillCtr) {
     if (!r) return -50;
-    Box(r, st == kThemeStateInactive ? 0xFFA8A8A8u : 0xFF6A6A6Au, fillCtr ? 0xFFFFFFFFu : 0);
+    if (fillCtr) CTL_DrawImageWell(r, st != kThemeStateInactive); else CTL_DrawGroupBox(r, NULL, st != kThemeStateInactive);
     return 0;
 }
 OSStatus DrawThemeFocusRect(const Rect* r, Boolean has) {
     if (!r || !has) return 0;
-    Rect t = *r; t.bottom = t.top + 2; Appearance_PaintRectRGB(&t, 0xFF6F6BB8u);
-    t = *r; t.top = t.bottom - 2;      Appearance_PaintRectRGB(&t, 0xFF6F6BB8u);
-    t = *r; t.right = t.left + 2;      Appearance_PaintRectRGB(&t, 0xFF6F6BB8u);
-    t = *r; t.left = t.right - 2;      Appearance_PaintRectRGB(&t, 0xFF6F6BB8u);
+    Rect t = *r; t.bottom = t.top + 2; Appearance_PaintRectRGB(&t, Appearance_Accent(0xFFCD7DF7u));
+    t = *r; t.top = t.bottom - 2;      Appearance_PaintRectRGB(&t, Appearance_Accent(0xFFCD7DF7u));
+    t = *r; t.right = t.left + 2;      Appearance_PaintRectRGB(&t, Appearance_Accent(0xFFCD7DF7u));
+    t = *r; t.left = t.right - 2;      Appearance_PaintRectRGB(&t, Appearance_Accent(0xFFCD7DF7u));
     return 0;
 }
 OSStatus DrawThemePrimaryGroup(const Rect* r, ThemeDrawState st)   { return DrawThemeGenericWell(r, st, false); }
@@ -242,82 +268,39 @@ OSStatus DrawThemeSecondaryGroup(const Rect* r, ThemeDrawState st) { return Draw
 
 OSStatus DrawThemeTabPane(const Rect* r, ThemeDrawState st) {
     if (!r) return -50;
-    Box(r, st == kThemeStateInactive ? 0xFFA8A8A8u : 0xFF6A6A6Au, Appearance_BrushRGB(kThemeBrushTabPaneBackground));
+    CTL_DrawTabPane(r, st != kThemeStateInactive);
     return 0;
 }
 
 OSStatus DrawThemeTab(const Rect* r, ThemeTabStyle style, ThemeTabDirection dir, ThemeTabTitleDrawProcPtr label, UInt32 user) {
     if (!r) return -50;
     Boolean front = (style == kThemeTabFront || style == kThemeTabFrontInactive || style == kThemeTabFrontUnavailable);
-    uint32_t edge = (style == kThemeTabNonFrontInactive || style == kThemeTabFrontInactive) ? 0xFFA8A8A8u : 0xFF6A6A6Au;
-    uint32_t face = front ? 0xFFDAD7F2u : 0xFFBDBDBDu;   /* the front tab is lavender, the others grey */
-    if (style == kThemeTabNonFrontPressed) face = 0xFFA8A8A8u;
     Rect t = *r;
-    if (dir == kThemeTabNorth) {
-        /* the front tab is a little taller and open at the bottom so it joins the pane */
-        if (front) t.top--;
-        Rect body = t; body.bottom += 1;
-        Box(&body, edge, face);
-        if (front) { Rect open = { (short)(t.bottom), (short)(t.left + 1), (short)(t.bottom + 1), (short)(t.right - 1) }; Appearance_PaintRectRGB(&open, face); }
-        Rect hi = { (short)(t.top + 1), (short)(t.left + 1), (short)(t.top + 2), (short)(t.right - 1) };
-        Appearance_PaintRectRGB(&hi, 0xFFFFFFFFu);
-    } else {
-        Box(&t, edge, face);
-    }
+    if (dir == kThemeTabNorth && front) t.top--;        /* the front tab is a little taller, and joins the pane */
+    if (dir == kThemeTabNorth) t.bottom++;
+    CTL_DrawTab(&t, front);
     if (label) label(&t, style, dir, 32, true, user);
     return 0;
 }
 
-/* a filled rounded rectangle, one row at a time: the corner inset of each row comes from the circle */
-static int ISqrt(int n) { int r = 0; while ((r + 1) * (r + 1) <= n) r++; return r; }
-static void RoundFill(const Rect* r, int radius, uint32_t col) {
-    int h = r->bottom - r->top, w = r->right - r->left;
-    if (radius * 2 > h) radius = h / 2;
-    if (radius * 2 > w) radius = w / 2;
-    for (int y = 0; y < h; y++) {
-        int d = 0;
-        if (y < radius) d = radius - y; else if (y >= h - radius) d = y - (h - radius) + 1;
-        int inset = d ? radius - ISqrt(radius * radius - (d - 1) * (d - 1) - 0) : 0;
-        if (d && inset < 0) inset = 0;
-        Rect row = { (short)(r->top + y), (short)(r->left + inset), (short)(r->top + y + 1), (short)(r->right - inset) };
-        if (row.right > row.left) Appearance_PaintRectRGB(&row, col);
-    }
-}
-/* an outlined rounded box: the edge colour, then the face inside it */
-static void RoundBox(const Rect* r, int radius, int edgeW, uint32_t edge, uint32_t face) {
-    RoundFill(r, radius, edge);
-    Rect in = { (short)(r->top + edgeW), (short)(r->left + edgeW), (short)(r->bottom - edgeW), (short)(r->right - edgeW) };
-    RoundFill(&in, radius > edgeW ? radius - edgeW : 1, face);
-}
 
 OSStatus DrawThemeButton(const Rect* r, ThemeButtonKind kind, const ThemeButtonDrawInfo* info, const ThemeButtonDrawInfo* prev,
                          void* eraseProc, ThemeButtonDrawProcPtr label, UInt32 user) {
     (void)prev; (void)eraseProc;
     if (!r || !info) return -50;
     ThemeDrawState st = info->state;
+    Boolean off = (st == kThemeStateInactive || st == kThemeStateUnavailable || st == kThemeStateUnavailableInactive);
+    Boolean pressed = (st == kThemeStatePressed);
+    /* every button kind is drawn by the control set (ControlDefProcs.c), so a panel and a dialog cannot disagree */
     if (kind == kThemePushButton) {
-        /* Zinc's push button: a flat light-grey face in a dark rounded outline; the default button
-         * adds a second ring outside it, a grey gap between the two. */
-        Boolean off = (st == kThemeStateInactive || st == kThemeStateUnavailable || st == kThemeStateUnavailableInactive);
-        uint32_t edge = off ? 0xFF909090u : 0xFF4A4A4Au;
-        uint32_t face = st == kThemeStatePressed ? 0xFFA8A8A8u : (off ? 0xFFD9D9D9u : 0xFFCFCFCFu);
-        int radius = (r->bottom - r->top) / 2;
-        if (radius > 9) radius = 9;
-        if (info->adornment & kThemeAdornmentDefault) {
-            Rect o = { (short)(r->top - 4), (short)(r->left - 4), (short)(r->bottom + 4), (short)(r->right + 4) };
-            RoundFill(&o, radius + 4, edge);
-            Rect g = { (short)(o.top + 2), (short)(o.left + 2), (short)(o.bottom - 2), (short)(o.right - 2) };
-            RoundFill(&g, radius + 2, 0xFFA8A8A8u);
-        }
-        RoundBox(r, radius, 2, edge, face);
-    } else {                                                                  /* check box / radio: a 12x12 well and its mark */
-        Rect b = { (short)r->top, (short)r->left, (short)(r->top + 12), (short)(r->left + 12) };
-        Box(&b, st == kThemeStateInactive ? 0xFF909090u : 0xFF303030u, 0xFFFFFFFFu);
-        if (info->value == kThemeButtonOn || info->value == kThemeButtonMixed) {
-            Rect m = { (short)(b.top + 3), (short)(b.left + 3), (short)(b.bottom - 3), (short)(b.right - 3) };
-            if (info->value == kThemeButtonMixed) { m.top += 2; m.bottom -= 2; }
-            Appearance_PaintRectRGB(&m, kind == kThemeRadioButton ? 0xFF6F6BB8u : 0xFF303030u);
-        }
+        static const unsigned char none[1] = { 0 };
+        CTL_DrawPushButton(r, none, (info->adornment & kThemeAdornmentDefault) != 0, !off, pressed);
+    } else if (kind == kThemePopupButton) {
+        CTL_DrawPopupButton(r, !off, pressed);
+    } else if (kind == kThemeRadioButton) {
+        CTL_DrawRadio(r, info->value == kThemeButtonMixed ? 2 : (info->value == kThemeButtonOn ? 1 : 0), !off, pressed);
+    } else {                                                                  /* check box */
+        CTL_DrawCheckBox(r, info->value == kThemeButtonMixed ? 2 : (info->value == kThemeButtonOn ? 1 : 0), !off, pressed);
     }
     if (label) label(r, kind, info, user, 32, true);
     return 0;
@@ -347,6 +330,7 @@ OSStatus SetTheme(const char* name) {
         if (!found) return -43;
     }
     strncpy(gTheme, name, sizeof gTheme - 1);
+    PRAM_Write(kPramThemeName, strcmp(name, "Zinc") == 0 ? "\0" : name, strcmp(name, "Zinc") == 0 ? 1 : (unsigned)strlen(name) + 1 > 32 ? 32 : (unsigned)strlen(name) + 1);
     return 0;
 }
 
