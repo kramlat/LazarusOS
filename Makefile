@@ -360,6 +360,7 @@ C_SOURCES_PATTERN = \
 C_SOURCES_RESOURCES = \
     src/Resources/happy_mac_icon.c \
     src/Resources/generated/icons_generated.c \
+    src/Resources/generated/icon_standins.c \
     src/Resources/ResourceData.c \
     src/patterns_rsrc.c \
     src/strings_en_rsrc.c \

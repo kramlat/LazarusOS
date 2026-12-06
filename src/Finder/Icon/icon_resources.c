@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include "Resources/icons_generated.h"
+#include "Finder/Icon/icon_standins.h"
 #include "ResourceManager.h"
 #include "SystemTypes.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -39,7 +40,12 @@ bool IconRes_LoadFamilyByID(int16_t rsrcID, IconFamily* out) {
     /* Try ICN# (1-bit icon with mask) */
     Handle icnHandle = GetResource(kICN_Type, rsrcID);
     if (icnHandle == NULL) {
-        return false;
+        /* The imported table is keyed by magnitude (-3999 is stored as 3999) */
+        if (rsrcID < 0 && IconGen_FindByID((int16_t)-rsrcID, out) && out->large.w) {
+            return true;    /* only if it has a large icon; small-only ones fall to the stand-in */
+        }
+        /* Temporary stand-ins for IDs with no imported art yet */
+        return IconStandIn_Find(rsrcID, out);
     }
 
     /* Load the resource data into memory */
