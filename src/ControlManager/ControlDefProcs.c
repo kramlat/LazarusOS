@@ -58,6 +58,31 @@ const CDEFPushButton* CDEF_PushButton(void) { return &kCDEF0; }
 const CDEFScrollBar*  CDEF_ScrollBar(void)  { return &kCDEF1; }
 const CDEFTab*        CDEF_Tab(void)        { return &kCDEF8; }
 
+/* ---- the checkbox (CDEF 0, checkbox variant) ----------------------------------------------------------------------
+ * Drawn from the supplied art (zinc_checkbox.h: three bitmaps baked from resources/appearance/zinc_checkbox.png).
+ * A mouse-down darkens the box; a disabled box fades toward the window grey. */
+#include "ControlManager/zinc_checkbox.h"
+
+static UInt32 Shade(UInt32 argb, int pressed, int disabled) {
+    int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+    if (pressed)  { r = r * 82 / 100; g = g * 82 / 100; b = b * 82 / 100; }
+    if (disabled) { r = (r * 40 + 0xD9 * 60) / 100; g = (g * 40 + 0xD9 * 60) / 100; b = (b * 40 + 0xD9 * 60) / 100; }
+    return 0xFF000000u | ((UInt32)r << 16) | ((UInt32)g << 8) | (UInt32)b;
+}
+
+void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed) {
+    if (!box) return;
+    if (state < 0 || state > 2) state = 0;
+    for (short y = 0; y < ZCB_SIZE; y++) {
+        for (short x = 0; x < ZCB_SIZE; x++) {
+            UInt32 p = kZincCheckbox[state][y * ZCB_SIZE + x];
+            if ((p >> 24) < 128) continue;                              /* outside the rounded corner */
+            Rect px; SetRect(&px, (short)(box->left + x), (short)(box->top + y), (short)(box->left + x + 1), (short)(box->top + y + 1));
+            Appearance_PaintRectRGB(&px, Shade(p, pressed && enabled, !enabled));
+        }
+    }
+}
+
 short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], short count, short selected, Boolean enabled) {
     if (!bounds || !titles || count <= 0) return bounds ? bounds->left : 0;
     const CDEFTab* t = &kCDEF8;

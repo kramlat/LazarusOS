@@ -308,32 +308,26 @@ SInt32 CheckboxCDEF(SInt16 varCode, ControlHandle theControl,
         if ((*theControl)->contrlData) {
             checkData = (CheckboxData *)*(*theControl)->contrlData;
 
-            /* Draw checkbox frame */
-            FrameRect(&checkData->boxRect);
-
-            /* Draw checkmark if checked */
-            if ((*theControl)->contrlValue) {
-                DrawCheckboxMark(theControl);
+            /* The box (unchecked, X, or mixed) is the supplied drawing, through CDEF 0 (ControlDefProcs.c): a mouse-down
+             * darkens it and an inactive box fades. */
+            {
+                Boolean active = (*theControl)->contrlHilite != inactiveHilite;
+                short state = (checkData->isMixed || (*theControl)->contrlValue == 2) ? 2 : ((*theControl)->contrlValue ? 1 : 0);
+                CTL_DrawCheckBox(&checkData->boxRect, state, active, (*theControl)->contrlHilite == inCheckBox);
             }
 
-            /* Draw checkbox text */
+            /* Draw checkbox text; an inactive checkbox's is drawn grey */
             if ((*theControl)->contrlTitle[0] > 0) {
                 DrawTextInRect((*theControl)->contrlTitle, &checkData->textRect, 0);
             }
 
-            /* Gray out if inactive */
             if ((*theControl)->contrlHilite == inactiveHilite) {
-                bounds = (*theControl)->contrlRect;
+                bounds = checkData->textRect;
                 PenPat(&qd.gray);
                 PenMode(patBic);
                 PaintRect(&bounds);
                 PenMode(patCopy);
                 PenPat(&qd.black);
-            }
-
-            /* Highlight if tracking */
-            if ((*theControl)->contrlHilite == inCheckBox) {
-                InvertRect(&checkData->boxRect);
             }
         }
         break;
@@ -615,7 +609,7 @@ static void CalculateCheckboxRects(ControlHandle checkbox) {
 
     checkData = (CheckboxData *)*(*checkbox)->contrlData;
     bounds = (*checkbox)->contrlRect;
-    boxSize = CHECKBOX_SIZE;  /* Same size for both (12 pixels) */
+    boxSize = checkData->isRadio ? CHECKBOX_SIZE : CTL_CHECKBOX_SIZE;   /* radio buttons keep 12 until theirs is drawn; the checkbox is the drawing's 14 */
 
     /* Box rectangle (left side) */
     checkData->boxRect = bounds;

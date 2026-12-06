@@ -50,6 +50,11 @@ const CDEFPushButton* CDEF_PushButton(void);
 const CDEFScrollBar*  CDEF_ScrollBar(void);
 const CDEFTab*        CDEF_Tab(void);
 
+/* Draw a checkbox's box with its top left at box->left/top in the current port, ZCB_SIZE (14) pixels square.
+ * state: 0 unchecked, 1 checked (X), 2 mixed. */
+void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed);
+#define CTL_CHECKBOX_SIZE 14
+
 /* Draw a row of tabs filling `bounds` in the current port (local coordinates): titles[0..count-1] left to right, each
  * as wide as its title plus the padding, `selected` (0-based, or -1) drawn light and joined to the pane below. Returns the
  * x position just past the last tab, so a caller can place something after it. */
