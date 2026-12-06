@@ -636,17 +636,6 @@ Boolean HandleKeyDownEvent(EventRecord* event)
     /* Pass to active window or application */
     WindowPtr frontWindow = FrontWindow();
     if (frontWindow) {
-        /* Check if this is the TextEdit window and forward to TEKey */
-        extern Boolean TextEdit_IsRunning(void);
-        extern void TextEdit_HandleEvent(EventRecord* event);
-
-        if (TextEdit_IsRunning()) {
-            EVT_LOG_DEBUG("Key '%c' (0x%02x) → TextEdit window %p\n",
-                         (key >= 32 && key < 127) ? key : '?', key, (void*)frontWindow);
-            TextEdit_HandleEvent(event);
-            return true;
-        }
-
         /* Other applications would handle their own keys */
         EVT_LOG_DEBUG("Key '%c' to window %p (no handler)\n", key, (void*)frontWindow);
     }

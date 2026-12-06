@@ -52,16 +52,10 @@ static Boolean mp_owns(WindowPtr w) { return w && w == gPaintWindow; }
 static void mp_activate(void) { if (gPaintWindow) SelectWindow(gPaintWindow); }
 static const AppListEntry kMacPaint = { "MacPaint", 0x4150504Cu, MacPaint_IsRunning, mp_owns, mp_activate };
 
-extern WindowPtr TextEdit_GetAppWindow(void);
-static Boolean te_open(void) { return TextEdit_GetAppWindow() != NULL; }
-static Boolean te_owns(WindowPtr w) { return w && w == TextEdit_GetAppWindow(); }
-static void te_activate(void) { WindowPtr w = TextEdit_GetAppWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kTextEdit = { "TextEdit", 0x4150504Cu, te_open, te_owns, te_activate };
-
 void AppList_Init(void) {
     if (g_count) return;
     AppList_Register(&kFinder);
-    AppList_Register(&kSimpleText); AppList_Register(&kMacPaint); AppList_Register(&kTextEdit);
+    AppList_Register(&kSimpleText); AppList_Register(&kMacPaint);
     AppList_Register(&kDesktopPatterns); AppList_Register(&kControlStrip);
 }
 

@@ -741,7 +741,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
 
     /* Handle Applications folder with virtual apps */
     if (dirID == 18) {
-        state->itemCount = 3;  /* SimpleText, TextEdit, MacPaint */
+        state->itemCount = 2;  /* SimpleText, MacPaint */
         state->items = FW_AllocItems(state->itemCount);
         if (!state->items) {
             state->itemCount = 0;
@@ -758,18 +758,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         simpleText->type = 'APPL';
         simpleText->creator = 'ttxt';
 
-        /* TextEdit */
-        FolderItem *textEdit = &state->items[1];
-        memset(textEdit, 0, sizeof(FolderItem));
-        strncpy(textEdit->name, "TextEdit", sizeof(textEdit->name) - 1);
-        textEdit->isFolder = false;
-        textEdit->fileID = 201;  /* Virtual ID */
-        textEdit->parentID = dirID;
-        textEdit->type = 'APPL';
-        textEdit->creator = 'tedt';
-
         /* MacPaint */
-        FolderItem *macPaint = &state->items[2];
+        FolderItem *macPaint = &state->items[1];
         memset(macPaint, 0, sizeof(FolderItem));
         strncpy(macPaint->name, "MacPaint", sizeof(macPaint->name) - 1);
         macPaint->isFolder = false;
@@ -3194,11 +3184,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
     } else if (itemType == 'APPL') {
         /* Application file */
-        if (strcmp(name, "TextEdit") == 0) {
-            FINDER_LOG_DEBUG("FW: Launching TextEdit application\n");
-            extern void TextEdit_InitApp(void);
-            TextEdit_InitApp();
-        } else if (strcmp(name, "SimpleText") == 0) {
+        if (strcmp(name, "SimpleText") == 0) {
             FINDER_LOG_DEBUG("FW: Launching SimpleText application\n");
             extern void SimpleText_Launch(void);
             SimpleText_Launch();
