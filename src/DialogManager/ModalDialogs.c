@@ -156,10 +156,8 @@ void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit)
     extern void UpdateCursorDisplay(void);
     extern void CursorManager_ForceVisible(void);
     CursorManager_ForceVisible();
-    InitCursor();
 
     for (;;) {
-        InitCursor();            /* a modal dialog always shows the arrow, whatever window lies beneath it */
         UpdateCursorDisplay();   /* a modal loop still owns a visible, moving pointer: you cannot click without one */
 
         /* Wait for next event (use GetNextEvent if WaitNextEvent unavailable) */

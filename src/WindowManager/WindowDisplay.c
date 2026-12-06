@@ -843,14 +843,23 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
             for (int dx = 1; dx <= 2; dx++) WM_ChromePixel(frame.right - 1 - dx, y, edge);
         for (int dy = 1; dy <= 2; dy++)
             for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 1 - dy, edge);
+        /* The accent: a one-pixel white stripe just inside the shadow along the bottom of every dialog that cannot be resized
+         * (modal ones above all). It began as an accident of the content fill and the user adopted it as part of the look. */
+        for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, frame.bottom - 4, 0xFFFFFFFFu);
         if (WM_DialogHasTitleBar(window->windowProcID)) {
             int barBottom = frame.top + ZF_TOP - 1;                         /* the bar's separator row, just above the content */
+            if (window->contRgn && *window->contRgn && (*window->contRgn)->rgnBBox.top - 1 > barBottom)
+                barBottom = (*window->contRgn)->rgnBBox.top - 1;        /* the content may start lower than the nominal bar: no gap between them */
             for (int y = frame.top + 1; y < barBottom; y++)
                 for (int x = frame.left + 1; x < frame.right - 1; x++) {
                     uint32_t c = !window->hilited ? ZINC_BODY : (y == frame.top + 1 ? ZINC_ACCENT_LIGHT : ZINC_ACCENT);
                     WM_ChromePixel(x, y, c);
                 }
             for (int x = frame.left; x < frame.right; x++) WM_ChromePixel(x, barBottom, accent ? ZINC_ACCENT_DARK : ZINC_OUTLINE);
+            /* The content's drawing origin sits a couple of rows below the bar, and the slate fill follows the origin: close
+             * the strip between them with slate. (The white stripe the same offset leaves at the bottom is kept: an accent.) */
+            for (int y = barBottom + 1; y < window->port.portBits.bounds.top; y++)
+                for (int x = frame.left + 1; x < frame.right - 3; x++) WM_ChromePixel(x, y, 0xFF708090);
         }
         SetPort(savePort);
         return;

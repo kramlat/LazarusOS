@@ -507,7 +507,7 @@ void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
         TextFace(1);                                   /* bold */
         textWidth = StringWidth(title);
         textH = btnRect.left + ((btnRect.right - btnRect.left - textWidth) / 2);
-        textV = btnRect.top + ((btnHeight - textHeight) / 2) + fontAscent;
+        textV = btnRect.top + ((btnHeight - textHeight) / 2) + fontAscent + 2;   /* measured: the bold face sat 2 px above centre */
         RGBForeColor(edge);
         MoveTo(textH, textV);
         DrawString(title);
