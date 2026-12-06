@@ -204,7 +204,9 @@ static void ControlGallery_Draw(void) {
     SetRect(&r, 160, 162, 300, 176); CTL_DrawProgress(&r, 60, 100, true);
     SetRect(&r, 160, 184, 300, 198); CTL_DrawProgress(&r, 100, 100, true);
     { static const short cols[3] = { 60, 100, 136 };
-      SetRect(&r, 10, 224, 150, 330); CTL_DrawListBox(&r, 14, 3, cols, 0, 14, 0); }
+      SetRect(&r, 10, 224, 150, 330); CTL_DrawListBox(&r, 14, 3, cols, 0, 14, 1); }
+    { static const unsigned char gt[] = "\x05" "Group";
+      SetRect(&r, 160, 256, 330, 330); CTL_DrawGroupBox(&r, gt, true); }
     { static const unsigned char t1[] = "\x0c" "LazarusOS HD", t2[] = "\x06" "Google", t3[] = "\x05" "Trash";
       const unsigned char* titles[3] = { t1, t2, t3 };
       SetRect(&r, 160, 224, 330, 246); CTL_DrawTabs(&r, titles, 3, 1, true); }

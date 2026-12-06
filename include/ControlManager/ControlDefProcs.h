@@ -71,10 +71,15 @@ void CTL_DrawSlider(const Rect* r, long value, long minV, long maxV, Boolean ena
 void CTL_DrawProgress(const Rect* r, long value, long maxV, Boolean enabled);
 
 /* Table (CDEF 22): the frame, an optional header of cells and striped rows. colRight[i] is column i's right edge from
- * r->left; selCol is the sorted column (-1 none); headerH 0 means no header; firstRow sets the stripe phase. The scroll
- * bars, header titles and row contents are the caller's. CTL_ListRowColour(row) is a row's background. */
+ * r->left; selCol is the sorted column (-1 none); headerH 0 means no header. firstRow is the 1-based number of the first
+ * row shown: the stripes show odd/even rows (odd lavender, even white), so they follow the data when the list scrolls.
+ * The scroll bars, header titles and row contents are the caller's. CTL_ListRowColour(row) is a row's background. */
 void   CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow);
 UInt32 CTL_ListRowColour(long row);
+
+/* Group box (CDEF 10): a rounded purple panel with its bold title centred at the top. The colours are estimates until
+ * the drawing is available as a file. title may be NULL. */
+void CTL_DrawGroupBox(const Rect* r, const unsigned char* title, Boolean enabled);
 
 /* Draw a row of tabs filling `bounds` in the current port (local coordinates): titles[0..count-1] left to right, each
  * as wide as its title plus the padding, `selected` (0-based, or -1) drawn light and joined to the pane below. Returns the

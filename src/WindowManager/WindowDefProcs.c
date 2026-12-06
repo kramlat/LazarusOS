@@ -47,6 +47,22 @@ const WDEFProc* WDEF_ForWindow(WindowPtr window) {
 
 static uint32_t ZF_Grey(uint8_t g) { return 0xFF000000u | ((uint32_t)g << 16) | ((uint32_t)g << 8) | g; }
 
+/* A window that is out of focus takes the look of the thumb (the slider's and scroll bar's purple box): its frame art's greys
+ * are mapped onto the range from the thumb's dark outline (the art's outline grey, 0x6D) to the thumb's purple fill (the
+ * art's body grey, 0xD9), so the border and title bar are outline and purple and the bevels in between stay in between. */
+#define kInactiveOutline 0x575757u
+#define kInactiveFill    0xCD7DF7u
+static uint32_t ZF_Col(Boolean active, uint8_t g) {
+    if (active) return ZF_Grey(g);
+    int t = (int)g - 0x6D; if (t < 0) t = 0; if (t > 0xD9 - 0x6D) t = 0xD9 - 0x6D;
+    int span = 0xD9 - 0x6D, c = 0;
+    for (int sh = 16; sh >= 0; sh -= 8) {
+        int a = (kInactiveOutline >> sh) & 0xFF, b = (kInactiveFill >> sh) & 0xFF;
+        c = (c << 8) | (a + (b - a) * t / span);
+    }
+    return 0xFF000000u | (uint32_t)c;
+}
+
 /* One pixel of the resize-box corner. An unfocused window's is black and white and has no grooves: the box's border in
  * black, everything inside it white. */
 static uint8_t ZF_CornerGrey(Boolean active, int x, int y) {
@@ -65,7 +81,7 @@ static void ZF_DrawCorner(const Rect* f, Boolean active, Boolean grow) {
     if (!grow) {                                              /* the last six columns and rows of the art's corner */
         for (int y = 0; y < ZF_BOTTOM; y++)
             for (int x = 0; x < ZF_RIGHT; x++)
-                WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BR[ZF_BR_H - ZF_BOTTOM + y][ZF_BR_W - ZF_RIGHT + x]));
+                WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + H - ZF_BOTTOM + y, ZF_Col(active, ZF_BR[ZF_BR_H - ZF_BOTTOM + y][ZF_BR_W - ZF_RIGHT + x]));
         return;
     }
     for (int y = 0; y < ZF_BR_H; y++)
@@ -82,8 +98,8 @@ static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR)
 
     /* the sides */
     for (int y = ZF_TOP; y < H - ZF_BOTTOM; y++) {
-        for (int x = 0; x < ZF_LEFT; x++)  WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(ZF_L[x]));
-        for (int x = 0; x < ZF_RIGHT; x++) WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + y, ZF_Grey(ZF_R[x]));
+        for (int x = 0; x < ZF_LEFT; x++)  WM_ChromePixel(f->left + x, f->top + y, ZF_Col(active, ZF_L[x]));
+        for (int x = 0; x < ZF_RIGHT; x++) WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + y, ZF_Col(active, ZF_R[x]));
     }
 
     /* the title bar */
@@ -103,14 +119,14 @@ static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR)
                 else if (active && ((inClose && !hasClose) || (inShadeZoom && !hasZoom))) g = 0xD9;
                 else if (active && gapR > gapL && x >= gapL && x < gapR) g = (x == gapL && y >= 4 && y <= 13) ? 0xA7 : 0xD9;   /* room for the title */
             }
-            WM_ChromePixel(f->left + x, f->top + y, ZF_Grey(g));
+            WM_ChromePixel(f->left + x, f->top + y, ZF_Col(active, g));
         }
     }
 
     /* the bottom */
     for (int y = 0; y < ZF_BOTTOM; y++) {
-        for (int x = 0; x < ZF_LEFT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BL[y][x]));
-        for (int x = ZF_LEFT; x < W - ZF_RIGHT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Grey(ZF_BM[y]));
+        for (int x = 0; x < ZF_LEFT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Col(active, ZF_BL[y][x]));
+        for (int x = ZF_LEFT; x < W - ZF_RIGHT; x++) WM_ChromePixel(f->left + x, f->top + H - ZF_BOTTOM + y, ZF_Col(active, ZF_BM[y]));
     }
     ZF_DrawCorner(f, active, grow);
 }

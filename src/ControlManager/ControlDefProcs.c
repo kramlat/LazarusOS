@@ -179,7 +179,10 @@ void CTL_DrawProgress(const Rect* r, long value, long maxV, Boolean enabled) {
  * rows alternating lavender and white, the first row lavender. The outer frame uses the text box's shading (the same
  * border rings, read from the text box's own art) but with square corners (the user's direction). Scroll bars are the
  * caller's. */
-UInt32 CTL_ListRowColour(long row) { return (row & 1) ? 0xFFF7F7F7u : 0xFFD0CAD4u; }
+/* The striping says which rows are odd and which are even: `row` is the 1-based number of the row in the data (not its
+ * place on screen), odd rows are lavender and even rows white - so row 1, the first, is lavender, and a scrolled list keeps
+ * each row's colour as it moves. */
+UInt32 CTL_ListRowColour(long row) { return (row & 1) ? 0xFFD0CAD4u : 0xFFF7F7F7u; }
 
 void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow) {
     if (!r || r->right - r->left < 6 || r->bottom - r->top < 6) return;
@@ -208,6 +211,43 @@ void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colR
     for (short y = bodyTop; y < inB; y = (short)(y + rowH), row++) {
         short yb = (short)(y + rowH); if (yb > inB) yb = inB;
         FillSolid(inL, y, inR, yb, CTL_ListRowColour(row));
+    }
+}
+
+/* ---- the group box (CDEF 10) ---------------------------------------------------------------------------------------
+ * A rounded panel: a purple face in a 2 px muted-purple border, with a bold title centred at the top. The colours are
+ * ESTIMATES read off the chat image (the drawing is not on disk yet); they will be sampled once it is. */
+#define kGroupBorder 0xFF7B5C85u
+#define kGroupFace   0xFFCC7BF9u
+#define kGroupTitle  0xFF2B1F35u
+
+/* a rounded filled rectangle with a small corner radius (stepped, no anti-aliasing) */
+static void FillRound(short l, short t, short r, short b, short rad, UInt32 argb) {
+    static const short inset3[3] = { 2, 1, 0 }, inset5[5] = { 3, 2, 1, 1, 0 };
+    const short* in = rad >= 5 ? inset5 : inset3;
+    short n = rad >= 5 ? 5 : 3;
+    if (r - l < 2 * n || b - t < 2 * n) { FillSolid(l, t, r, b, argb); return; }
+    for (short i = 0; i < n; i++) {
+        FillSolid((short)(l + in[i]), (short)(t + i), (short)(r - in[i]), (short)(t + i + 1), argb);
+        FillSolid((short)(l + in[i]), (short)(b - i - 1), (short)(r - in[i]), (short)(b - i), argb);
+    }
+    FillSolid(l, (short)(t + n), r, (short)(b - n), argb);
+}
+
+void CTL_DrawGroupBox(const Rect* r, const unsigned char* title, Boolean enabled) {
+    if (!r || r->right - r->left < 12 || r->bottom - r->top < 12) return;
+    FillRound(r->left, r->top, r->right, r->bottom, 5, Shade(kGroupBorder, 0, !enabled));
+    FillRound((short)(r->left + 2), (short)(r->top + 2), (short)(r->right - 2), (short)(r->bottom - 2), 3, Shade(kGroupFace, 0, !enabled));
+    if (title && title[0] > 0) {
+        TextFont(0); TextSize(12); TextFace(1);
+        short w = StringWidth(title);
+        UInt32 ink = Shade(kGroupTitle, 0, !enabled);
+        RGBColor c = { (unsigned short)(((ink >> 16) & 0xFF) * 0x101), (unsigned short)(((ink >> 8) & 0xFF) * 0x101), (unsigned short)((ink & 0xFF) * 0x101) };
+        RGBForeColor(&c);
+        MoveTo((short)((r->left + r->right - w) / 2), (short)(r->top + 14));
+        DrawString(title);
+        TextFace(0);
+        ForeColor(blackColor);
     }
 }
 
