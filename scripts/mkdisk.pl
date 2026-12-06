@@ -39,7 +39,17 @@ for my $x (grep { /^i:/ } @forks) {
     copy($rsrc, "$t/vol/System Folder/Extensions/$nm.rsrc") or die "$rsrc: $!";
     push @typeArgs, "-t 'System Folder/Extensions/$nm=$tc'";
 }
-@forks = grep { !/^[xi]:/ } @forks;
+# Appearance files: "a:SUBFOLDER/NAME:TYPE/CREATOR:RSRC" puts a file with an empty data fork and the given resource fork in
+# System Folder:Appearance:SUBFOLDER - a theme file ('pltn'/'tthm') in "Theme Files", say.
+for my $x (grep { /^a:/ } @forks) {
+    my (undef, $path, $tc, $rsrc) = split /:/, $x, 4;
+    my ($sub) = $path =~ m{^(.*)/}; 
+    make_path("$t/vol/System Folder/Appearance/$sub");
+    open my $e, '>', "$t/vol/System Folder/Appearance/$path" or die; close $e;
+    copy($rsrc, "$t/vol/System Folder/Appearance/$path.rsrc") or die "$rsrc: $!";
+    push @typeArgs, "-t 'System Folder/Appearance/$path=$tc'";
+}
+@forks = grep { !/^[xia]:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).

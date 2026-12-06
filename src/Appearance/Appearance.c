@@ -292,7 +292,7 @@ OSStatus DrawThemeButton(const Rect* r, ThemeButtonKind kind, const ThemeButtonD
     Boolean off = (st == kThemeStateInactive || st == kThemeStateUnavailable || st == kThemeStateUnavailableInactive);
     Boolean pressed = (st == kThemeStatePressed);
     /* every button kind is drawn by the control set (ControlDefProcs.c), so a panel and a dialog cannot disagree */
-    if (kind == kThemePushButton) {
+    if (kind == kThemePushButton || kind == kThemeBevelButton) {                  /* a bevel button is a push button face with no title: the content goes on it */
         static const unsigned char none[1] = { 0 };
         CTL_DrawPushButton(r, none, (info->adornment & kThemeAdornmentDefault) != 0, !off, pressed);
     } else if (kind == kThemePopupButton) {
@@ -351,7 +351,7 @@ OSStatus IterateThemes(ThemeIteratorProc proc, void* user) {
     static CatEntry ents[32]; int n = 0;
     if (!VFS_Enumerate(v, d, ents, 32, &n)) return 0;
     for (int i = 0; i < n; i++)
-        if (ents[i].type == 0x74686D65u /* 'thme' */ && !proc(ents[i].name, 0x74686D65u, user)) break;
+        if ((ents[i].type == 0x74686D65u /* 'thme' */ || ents[i].type == 0x706C746Eu /* 'pltn', a theme file */) && !proc(ents[i].name, 0x74686D65u, user)) break;
     return 0;
 }
 
