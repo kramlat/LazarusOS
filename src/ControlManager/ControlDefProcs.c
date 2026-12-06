@@ -70,17 +70,31 @@ static UInt32 Shade(UInt32 argb, int pressed, int disabled) {
     return 0xFF000000u | ((UInt32)r << 16) | ((UInt32)g << 8) | (UInt32)b;
 }
 
-void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed) {
-    if (!box) return;
-    if (state < 0 || state > 2) state = 0;
-    for (short y = 0; y < ZCB_SIZE; y++) {
-        for (short x = 0; x < ZCB_SIZE; x++) {
-            UInt32 p = kZincCheckbox[state][y * ZCB_SIZE + x];
-            if ((p >> 24) < 128) continue;                              /* outside the rounded corner */
+/* paint an n x n baked bitmap with its top left at box->left/top; pixels that are mostly transparent are left alone */
+static void PaintBaked(const uint32_t* bits, int n, const Rect* box, Boolean enabled, Boolean pressed) {
+    for (short y = 0; y < n; y++) {
+        for (short x = 0; x < n; x++) {
+            UInt32 p = bits[y * n + x];
+            if ((p >> 24) < 128) continue;                              /* outside the rounded corner / circle */
             Rect px; SetRect(&px, (short)(box->left + x), (short)(box->top + y), (short)(box->left + x + 1), (short)(box->top + y + 1));
             Appearance_PaintRectRGB(&px, Shade(p, pressed && enabled, !enabled));
         }
     }
+}
+
+void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed) {
+    if (!box) return;
+    if (state < 0 || state > 2) state = 0;
+    PaintBaked(kZincCheckbox[state], ZCB_SIZE, box, enabled, pressed);
+}
+
+/* the radio button (CDEF 0, radio variant): the supplied circles, off / on (dot) / mixed */
+#include "ControlManager/zinc_radio.h"
+
+void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean pressed) {
+    if (!box) return;
+    if (state < 0 || state > 2) state = 0;
+    PaintBaked(kZincRadio[state], ZRB_SIZE, box, enabled, pressed);
 }
 
 short CTL_DrawTabs(const Rect* bounds, const unsigned char* const titles[], short count, short selected, Boolean enabled) {

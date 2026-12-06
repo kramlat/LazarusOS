@@ -139,8 +139,6 @@ typedef struct CheckboxData {
 } CheckboxData;
 
 /* Internal function prototypes */
-static void DrawCheckboxMark(ControlHandle checkbox);
-static void DrawRadioMark(ControlHandle radio);
 static void CalculateButtonRects(ControlHandle button);
 static void CalculateCheckboxRects(ControlHandle checkbox);
 static void HandleRadioGroup(ControlHandle radio);
@@ -397,32 +395,26 @@ SInt32 RadioButtonCDEF(SInt16 varCode, ControlHandle theControl,
         if ((*theControl)->contrlData) {
             radioData = (CheckboxData *)*(*theControl)->contrlData;
 
-            /* Draw radio button circle */
-            FrameOval(&radioData->boxRect);
-
-            /* Draw radio mark if selected */
-            if ((*theControl)->contrlValue) {
-                DrawRadioMark(theControl);
+            /* The circle (off, dot, or mixed) is the supplied drawing, through CDEF 0 (ControlDefProcs.c): a mouse-down
+             * darkens it and an inactive one fades. */
+            {
+                Boolean active = (*theControl)->contrlHilite != inactiveHilite;
+                short state = (radioData->isMixed || (*theControl)->contrlValue == 2) ? 2 : ((*theControl)->contrlValue ? 1 : 0);
+                CTL_DrawRadio(&radioData->boxRect, state, active, (*theControl)->contrlHilite == inCheckBox);
             }
 
-            /* Draw radio button text */
+            /* Draw radio button text; an inactive radio button's is drawn grey */
             if ((*theControl)->contrlTitle[0] > 0) {
                 DrawTextInRect((*theControl)->contrlTitle, &radioData->textRect, 0);
             }
 
-            /* Gray out if inactive */
             if ((*theControl)->contrlHilite == inactiveHilite) {
-                bounds = (*theControl)->contrlRect;
+                bounds = radioData->textRect;
                 PenPat(&qd.gray);
                 PenMode(patBic);
                 PaintRect(&bounds);
                 PenMode(patCopy);
                 PenPat(&qd.black);
-            }
-
-            /* Highlight if tracking */
-            if ((*theControl)->contrlHilite == inCheckBox) {
-                InvertOval(&radioData->boxRect);
             }
         }
         break;
@@ -518,56 +510,6 @@ void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
 
 
 /**
- * Draw checkbox mark
- */
-static void DrawCheckboxMark(ControlHandle checkbox) {
-    CheckboxData *checkData;
-    Rect markRect;
-
-    if (!checkbox || !(*checkbox)->contrlData) {
-        return;
-    }
-
-    checkData = (CheckboxData *)*(*checkbox)->contrlData;
-    markRect = checkData->boxRect;
-
-    if (checkData->isMixed) {
-        /* Draw dash for mixed state */
-        MoveTo(markRect.left + 3, (markRect.top + markRect.bottom) / 2);
-        LineTo(markRect.right - 3, (markRect.top + markRect.bottom) / 2);
-        LineTo(markRect.right - 3, (markRect.top + markRect.bottom) / 2 + 1);
-        LineTo(markRect.left + 3, (markRect.top + markRect.bottom) / 2 + 1);
-    } else {
-        /* Draw checkmark */
-        PenSize(2, 2);
-        MoveTo(markRect.left + 2, markRect.top + 6);
-        LineTo(markRect.left + 5, markRect.bottom - 3);
-        LineTo(markRect.right - 2, markRect.top + 3);
-        PenSize(1, 1);
-    }
-}
-
-/**
- * Draw radio button mark
- */
-static void DrawRadioMark(ControlHandle radio) {
-    CheckboxData *radioData;
-    Rect markRect;
-
-    if (!radio || !(*radio)->contrlData) {
-        return;
-    }
-
-    radioData = (CheckboxData *)*(*radio)->contrlData;
-    markRect = radioData->boxRect;
-
-    /* Draw filled circle in center */
-    InsetRect(&markRect, 3, 3);
-    PenPat(&qd.black);
-    PaintOval(&markRect);
-}
-
-/**
  * Calculate button rectangles
  */
 static void CalculateButtonRects(ControlHandle button) {
@@ -609,7 +551,7 @@ static void CalculateCheckboxRects(ControlHandle checkbox) {
 
     checkData = (CheckboxData *)*(*checkbox)->contrlData;
     bounds = (*checkbox)->contrlRect;
-    boxSize = checkData->isRadio ? CHECKBOX_SIZE : CTL_CHECKBOX_SIZE;   /* radio buttons keep 12 until theirs is drawn; the checkbox is the drawing's 14 */
+    boxSize = CTL_CHECKBOX_SIZE;  /* the checkbox and radio drawings are both 14 pixels */
 
     /* Box rectangle (left side) */
     checkData->boxRect = bounds;

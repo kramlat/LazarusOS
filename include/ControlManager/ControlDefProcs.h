@@ -55,6 +55,9 @@ const CDEFTab*        CDEF_Tab(void);
 void CTL_DrawCheckBox(const Rect* box, short state, Boolean enabled, Boolean pressed);
 #define CTL_CHECKBOX_SIZE 14
 
+/* Draw a radio button's circle, the same size and states as the checkbox (0 off, 1 on, 2 mixed). */
+void CTL_DrawRadio(const Rect* box, short state, Boolean enabled, Boolean pressed);
+
 /* Draw a row of tabs filling `bounds` in the current port (local coordinates): titles[0..count-1] left to right, each
  * as wide as its title plus the padding, `selected` (0-based, or -1) drawn light and joined to the pane below. Returns the
  * x position just past the last tab, so a caller can place something after it. */
