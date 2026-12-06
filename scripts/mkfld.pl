@@ -24,10 +24,10 @@ my @nfd = (
 );
 # type, parent ('' = the volume's root), icon ID ('ICN#' in the System file), name
 # (Pictures, Videos and Downloads live in the user's home folder, 'cusr'; Applications and Documents at the root.)
-# 'desk', the Desktop Folder, uses the standard folder icon (128) the desktop shows for folders; a per-user Desktop folder can
+# 'desk', the Desktop Folder, uses the desktop's own icon (-3992, the classic kDesktopIconResource); a per-user Desktop folder can
 # be added later beside this one, for the common desktop items and the user's own.
 my @ufd = (
-  ['desk','',128,'Desktop Folder'], ['trsh','',0,'Trash'],       # the Trash gets no icon from here: the Finder draws it as the trash can
+  ['desk','',-3992,'Desktop Folder'], ['trsh','',0,'Trash'],       # the Trash gets no icon from here: the Finder draws it as the trash can
   ['apps','',140,'Applications'], ['docs','',141,'Documents'],
   ['pdoc','cusr',142,'Pictures'], ['mdoc','cusr',143,'Videos'], ['down','cusr',144,'Downloads'],
 );
