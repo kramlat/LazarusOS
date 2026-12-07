@@ -87,7 +87,7 @@ extern void InvalRect(const Rect* rect);
 #define MENU_SHADOW      (MDEF_Current()->shadow)
 /* Selection colour: purple, from the zinc mock-up. A fixed choice for now; the
  * Appearance Manager will make it configurable. */
-#define MENU_HILITE      (MDEF_Current()->hilite)
+#define MENU_HILITE      (Appearance_GetHighlightColor())   /* the Appearance highlight colour */
 #define kMenuShadow      (MDEF_Current()->shadowSize)
 
 static void DrawMenuRect(short left, short top, short right, short bottom, uint32_t color) {

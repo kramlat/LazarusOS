@@ -147,7 +147,8 @@ static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selecte
 
     /* Draw background rectangle behind text */
     extern Boolean Appearance_IsMonochrome(void);
-    uint32_t bgColor = selected ? 0xFF000000
+    extern uint32_t Appearance_GetHighlightColor(void);
+    uint32_t bgColor = selected ? (Appearance_IsMonochrome() ? 0xFF000000u : Appearance_GetHighlightColor())
                      : (Appearance_IsMonochrome() ? 0xFFFFFFFFu : gLabelBackground);
     uint32_t fgColor = selected ? 0xFFFFFFFF : 0xFF000000;  /* White text if selected, black otherwise */
 
