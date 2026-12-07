@@ -461,6 +461,11 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
     extern void ShowWindow(WindowPtr);
     extern void SelectWindow(WindowPtr);
 
+    {   /* the ring-3 Finder owns the folder windows once it runs */
+        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        if (UserToolbox_PostToFinder(isTrash ? 0x6F747273u /* otrs */ : 0x6F766F6Cu /* ovol */)) return NULL;
+    }
+
     /* One window per folder, and one Trash: an open one is brought forward. */
     {
         extern WindowPtr FolderWindow_FindTrash(void);

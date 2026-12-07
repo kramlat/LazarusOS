@@ -53,7 +53,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -695,7 +695,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 CatEntry clash; if (VFS_Lookup(v, to, nn, &clash)) { strcat(nn, " copy"); if (!VFS_GenerateUniqueName(v, to, nn, out)) return -48; memcpy(nn, out, strlen(out) + 1); }
                 FileID nid = 0; return VFS_Copy(v, d, e.id, to, nn, &nid) ? 0 : -36;
             }
-            if (a3 == 3) return Trash_MoveNode(v, d, e.id) ? 0 : -45;
+            if (a3 == 3) { extern void Desktop_RefreshTrashIcon(void); if (!Trash_MoveNode(v, d, e.id)) return -45; Desktop_RefreshTrashIcon(); return 0; }
             return kParamErr;
         }
         case UT_DRAG: case UT_SCRAP: {                    /* (op, DragCall*): the Drag Manager and the Scrap Manager, through one parameter block */
@@ -748,6 +748,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             }
             CopyOut((uint64_t)a1, &total, 8);
             return total < want ? -34 /* dskFulErr */ : 0;
+        }
+        case UT_DESKHIT: {                                                                      /* (h, v) global: 1 over the desktop's Trash icon, 2 over the volume's, else 0 */
+            extern Boolean Desktop_IsOverTrash(Point where);
+            Point pt; pt.h = (short)a0; pt.v = (short)a1;
+            return Desktop_IsOverTrash(pt) ? 1 : 0;
         }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];

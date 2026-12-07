@@ -294,6 +294,7 @@ extern long LZScreenSize(void);
 extern long LZTabLook(void* w, long on);
 extern long LZWinPos(void* w);
 extern long LZFileOp(short vref, long dir, ConstStr255Param name, long op);
+extern long LZDeskHit(short h, short v);
 typedef struct { long ref, item, type, size, index; void* data; long flags; } DragCall;
 extern long LZDrag(long op, DragCall* c);
 extern long LZScrap(long op, DragCall* c);
@@ -1073,6 +1074,7 @@ static int finder_app(void) {
                 int copy = (dragMods & 0x0800) != 0;
                 if (tw && tw != dragWin) { Point tl = g; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
                     fn_drop(dragWin, tw, dd, copy); dragWin = 0; continue; }
+                if (hp == 0 && LZDeskHit(g.h, g.v) == 1) { fn_command(FCMD('t','r','s','h')); dragWin = 0; continue; }   /* onto the desktop's Trash icon */
                 if (tw == dragWin && dragWin->view != 1) { int ti = fn_hit(dragWin, cur); if (ti >= 0 && ti != dragItem && dragWin->it[ti].isDir && !dragWin->it[ti].selected) { fn_drop(dragWin, dragWin, dragWin->it[ti].id, copy); dragWin = 0; continue; } }
                 SetPort(dragWin->w);
             }
