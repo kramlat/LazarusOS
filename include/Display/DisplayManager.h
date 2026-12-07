@@ -9,7 +9,7 @@
 #include "SystemTypes.h"
 
 #define DM_MAX_DISPLAYS 4
-#define DM_MAX_MODES    16
+#define DM_MAX_MODES    48
 
 typedef struct {
     char    name[32];

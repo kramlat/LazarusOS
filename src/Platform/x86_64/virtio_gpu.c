@@ -8,7 +8,7 @@
 
 static VDev g_dev; static VQueue g_ctl;
 static uint8_t* vBuf;                     /* request @0, response @2048 of one page */
-static int g_ok;
+static int g_ok; static uint32_t g_feat;       /* bit 1 = VIRTIO_GPU_F_EDID */
 #define NSCAN 2                           /* scanout 0 is the main display when the gpu is primary, else the extra monitor; 1 the extra monitor */
 
 /* send `len` bytes at vBuf, wait for the reply; the reply's type, 0 on timeout */
@@ -22,7 +22,7 @@ static uint32_t vcmd(uint32_t len, uint32_t rlen) {
 int VirtioGpu_Probe(void) {
     if (g_ok) return 1;
     if (!VDev_Find(&g_dev, 0x1050)) { serial_puts("virtio-gpu: none\n"); return 0; }
-    if (!VDev_Begin(&g_dev)) { serial_puts("virtio-gpu: features refused\n"); return 0; }
+    if (!VDev_BeginFeat(&g_dev, 2u, &g_feat)) { serial_puts("virtio-gpu: features refused\n"); return 0; }
     vBuf = (uint8_t*)(uintptr_t)PhysPages_Alloc(1);
     if (!vBuf || !VQ_Setup(&g_dev, &g_ctl, 0)) { serial_puts("virtio-gpu: no control queue\n"); return 0; }
     VDev_Ready(&g_dev);
@@ -32,6 +32,19 @@ int VirtioGpu_Probe(void) {
 }
 
 int VirtioGpu_Present_Ready(void) { return g_ok; }
+
+/* The monitor's EDID for a scanout (GET_EDID), straight from the adapter. Returns its length (0 if the adapter has
+ * none or does not offer the command); at most `max` bytes are copied. */
+int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max) {
+    if (!g_ok || !(g_feat & 2u)) return 0;
+    uint32_t* q = (uint32_t*)vBuf; for (int i = 0; i < 8; i++) q[i] = 0;
+    q[0] = 0x10A; q[6] = sc;                                                   /* GET_EDID: header, scanout, padding */
+    if (vcmd(32, 24 + 8 + 1024) != 0x1104) return 0;                           /* RESP_OK_EDID */
+    volatile uint8_t* r = vBuf + 2048 + 24;
+    uint32_t n = *(volatile uint32_t*)r; if (n > 1024) n = 1024; if ((int)n > max) n = (uint32_t)max;
+    for (uint32_t i = 0; i < n; i++) out[i] = r[8 + i];
+    return (int)n;
+}
 
 static uint32_t* gFb[NSCAN]; static uint32_t gW[NSCAN], gH[NSCAN], gRes[NSCAN]; static uint32_t gNextRes;
 

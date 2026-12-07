@@ -22,6 +22,7 @@ typedef struct {
 typedef struct { uint64_t addr; uint32_t len; int deviceWrites; } VBuf;   /* one buffer of a chain */
 
 int  VDev_Find(VDev* d, uint16_t pciDeviceId);     /* 1 if found (BARs mapped, capabilities read) */
+int  VDev_BeginFeat(VDev* d, uint32_t want, uint32_t* got);   /* ... and accept the device-specific features in `want` that it offers */
 int  VDev_Begin(VDev* d);                          /* reset, acknowledge, negotiate VERSION_1; 1 if the device accepts */
 int  VQ_Setup(VDev* d, VQueue* q, uint16_t index); /* queue `index` of the device; 1 on success */
 void VDev_Ready(VDev* d);                          /* DRIVER_OK: queues may be used */

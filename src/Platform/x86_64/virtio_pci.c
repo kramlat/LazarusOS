@@ -53,11 +53,17 @@ int VDev_Find(VDev* d, uint16_t pciDeviceId) {
     return 0;
 }
 
-int VDev_Begin(VDev* d) {
+int VDev_Begin(VDev* d) { return VDev_BeginFeat(d, 0, 0); }
+
+/* As VDev_Begin, also accepting the device-specific feature bits in `want` (word 0) that the device offers;
+ * the accepted set is returned in *got. */
+int VDev_BeginFeat(VDev* d, uint32_t want, uint32_t* got) {
     w8(d->common, 20, 0);                                   /* reset */
     w8(d->common, 20, 1); w8(d->common, 20, 3);             /* ACKNOWLEDGE, DRIVER */
+    w32(d->common, 0, 0); uint32_t offered = r32(d->common, 4);        /* device feature word 0 */
+    uint32_t take = offered & want; if (got) *got = take;
     w32(d->common, 8, 1); w32(d->common, 12, 1);            /* feature word 1: VIRTIO_F_VERSION_1 (bit 32) */
-    w32(d->common, 8, 0); w32(d->common, 12, 0);
+    w32(d->common, 8, 0); w32(d->common, 12, take);
     w8(d->common, 20, 0xB);                                 /* FEATURES_OK */
     return (r8(d->common, 20) & 8) ? 1 : 0;
 }

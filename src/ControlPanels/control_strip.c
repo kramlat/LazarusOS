@@ -300,7 +300,7 @@ static int32_t mod_resolution(int32_t msg, intptr_t params, Rect* r, GrafPtr por
         case sdevFeatures: return sdevWantMouseClicks;
         case sdevDrawStatus: icon_patterns(r); return 0;
         case sdevMouseClick: {
-            enum { MAXI = 40 };
+            enum { MAXI = 100 };
             static char text[MAXI][40]; PopItem items[MAXI]; int disp[MAXI], mode[MAXI]; int n = 0;
             int count = DM_Count();
             for (int d = 0; d < count && n < MAXI - 2; d++) {

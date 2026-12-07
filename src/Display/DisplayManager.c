@@ -8,6 +8,8 @@ extern int snprintf(char*, unsigned long, const char*, ...);
 #include "Platform/include/serial.h"
 #include "bootfont8x16.h"
 #include "Platform/PRAM.h"
+#include "QuickDraw/QuickDraw.h"
+extern QDGlobals qd;
 
 extern uint32_t fb_width, fb_height, fb_pitch;
 extern uint8_t fb_bpp;
@@ -19,13 +21,72 @@ extern int       VirtioGpu_Present_Ready(void);
 extern uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h);
 extern void      VirtioGpu_Present(uint32_t sc);
 extern int       VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h);
+extern GDHandle  GetMainDevice(void);
+extern void      DrawMenuBar(void);
 extern GDHandle  AddScreenDevice(const Rect* r, Ptr base, SInt16 rowBytes, SInt16 depth);
 extern void      UpdateScreenDevice(GDHandle gd, const Rect* r, Ptr base, SInt16 rowBytes);
 
 typedef struct { int w, h; } Mode;
-static const Mode kVirtioModes[] = { {640,480}, {800,600}, {1024,768}, {1152,864}, {1280,720}, {1280,800}, {1280,1024},
-                                     {1440,900}, {1600,900}, {1680,1050}, {1920,1080} };
-#define NVMODES ((int)(sizeof kVirtioModes / sizeof kVirtioModes[0]))
+/* The modes the desktop offers: this catalogue (4:3, 16:9 and 16:10 families, 1440p, 4K, 5K, 8K) plus whatever the
+ * monitor's EDID lists, limited to what the desktop surface has room for. */
+static const Mode kCatalog[] = { {640,480}, {800,600}, {1024,768}, {1152,864}, {1280,720}, {1280,800}, {1280,1024}, {1366,768},
+                                 {1440,900}, {1600,900}, {1600,1200}, {1680,1050}, {1920,1080}, {1920,1200}, {2560,1080}, {2560,1440},
+                                 {2560,1600}, {2880,1800}, {3440,1440}, {3840,2160}, {3840,2400}, {5120,2880}, {7680,4320} };
+#define MAXMODES 48
+static Mode g_modes[MAXMODES]; static int g_nmodes;
+static int g_capW = 1920, g_capH = 1200;               /* the largest mode: sets the desktop surface's size */
+static int g_edidMaxW, g_edidMaxH, g_prefW, g_prefH;   /* what the EDID says */
+static Mode g_edidModes[MAXMODES]; static int g_nEdid;
+#define NVMODES g_nmodes
+
+static void add_mode(int w, int h) {
+    if (w < 640 || h < 480 || w > g_capW || h > g_capH || g_nmodes >= MAXMODES) return;
+    int i = 0;
+    for (; i < g_nmodes; i++) {
+        if (g_modes[i].w == w && g_modes[i].h == h) return;
+        if ((long)g_modes[i].w * g_modes[i].h > (long)w * h || ((long)g_modes[i].w * g_modes[i].h == (long)w * h && g_modes[i].w > w)) break;
+    }
+    for (int k = g_nmodes; k > i; k--) g_modes[k] = g_modes[k - 1];
+    g_modes[i].w = w; g_modes[i].h = h; g_nmodes++;
+}
+static void note_edid_mode(int w, int h) {
+    if (w < 320 || h < 200 || w > 16384 || h > 16384 || g_nEdid >= MAXMODES) return;
+    for (int i = 0; i < g_nEdid; i++) if (g_edidModes[i].w == w && g_edidModes[i].h == h) return;
+    g_edidModes[g_nEdid].w = w; g_edidModes[g_nEdid].h = h; g_nEdid++;
+    if (w * (long)h > g_edidMaxW * (long)g_edidMaxH) { g_edidMaxW = w; g_edidMaxH = h; }
+}
+/* One 18-byte detailed timing descriptor: pixel clock (bytes 0-1) non-zero means a timing, not a monitor descriptor. */
+static void edid_dtd(const uint8_t* d, int first) {
+    if (!d[0] && !d[1]) return;
+    int w = d[2] | ((d[4] & 0xF0) << 4), h = d[5] | ((d[7] & 0xF0) << 4);
+    note_edid_mode(w, h);
+    if (first && !g_prefW) { g_prefW = w; g_prefH = h; }
+}
+/* Read the monitor's EDID from the adapter: its timings (detailed, standard, and the CEA extension's detailed ones). */
+extern int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max);
+static void read_edid(void) {
+    static uint8_t e[1024];
+    int n = VirtioGpu_GetEdid(0, e, sizeof e);
+    if (n < 128 || e[0] != 0 || e[1] != 0xFF || e[7] != 0) { serial_puts("DM: no EDID from the adapter\n"); return; }
+    for (int k = 0; k < 4; k++) edid_dtd(e + 54 + 18 * k, k == 0);
+    for (int k = 0; k < 8; k++) {                                                      /* standard timings */
+        int b0 = e[38 + 2 * k], b1 = e[39 + 2 * k]; if (b0 == 0x01 || !b0) continue;
+        int w = (b0 + 31) * 8, h = 0;
+        switch (b1 >> 6) { case 0: h = w * 10 / 16; break; case 1: h = w * 3 / 4; break; case 2: h = w * 4 / 5; break; default: h = w * 9 / 16; break; }
+        note_edid_mode(w, h);
+    }
+    for (int x = 1; x <= e[126] && (x + 1) * 128 <= n; x++) {                          /* extension blocks */
+        const uint8_t* b = e + 128 * x;
+        if (b[0] != 0x02) continue;                                                    /* CEA-861: detailed timings from b[2] on */
+        for (int o = b[2]; o && o + 18 <= 127; o += 18) edid_dtd(b + o, 0);
+    }
+    char t[96]; snprintf(t, sizeof t, "DM: EDID %d bytes, preferred %dx%d, largest %dx%d, %d timings\n", n, g_prefW, g_prefH, g_edidMaxW, g_edidMaxH, g_nEdid); serial_puts(t);
+}
+static void build_modes(void) {
+    g_nmodes = 0;
+    for (int i = 0; i < (int)(sizeof kCatalog / sizeof kCatalog[0]); i++) add_mode(kCatalog[i].w, kCatalog[i].h);
+    for (int i = 0; i < g_nEdid; i++) add_mode(g_edidModes[i].w, g_edidModes[i].h);
+}
 
 static struct { int present; int backend; DMDisplayInfo info; uint32_t* fb; uint32_t hostW, hostH; } g_d[DM_MAX_DISPLAYS];
 static int set_mode(int d, int w, int h);
@@ -81,8 +142,9 @@ void DM_SetMirror(int on) {
 
 void DM_Init(void) {
     g_n = 0;
+    if (!g_nmodes) build_modes();
     /* display 0: the firmware framebuffer */
-    strcpy(g_d[0].info.name, "Main Display (at restart)");
+    strcpy(g_d[0].info.name, g_surface ? "Main Display" : "Main Display (at restart)");
     SetRect(&g_d[0].info.rect, 0, 0, (short)fb_width, (short)fb_height);
     g_d[0].info.width = (int)fb_width; g_d[0].info.height = (int)fb_height; g_d[0].info.depth = 32;
     g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 1;      /* a change is saved in PRAM and applied by the EFI loader at the next start */ g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
@@ -95,7 +157,7 @@ void DM_Init(void) {
         strcpy(g_d[1].info.name, "Virtio Monitor");
         g_d[1].backend = BE_VIRTIO; g_d[1].present = 1; g_d[1].info.canSwitch = 1; g_d[1].info.depth = 32; g_n = 2;
         uint16_t pw = PRAM_GetWord(kPramMonitor2W), ph = PRAM_GetWord(kPramMonitor2H);       /* last session's choice */
-        for (int m = 0; m < NVMODES && pw; m++) if (kVirtioModes[m].w == pw && kVirtioModes[m].h == ph) { w = pw; h = ph; }
+        for (int m = 0; m < NVMODES && pw; m++) if (g_modes[m].w == pw && g_modes[m].h == ph) { w = pw; h = ph; }
         g_mirror = PRAM_GetByte(kPramMirror) ? 1 : 0;
         if (set_mode(1, w, h) != 0 && g_primary) g_n = 1;       /* the gpu has no second scanout */
     }
@@ -106,7 +168,7 @@ int DM_GetInfo(int d, DMDisplayInfo* out) { if (d < 0 || d >= g_n) return -1; *o
 int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return NVMODES; }
 int DM_GetMode(int d, int m, int* w, int* h) {
     if (d < 0 || d >= g_n || m < 0 || m >= DM_CountModes(d)) return -1;
-    *w = kVirtioModes[m].w; *h = kVirtioModes[m].h;
+    *w = g_modes[m].w; *h = g_modes[m].h;
     return 0;
 }
 
@@ -127,9 +189,9 @@ static int set_mode(int d, int w, int h) {
     return 0;
 }
 
-/* The user's choice: switch, and remember it in PRAM. */
+static int main_choice(int w, int h);
 int DM_SetMode(int d, int w, int h) {
-    if (d == 0) { PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h); return 0; }   /* the loader applies it next start */
+    if (d == 0) return main_choice(w, h);
     int r = set_mode(d, w, h);
     if (r == 0 && d == 1) { PRAM_SetWord(kPramMonitor2W, (uint16_t)w); PRAM_SetWord(kPramMonitor2H, (uint16_t)h); }
     return r;
@@ -171,12 +233,24 @@ void DM_SurfaceSetup(void) {
     MemoryPool_Ensure();
     if (!PhysPages_IsReady()) return;
     if (!VirtioGpu_Probe()) return;
+    read_edid();
+    /* The surface holds the main screen plus an extra monitor of the largest size, so its size is fixed here. 4K (and 16:10
+     * 3840x2400) always fits; 5K/8K only when the monitor's EDID asks for them and memory allows. */
+    {   static const Mode tiers[] = { {1920,1200}, {2560,1600}, {3840,2400}, {5120,2880}, {7680,4320} };      /* smallest first */
+        long want = 3840L * 2400; if ((long)g_edidMaxW * g_edidMaxH > want) want = (long)g_edidMaxW * g_edidMaxH;
+        int t = 0; while (t < 4 && (long)tiers[t].w * tiers[t].h < want) t++;                                 /* the smallest tier that covers it */
+        size_t freePg = PhysPages_FreeCount();
+        while (t > 0 && (size_t)((long)tiers[t].w * tiers[t].h * 16 / 4096) > freePg / 2) t--;                /* surface + two scanouts within half the free memory */
+        g_capW = tiers[t].w; g_capH = tiers[t].h;
+        { char b[96]; snprintf(b, sizeof b, "DM: surface cap %dx%d (free pages %lu)\n", g_capW, g_capH, (unsigned long)freePg); serial_puts(b); }
+    }
+    build_modes();
     uint32_t mw = PRAM_GetWord(kPramMainW), mh = PRAM_GetWord(kPramMainH);
-    int ok = 0; for (int m = 0; m < NVMODES; m++) if (kVirtioModes[m].w == (int)mw && kVirtioModes[m].h == (int)mh) ok = 1;
+    int ok = 0; for (int m = 0; m < NVMODES; m++) if (g_modes[m].w == (int)mw && g_modes[m].h == (int)mh) ok = 1;
     if (!ok) { mw = 1024; mh = 768; }
     uint32_t* gfb = VirtioGpu_SetMode(0, mw, mh);
     if (!gfb) return;
-    uint32_t w = mw + 1920, h = mh > 1080 ? mh : 1080;
+    uint32_t w = (uint32_t)g_capW * 2, h = (uint32_t)g_capH;     /* room for the largest main mode plus the largest extra monitor: the main screen can change size live */
     uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
@@ -260,4 +334,57 @@ void DM_PresentIfDue(void) {
     if (!g_surface) return;
     uint32_t t = TickCount();
     if (t - g_lastPresent >= 2) present_main_now();
+}
+
+
+/* ---- live modesetting of the main screen ------------------------------------------------------------------
+ * With the virtio-gpu as the main display the mode changes on the spot: scanout 0 gets a new resource, the screen
+ * bitmap, main GDevice, desktop extent and menu bar follow, windows keep their place (windows on the extra
+ * monitor move with it; any that no longer fit on the main screen are pulled back in). */
+static void relayout_windows(int oldW, int oldH) {
+    if (!g_ticked) return;
+    int dW = (int)fb_width - oldW;
+    for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)w->nextWindow) {
+        if (!w->strucRgn || !*w->strucRgn || !w->contRgn || !*w->contRgn) continue;
+        Rect f = (*w->strucRgn)->rgnBBox, c = (*w->contRgn)->rgnBBox;
+        int dh = 0, dv = 0, fw = f.right - f.left, fh = f.bottom - f.top;
+        if (f.left >= oldW && g_n > 1 && !g_mirror) { dh = dW; }                      /* on the extra monitor: it moves with it */
+        else {
+            if (f.right > (int)fb_width) { int nl = (int)fb_width - fw; if (nl < 0) nl = 0; dh = nl - f.left; }
+            if (f.bottom > (int)fb_height) { int nt = (int)fb_height - fh; if (nt < 22) nt = 22; dv = nt - f.top; }
+        }
+        (void)oldH;
+        if (dh || dv) MoveWindow(w, (short)(c.left + dh), (short)(c.top + dv), 0);
+    }
+}
+
+static int set_main_mode(int w, int h) {
+    if ((int)fb_width == w && (int)fb_height == h) return 0;
+    int oldW = (int)fb_width, oldH = (int)fb_height;
+    uint32_t* gfb = VirtioGpu_SetMode(0, (uint32_t)w, (uint32_t)h);
+    if (!gfb) return -1;
+    g_hw = (uint8_t*)gfb; g_hwPitch = (uint32_t)w * 4;
+    fb_width = (uint32_t)w; fb_height = (uint32_t)h;
+    SetRect(&g_d[0].info.rect, 0, 0, (short)w, (short)h); g_d[0].info.width = w; g_d[0].info.height = h;
+    if (g_ticked) { qd.screenBits.bounds = g_d[0].info.rect; }
+    GDHandle md = GetMainDevice();
+    if (md) UpdateScreenDevice(md, &g_d[0].info.rect, (Ptr)framebuffer, (SInt16)fb_pitch);
+    if (g_n > 1 && g_d[1].present) {                                                  /* the extra monitor sits right of the main screen */
+        SetRect(&g_d[1].info.rect, (short)w, 0, (short)(w + g_d[1].info.width), (short)g_d[1].info.height);
+        if (g_d[1].info.device) UpdateScreenDevice(g_d[1].info.device, &g_d[1].info.rect, (Ptr)((uint8_t*)framebuffer + (uint64_t)w * 4), (SInt16)g_surface_pitch);
+    }
+    { char b[64]; snprintf(b, sizeof b, "DM: main display %dx%d (was %dx%d)\n", w, h, oldW, oldH); serial_puts(b); }
+    update_extent();                                                                  /* desk size, ROM, desktop repaint */
+    relayout_windows(oldW, oldH);
+    if (g_ticked) DrawMenuBar();
+    present_main_now();
+    return 0;
+}
+
+/* The user's choice for the main screen: remember it in PRAM, and apply it now when the virtio-gpu drives it. */
+static int main_choice(int w, int h) {
+    int ok = 0; for (int m = 0; m < NVMODES; m++) if (g_modes[m].w == w && g_modes[m].h == h) ok = 1;
+    if (!ok) return -1;
+    PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h);
+    return g_surface ? set_main_mode(w, h) : 0;                      /* without a virtio display the loader applies it next start */
 }
