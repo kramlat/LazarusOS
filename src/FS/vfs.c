@@ -1561,6 +1561,15 @@ bool VFS_SetItemLocation(VRefNum vref, FileID id, int16_t h, int16_t v) {
     return true;
 }
 
+bool VFS_GetItemLocation(VRefNum vref, FileID id, int16_t* h, int16_t* v) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
+    if (oe) { *h = oe->entry.locH; *v = oe->entry.locV; return true; }
+    CatEntry ce; if (!HFS_CatalogGetByID(&vol->catalog, id, &ce)) return false;
+    *h = ce.locH; *v = ce.locV; return true;
+}
+
 bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;

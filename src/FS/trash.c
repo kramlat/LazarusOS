@@ -109,15 +109,15 @@ uint32_t Trash_TotalItems(void) {
 
 /* Where each trashed item came from, so Put Away (and Undo) can send it back. In memory only: it goes into the
  * catalog (as classic Mac OS kept it in the Desktop database) with the real HFS write path. `seq` orders the moves. */
-typedef struct { bool used; VRefNum vref; FileID id; DirID origin; uint32_t seq; } TrashOrigin;
+typedef struct { bool used; VRefNum vref; FileID id; DirID origin; uint32_t seq; int16_t locH, locV; } TrashOrigin;
 static TrashOrigin g_orig[64];
 static uint32_t g_origSeq;
 uint32_t Trash_Sequence(void) { return g_origSeq; }
-static void remember_origin(VRefNum v, FileID id, DirID origin) {
+static void remember_origin(VRefNum v, FileID id, DirID origin, int16_t lh, int16_t lv) {
     int slot = -1;
     for (int i = 0; i < 64; i++) { if (g_orig[i].used && g_orig[i].vref == v && g_orig[i].id == id) { slot = i; break; } if (slot < 0 && !g_orig[i].used) slot = i; }
     if (slot < 0) { slot = 0; for (int i = 1; i < 64; i++) if (g_orig[i].seq < g_orig[slot].seq) slot = i; }      /* full: the oldest goes */
-    g_orig[slot].used = true; g_orig[slot].vref = v; g_orig[slot].id = id; g_orig[slot].origin = origin; g_orig[slot].seq = ++g_origSeq;
+    g_orig[slot].used = true; g_orig[slot].vref = v; g_orig[slot].id = id; g_orig[slot].origin = origin; g_orig[slot].locH = lh; g_orig[slot].locV = lv; g_orig[slot].seq = ++g_origSeq;
 }
 /* Send one item in the Trash back to the folder it came from. */
 bool Trash_PutBack(VRefNum v, FileID id) {
@@ -128,6 +128,16 @@ bool Trash_PutBack(VRefNum v, FileID id) {
         char base[32], unique[32]; strncpy(base, name, 31); base[31] = 0;
         if (!VFS_GenerateUniqueName(v, g_orig[i].origin, base, unique)) return false;
         if (!VFS_Move(v, trashDir, id, g_orig[i].origin, unique)) return false;
+        VFS_SetItemLocation(v, id, g_orig[i].locH, g_orig[i].locV);                  /* back in its own spot */
+        {   /* back on the desktop: its icon returns where it sat */
+            extern DirID Desktop_FolderDir(VRefNum vref);
+            extern short Desktop_AddFileIcon(const char* name, Point position, FileID fileID, Boolean isFolder, UInt32 fileType, UInt32 creator);
+            CatEntry pe;
+            if (g_orig[i].origin == Desktop_FolderDir(v) && VFS_Lookup(v, g_orig[i].origin, unique, &pe)) {
+                Point pp; pp.h = g_orig[i].locH; pp.v = g_orig[i].locV;
+                Desktop_AddFileIcon(unique, pp, id, pe.kind == kNodeDir, pe.type, pe.creator);
+            }
+        }
         g_orig[i].used = false;
         TrashInfo* ti = find_slot(v); if (ti) { uint32_t c = 0; VFS_GetDirItemCount(v, trashDir, &c, false); ti->itemCount = c; }
         return true;
@@ -165,12 +175,15 @@ bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id) {
         return false;
     }
 
+    CatEntry oe; int16_t lh = 0, lv = 0;
+    if (VFS_Lookup(vref, parent, original, &oe)) { lh = oe.locH; lv = oe.locV; }      /* where it sat, for Put Away */
+
     /* Move to trash */
     if (!VFS_Move(vref, parent, id, trashDir, unique)) {
         return false;
     }
 
-    { FileID nid = 0; CatEntry ne; if (VFS_Lookup(vref, trashDir, unique, &ne)) nid = ne.id; remember_origin(vref, nid ? nid : id, parent); }
+    { FileID nid = 0; CatEntry ne; if (VFS_Lookup(vref, trashDir, unique, &ne)) nid = ne.id; remember_origin(vref, nid ? nid : id, parent, lh, lv); VFS_SetItemLocation(vref, nid ? nid : id, 0, 0); }   /* the Trash window places it afresh */
 
     /* Update cached count */
     TrashInfo* ti = find_slot(vref);

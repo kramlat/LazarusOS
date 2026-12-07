@@ -671,7 +671,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             {   /* 5, 6: an alias's target (its folder, its ID); 7: put one item in the Trash back where it came from */
                 extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*); extern bool Trash_PutBack(VRefNum, FileID);
                 if (a3 == 5 || a3 == 6) { CatEntry t; if (!Finder_ResolveAlias(v, e.id, &t)) return -43; return a3 == 5 ? (long)t.parent : (long)t.id; }
-                if (a3 == 7) return Trash_PutBack(v, e.id) ? 0 : -43;
+                if (a3 == 7) { extern void Desktop_RefreshTrashIcon(void); if (!Trash_PutBack(v, e.id)) return -43; Desktop_RefreshTrashIcon(); return 0; }
             }
             extern bool VFS_GenerateUniqueName(VRefNum, DirID, const char*, char*);
             extern bool VFS_Copy(VRefNum, DirID, FileID, DirID, const char*, FileID*);
@@ -694,6 +694,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 char nn[300]; memcpy(nn, base, strlen(base) + 1); nn[strlen(nn) - 1] = 0;
                 CatEntry clash; if (VFS_Lookup(v, to, nn, &clash)) { strcat(nn, " copy"); if (!VFS_GenerateUniqueName(v, to, nn, out)) return -48; memcpy(nn, out, strlen(out) + 1); }
                 FileID nid = 0; return VFS_Copy(v, d, e.id, to, nn, &nid) ? 0 : -36;
+            }
+            if ((a3 & 0xFF) == 13) {                                      /* onto the desktop, at the global point (h, v): into the Desktop Folder */
+                extern short Desktop_AcceptDroppedItem(VRefNum, DirID, FileID, const char*, Point, Boolean, UInt32, UInt32);
+                Point wp; wp.h = (short)((a3 >> 8) & 0xFFFF); wp.v = (short)((a3 >> 24) & 0xFFFF);
+                return Desktop_AcceptDroppedItem(v, d, e.id, e.name, wp, e.kind == kNodeDir, e.type, e.creator);
             }
             if (a3 == 3) { extern void Desktop_RefreshTrashIcon(void); if (!Trash_MoveNode(v, d, e.id)) return -45; Desktop_RefreshTrashIcon(); return 0; }
             return kParamErr;

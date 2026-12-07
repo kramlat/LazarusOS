@@ -128,7 +128,7 @@ static Boolean IsPositionOccupied(Point position);
 */
 static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short databaseRefNum);
 static Point SnapToGrid(Point p);
-static DirID Desktop_FolderDir(VRefNum vref);
+DirID Desktop_FolderDir(VRefNum vref);
 static void UpdateIconRect(short iconIndex, Rect *outRect);
 static short IconAtPoint(Point where);
 static void GhostXOR(const Rect* r);
@@ -680,6 +680,16 @@ void Desktop_ScreenResized(int oldW, int oldH, int newW, int newH)
         if (v < 21) v = 21;
         gDesktopIcons[i].position.h = (short)h; gDesktopIcons[i].position.v = (short)v;
     }
+}
+
+
+/* Repaint a patch of the desktop (its pattern and the icons in it). A posted desktop updateEvt is dropped by the dispatcher, so
+ * icon changes paint through the desk hook directly; the cursor is hidden so its saved-under pixels do not come back. */
+static void Desktop_RepaintRect(const Rect* r) {
+    extern void HideCursor(void); extern void ShowCursor(void);
+    RgnHandle rg = NewRgn();
+    if (!rg) return;
+    HideCursor(); RectRgn(rg, r); Finder_DeskHook(rg); DisposeRgn(rg); ShowCursor();
 }
 
 /* ArrangeDesktopIcons - Arrange desktop icons in a vertical column from top-right */
@@ -1563,6 +1573,12 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
                 Point snapped = (Point){ .h = ghost.left + 20, .v = ghost.top };
                 snapped = SnapToGrid(snapped);
                 gDesktopIcons[iconIndex].position = snapped;
+                {   /* a file or folder keeps its place in the Desktop Folder's catalog */
+                    DesktopItem* mi = &gDesktopIcons[iconIndex];
+                    if (mi->type == kDesktopItemVolume) VFS_SetItemLocation(mi->data.volume.vRefNum, 2, snapped.h, snapped.v);
+                    else if (mi->type != kDesktopItemTrash && mi->iconID != 0xFFFFFFFF)
+                        VFS_SetItemLocation(VFS_GetBootVRef(), (FileID)mi->iconID, snapped.h, snapped.v);
+                }
                 FINDER_LOG_DEBUG("TrackIconDragSync: Repositioned to (%d,%d)\n", snapped.h, snapped.v);
             }
         }
@@ -1805,11 +1821,15 @@ OSErr InitializeVolumeIcon(void)
             dst[2] = (UInt8)(id >> 16); dst[3] = (UInt8)(id >> 24);
         }
         {
+            int16_t lh = 0, lv = 0;     /* the root folder remembers where its icon sits; the default is the upper right */
+            if (VFS_GetItemLocation(gBootVolumeRef, 2, &lh, &lv) && (lh || lv)) { item->position.h = lh; item->position.v = lv; }
+        }
+        if (item->position.h == 0 && item->position.v == 0) {
             SInt16 h = fb_width - 100;
             UInt8* dst = (UInt8*)&item->position.h;
             dst[0] = (UInt8)(h); dst[1] = (UInt8)(h >> 8);
         }
-        {
+        if (item->position.v == 0) {
             SInt16 v = 60;
             UInt8* dst = (UInt8*)&item->position.v;
             dst[0] = (UInt8)(v); dst[1] = (UInt8)(v >> 8);
@@ -1883,6 +1903,7 @@ OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref) {
     item->iconID = 0xFFFFFFFF; /* Special ID for volume */
     item->position.h = fb_width - 100;
     item->position.v = 60 + (volumeCount * 80); /* Stack vertically */
+    { int16_t lh = 0, lv = 0; if (VFS_GetItemLocation(vref, 2, &lh, &lv) && (lh || lv)) { item->position.h = lh; item->position.v = lv; } }
     strncpy(item->name, name, sizeof(item->name) - 1);
     item->name[sizeof(item->name) - 1] = '\0';
     item->movable = true;
@@ -1990,7 +2011,7 @@ OSErr Desktop_EjectVolume(VRefNum vref) {
  * any other. The desktop icons are a view of the folder, rebuilt at startup.
  * ============================================================================ */
 
-static DirID Desktop_FolderDir(VRefNum vref) {
+DirID Desktop_FolderDir(VRefNum vref) {
     DirID d = 0;
     if (VFS_EnsureDesktopFolder(vref, &d)) return d;
     return HFS_ROOT_DIR_ID;   /* no folder (volume not ready): behave as before */
@@ -2053,7 +2074,7 @@ OSErr Desktop_AddFileIcon(const char* name, Point position, FileID fileID,
     memcpy(item->name, name, n);
     item->name[n] = '\0';
     gDesktopIconCount++;
-    PostEvent(updateEvt, 0);
+    { Rect pr; SetRect(&pr, position.h - 24, position.v - 6, position.h + 56, position.v + 70); Desktop_RepaintRect(&pr); }
     return noErr;
 }
 
@@ -2068,7 +2089,10 @@ void Desktop_SyncFromDesktopFolder(void) {
     if (!VFS_Enumerate(vref, dir, entries, 128, &count)) return;
     for (int i = 0; i < count; i++) {
         if (entries[i].flags & kFinderFlagHidden) continue;
-        Desktop_AddFileIcon(entries[i].name, Desktop_NextFreePosition(), (FileID)entries[i].id,
+        Point at;
+        if (entries[i].locH || entries[i].locV) { at.h = entries[i].locH; at.v = entries[i].locV; }     /* it remembers where it sat */
+        else { at = Desktop_NextFreePosition(); VFS_SetItemLocation(vref, (FileID)entries[i].id, at.h, at.v); }
+        Desktop_AddFileIcon(entries[i].name, at, (FileID)entries[i].id,
                             entries[i].kind == kNodeDir, entries[i].type, entries[i].creator);
     }
 }
@@ -2098,7 +2122,9 @@ OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const ch
     Point p = where;
     p.h = (short)(p.h - 20);
     p.v = (short)(p.v - 16);
-    return Desktop_AddFileIcon(finalName, SnapToGrid(p), id, isFolder, fileType, creator);
+    p = SnapToGrid(p);
+    VFS_SetItemLocation(vref, id, p.h, p.v);
+    return Desktop_AddFileIcon(finalName, p, id, isFolder, fileType, creator);
 }
 
 /*
@@ -2150,7 +2176,7 @@ OSErr Desktop_AddAliasIcon(const char* name, Point position, FileID targetID,
                  gDesktopIconCount - 1, gDesktopIconCount);
 
     /* Request desktop redraw */
-    PostEvent(updateEvt, 0);  /* 0 = desktop update */
+    PostEvent(updateEvt, 0);
 
     return noErr;
 }
@@ -2576,7 +2602,7 @@ void Desktop_RefreshTrashIcon(void) {
     SetRect(&trashRect, ix - 20, iy - 5, ix + 52, iy + 60);
 
     /* Post an update event to redraw the desktop (which includes icons) */
-    PostEvent(updateEvt, 0);  /* 0 = desktop update */
+    Desktop_RepaintRect(&trashRect);
 
     FINDER_LOG_DEBUG("Desktop_RefreshTrashIcon: invalidated trash area, empty=%d\n",
                      Trash_IsEmptyAll());

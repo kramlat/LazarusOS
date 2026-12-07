@@ -1074,6 +1074,12 @@ static int finder_app(void) {
                 int copy = (dragMods & 0x0800) != 0;
                 if (tw && tw != dragWin) { Point tl = g; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
                     fn_drop(dragWin, tw, dd, copy); dragWin = 0; continue; }
+                if (hp == 0 && LZDeskHit(g.h, g.v) == 0 && g.v > 20) {   /* bare desktop: the items move into the Desktop Folder, at the drop point */
+                    int did = 0;
+                    for (int k = 0; k < dragWin->n; k++) { FnItem* it = &dragWin->it[k]; if (!it->selected || it->depth) continue;
+                        if (LZFileOp(LZGetBootVRef(), dragWin->dir, (ConstStr255Param)it->name, 13 | ((long)(unsigned short)g.h << 8) | ((long)(unsigned short)(g.v + 40 * did) << 24)) == 0) did++; }
+                    if (did) { fn_load(dragWin); fn_layout(dragWin); fn_inval(dragWin); }
+                    dragWin = 0; continue; }
                 if (hp == 0 && LZDeskHit(g.h, g.v) == 1) { fn_command(FCMD('t','r','s','h')); dragWin = 0; continue; }   /* onto the desktop's Trash icon */
                 if (tw == dragWin && dragWin->view != 1) { int ti = fn_hit(dragWin, cur); if (ti >= 0 && ti != dragItem && dragWin->it[ti].isDir && !dragWin->it[ti].selected) { fn_drop(dragWin, dragWin, dragWin->it[ti].id, copy); dragWin = 0; continue; } }
                 SetPort(dragWin->w);
