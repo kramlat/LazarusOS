@@ -494,7 +494,8 @@ C_SOURCES_EVENT_MANAGER = \
 C_SOURCES_PROCESS_MANAGER = \
     src/ProcessMgr/ProcessManager.c \
     src/ProcessMgr/AppFileManager.c \
-    src/ProcessMgr/ProcessAPI.c
+    src/ProcessMgr/ProcessAPI.c \
+    src/ProcessMgr/ApplicationMenu.c
 
 C_SOURCES_CPU = \
     src/CPU/CPUBackend.c \

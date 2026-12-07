@@ -374,18 +374,6 @@ static OSErr SetupMenus(void)
     /* Keep open folder windows honest about changes made outside the Finder. */
     FolderWindow_ListenForVolumeChanges();
 
-    /* Application (top-right) menu — lists running applications */
-    const short appMenuID = (short)0xBF97; /* kApplicationMenuID */
-    MenuHandle appMenu = NewMenu(appMenuID, (ConstStr255Param)"\000");
-    if (appMenu) {
-        AppendMenu(appMenu, PSTR("Hide Others"));
-        AppendMenu(appMenu, PSTR("Show All"));
-        AppendMenu(appMenu, PSTR("(-"));
-        AppendMenu(appMenu, PSTR("Finder"));
-    }
-    InsertMenu(appMenu, 0);
-    Finder_SetFrontApplication(NULL);          /* "Hide Finder", while the Finder is in front */
-
     extern void serial_puts(const char* str);
     serial_puts("Finder: About to call DrawMenuBar\n");
     DrawMenuBar();
@@ -393,7 +381,7 @@ static OSErr SetupMenus(void)
 
     /* Temporary fallback: only run if the application menu didn't stick */
     extern void SetupDefaultMenus(void);
-    MenuHandle existingAppMenu = GetMenuHandle(appMenuID);
+    MenuHandle existingAppMenu = GetMenuHandle((short)0xBF97);
     if (existingAppMenu == NULL) {
         serial_puts("Finder: App menu handle missing, invoking SetupDefaultMenus\n");
         SetupDefaultMenus();
@@ -850,32 +838,7 @@ StringPtr GetFinderVersion(void)
  */
 /* The application in front names itself in two system menus: "About <it>" under "About This Computer" in the Apple menu,
  * and "Hide <it>" at the top of the Application menu. NULL (or "Finder") means the Finder is in front. */
-void Finder_SetFrontApplication(const char* name) {
-    static int hasAppAbout;
-    int isFinder = !name || !strcmp(name, "Finder");
-    const char* shown = isFinder ? "Finder" : name;
-    char buf[48];
-    { extern void MenuAppIcon_SetName(const char*); MenuAppIcon_SetName(shown); }   /* the label at the right end of the bar */
-    if (gAppleMenu) {
-        if (hasAppAbout) { DeleteMenuItem(gAppleMenu, 2); hasAppAbout = 0; }
-        if (!isFinder) {
-            snprintf(buf + 1, sizeof buf - 1, "About %s\311", shown); buf[0] = (char)strlen(buf + 1);
-            InsertMenuItem(gAppleMenu, (ConstStr255Param)buf, 1);          /* after "About This Computer" */
-            hasAppAbout = 1;
-        }
-    }
-    MenuHandle am = GetMenuHandle((short)0xBF97);
-    if (am) {
-        while (CountMItems(am) > 0) DeleteMenuItem(am, 1);
-        snprintf(buf + 1, sizeof buf - 1, "Hide %s", shown); buf[0] = (char)strlen(buf + 1);
-        AppendMenu(am, (ConstStr255Param)buf);
-        AppendMenu(am, PSTR("Hide Others"));
-        AppendMenu(am, PSTR("Show All"));
-        AppendMenu(am, PSTR("(-"));
-        AppendMenu(am, PSTR("Finder"));
-        if (!isFinder) { snprintf(buf + 1, sizeof buf - 1, "%s", shown); buf[0] = (char)strlen(buf + 1); AppendMenu(am, (ConstStr255Param)buf); }
-    }
-}
+void Finder_SetFrontApplication(const char* name) { extern void ProcessMgr_SetFrontApplication(const char*); ProcessMgr_SetFrontApplication(name); }   /* the Process Manager's */
 
 /* FindFolder is the Folder Manager's now: src/FolderManager/FolderManager.c, driven by the System file's 'fld#' and 'nfd#'. */
 

@@ -13,6 +13,7 @@ static const MenuBarOwner* g_default;
 static Boolean g_barBuilt;                 /* the bar has been put together once: a default owner arriving later repopulates it */
 
 void MenuBar_InstallDefault(void);
+extern void ProcessMgr_InstallApplicationMenu(void);
 
 void MenuBar_RegisterOwner(const MenuBarOwner* owner, Boolean isDefault) {
     if (!owner) return;
@@ -64,6 +65,7 @@ void MenuBar_InstallDefault(void) {
     MenuHandle apple = MenuBar_AppleMenu();
     if (apple) InsertMenu(apple, 0);
     if (g_default && g_default->addMenus) g_default->addMenus();
+    ProcessMgr_InstallApplicationMenu();     /* the Process Manager's menu, whoever owns the rest */
     DrawMenuBar();
 }
 
@@ -72,6 +74,7 @@ void MenuBar_InstallDefault(void) {
 static void MenuBarServer_ApplesOnly(void) {
     MenuHandle apple = MenuBar_AppleMenu();
     if (apple) InsertMenu(apple, 0);
+    ProcessMgr_InstallApplicationMenu();
     DrawMenuBar();
 }
 
