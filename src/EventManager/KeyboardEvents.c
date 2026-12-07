@@ -91,8 +91,8 @@ static const UInt8 g_usKeyTransTable[128] = {
     0, '=', '0', '1', '2', '3', '4', '5', '6', '7', 0, '8', '9', 0, 0, 0,
     /* 0x60-0x6F */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* 0x70-0x7F */
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    /* 0x70-0x7F: the arrows are 0x1C left, 0x1D right, 0x1F down, 0x1E up */
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x1C, 0x1D, 0x1F, 0x1E, 0
 };
 
 /* Shifted character table */
@@ -105,7 +105,8 @@ static const UInt8 g_usShiftedTable[128] = {
     'U', '{', 'I', 'P', 0x0D, 'L', 'J', '"', 'K', ':', '|', '<', '?', 'N', 'M', '>',
     /* 0x30-0x3F */
     0x09, ' ', '~', 0x08, 0, 0x1B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* Rest same as unshifted for simplicity */
+    /* 0x40-0x6F: not used shifted */
+    [0x7B] = 0x1C, [0x7C] = 0x1D, [0x7D] = 0x1F, [0x7E] = 0x1E,
 };
 
 /* Dead key composition table */

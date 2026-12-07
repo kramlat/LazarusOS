@@ -516,6 +516,72 @@ static int fn_hit(FnWin* f, Point lp) {
     }
     return -1;
 }
+static int fn_cmpname(const unsigned char* a, const unsigned char* b);
+/* ---- the keyboard: type-ahead, the arrow keys and Tab pick an item; the window scrolls to show it ---- */
+static void fn_reveal(FnWin* f, int i) {                                        /* scroll so item i is in view */
+    short h, v; fn_pos(f, i, &h, &v);
+    if (f->view == 1) {
+        int top = i * LV_ROWH, vh = fn_viewh(f);
+        if (top < f->scroll) fn_setscroll(f, top); else if (top + LV_ROWH > f->scroll + vh) fn_setscroll(f, top + LV_ROWH - vh);
+        return;
+    }
+    int vh = fn_viewh(f);
+    if (v < f->scroll) fn_setscroll(f, v - 4); else if (v + 50 > f->scroll + vh) fn_setscroll(f, v + 50 - vh);
+    if (f->hbar) { int vw = fn_vieww(f); if (h - 16 < f->scrollX) fn_setscrollx(f, h - 20); else if (h + 48 > f->scrollX + vw) fn_setscrollx(f, h + 52 - vw); }
+}
+static void fn_pick(FnWin* f, int i) { if (i < 0 || i >= f->n) return; fn_selectonly(f, i); fn_reveal(f, i); f->skipBar = 0; fn_inval(f); }
+static int fn_nextalpha(FnWin* f, int from, int dir) {                         /* the item just after (or before) `from` in name order */
+    int best = -1;
+    for (int i = 0; i < f->n; i++) {
+        if (i == from) continue;
+        int c = from < 0 ? 1 : fn_cmpname(f->it[i].name, f->it[from].name);
+        if (from >= 0 && c == 0) c = i > from ? 1 : -1;
+        if (dir > 0 ? c > 0 : c < 0) { if (best < 0 || (dir > 0 ? fn_cmpname(f->it[i].name, f->it[best].name) < 0 : fn_cmpname(f->it[i].name, f->it[best].name) > 0)) best = i; }
+    }
+    if (best < 0) for (int i = 0; i < f->n; i++) if (best < 0 || (dir > 0 ? fn_cmpname(f->it[i].name, f->it[best].name) < 0 : fn_cmpname(f->it[i].name, f->it[best].name) > 0)) best = i;   /* wrap */
+    return best;
+}
+static int fn_arrow(FnWin* f, int from, int key) {                               /* key: 0 left, 1 right, 2 up, 3 down */
+    if (f->n == 0) return -1;
+    if (from < 0) return key == 2 ? f->n - 1 : 0;
+    if (f->view == 1) { if (key == 2) return from > 0 ? from - 1 : from; if (key == 3) return from < f->n - 1 ? from + 1 : from; return from; }
+    short fh, fv; fn_pos(f, from, &fh, &fv); int best = -1; long bd = 0;
+    for (int i = 0; i < f->n; i++) {
+        if (i == from) continue;
+        short h, v; fn_pos(f, i, &h, &v); int dx = h - fh, dy = v - fv, along, across;
+        if (key == 0) { along = -dx; across = dy; } else if (key == 1) { along = dx; across = dy; }
+        else if (key == 2) { along = -dy; across = dx; } else { along = dy; across = dx; }
+        if (along <= 8) continue;
+        if (across < 0) across = -across;
+        long d = (long)along + 2L * across;                                       /* near, and straight ahead */
+        if (best < 0 || d < bd) { best = i; bd = d; }
+    }
+    return best < 0 ? from : best;
+}
+static void fn_key(FnWin* f, EventRecord* e) {
+    static char buf[32]; static int blen; static UInt32 last;
+    int ch = (int)(e->message & 0xFF);
+    if (e->modifiers & 0x0100) return;                                          /* Command: the menus' shortcuts */
+    int from = -1; for (int i = 0; i < f->n; i++) if (f->it[i].selected) from = i;
+    if (ch >= 0x1C && ch <= 0x1F) {
+        int key = ch == 0x1C ? 0 : ch == 0x1D ? 1 : ch == 0x1E ? 2 : 3;
+        if (f->view == 1 && from >= 0 && key == 1 && f->it[from].isDir && !f->it[from].expanded) { fn_expand(f, from); fn_setscroll(f, f->scroll); fn_inval(f); return; }
+        if (f->view == 1 && from >= 0 && key == 0 && f->it[from].expanded) { fn_collapse(f, from); fn_setscroll(f, f->scroll); fn_inval(f); return; }
+        fn_pick(f, fn_arrow(f, from, key)); blen = 0; return;
+    }
+    if (ch == 9) { fn_pick(f, fn_nextalpha(f, from, (e->modifiers & 0x0200) ? -1 : 1)); blen = 0; return; }   /* Tab: the next name, Shift-Tab the previous */
+    if (ch < 32 || ch > 126) return;
+    if (e->when - last > 60 || blen >= (int)sizeof buf - 1) blen = 0;           /* a pause starts a new word */
+    last = e->when; buf[blen++] = (char)ch;
+    unsigned char key[32]; key[0] = (unsigned char)blen; for (int i = 0; i < blen; i++) key[i + 1] = (unsigned char)buf[i];
+    int best = -1;
+    for (int i = 0; i < f->n; i++) {                                            /* the first name, alphabetically, that is not before what was typed */
+        int c = fn_cmpname(f->it[i].name, key);
+        if (c >= 0) { if (best < 0 || fn_cmpname(f->it[i].name, f->it[best].name) < 0) best = i; }
+    }
+    if (best < 0) for (int i = 0; i < f->n; i++) if (best < 0 || fn_cmpname(f->it[i].name, f->it[best].name) > 0) best = i;   /* past the last name: the last */
+    fn_pick(f, best);
+}
 static void fn_std(FnWin* f) {
     if (f->view == 1) {                                             /* a table: wide enough for its columns, tall enough for its rows */
         short cw = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
@@ -772,6 +838,7 @@ static int finder_app(void) {
             if (f) fn_setscroll(f, f->scroll - (short)(e.message & 0xFFFF) * 24);
             continue;
         }
+        if ((e.what == 3 || e.what == 5) && !dragWin) { FnWin* kf = fn_find(FrontWindow()); if (kf && !kf->popup) fn_key(kf, &e); continue; }       /* keyDown, autoKey */
         if (e.what == 2 && sbWin) { sbWin = 0; continue; }
         if (e.what == 2 && dragWin) {                                                       /* mouse up: drop the icon where the pointer is, and keep that in the catalog */
             Point cur; SetPort(dragWin->w); GetMouse(&cur);
