@@ -39,6 +39,7 @@
 #include "ToolboxCompat.h"
 #include "System71StdLib.h"
 #include "Finder/AboutThisMac.h"
+#include "MenuManager/MenuBarServer.h"
 #include "Finder/FinderLogging.h"
 
 /* External globals */
@@ -74,16 +75,16 @@ static void Finder_LabelsChanged(void)
 static MenuHandle gHelpMenu;
 
 /*
- * Finder_InstallMenuBar - put the Finder's menus in the menu bar.
+ * Finder_AddMenus - the Finder adds its menus to the bar. The kernel's menu bar server puts the Apple menu first and draws the
+ * bar; the Finder only says which menus are its own.
  *
  * The menu bar belongs to whichever application is active, so the Finder's
  * has to be re-installable, not just built once at startup: when a SimpleText
  * window closes, the Finder takes the bar back. This is the only description
  * of what the Finder's menu bar contains and in what order.
  */
-void Finder_InstallMenuBar(void)
+void Finder_AddMenus(void)
 {
-    InsertMenu(gAppleMenu, 0);     /* Apple at position 0 */
     /* Hierarchical menus (File > Get Info and Label, View > Arrange) are not in the bar: NewMenu registers them for lookup. */
     InsertMenu(gFileMenu, 0);      /* File at position 1 */
     InsertMenu(gEditMenu, 0);      /* Edit at position 2 */
@@ -92,8 +93,13 @@ void Finder_InstallMenuBar(void)
     if (gHelpMenu) {
         InsertMenu(gHelpMenu, 0);  /* Balloon help "?" - System 7 standard */
     }
-    DrawMenuBar();
 }
+
+/* The Finder as an owner of the menu bar: it is the default one, in charge when nothing else is. The server calls these;
+ * the bar's contents, enable states and commands are decided here, not by the kernel. */
+extern void Finder_AdjustMenus(void);
+static void Finder_BarHandle(short menuID, short item) { extern void DoMenuCommand(short, short); DoMenuCommand(menuID, item); }
+static const MenuBarOwner kFinderMenuBarOwner = { "Finder", NULL, Finder_AddMenus, Finder_AdjustMenus, Finder_BarHandle };
 
 /* Forward Declarations */
 OSErr InitializeFinder(void);  /* Made public for kernel integration */
@@ -186,6 +192,7 @@ OSErr InitializeFinder(void)
 
     /* Set up menus - Evidence: Menu structure from string analysis */
     extern void serial_puts(const char* str);
+    MenuBar_RegisterOwner(&kFinderMenuBarOwner, true);
     serial_puts("Finder: Before SetupMenus\n");
     err = SetupMenus();
     serial_puts("Finder: After SetupMenus\n");
@@ -287,12 +294,8 @@ static OSErr SetupMenus(void)
 {
     Str255 menuStr;
 
-    /* Apple Menu */
-    static unsigned char appleTitle[] = {1, 0x14};  /* Pascal string: Apple symbol */
-    gAppleMenu = NewMenu(128, appleTitle);
-    GetLocalizedString(menuStr, kSTRListFinderAppleMenu, kStrAboutThisMacintosh);
-    AppendMenu(gAppleMenu, menuStr);
-    AppendMenu(gAppleMenu, PSTR("(-"));
+    /* The Apple menu is the system's: the menu bar server builds it (About This Computer and the divider). */
+    gAppleMenu = MenuBar_AppleMenu();
     /* Nothing below the divider for now: the desk accessories and Control Panels listed there were virtual files and folders.
      * The Apple Menu Items folder will fill this in properly. */
 
@@ -366,7 +369,7 @@ static OSErr SetupMenus(void)
         }
     }
 
-    Finder_InstallMenuBar();
+    MenuBar_InstallDefault();      /* the server puts the Apple menu and the default owner's menus in the bar */
 
     /* Keep open folder windows honest about changes made outside the Finder. */
     FolderWindow_ListenForVolumeChanges();

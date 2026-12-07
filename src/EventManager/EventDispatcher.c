@@ -293,38 +293,17 @@ Boolean HandleNullEvent(EventRecord* event)
  * command key are two ways to reach the same menus, so they ask the same
  * question here rather than each carrying their own copy of the answer.
  */
-static Boolean MenuBar_OwnedBySimpleText(void)
-{
-    extern Boolean STMenu_IsInstalled(void);
-    return STMenu_IsInstalled();
-}
-
-/* Bring the owner's enable states up to date before its menus are searched. */
+/* The menu bar belongs to the kernel's menu bar server; whoever is in charge of it decides what is on it. */
 static void MenuBar_PrepareForTracking(void)
 {
-    extern void STMenu_Update(void);
-    extern void Finder_AdjustMenus(void);
-
-    if (MenuBar_OwnedBySimpleText()) {
-        STMenu_Update();
-    } else {
-        Finder_AdjustMenus();
-    }
+    extern void MenuBar_Update(void);
+    MenuBar_Update();
 }
 
-/* Run a MenuSelect/MenuKey result against whoever owns the bar. */
 static void MenuBar_DispatchChoice(long menuChoice)
 {
-    extern void STMenu_Handle(long menuResult);
-
-    if (menuChoice == 0) return;
-
-    if (MenuBar_OwnedBySimpleText()) {
-        STMenu_Handle(menuChoice);
-    } else {
-        DoMenuCommand((menuChoice >> 16) & 0xFFFF, menuChoice & 0xFFFF);
-    }
-    HiliteMenu(0);  /* Unhighlight menu */
+    extern void MenuBar_Dispatch(long menuChoice);
+    MenuBar_Dispatch(menuChoice);
 }
 
 Boolean HandleMouseDown(EventRecord* event)

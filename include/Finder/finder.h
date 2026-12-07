@@ -252,7 +252,7 @@ void Desktop_OpenSelectedIcon(void);
 void Finder_AdjustMenus(void);
 /* Put the Finder's menus back in the menu bar (an application that took it
  * over has given it up). Also used at startup. */
-void Finder_InstallMenuBar(void);
+void Finder_AddMenus(void);
 void Finder_UpdateViewMenuForWindow(WindowPtr w);
 void Finder_RecordTrashUndo(VRefNum vref, DirID parentDir, FileID fileID);
 short Finder_GetUndoType(void);

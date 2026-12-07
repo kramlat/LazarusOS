@@ -12,6 +12,7 @@
 #include "EventManager/EventManager.h"
 #include "DialogManager/DialogManager.h"
 #include "SoundManager/SoundManager.h"
+#include "MenuManager/MenuBarServer.h"
 
 /* Utility macros for packing/unpacking longs */
 #define HiWord(x) ((short)(((unsigned long)(x) >> 16) & 0xFFFF))
@@ -297,8 +298,12 @@ Boolean STMenu_IsInstalled(void) {
     return gSTMenusInstalled;
 }
 
+static void STMenu_BarHandle(short menuID, short item) { STMenu_Handle(((long)menuID << 16) | (unsigned short)item); }
+static const MenuBarOwner kSTMenuBarOwner = { "SimpleText", STMenu_IsInstalled, NULL, STMenu_Update, STMenu_BarHandle };
+
 void STMenu_Install(void) {
     extern void serial_puts(const char*);
+    MenuBar_RegisterOwner(&kSTMenuBarOwner, false);
 
     if (gSTMenusInstalled) {
         return;
@@ -377,8 +382,8 @@ void STMenu_Remove(void) {
      * would leave the bar empty - the Finder's menus were cleared when
      * SimpleText took over, and something has to put them back. */
     {
-        extern void Finder_InstallMenuBar(void);
-        Finder_InstallMenuBar();
+        extern void MenuBar_InstallDefault(void);
+        MenuBar_InstallDefault();
     }
 
     serial_puts("[ST] STMenu_Remove: Menus removed successfully\n");

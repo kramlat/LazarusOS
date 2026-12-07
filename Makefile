@@ -315,6 +315,7 @@ C_SOURCES_SOUND = \
 
 C_SOURCES_MENU = \
     src/MenuManager/MenuManagerCore.c \
+    src/MenuManager/MenuBarServer.c \
     src/MenuManager/MenuSelection.c \
     src/MenuManager/MenuDisplay.c \
     src/MenuManager/menu_savebits.c \
