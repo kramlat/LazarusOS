@@ -33,6 +33,7 @@ static const Mode kCatalog[] = { {640,480}, {800,600}, {1024,768}, {1152,864}, {
                                  {1440,900}, {1600,900}, {1600,1200}, {1680,1050}, {1920,1080}, {1920,1200}, {2560,1080}, {2560,1440},
                                  {2560,1600}, {2880,1800}, {3440,1440}, {3840,2160}, {3840,2400}, {5120,2880}, {7680,4320} };
 #define MAXMODES 48
+#define kSurfW 4095                                     /* the desktop surface's width in pixels: its pitch must fit QuickDraw's 14-bit rowBytes */
 static Mode g_modes[MAXMODES]; static int g_nmodes;
 static int g_capW = 1920, g_capH = 1200;               /* the largest mode: sets the desktop surface's size */
 static int g_edidMaxW, g_edidMaxH, g_prefW, g_prefH;   /* what the EDID says */
@@ -175,6 +176,7 @@ int DM_GetMode(int d, int m, int* w, int* h) {
 static void update_extent(void); static int g_ticked;
 static int set_mode(int d, int w, int h) {
     if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
+    if (g_surface && (int)fb_width + w > kSurfW) return -1;                        /* no room beside the main screen */
     uint32_t* fb = VirtioGpu_SetMode(g_m2sc, (uint32_t)w, (uint32_t)h);
     if (!fb) return -1;
     g_d[d].fb = fb; g_d[d].info.width = w; g_d[d].info.height = h;
@@ -236,13 +238,16 @@ void DM_SurfaceSetup(void) {
     read_edid();
     /* The surface holds the main screen plus an extra monitor of the largest size, so its size is fixed here. 4K (and 16:10
      * 3840x2400) always fits; 5K/8K only when the monitor's EDID asks for them and memory allows. */
-    {   static const Mode tiers[] = { {1920,1200}, {2560,1600}, {3840,2400}, {5120,2880}, {7680,4320} };      /* smallest first */
-        long want = 3840L * 2400; if ((long)g_edidMaxW * g_edidMaxH > want) want = (long)g_edidMaxW * g_edidMaxH;
-        int t = 0; while (t < 4 && (long)tiers[t].w * tiers[t].h < want) t++;                                 /* the smallest tier that covers it */
+    /* QuickDraw keeps a bitmap's rowBytes in 14 bits (0x3FFF), so the surface is at most 4095 pixels wide: a 4K
+     * (3840) main screen fills it, a smaller one leaves room for an extra monitor beside it. Wider than that (5K, 8K)
+     * needs QuickDraw's rowBytes widened first. The height covers the tallest mode: 16:10 4K (3840x2400) is the cap. */
+    {   static const Mode tiers[] = { {1920,1200}, {2560,1600}, {3840,2400} };                                  /* smallest first */
+        long want = (long)g_edidMaxW * g_edidMaxH; if (want < 3840L * 2160) want = 3840L * 2160;
+        int t = 0; while (t < 2 && (long)tiers[t].w * tiers[t].h < want) t++;
         size_t freePg = PhysPages_FreeCount();
-        while (t > 0 && (size_t)((long)tiers[t].w * tiers[t].h * 16 / 4096) > freePg / 2) t--;                /* surface + two scanouts within half the free memory */
+        while (t > 0 && (size_t)((4095L * tiers[t].h + 2L * tiers[t].w * tiers[t].h) * 4 / 4096) > freePg / 2) t--;    /* surface + two scanouts within half the free memory */
         g_capW = tiers[t].w; g_capH = tiers[t].h;
-        { char b[96]; snprintf(b, sizeof b, "DM: surface cap %dx%d (free pages %lu)\n", g_capW, g_capH, (unsigned long)freePg); serial_puts(b); }
+        char bb[96]; snprintf(bb, sizeof bb, "DM: surface cap %dx%d (free pages %lu)\n", g_capW, g_capH, (unsigned long)freePg); serial_puts(bb);
     }
     build_modes();
     uint32_t mw = PRAM_GetWord(kPramMainW), mh = PRAM_GetWord(kPramMainH);
@@ -250,7 +255,7 @@ void DM_SurfaceSetup(void) {
     if (!ok) { mw = 1024; mh = 768; }
     uint32_t* gfb = VirtioGpu_SetMode(0, mw, mh);
     if (!gfb) return;
-    uint32_t w = (uint32_t)g_capW * 2, h = (uint32_t)g_capH;     /* room for the largest main mode plus the largest extra monitor: the main screen can change size live */
+    uint32_t w = (uint32_t)kSurfW, h = (uint32_t)g_capH;     /* room for the largest main mode plus the largest extra monitor: the main screen can change size live */
     uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
@@ -369,11 +374,17 @@ static int set_main_mode(int w, int h) {
     if (g_ticked) { qd.screenBits.bounds = g_d[0].info.rect; }
     GDHandle md = GetMainDevice();
     if (md) UpdateScreenDevice(md, &g_d[0].info.rect, (Ptr)framebuffer, (SInt16)fb_pitch);
+    if (g_n > 1 && g_d[1].present && w + g_d[1].info.width > kSurfW) {               /* the extra monitor no longer fits beside it: the largest mode that does, or none */
+        int bw = 0, bh = 0;
+        for (int m = 0; m < NVMODES; m++) if (w + g_modes[m].w <= kSurfW && (long)g_modes[m].w * g_modes[m].h > (long)bw * bh) { bw = g_modes[m].w; bh = g_modes[m].h; }
+        if (bw && set_mode(1, bw, bh) == 0) { } else g_d[1].info.width = 0;
+    }
     if (g_n > 1 && g_d[1].present) {                                                  /* the extra monitor sits right of the main screen */
         SetRect(&g_d[1].info.rect, (short)w, 0, (short)(w + g_d[1].info.width), (short)g_d[1].info.height);
         if (g_d[1].info.device) UpdateScreenDevice(g_d[1].info.device, &g_d[1].info.rect, (Ptr)((uint8_t*)framebuffer + (uint64_t)w * 4), (SInt16)g_surface_pitch);
     }
     { char b[64]; snprintf(b, sizeof b, "DM: main display %dx%d (was %dx%d)\n", w, h, oldW, oldH); serial_puts(b); }
+    { extern void Desktop_ScreenResized(int, int, int, int); if (g_ticked) Desktop_ScreenResized(oldW, oldH, w, h); }
     update_extent();                                                                  /* desk size, ROM, desktop repaint */
     relayout_windows(oldW, oldH);
     if (g_ticked) DrawMenuBar();

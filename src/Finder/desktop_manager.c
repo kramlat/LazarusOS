@@ -666,6 +666,22 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
     }
 }
 
+/* The main screen changed size: icons keep their distance from the edge they were nearer to
+ * (the volume and Trash sit at the right, the Trash at the bottom). */
+void Desktop_ScreenResized(int oldW, int oldH, int newW, int newH)
+{
+    for (int i = 0; i < gDesktopIconCount; i++) {
+        int h = gDesktopIcons[i].position.h, v = gDesktopIcons[i].position.v;
+        if (h > oldW / 2) h += newW - oldW;
+        if (v > oldH / 2) v += newH - oldH;
+        if (h > newW - 32) h = newW - 32;
+        if (v > newH - 32) v = newH - 32;
+        if (h < 0) h = 0;
+        if (v < 21) v = 21;
+        gDesktopIcons[i].position.h = (short)h; gDesktopIcons[i].position.v = (short)v;
+    }
+}
+
 /* ArrangeDesktopIcons - Arrange desktop icons in a vertical column from top-right */
 void ArrangeDesktopIcons(void)
 {
