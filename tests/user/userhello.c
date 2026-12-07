@@ -1008,9 +1008,189 @@ static void fn_command(unsigned cmd) {
         return;
     }
 }
+
+/* ---- the desktop: the system paints the backdrop, and these icons are the Finder's ------------------------------------------------ */
+extern long LZDeskOwn(void);
+extern long LZDeskBegin(Rect* out, long max, long only);
+extern long LZDeskInval(const Rect* r);
+extern long LZDeskClip(const Rect* r);
+extern long LZDeskEnd(void);
+extern long LZPlotDesk(long kind, long cx, long top, long flags, ConstStr255Param name);
+extern long LZDeskVol(long index, long* out);
+extern long LZDeskSel(long kind, long vref, long id);
+extern void HideCursor(void);
+extern void ShowCursor(void);
+/* ring 3 has no C library: byte loops the compiler is told not to turn back into memcpy and memset calls */
+__attribute__((optimize("no-tree-loop-distribute-patterns"))) static void dk_zero(void* p, unsigned long n) { volatile unsigned char* b = (volatile unsigned char*)p; while (n--) *b++ = 0; }
+__attribute__((optimize("no-tree-loop-distribute-patterns"))) static void dk_copy(void* d, const void* s, unsigned long n) { volatile unsigned char* a = (volatile unsigned char*)d; const unsigned char* b = (const unsigned char*)s; while (n--) *a++ = *b++; }
+#define DK_MAX 40
+typedef struct { char kind; short vref; short h, v; FnItem it; unsigned char name[34]; unsigned char sel; } DkIcon;      /* kind 0 a disk, 1 the Trash, 2 an item in the Desktop Folder */
+static DkIcon g_dk[DK_MAX]; static int g_dkn; static int g_dkSel = -1; static long g_deskDir; static short g_scrW = 1024, g_scrH = 768;
+static int g_dkLast = -1; static UInt32 g_dkWhen;
+
+static int dk_labeloff(const DkIcon* d) { return d->kind == 2 ? 32 : 48; }
+static void dk_rect(const DkIcon* d, Rect* r) {                                 /* the icon and its label, together */
+    r->left = (short)(d->h - 24); r->right = (short)(d->h + 56); r->top = (short)(d->v - 2); r->bottom = (short)(d->v + dk_labeloff(d) + 36);   /* a label may take two lines */
+}
+static int dk_free(short* ph, short* pv) {                                      /* the first free place down the right side, as the kernel's desktop had it */
+    int rows = (g_scrH - 160 - 140) / 80; if (rows < 1) rows = 1;
+    for (int slot = 0; slot < 64; slot++) {
+        short h = (short)(g_scrW - 100 - (slot / rows) * 90), v = (short)(140 + (slot % rows) * 80); int taken = 0;
+        for (int i = 0; i < g_dkn; i++) { if (g_dk[i].kind == 1) continue; int dh = g_dk[i].h - h, dv = g_dk[i].v - v; if (dh < 0) dh = -dh; if (dv < 0) dv = -dv; if (dh < 45 && dv < 40) { taken = 1; break; } }
+        if (!taken) { *ph = h; *pv = v; return 1; }
+    }
+    *ph = (short)(g_scrW - 100); *pv = 140; return 0;
+}
+static void dk_publish(void) {
+    if (g_dkSel < 0 || g_dkSel >= g_dkn) { LZDeskSel(0, 0, 0); return; }
+    DkIcon* d = &g_dk[g_dkSel];
+    LZDeskSel(d->kind == 0 ? 1 : d->kind == 1 ? 2 : 3, d->vref, d->kind == 2 ? d->it.id : 2);
+}
+static void dk_load(void) {                                                     /* the icons are: the Trash, the disks, and what the Desktop Folder holds */
+    DkIcon old; int had = 0; if (g_dkSel >= 0 && g_dkSel < g_dkn) { dk_copy(&old, &g_dk[g_dkSel], sizeof old); had = 1; }
+    { long sz = LZScreenSize(); g_scrW = (short)(sz >> 16); g_scrH = (short)(sz & 0xFFFF); }
+    g_dkn = 0;
+    DkIcon* t = &g_dk[g_dkn++]; dk_zero(t, sizeof *t); t->kind = 1; t->h = (short)(g_scrW - 100); t->v = (short)(g_scrH - 80); t->name[0] = 5; dk_copy(t->name + 1, "Trash", 5);
+    for (int i = 0; g_dkn < DK_MAX; i++) {
+        long o[3]; if (LZDeskVol(i, o) < 0) break;
+        DkIcon* d = &g_dk[g_dkn++]; dk_zero(d, sizeof *d); d->kind = 0; d->vref = (short)o[0]; d->h = (short)o[1]; d->v = (short)o[2];
+        if (!d->h && !d->v) { d->h = (short)(g_scrW - 100); d->v = (short)(60 + i * 80); }
+        if (LZGetVolName(d->vref, d->name) != 0) { d->name[0] = 4; dk_copy(d->name + 1, "Disk", 4); }
+    }
+    g_deskDir = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 14);
+    if (g_deskDir > 0) {
+        static FnItem tmp[DK_MAX]; int n = fn_scan(tmp, DK_MAX - g_dkn, g_deskDir, 0);
+        for (int i = 0; i < n && g_dkn < DK_MAX; i++) {
+            if (tmp[i].flags & 0x4000) continue;                                     /* invisible */
+            DkIcon* d = &g_dk[g_dkn++]; dk_zero(d, sizeof *d); d->kind = 2; d->vref = LZGetBootVRef(); dk_copy(&d->it, &tmp[i], sizeof(FnItem)); d->h = tmp[i].h; d->v = tmp[i].v;
+            dk_copy(d->name, tmp[i].name, 32);
+            if (!d->h && !d->v) { dk_free(&d->h, &d->v); d->it.h = d->h; d->it.v = d->v; fn_saveloc(&d->it); }      /* it takes a place, and the catalog keeps it */
+        }
+    }
+    g_dkSel = -1;
+    if (had) for (int i = 0; i < g_dkn; i++) if (g_dk[i].kind == old.kind && g_dk[i].vref == old.vref && (old.kind != 2 || g_dk[i].it.id == old.it.id)) { g_dkSel = i; g_dk[i].sel = 1; }
+    dk_publish();
+}
+static int dk_open(const DkIcon* d) {                                           /* its window is open: the icon is a silhouette */
+    if (d->kind == 0) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].dir == 2) return 1; return 0; }
+    if (d->kind == 1) { long td = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8); for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && td > 0 && g_fw[i].dir == td) return 1; return 0; }
+    if (d->it.isDir) for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].dir == d->it.id) return 1;
+    return 0;
+}
+static void dk_plot(const DkIcon* d) {
+    long fl = (d->sel ? 1 : 0) | (dk_open(d) ? 4 : 0);
+    if (d->kind == 2) { if (d->it.type == 0x616C6973) fl |= 2; PlotFileIcon(d->vref, g_deskDir, d->name, (short)(d->h + 16), d->v, (short)(fl | 0x10000)); }
+    else LZPlotDesk(d->kind, d->h + 16, d->v, fl, d->name);
+}
+static void dk_draw(void) {                                                     /* the part of the backdrop the system repainted, less the windows over it */
+    Rect piece[32]; long n = LZDeskBegin(piece, 32, 0);
+    for (long k = 0; k < n; k++) {
+        LZDeskClip(&piece[k]);
+        for (int i = 0; i < g_dkn; i++) {
+            Rect r; dk_rect(&g_dk[i], &r);
+            if (r.right <= piece[k].left || r.left >= piece[k].right || r.bottom <= piece[k].top || r.top >= piece[k].bottom) continue;
+            dk_plot(&g_dk[i]);
+        }
+    }
+    LZDeskEnd();
+}
+static void dk_redraw(int i) {                                                  /* one icon again: the part of its rectangle no window covers */
+    if (i < 0 || i >= g_dkn) return;
+    Rect piece[32]; dk_rect(&g_dk[i], &piece[0]);
+    long n = LZDeskBegin(piece, 32, 1);
+    for (long k = 0; k < n; k++) { LZDeskClip(&piece[k]); dk_plot(&g_dk[i]); }
+    LZDeskEnd();
+}
+static int dk_hit(Point p) {
+    for (int i = g_dkn - 1; i >= 0; i--) {
+        DkIcon* d = &g_dk[i];
+        if (p.h >= d->h && p.h < d->h + 32 && p.v >= d->v && p.v < d->v + 32) return i;
+        short lw = StringWidth(d->name); short ll = (short)(d->h + 16 - lw / 2 - 2);
+        if (p.h >= ll && p.h < ll + lw + 4 && p.v >= d->v + dk_labeloff(d) && p.v < d->v + dk_labeloff(d) + 16) return i;
+    }
+    return -1;
+}
+
+static void dk_select(int i) {
+    if (g_dkSel == i) return;
+    int o = g_dkSel; if (o >= 0 && o < g_dkn) g_dk[o].sel = 0;
+    g_dkSel = i; if (i >= 0) g_dk[i].sel = 1;
+    dk_redraw(o); dk_redraw(i); dk_publish();
+}
+static void dk_openicon(int i) {
+    DkIcon* d = &g_dk[i];
+    if (d->kind == 0) { if (d->vref == LZGetBootVRef()) fn_command(FCMD('o','v','o','l')); }          /* another disk's window waits for windows on other volumes */
+    else if (d->kind == 1) fn_command(FCMD('o','t','r','s'));
+    else if (d->it.isDir) fn_open(d->it.id, (ConstStr255Param)d->name);
+    else LZOpenFile(g_deskDir, (ConstStr255Param)d->name, d->it.id, d->it.type);
+}
+extern long LZDeskGhost(const Rect* r);
+static void dk_ghost(const Rect* r, int on) { (void)on; LZDeskGhost(r); }        /* the outline that follows the pointer: an XOR frame, drawn again to take it away */
+static void dk_move_to(int i, short nh, short nv) {                            /* an icon dropped on bare desktop: it stays there, and the catalog keeps the place */
+    DkIcon* d = &g_dk[i];
+    Rect old; dk_rect(d, &old);
+    nh = (short)(((nh + 4) / 8) * 8); nv = (short)(((nv + 6) / 12) * 12);          /* the grid */
+    if (nh < 0) nh = 0; if (nv < 20) nv = 20; if (nh > g_scrW - 32) nh = (short)(g_scrW - 32); if (nv > g_scrH - 32) nv = (short)(g_scrH - 32);
+    d->h = nh; d->v = nv;
+    if (d->kind == 0) { long o[3] = { d->vref, nh, nv }; LZDeskVol(-3, o); }
+    else if (d->kind == 2) { d->it.h = nh; d->it.v = nv; fn_saveloc(&d->it); }
+    LZDeskInval(&old);                                                         /* the backdrop where it was; the icon is drawn where it is when the Finder is asked */
+    { Rect nw; dk_rect(d, &nw); LZDeskInval(&nw); }
+}
+static void dk_drag(int i, Point start) {
+    DkIcon* d = &g_dk[i];
+    if (d->kind == 1) return;                                                  /* the Trash stays where it is */
+    Rect ghost = { d->v, d->h, (short)(d->v + 32), (short)(d->h + 32) };
+    int moved = 0, shown = 0; Point cur = start;
+    while (Button()) {
+        extern long LZDeskVol(long, long*); LZDeskVol(-4, (long*)&cur);
+        short dh = (short)(cur.h - start.h), dv = (short)(cur.v - start.v);
+        if (!moved && dh < 4 && dh > -4 && dv < 4 && dv > -4) continue;
+        moved = 1;
+        Rect nr = { (short)(d->v + dv), (short)(d->h + dh), (short)(d->v + dv + 32), (short)(d->h + dh + 32) };
+        if (shown && nr.left == ghost.left && nr.top == ghost.top) continue;
+        Rect piece[1] = { { 0, 0, g_scrH, g_scrW } }; (void)piece;
+        if (shown) dk_ghost(&ghost, 0);
+        dk_ghost(&nr, 1);
+        ghost = nr; shown = 1;
+    }
+    if (shown) dk_ghost(&ghost, 0);
+    if (!moved) return;
+    LZDeskVol(-4, (long*)&cur);
+    void* hit = 0; short hp = FindWindow(cur, &hit);
+    int over = hp == 0 ? dk_hit(cur) : -1;
+    if (over >= 0 && over != i && g_dk[over].kind == 1) {                      /* onto the Trash */
+        if (d->kind == 0) { if (d->vref != LZGetBootVRef()) { LZFileOp(d->vref, 0, (ConstStr255Param)"\000", 15); } }          /* a disk is ejected; the boot disk stays */
+        else { g_dkSel = -1; LZFileOp(LZGetBootVRef(), g_deskDir, (ConstStr255Param)d->name, 3); }
+        return;
+    }
+    FnWin* tw = (hp == 3 || hp == 4 || hp == 5 || hp == 7) ? fn_find(hit) : 0;
+    if (tw && d->kind == 2) {                                                  /* into a folder window: it leaves the desktop */
+        Point tl = cur; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
+        FnHFS h; h.type = d->it.type; h.creator = 0; h.flags = (short)d->it.flags; h.vref = d->vref; h.parID = g_deskDir; dk_copy(h.name, d->name, 32);
+        if (fn_dropinto(&h, dd, 0)) { fn_reload(tw); dk_load(); LZDeskInval(&ghost); }
+        return;
+    }
+    if (hp == 0) dk_move_to(i, (short)(d->h + cur.h - start.h), (short)(d->v + cur.v - start.v));
+}
+static void dk_click(EventRecord* e) {
+    int i = dk_hit(e->where);
+    if (i < 0) { dk_select(-1); g_dkLast = -1; return; }
+    if (i == g_dkLast && e->when - g_dkWhen < 30) { g_dkLast = -1; dk_select(i); dk_openicon(i); return; }       /* a double-click opens it */
+    g_dkLast = i; g_dkWhen = e->when;
+    dk_select(i);
+    if (Button()) dk_drag(i, e->where);
+}
+static void dk_event(unsigned cmd, EventRecord* e) {
+    if (cmd == FCMD('d','u','p','d')) dk_draw();
+    else if (cmd == FCMD('d','m','o','d')) { dk_load(); Rect all = { 20, 0, g_scrH, g_scrW }; LZDeskInval(&all); }
+    else if (cmd == FCMD('d','c','l','k')) dk_click(e);
+}
+
 static int finder_app(void) {
     Rect drag = { 30, 0, 700, 1000 };
     
+    dk_load(); LZDeskOwn();                                                                  /* the desktop's icons are the Finder's from here: the system paints the backdrop and asks for them */
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
     
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2; void* titleWin = 0; UInt32 titleTick = 0;
@@ -1061,6 +1241,7 @@ static int finder_app(void) {
             }
             continue;
         }
+        if (e.what == 15 && (e.message == FCMD('d','u','p','d') || e.message == FCMD('d','m','o','d') || e.message == FCMD('d','c','l','k'))) { dk_event((unsigned)e.message, &e); continue; }   /* the desktop */
         if (e.what == 15 && (e.message >> 24) < 0x80) { if (g_ren.f) fn_ren_commit(); g_pend.f = 0; fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());

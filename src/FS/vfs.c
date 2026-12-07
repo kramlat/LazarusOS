@@ -1541,7 +1541,12 @@ static VFSOverlayEntry* VFS_OverlayFor(VFSVolume* vol, FileID id) {
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
     if (oe) return oe;
     CatEntry catEntry;
-    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) return NULL;
+    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) {
+        if (id != 2) return NULL;
+        memset(&catEntry, 0, sizeof catEntry);              /* a volume's root has no record of its own: the disk's icon and window keep their place in this one */
+        catEntry.kind = kNodeDir; catEntry.id = 2; catEntry.parent = 1;
+        strncpy(catEntry.name, vol->name, sizeof catEntry.name - 1);
+    }
     oe = VFS_AllocOverlay(vol);
     if (!oe) return NULL;
     oe->id = id;
@@ -1607,4 +1612,13 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
     oe->entry.creator = creator;
     oe->entry.flags = flags;
     return true;
+}
+/* The index'th mounted volume's vRefNum (0 is the first); false past the last. */
+int VFS_VolumeAt(int index, VRefNum* vref) {
+    int k = 0;
+    for (int i = 0; i < VFS_MAX_VOLUMES; i++) {
+        if (!g_vfs.volumes[i].mounted) continue;
+        if (k++ == index) { if (vref) *vref = g_vfs.volumes[i].vref; return 1; }
+    }
+    return 0;
 }

@@ -11,7 +11,7 @@ deleted. The kernel keeps only services the Finder asks for through the Toolbox 
 |---|---|---|
 | Folder windows | `folder_window.c` (3.9k lines): icon + list view, selection, drag, rename, type-ahead, Clean Up | `finder_app`: one icon-view window per folder, catalog positions, drag to reposition, scroll bar, zoom/shade, open files |
 | Menus | `finder_menus.c` (fmn2 commands), `MenuCommands.c` (New Folder, Open, Get Info, Duplicate, Make Alias, Put Away, Undo/Cut/Copy/Paste/Clear, Select All, View, Label) | nothing: the kernel's bar shows, and its commands act only on kernel folder windows |
-| Desktop | `desktop_manager.c` (2.6k): volume icons, Trash icon, desktop items, drag to Trash, eject | nothing |
+| Desktop | `desktop_manager.c` (2.6k): volume icons, Trash icon, desktop items, drag to Trash, eject | **the icons**: model, drawing, selection, drag, drop, open (stage 4a, below). The kernel paints only the backdrop. |
 | Trash | `trash_folder.c`, `finder_confirm.c` | nothing |
 | Aliases, labels, Get Info, Find, About This Computer | `alias_manager.c`, `finder_labels.c`, `GetInfo.c`, `Find.c`, `AboutThisMac.c` | nothing |
 | Control Panels folder (virtual IDs -100..-107) | `folder_window.c` | nothing |
@@ -37,3 +37,26 @@ Bridge limits to lift first: `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 12, `UT_MAX_CONT
    bridge and the system services.
 
 Nothing in the kernel Finder is removed before its ring-3 replacement boots and works.
+
+## Stage 4a: the desktop's icons (done)
+
+The system paints the wallpaper and the pattern; the Finder owns the icons. When the Finder starts it calls `LZDeskOwn`;
+from then on:
+
+- **Painting.** The desk hook repaints the backdrop and records the rectangle (`Desk_AddDirty`), then posts the Finder a
+  `dupd` event. The Finder calls `LZDeskBegin`, which returns the pieces of that rectangle no window covers (rectangle
+  subtraction against every visible window), clips to each piece with `LZDeskClip` and draws its icons with
+  `LZPlotDesk` (a disk or the Trash) or `PlotFileIcon` with the desktop-label flag (Desktop Folder items), then `LZDeskEnd`.
+  `LZDeskBegin(rect, n, 1)` gives the pieces of one rectangle without repainting the backdrop (a selection change);
+  `LZDeskInval` repaints the backdrop under a rectangle and so asks for a redraw (an icon that moved or went).
+- **Clicks.** The dispatcher posts desk clicks as `dclk` (where, modifiers). The Finder hit-tests, selects, opens on a
+  double-click, and tracks the drag itself (an XOR outline through `LZDeskGhost`, pointer from `LZDeskVol(-4)`).
+  Drops: onto the Trash (items are trashed, a disk is ejected through FILEOP 15), into a Finder window (a move), onto bare
+  desktop (the icon keeps its place: `fn_saveloc`, or `LZDeskVol(-3)` for a disk).
+- **Model.** The Trash, the mounted disks (`LZDeskVol(index)`), and the Desktop Folder's items (FILEOP 14 names the
+  folder). Kernel changes that matter (mount, unmount, Trash fill state, a drop made by a window) post `dmod`.
+- **For the kernel's menus** the Finder publishes what is selected (`LZDeskSel`), so Put Away, Eject and Make Alias enable.
+- Ownership is sticky: a killed Finder leaves a bare desktop and a respawned one takes it again.
+
+Still the kernel's: Open / Get Info / Select All / Tab on a selected desktop icon, a disk dropped into a window or onto another
+disk (copy), non-boot disk windows, alias badges. Then stage 6 deletes the model in `desktop_manager.c`.

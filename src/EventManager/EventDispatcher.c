@@ -502,6 +502,10 @@ Boolean HandleMouseDown(EventRecord* event)
                 EVT_LOG_DEBUG("[DESK CLICK] clickCount=%d, doubleClick=%d, where=(%d,%d)\n",
                              clickCount, doubleClick, event->where.h, event->where.v);
 
+                {   /* the Finder owns the desktop's icons: the click is its */
+                    extern Boolean Desktop_FinderOwns(void); extern Boolean UserToolbox_PostDeskClick(Point, unsigned, unsigned);
+                    if (Desktop_FinderOwns()) { UserToolbox_PostDeskClick(event->where, clickCount, event->modifiers); return true; }
+                }
                 /* Check if click was on a desktop icon */
                 extern Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick);
                 if (HandleDesktopClick(event->where, doubleClick)) {

@@ -16,8 +16,10 @@
 #include "FontManager/FontManager.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
+#include "Finder/Icon/icon_label.h"
 #include "DragManager/DragManager.h"
 #include <string.h>
+#include <stdio.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
                            WindowPtr behind, Boolean goAwayFlag, long refCon);
@@ -53,7 +55,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -192,6 +194,21 @@ Boolean UserToolbox_PostToFinder(unsigned cmd) {
         if (!tb || !tb->isFinder) continue;
         EventRecord ev; memset(&ev, 0, sizeof ev);
         ev.what = 15; ev.message = cmd;
+        Post(tb, &ev);
+        return true;
+    }
+    return false;
+}
+
+/* A desktop click for the ring-3 Finder, which owns the icons: 'dclk', with where, the click count and the modifiers. */
+Boolean UserToolbox_PostDeskClick(Point where, unsigned clicks, unsigned mods) {
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || !tb->isFinder || !tb->deskOwner) continue;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        extern UInt32 TickCount(void);
+        ev.what = 15; ev.message = 0x64636C6Bu /* dclk */; ev.where = where; ev.modifiers = (UInt16)mods; ev.when = TickCount();
+        (void)clicks;
         Post(tb, &ev);
         return true;
     }
@@ -601,12 +618,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             IconHandle ih; memset(&ih, 0, sizeof ih);
             if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = folder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
             ih.selected = (a5 & 1) != 0;
+            if (a5 & 0x10000) IconLabel_SetBackground(0xFFE1D8F8u);   /* on the desktop the labels sit on pastel purple */
             ih.italicLabel = (a5 & 2) != 0;                         /* an alias's name is in italics */
             ih.label = (uint8_t)((a5 >> 8) & 7);                    /* the label tints the icon */
             SetPort((GrafPtr)tb->port);
             Icon_SetOpenLook((a5 & 4) != 0);                        /* an open folder is a silhouette of grey checks */
             Icon_DrawWithLabel(&ih, c, (int)a3, (int)a4, ih.selected);
             Icon_SetOpenLook(false);
+            IconLabel_SetBackground(0xFFFFFFFFu);
             return 0;
         }
         case UT_FOLDERHEADER: {   /* (vRefNum, itemCount, selectedCount, selectedBytes): the info header across the top of the window, as the kernel's own folder windows have it */
@@ -664,6 +683,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             {   /* ops that name no item: 8 the Trash's folder, 11 a mark in the Trash's history, 12 put back everything trashed since the mark in a1 */
                 extern uint32_t Trash_Sequence(void); extern int Trash_PutBackSince(VRefNum, uint32_t); extern bool Trash_GetDir(VRefNum, DirID*);
                 if (a3 == 8) { DirID td = 0; return Trash_GetDir((VRefNum)a0, &td) ? (long)td : -35; }
+                if (a3 == 15) { extern OSErr Desktop_EjectVolume(VRefNum); return Desktop_EjectVolume((VRefNum)a0); }   /* eject (put away) a disk */
+                if (a3 == 14) { extern DirID Desktop_FolderDir(VRefNum); return (long)Desktop_FolderDir((VRefNum)(a0 ? a0 : VFS_GetBootVRef())); }   /* the Desktop Folder */
                 if (a3 == 11) return (long)Trash_Sequence();
                 if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
             }
@@ -759,6 +780,44 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             Point pt; pt.h = (short)a0; pt.v = (short)a1;
             return Desktop_IsOverTrash(pt) ? 1 : 0;
         }
+        case UT_DESKOWN: {                                                                      /* the Finder takes the desktop's icons: the kernel paints only the backdrop */
+            extern void Desktop_FinderTakes(void);
+            tb->isFinder = 1; tb->deskOwner = 1; Desktop_FinderTakes(); return 0;
+        }
+        case UT_DESKBEGIN: {                                                                    /* (Rect* out, max, only): the pieces of repainted backdrop no window covers (or, with only, of the rectangle in out[0]); the screen port is current */
+            extern int Desktop_RingBegin(Rect*, int, const Rect*, int);
+            Rect out[32]; Rect one; int max = (int)a1; if (max > 32) max = 32; if (max < 1) max = 1;
+            if (a2 && !CopyIn(&one, (uint64_t)a0, sizeof one)) return 0;
+            int n = Desktop_RingBegin(out, max, a2 ? &one : NULL, a2 == 2);
+            { extern GrafPtr QD_GetScreenPort(void); tb->port = (WindowPtr)QD_GetScreenPort(); }          /* the drawing calls draw on the screen, in global coordinates */
+            return (n && !CopyOut((uint64_t)a0, out, sizeof(Rect) * (size_t)n)) ? 0 : n;
+        }
+        case UT_DESKCLIP: { extern void Desktop_RingClip(const Rect*); Rect r; if (!CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; Desktop_RingClip(&r); return 0; }   /* clip the screen port to one of the pieces */
+        case UT_DESKINVAL: { extern void Desktop_RingInval(const Rect*); Rect r; if (!CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; Desktop_RingInval(&r); return 0; }   /* repaint the backdrop there; the Finder is asked to draw its icons on it */
+        case UT_DESKGHOST: { extern void Desktop_GhostToggle(const Rect*); Rect r; if (!CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; Desktop_GhostToggle(&r); return 0; }   /* draw or erase the drag outline (XOR) */
+        case UT_DESKEND: { extern void Desktop_RingEnd(void); Desktop_RingEnd(); tb->port = NULL; return 0; }
+        case UT_PLOTDESK: {                                                                     /* (kind 0 disk / 1 Trash, centerX, topY, flags, name): a special desktop icon with its label */
+            extern void Desktop_PlotSpecial(int, int, int, int, const char*);
+            extern void Desktop_RingClip(const Rect*); extern GrafPtr QD_GetScreenPort(void);
+            unsigned char nm[256]; char c[64];
+            if (!a4 || !CopyInPString(nm, (uint64_t)a4)) return kParamErr;
+            memcpy(c, nm + 1, nm[0] > 62 ? 62 : nm[0]); c[nm[0] > 62 ? 62 : nm[0]] = 0;
+            SetPort(QD_GetScreenPort());
+            Desktop_PlotSpecial((int)a0, (int)a1, (int)a2, (int)a3, c);
+            return 0;
+        }
+        case UT_DESKVOL: {                                                                      /* (index, long out[3]): the index'th mounted volume's vRefNum and where its icon sits; -1 past the last */
+            extern int VFS_VolumeAt(int index, VRefNum* vref);
+            VRefNum v;
+            if (a0 == -4) { extern void GetMouse(Point*); Point gp; GetMouse(&gp); return CopyOut((uint64_t)a1, &gp, sizeof gp) ? 0 : kParamErr; }   /* -4: the pointer, in global coordinates */
+            if (a0 == -3) { long o[3]; if (!CopyIn(o, (uint64_t)a1, sizeof o)) return kParamErr; return VFS_SetItemLocation((VRefNum)o[0], 2, (int16_t)o[1], (int16_t)o[2]) ? 0 : -1; }   /* -3: this volume's icon now sits at (h, v) */
+            if (!VFS_VolumeAt((int)a0, &v)) return -1;
+            int16_t lh = 0, lv = 0; long o[3];
+            if (!(VFS_GetItemLocation(v, 2, &lh, &lv) && (lh || lv))) { lh = 0; lv = 0; }
+            o[0] = v; o[1] = lh; o[2] = lv;
+            return CopyOut((uint64_t)a1, o, sizeof o) ? 0 : kParamErr;
+        }
+        case UT_DESKSEL: { extern void Desktop_FinderSelects(int, VRefNum, long); Desktop_FinderSelects((int)a0, (VRefNum)a1, a2); return 0; }   /* (kind, vRefNum, id): what is selected, for the kernel's menus */
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];
             if (!tb->port || !CopyInPString(s, (uint64_t)a0)) return -1;
