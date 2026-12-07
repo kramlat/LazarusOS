@@ -454,6 +454,14 @@ static void lv_size(long bytes, char* out) {                       /* "12 K": ki
     while (n) out[k++] = t[--n];
     out[k++] = ' '; out[k++] = 'K'; out[k] = 0;
 }
+/* ---- renaming in place: Return (or a slow second click on a selected name) turns the name into an edit box ---- */
+static struct { FnWin* f; int idx; unsigned char old[32]; unsigned char buf[32]; int len, caret, all; short vref; long pdir; } g_ren;
+static struct { FnWin* f; int idx; UInt32 when; } g_pend;                  /* a slow second click, waiting out the double-click time */
+static void fn_ren_draw(FnWin* f);
+static void fn_ren_box(FnWin* f, int i, Rect* box, short* tx, short* ty);
+extern void SysBeep(short duration);
+extern short StringWidth(ConstStr255Param s);
+static short fn_tw(const unsigned char* b, int n) { unsigned char t[34]; if (n > 31) n = 31; t[0] = (unsigned char)n; for (int k = 0; k < n; k++) t[1 + k] = b[k]; return StringWidth(t); }     /* the text's real width: the font is not fixed-width */
 static void fn_draw_list(FnWin* f) {
     Rect pr; GetWindowPortBounds(f->w, &pr);
     Rect all = { pr.top, pr.left, pr.bottom, (short)(pr.right - FN_BARW) };
@@ -485,6 +493,7 @@ static void fn_draw_list(FnWin* f) {
     }
     { int top = 0; for (int i = 0; i < f->n; i++) if (f->it[i].depth == 0) top++;
       LZFolderHeader(LZGetBootVRef(), (short)top, (short)nsel, selb); }
+    fn_ren_draw(f);
     if (!f->skipBar) DrawControls(f->w);
     f->skipBar = 0;
     DrawGrowIcon(f->w);
@@ -512,6 +521,7 @@ static void fn_draw(FnWin* f) {
         if (it->selected) { nsel++; selb += it->size; }
     }
     LZFolderHeader(LZGetBootVRef(), (short)f->n, (short)nsel, selb);                       /* painted after the icons, so anything scrolled under it is hidden */
+    fn_ren_draw(f);
     if (!f->skipBar) DrawControls(f->w);                                                   /* a scroll leaves the bar as it is; an exposure draws it */
     f->skipBar = 0;
     DrawGrowIcon(f->w);
@@ -574,11 +584,15 @@ static int fn_arrow(FnWin* f, int from, int key) {                              
     }
     return best < 0 ? from : best;
 }
+static void fn_ren_begin(FnWin* f, int i);
+static void fn_reload(FnWin* f);
 static void fn_key(FnWin* f, EventRecord* e) {
     static char buf[32]; static int blen; static UInt32 last;
     int ch = (int)(e->message & 0xFF);
     if (e->modifiers & 0x0100) return;                                          /* Command: the menus' shortcuts */
     int from = -1; for (int i = 0; i < f->n; i++) if (f->it[i].selected) from = i;
+    g_pend.f = 0;
+    if ((ch == 0x0D || ch == 0x03) && from >= 0 && fn_selcount(f) == 1) { fn_ren_begin(f, from); return; }      /* Return: rename the selected item */
     if (ch >= 0x1C && ch <= 0x1F) {
         int key = ch == 0x1C ? 0 : ch == 0x1D ? 1 : ch == 0x1E ? 2 : 3;
         if (f->view == 1 && from >= 0 && key == 1 && f->it[from].isDir && !f->it[from].expanded) { fn_expand(f, from); fn_setscroll(f, f->scroll); fn_inval(f); return; }
@@ -597,6 +611,75 @@ static void fn_key(FnWin* f, EventRecord* e) {
     }
     if (best < 0) for (int i = 0; i < f->n; i++) if (best < 0 || fn_cmpname(f->it[i].name, f->it[best].name) > 0) best = i;   /* past the last name: the last */
     fn_pick(f, best);
+}
+static void fn_ren_box(FnWin* f, int i, Rect* box, short* tx, short* ty) {                  /* where the edit box sits, in the window's coordinates */
+    short tw = fn_tw(g_ren.buf, g_ren.len), ow = fn_tw(g_ren.old + 1, g_ren.old[0]); if (ow > tw) tw = ow; if (tw < 48) tw = 48;
+    if (f->view == 1) {
+        short y = (short)(lv_base() + i * LV_ROWH - f->scroll);
+        short x = (short)(LV_RING + 2 + f->it[i].depth * LV_ROWH + 14 + 18);
+        short right = (short)(LV_RING + g_lvCol[0] - 2); short w = (short)(tw + 6); if (x + w > right) w = (short)(right - x);
+        box->top = (short)(y - 1); box->bottom = (short)(y + LV_ROWH); box->left = (short)(x - 3); box->right = (short)(x + w); *tx = x; *ty = (short)(y + 12);
+    } else {
+        short h, v; fn_pos(f, i, &h, &v); v = (short)(v - f->scroll); h = (short)(h - f->scrollX);
+        short w = (short)(tw + 14);
+        box->top = (short)(v + 30); box->bottom = (short)(v + 47); box->left = (short)(h + 16 - w / 2); box->right = (short)(box->left + w);
+        *tx = (short)(box->left + 5); *ty = (short)(v + 42);
+    }
+}
+static void fn_ren_draw(FnWin* f) {
+    if (g_ren.f != f) return;
+    Rect box; short tx, ty; fn_ren_box(f, g_ren.idx, &box, &tx, &ty);
+    EraseRect(&box); FrameRect(&box);
+    char t[34]; for (int k = 0; k < g_ren.len; k++) t[k] = (char)g_ren.buf[k]; t[g_ren.len] = 0;
+    fn_str(tx, ty, t);
+    if (g_ren.all && g_ren.len) { Rect sel = { (short)(box.top + 2), (short)(tx - 1), (short)(box.bottom - 2), (short)(tx + fn_tw(g_ren.buf, g_ren.len) + 1) }; InvertRect(&sel); }
+    else { short cx = (short)(tx + fn_tw(g_ren.buf, g_ren.caret)); { Rect cr = { (short)(box.top + 2), cx, (short)(box.bottom - 2), (short)(cx + 1) }; PaintRect(&cr); } }
+}
+static void fn_ren_begin(FnWin* f, int i) {
+    if (i < 0 || i >= f->n) return;
+    g_pend.f = 0; g_ren.f = f; g_ren.idx = i; g_ren.vref = LZGetBootVRef(); g_ren.pdir = f->it[i].pdir;
+    for (int k = 0; k <= f->it[i].name[0] && k < 32; k++) { g_ren.old[k] = f->it[i].name[k]; if (k) g_ren.buf[k - 1] = f->it[i].name[k]; }
+    g_ren.len = f->it[i].name[0]; g_ren.caret = g_ren.len; g_ren.all = 1;
+    fn_reveal(f, i); fn_inval(f);
+}
+static void fn_ren_end(void) { FnWin* f = g_ren.f; g_ren.f = 0; if (f && f->w) fn_inval(f); }
+static int fn_ren_commit(void) {                                                         /* 1 when the editing is over: renamed, or nothing to do */
+    FnWin* f = g_ren.f; if (!f) return 1;
+    int same = g_ren.len == (int)g_ren.old[0]; for (int k = 0; same && k < g_ren.len; k++) if (g_ren.buf[k] != g_ren.old[k + 1]) same = 0;
+    if (!g_ren.len || same) { fn_ren_end(); return 1; }
+    unsigned char nn[34]; nn[0] = (unsigned char)g_ren.len; for (int k = 0; k < g_ren.len; k++) nn[1 + k] = g_ren.buf[k];
+    unsigned char on[34]; for (int k = 0; k <= g_ren.old[0]; k++) on[k] = g_ren.old[k];
+    if (HRename(g_ren.vref, g_ren.pdir, on, nn) != 0) { SysBeep(1); return 0; }          /* a name already taken: the box stays, the beep says why */
+    fn_ren_end();
+    for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) {                                    /* every window on the folder shows the new name */
+        FnWin* w = &g_fw[k]; unsigned char was = 0;
+        if (w == f) for (int j = 0; j < w->n; j++) if (w->it[j].selected) was = 1;
+        fn_reload(w);
+        if (w == f && was) for (int j = 0; j < w->n; j++) if (fn_cmpname(w->it[j].name, nn) == 0 && w->it[j].name[0] == nn[0]) { fn_selectonly(w, j); fn_reveal(w, j); break; }
+        fn_inval(w);
+    }
+    return 1;
+}
+static void fn_ren_key(EventRecord* e) {
+    int ch = (int)(e->message & 0xFF);
+    if (e->modifiers & 0x0100) return;                                                   /* Command: not text */
+    if (ch == 0x0D || ch == 0x03) { fn_ren_commit(); return; }
+    if (ch == 0x1B) { fn_ren_end(); return; }                                            /* Escape: leave the name as it was */
+    if (ch == 9) { FnWin* f = g_ren.f; int idx = g_ren.idx; if (fn_ren_commit() && f) { int nx = fn_nextalpha(f, idx, (e->modifiers & 0x0200) ? -1 : 1); if (nx >= 0) { fn_selectonly(f, nx); fn_ren_begin(f, nx); } } return; }
+    if (ch == 0x1C) { if (g_ren.all) g_ren.caret = 0; else if (g_ren.caret) g_ren.caret--; g_ren.all = 0; fn_inval(g_ren.f); return; }
+    if (ch == 0x1D) { if (g_ren.all) g_ren.caret = g_ren.len; else if (g_ren.caret < g_ren.len) g_ren.caret++; g_ren.all = 0; fn_inval(g_ren.f); return; }
+    if (ch == 0x08 || ch == 0x7F) {
+        if (g_ren.all) { g_ren.len = 0; g_ren.caret = 0; g_ren.all = 0; }
+        else if (ch == 0x08 && g_ren.caret > 0) { for (int k = g_ren.caret - 1; k < g_ren.len - 1; k++) g_ren.buf[k] = g_ren.buf[k + 1]; g_ren.len--; g_ren.caret--; }
+        else if (ch == 0x7F && g_ren.caret < g_ren.len) { for (int k = g_ren.caret; k < g_ren.len - 1; k++) g_ren.buf[k] = g_ren.buf[k + 1]; g_ren.len--; }
+        fn_inval(g_ren.f); return;
+    }
+    if (ch < 32 || ch > 126 || ch == ':') { if (ch == ':') SysBeep(1); return; }        /* a colon is the path separator */
+    if (g_ren.all) { g_ren.len = 0; g_ren.caret = 0; g_ren.all = 0; }
+    if (g_ren.len >= 31) { SysBeep(1); return; }
+    for (int k = g_ren.len; k > g_ren.caret; k--) g_ren.buf[k] = g_ren.buf[k - 1];
+    g_ren.buf[g_ren.caret++] = (unsigned char)ch; g_ren.len++;
+    fn_inval(g_ren.f);
 }
 /* ---- the contextual menu (right button, or Control-click): the Contextual Menu Manager pops it up where the click was ---- */
 #ifndef FCMD
@@ -921,15 +1004,17 @@ static int finder_app(void) {
                 fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
             }
         }
+        if (g_pend.f && !Button() && TickCount() - g_pend.when > 40 && !dragWin) { FnWin* pf = g_pend.f; int pi = g_pend.idx; g_pend.f = 0; if (pf->w && pi < pf->n && pf->it[pi].selected && fn_selcount(pf) == 1 && !g_ren.f) fn_ren_begin(pf, pi); }       /* the slow second click: it was not a double-click, so it is a rename
         { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr ? fn_selcount(fr) | ((fr->view | (fr->popup ? 8 : 0) | ((fr->sortCol + 1) << 4)) << 8) : 0); }       /* what the kernel's menus enable by */
         if (dragWin && !Button()) e.what = 2;                                              /* the button came up: the drop, whether or not a mouse-up event was queued */
         else if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
-        if (e.what == 15 && (e.message >> 24) < 0x80) { fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
+        if (e.what == 15 && (e.message >> 24) < 0x80) { if (g_ren.f) fn_ren_commit(); g_pend.f = 0; fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());
             if (f) fn_setscroll(f, f->scroll - (short)(e.message & 0xFFFF) * 24);
             continue;
         }
+        if ((e.what == 3 || e.what == 5) && g_ren.f) { fn_ren_key(&e); continue; }                                  /* the edit box has the keyboard */
         if ((e.what == 3 || e.what == 5) && !dragWin) { FnWin* kf = fn_find(FrontWindow()); if (kf && !kf->popup) fn_key(kf, &e); continue; }       /* keyDown, autoKey */
         if (e.what == 2 && sbWin) { sbWin = 0; continue; }
         if (e.what == 2 && dragWin) {                                                       /* mouse up: drop the icon where the pointer is, and keep that in the catalog */
@@ -946,6 +1031,7 @@ static int finder_app(void) {
             if (dh > 3 || dh < -3 || dv > 3 || dv < -3) {
                 short nh = (short)(dragH + dh), nv = (short)(dragV + dv);
                 if (nh < 32) nh = 32; if (nv < 0) nv = 0;
+                g_pend.f = 0;
                 short mdh = (short)(nh - dragH), mdv = (short)(nv - dragV);              /* the whole selection moves by what the grabbed icon moved */
                 for (int k = 0; k < dragWin->n; k++) {
                     FnItem* it = &dragWin->it[k];
@@ -967,6 +1053,14 @@ static int finder_app(void) {
         else if (e.what == 1) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
             FnWin* f = fn_find(hit);
+            if (g_ren.f) {                                                                 /* a click in the edit box moves the caret; any other click ends the editing first */
+                if (f == g_ren.f && part == 3) {
+                    Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp); Rect bx; short tx, ty; fn_ren_box(f, g_ren.idx, &bx, &tx, &ty);
+                    if (lp.h >= bx.left && lp.h < bx.right && lp.v >= bx.top && lp.v < bx.bottom) { int c = 0; while (c < g_ren.len && tx + fn_tw(g_ren.buf, c + 1) - (fn_tw(g_ren.buf, c + 1) - fn_tw(g_ren.buf, c)) / 2 <= lp.h) c++; g_ren.caret = c; g_ren.all = 0; fn_inval(f); continue; }
+                }
+                if (!fn_ren_commit()) continue;
+            }
+            g_pend.f = 0;
             if (!f) continue;
             if (part == 5) {                                                               /* the resize box: the window follows the pointer, then the bar and the grid are laid out again */
                 if (FrontWindow() != f->w) SelectWindow(f->w);
@@ -1030,7 +1124,9 @@ static int finder_app(void) {
                         else LZOpenFile(it->pdir, (ConstStr255Param)it->name, it->id, it->type);
                         lastItem = -2; continue;
                     }
+                    int wasSel = r >= 0 && f->it[r].selected && fn_selcount(f) == 1;
                     lastWin = f->w; lastItem = r; lastTick = e.when;
+                    if (wasSel && !(e.modifiers & 0x0200) && zone == 0) { g_pend.f = f; g_pend.idx = r; g_pend.when = e.when; }          /* a click on the name of the one selected item, waiting to be a rename */
                     if (r >= 0 && (e.modifiers & 0x0200)) { f->it[r].selected ^= 1; f->sel = r; fn_inval(f); }
                     else if (r >= 0 && !f->it[r].selected) { fn_selectonly(f, r); fn_inval(f); }
                     else if (r < 0 && fn_selcount(f)) { fn_selectonly(f, -1); fn_inval(f); }
@@ -1042,7 +1138,9 @@ static int finder_app(void) {
                     else LZOpenFile(f->it[i].pdir, (ConstStr255Param)f->it[i].name, f->it[i].id, f->it[i].type);   /* the system's own rules apply: Trash, creator, system files */
                     lastItem = -2; continue;
                 }
+                int wasSel = i >= 0 && f->view != 2 && f->it[i].selected && fn_selcount(f) == 1;
                 lastWin = f->w; lastItem = i; lastTick = e.when;
+                if (wasSel && !(e.modifiers & 0x0200)) { short ih, iv; fn_pos(f, i, &ih, &iv); iv = (short)(iv - f->scroll); if (lp.v >= iv + 32) { g_pend.f = f; g_pend.idx = i; g_pend.when = e.when; } }   /* the name's strip: a slow second click renames */
                 if (i >= 0 && (e.modifiers & 0x0200 /* shiftKey */)) { f->it[i].selected ^= 1; f->sel = i; fn_inval(f); }   /* shift-click toggles one */
                 else if (i >= 0 && !f->it[i].selected) { fn_selectonly(f, i); fn_inval(f); }
                 else if (i < 0 && fn_selcount(f)) { fn_selectonly(f, -1); fn_inval(f); }
