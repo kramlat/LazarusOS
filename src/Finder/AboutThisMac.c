@@ -528,9 +528,10 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
 
     /* ---- the application list: name, size, and a bar of its share of memory ---- */
     {
-        Rect box; SetRect(&box, 12, 211, W - 12 - 16, 211 + 5 * 22 + 2);
-        Appearance_PaintRectRGB(&box, 0xFFFFFFFFu);
-        DrawThemeListBoxFrame(&box, kThemeStateActive);              /* the Appearance list box frame */
+        enum { kListRing = 2 };
+        Rect box; SetRect(&box, 12, 211, W - 12 - 16, 211 + 5 * 22 + 2 * kListRing);
+        { extern void CTL_DrawListBox(const Rect*, short, short, const short[], short, short, long);
+          CTL_DrawListBox(&box, 0, 0, NULL, -1, 22, 1); }           /* a headerless table: the frame and striped rows */
 
         /* a vertical scroll bar down the right of the list: the system's zinc scroll bar (the list fits, so it is disabled) */
         Rect sb; SetRect(&sb, box.right, box.top, box.right + 16, box.bottom);
@@ -542,7 +543,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         const short sizeRight = 190, barL = 200, barR = box.right - 8;
         short row = 0;
         for (int i = -1; i < n && row < 5; i++, row++) {
-            short top = (short)(box.top + 1 + row * 22);
+            short top = (short)(box.top + kListRing + row * 22);
             UInt32 kb;
             Str255 nm;
             if (i < 0) { ToPStr("LazarusOS", nm); kb = mem.systemUsed >> 10; }
