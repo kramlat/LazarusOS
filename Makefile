@@ -314,6 +314,7 @@ C_SOURCES_SOUND = \
     src/SoundManager/DMA_Controller.c
 
 C_SOURCES_MENU = \
+    src/MenuManager/AppleMenuItems.c \
     src/MenuManager/MenuManagerCore.c \
     src/MenuManager/MenuBarServer.c \
     src/MenuManager/MenuSelection.c \

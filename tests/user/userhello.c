@@ -1192,6 +1192,7 @@ static void dk_event(unsigned cmd, EventRecord* e) {
     if (cmd == FCMD('d','u','p','d')) dk_draw();
     else if (cmd == FCMD('d','m','o','d')) { dk_load(); Rect all = { 20, 0, g_scrH, g_scrW }; LZDeskInval(&all); }
     else if (cmd == FCMD('d','c','l','k')) dk_click(e);
+    else if (cmd == FCMD('a','o','p','n')) { long id = (long)(((unsigned long)(unsigned short)e->where.v << 16) | (unsigned short)e->where.h); unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(id, &pb, nm); fn_open(id, (ConstStr255Param)nm); }   /* a folder chosen in the Apple menu */
     else if (cmd == FCMD('d','o','p','n')) { if (g_dkSel >= 0) dk_openicon(g_dkSel); }
     else if (cmd == FCMD('d','s','a','l')) { if (g_dkn > 1) dk_select(g_dkSel < 0 ? 1 : g_dkSel); }          /* one icon at a time on the desktop */
     else if (cmd == FCMD('d','t','a','b')) { if (g_dkn) dk_select((g_dkSel + 1) % g_dkn); }
@@ -1251,7 +1252,7 @@ static int finder_app(void) {
             }
             continue;
         }
-        if (e.what == 15 && (e.message == FCMD('d','u','p','d') || e.message == FCMD('d','m','o','d') || e.message == FCMD('d','c','l','k') || e.message == FCMD('d','o','p','n') || e.message == FCMD('d','s','a','l') || e.message == FCMD('d','t','a','b'))) { dk_event((unsigned)e.message, &e); continue; }   /* the desktop */
+        if (e.what == 15 && (e.message == FCMD('d','u','p','d') || e.message == FCMD('d','m','o','d') || e.message == FCMD('d','c','l','k') || e.message == FCMD('a','o','p','n') || e.message == FCMD('d','o','p','n') || e.message == FCMD('d','s','a','l') || e.message == FCMD('d','t','a','b'))) { dk_event((unsigned)e.message, &e); continue; }   /* the desktop */
         if (e.what == 15 && (e.message >> 24) < 0x80) { if (g_ren.f) fn_ren_commit(); g_pend.f = 0; fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());

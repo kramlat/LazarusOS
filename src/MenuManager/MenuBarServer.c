@@ -46,7 +46,9 @@ MenuHandle MenuBar_AppleMenu(void) {
     return apple;
 }
 
+void AppleMenuItems_Refresh(void);
 void MenuBar_Update(void) {
+    AppleMenuItems_Refresh();               /* the Apple menu lists the Apple Menu Items folder as it is now */
     const MenuBarOwner* o = MenuBar_ActiveOwner();
     if (o && o->update) o->update();
 }

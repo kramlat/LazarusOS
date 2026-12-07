@@ -559,6 +559,11 @@ static Boolean GetMenuItemCString(short menuID, short item, char *out, size_t ou
 static void HandleAppleMenu(short item)
 {
     char itemName[256];
+    {   /* an entry of the Apple Menu Items folder */
+        extern void GetItemIcon(MenuHandle, short, short*); extern Boolean AppleMenuItems_Choose(short);
+        short ic = 0; GetItemIcon(GetMenuHandle(kAppleMenuID), item, &ic);
+        if (AppleMenuItems_Choose(ic)) return;
+    }
     if (!GetMenuItemCString(kAppleMenuID, item, itemName, sizeof(itemName))) {
         MENU_LOG_WARN("Apple Menu: unable to resolve item %d\n", item);
         return;

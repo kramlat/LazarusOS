@@ -179,6 +179,7 @@ static const uint16_t kCommandGlyph[kCmdGlyphHeight] = {
 
 /* Items 3..9 of the Label menu (ID 132) are labels 1..7, each with a colour swatch before its name. */
 static short LabelMenuIndent(MenuHandle m, short item) {
+    { short ic = 0; GetItemIcon(m, item, &ic); if (ic & 0x4000) return 20; }      /* an Apple menu item: its small icon and a gap */
     return (m && m == GetMenuHandle(132) && item >= 3 && item <= 9) ? (short)(kLabelSwatchW + kLabelSwatchGap) : 0;
 }
 
@@ -339,6 +340,10 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
         short sx = left + kMenuMarkColumn, sy = itemTop + 3;
         DrawMenuRect(sx - 1, sy - 1, sx + kLabelSwatchW + 1, sy + 10, 0xFF000000);
         DrawMenuRect(sx, sy, sx + kLabelSwatchW, sy + 9, FinderLabel_Color(i - 2));
+    }
+    {   /* an Apple Menu Items entry has its 16 x 16 icon before the name */
+        short ic = 0; GetItemIcon(theMenu, i, &ic);
+        if (ic & 0x4000) { extern void AppleMenuItems_DrawIcon(short, int, int); AppleMenuItems_DrawIcon(ic, left + kMenuMarkColumn, itemTop); }
     }
     if (highlighted) {
         DrawInvertedText(itemText, left + kMenuMarkColumn + indent, itemTop + 12, true);

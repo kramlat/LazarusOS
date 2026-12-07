@@ -200,6 +200,18 @@ Boolean UserToolbox_PostToFinder(unsigned cmd) {
     return false;
 }
 
+/* A command with one number for the ring-3 Finder (the number is in the event's where). */
+Boolean UserToolbox_PostFinderArg(unsigned cmd, long arg) {
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || !tb->isFinder) continue;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        ev.what = 15; ev.message = cmd; ev.where.h = (short)(arg & 0xFFFF); ev.where.v = (short)((arg >> 16) & 0xFFFF);
+        Post(tb, &ev);
+        return true;
+    }
+    return false;
+}
 /* A desktop click for the ring-3 Finder, which owns the icons: 'dclk', with where, the click count and the modifiers. */
 Boolean UserToolbox_PostDeskClick(Point where, unsigned clicks, unsigned mods) {
     for (int p = 1; p <= 16; p++) {
@@ -267,6 +279,12 @@ static void BarRelease(void) {
  * hands them to whoever owns the front window. A ring-3 owner gets an osEvt whose message is 0xFB000000 | the
  * signed notch count; anyone else (the kernel Finder's folder windows) is called directly. */
 static struct { volatile int have; long dir, id; uint32_t type; char name[64]; } g_openReq;
+void UserToolbox_QueueOpen(long dir, const char* name, long id, unsigned type) {
+    if (g_openReq.have) return;
+    strncpy(g_openReq.name, name, sizeof g_openReq.name - 1); g_openReq.name[sizeof g_openReq.name - 1] = 0;
+    g_openReq.dir = dir; g_openReq.id = id; g_openReq.type = type; g_openReq.have = 1;
+}
+
 static volatile int g_wheelPending;
 void UserToolbox_Wheel(int delta) { g_wheelPending += delta; }
 
