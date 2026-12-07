@@ -16,6 +16,7 @@
 #include "FontManager/FontManager.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
+#include "DragManager/DragManager.h"
 #include <string.h>
 
 extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
@@ -51,7 +52,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -170,7 +171,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
+    static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -659,8 +660,51 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 if (!VFS_GenerateUniqueName(v, d, base, out)) return -48;
                 return Finder_CreateAliasFile(v, d, out, &e, NULL) ? 0 : -36;
             }
+            if ((a3 & 0xFF) == 4) {                                       /* copy into the folder a3 >> 8, under a free name */
+                DirID to = (DirID)(a3 >> 8); strcat(base, " ");
+                char nn[300]; memcpy(nn, base, strlen(base) + 1); nn[strlen(nn) - 1] = 0;
+                CatEntry clash; if (VFS_Lookup(v, to, nn, &clash)) { strcat(nn, " copy"); if (!VFS_GenerateUniqueName(v, to, nn, out)) return -48; memcpy(nn, out, strlen(out) + 1); }
+                FileID nid = 0; return VFS_Copy(v, d, e.id, to, nn, &nid) ? 0 : -36;
+            }
             if (a3 == 3) return Trash_MoveNode(v, d, e.id) ? 0 : -45;
             return kParamErr;
+        }
+        case UT_DRAG: case UT_SCRAP: {                    /* (op, DragCall*): the Drag Manager and the Scrap Manager, through one parameter block */
+            struct { long ref, item, type, size, index; uint64_t data; long flags; } c;
+            if (!CopyIn(&c, (uint64_t)a1, sizeof c)) return -1;
+            unsigned char buf[kDragMaxFlavorData]; long r = 0;
+            if (nr == UT_SCRAP) {
+                extern Handle NewHandle(long); extern void DisposeHandle(Handle); extern void ZeroScrap(void); extern void PutScrap(long, OSType, const void*); extern long GetScrap(Handle, OSType, long*);
+                if (a0 == 1) { ZeroScrap(); return 0; }
+                if (a0 == 2) { if (c.size < 0 || c.size > (long)sizeof buf || !CopyIn(buf, c.data, (size_t)c.size)) return -1; PutScrap(c.size, (OSType)c.type, buf); return 0; }
+                if (a0 == 3) {                                   /* type -> data (up to size bytes); the length, or -1 */
+                    Handle h = NewHandle(0); if (!h) return -1; long off = 0; long n = GetScrap(h, (OSType)c.type, &off);
+                    if (n <= 0) { DisposeHandle(h); return -1; }
+                    if (n > c.size) n = c.size; if (n > (long)sizeof buf) n = sizeof buf;
+                    memcpy(buf, *h, (size_t)n); DisposeHandle(h);
+                    return CopyOut(c.data, buf, (size_t)n) ? n : -1;
+                }
+                return -1;
+            }
+            DragReference d = (DragReference)c.ref; UInt16 u16 = 0; SInt32 s32 = 0; UInt32 u32 = 0; ItemReference it = 0; FlavorType ft = 0;
+            switch (a0) {
+                case 1: r = NewDrag(&d); c.ref = (long)d; break;
+                case 2: r = DisposeDrag(d); break;
+                case 3: if (c.size < 0 || c.size > (long)sizeof buf || (c.size && !CopyIn(buf, c.data, (size_t)c.size))) return -1;
+                        r = AddDragItemFlavor(d, (ItemReference)c.item, (FlavorType)c.type, buf, (SInt32)c.size, (UInt32)c.flags); break;
+                case 4: r = CountDragItems(d, &u16); c.size = u16; break;
+                case 5: r = GetDragItemReferenceNumber(d, (UInt16)c.index, &it); c.item = (long)it; break;
+                case 6: r = CountDragItemFlavors(d, (ItemReference)c.item, &u16); c.size = u16; break;
+                case 7: r = GetFlavorType(d, (ItemReference)c.item, (UInt16)c.index, &ft); c.type = (long)ft; break;
+                case 8: s32 = (SInt32)c.size; if (s32 > (SInt32)sizeof buf) s32 = sizeof buf;
+                        r = GetFlavorData(d, (ItemReference)c.item, (FlavorType)c.type, buf, &s32, 0);
+                        if (!r) { if (s32 && !CopyOut(c.data, buf, (size_t)s32)) return -1; c.size = s32; } break;
+                case 9: r = GetFlavorDataSize(d, (ItemReference)c.item, (FlavorType)c.type, &s32); c.size = s32; break;
+                case 10: r = GetFlavorFlags(d, (ItemReference)c.item, (FlavorType)c.type, &u32); c.flags = (long)u32; break;
+                default: return -1;
+            }
+            if (!CopyOut((uint64_t)a1, &c, sizeof c)) return -1;
+            return r;
         }
         case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */

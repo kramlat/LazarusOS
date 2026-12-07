@@ -285,6 +285,11 @@ extern long LZScreenSize(void);
 extern long LZTabLook(void* w, long on);
 extern long LZWinPos(void* w);
 extern long LZFileOp(short vref, long dir, ConstStr255Param name, long op);
+typedef struct { long ref, item, type, size, index; void* data; long flags; } DragCall;
+extern long LZDrag(long op, DragCall* c);
+extern long LZScrap(long op, DragCall* c);
+/* the flavor of a file or folder, as the Drag Manager and the Scrap Manager keep it ('hfs ') */
+typedef struct { long type, creator; short flags, vref; long parID; unsigned char name[32]; } FnHFS;
 extern long LZContextMenu(ConstStr255Param items, long h, long v);
 extern void SetWTitle(void* w, ConstStr255Param t);
 extern void MoveWindow(void* w, short h, short v, Boolean front);
@@ -602,6 +607,54 @@ static void fn_context(FnWin* f, Point global, Point lp) {
                        : LZContextMenu((ConstStr255Param)"\x30" "New Folder;Clean Up;(-;by Icon;by Button;by List", global.h, global.v);
     if (pick > 0 && cmds[pick - 1]) fn_command(cmds[pick - 1]);
 }
+/* ---- Copy and Paste of files (the Scrap Manager's 'hfs ' flavor), and drops between windows (a Drag Manager drag of 'hfs ' items) ---- */
+#define FN_HFS 0x68667320
+static void fn_hfs(FnWin* f, int i, FnHFS* h) {
+    h->type = f->it[i].type; h->creator = 0; h->flags = (short)f->it[i].flags; h->vref = LZGetBootVRef(); h->parID = f->it[i].pdir;
+    for (int k = 0; k < 32; k++) h->name[k] = f->it[i].name[k];
+}
+static void fn_reload(FnWin* f) { fn_load(f); f->bval = -1; fn_layout(f); }
+static int fn_dropinto(FnHFS* h, long destDir, int copy) {                    /* move (or copy) one flavor's item into a folder */
+    if (h->parID == destDir && !copy) return 0;
+    if (copy || h->vref != LZGetBootVRef()) return LZFileOp(h->vref, h->parID, (ConstStr255Param)h->name, 4 | (destDir << 8)) == 0;
+    return PBCatMove(h->vref, h->parID, (ConstStr255Param)h->name, destDir) == 0;
+}
+static void fn_copyfiles(FnWin* f) {                                          /* Edit > Copy: the selected items go onto the clipboard */
+    FnHFS recs[10]; int n = 0;
+    for (int i = 0; i < f->n && n < 10; i++) if (f->it[i].selected) fn_hfs(f, i, &recs[n++]);
+    if (!n) return;
+    DragCall c; c.ref = c.item = c.index = c.flags = 0; c.size = 0; c.data = 0; c.type = 0; LZScrap(1, &c);
+    c.type = FN_HFS; c.size = (long)(n * sizeof(FnHFS)); c.data = recs; LZScrap(2, &c);
+}
+static void fn_pastefiles(FnWin* f) {                                         /* Edit > Paste: copies of the clipboard's items arrive in this folder */
+    FnHFS recs[10]; DragCall c; c.ref = c.item = c.index = c.flags = 0; c.type = FN_HFS; c.size = (long)sizeof recs; c.data = recs;
+    long got = LZScrap(3, &c); if (got < (long)sizeof(FnHFS)) return;
+    int n = (int)(got / (long)sizeof(FnHFS)), did = 0;
+    for (int i = 0; i < n; i++) did += fn_dropinto(&recs[i], f->dir, 1);
+    if (did) fn_reload(f);
+}
+static int fn_drop(FnWin* src, FnWin* dst, long destDir, int copy) {          /* the selected items of src, as a Drag Manager drag, arrive in destDir */
+    DragCall c; c.ref = c.item = c.index = c.flags = 0; c.type = 0; c.size = 0; c.data = 0;
+    if (LZDrag(1, &c) != 0) return 0;
+    long ref = c.ref; long next = 1; int n = 0;
+    for (int i = 0; i < src->n && n < 10; i++) {
+        if (!src->it[i].selected || (src->it[i].isDir && src->it[i].id == destDir)) continue;
+        FnHFS h; fn_hfs(src, i, &h);
+        DragCall a; a.ref = ref; a.item = next++; a.type = FN_HFS; a.size = (long)sizeof h; a.data = &h; a.flags = 0; a.index = 0;
+        if (LZDrag(3, &a) == 0) n++;
+    }
+    int did = 0; DragCall q; q.ref = ref; q.item = q.type = q.index = q.size = q.flags = 0; q.data = 0;
+    LZDrag(4, &q); long items = q.size;
+    for (long k = 1; k <= items; k++) {
+        DragCall g; g.ref = ref; g.index = k; g.item = g.type = g.size = g.flags = 0; g.data = 0;
+        if (LZDrag(5, &g) != 0) continue;
+        FnHFS h; DragCall d; d.ref = ref; d.item = g.item; d.type = FN_HFS; d.size = (long)sizeof h; d.data = &h; d.index = d.flags = 0;
+        if (LZDrag(8, &d) == 0) did += fn_dropinto(&h, destDir, copy);
+    }
+    DragCall z; z.ref = ref; z.item = z.type = z.index = z.size = z.flags = 0; z.data = 0; LZDrag(2, &z);
+    if (did) { fn_reload(src); if (dst && dst != src) fn_reload(dst); }
+    return did;
+}
 static void fn_std(FnWin* f) {
     if (f->view == 1) {                                             /* a table: wide enough for its columns, tall enough for its rows */
         short cw = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
@@ -795,6 +848,8 @@ static void fn_command(unsigned cmd) {
         fn_inval(f);
         return;
     }
+    if (cmd == FCMD('c','o','p','y')) { fn_copyfiles(f); return; }
+    if (cmd == FCMD('p','a','s','t')) { fn_pastefiles(f); return; }
     if (cmd == FCMD('d','u','p','l') || cmd == FCMD('a','l','i','s') || cmd == FCMD('t','r','s','h') || cmd == FCMD('c','l','e','a')) {   /* File > Duplicate, Make Alias, Move to Trash; Edit > Clear */
         long op = cmd == FCMD('d','u','p','l') ? 1 : cmd == FCMD('a','l','i','s') ? 2 : 3; int did = 0;
         unsigned char names[FN_ITEMS][32]; int nn = 0;
@@ -826,7 +881,7 @@ static int finder_app(void) {
     
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2; void* titleWin = 0; UInt32 titleTick = 0;
     FnWin* sbWin = 0; int sbH = 0; short sbStartH = 0, sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
-    FnWin* dragWin = 0; int dragItem = -1; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
+    FnWin* dragWin = 0; int dragItem = -1; unsigned dragMods = 0; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
     for (;;) {
         int alive = 0; for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w) alive++;
         if (!alive) break;
@@ -871,6 +926,14 @@ static int finder_app(void) {
         if (e.what == 2 && dragWin) {                                                       /* mouse up: drop the icon where the pointer is, and keep that in the catalog */
             Point cur; SetPort(dragWin->w); GetMouse(&cur);
             short dh = (short)(cur.h - dragFrom.h), dv = (short)(cur.v - dragFrom.v);
+            {   /* over another Finder window, or a folder icon in this one: a Drag Manager drop moves the items there (Option copies) */
+                Point g = cur; LocalToGlobal(&g); void* hit = 0; short hp = FindWindow(g, &hit); FnWin* tw = (hp == 3 || hp == 4 || hp == 5 || hp == 7) ? fn_find(hit) : 0;
+                int copy = (dragMods & 0x0800) != 0;
+                if (tw && tw != dragWin) { Point tl = g; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
+                    fn_drop(dragWin, tw, dd, copy); dragWin = 0; continue; }
+                if (tw == dragWin && dragWin->view != 1) { int ti = fn_hit(dragWin, cur); if (ti >= 0 && ti != dragItem && dragWin->it[ti].isDir && !dragWin->it[ti].selected) { fn_drop(dragWin, dragWin, dragWin->it[ti].id, copy); dragWin = 0; continue; } }
+                SetPort(dragWin->w);
+            }
             if (dh > 3 || dh < -3 || dv > 3 || dv < -3) {
                 short nh = (short)(dragH + dh), nv = (short)(dragV + dv);
                 if (nh < 32) nh = 32; if (nv < 0) nv = 0;
@@ -974,7 +1037,7 @@ static int finder_app(void) {
                 if (i >= 0 && (e.modifiers & 0x0200 /* shiftKey */)) { f->it[i].selected ^= 1; f->sel = i; fn_inval(f); }   /* shift-click toggles one */
                 else if (i >= 0 && !f->it[i].selected) { fn_selectonly(f, i); fn_inval(f); }
                 else if (i < 0 && fn_selcount(f)) { fn_selectonly(f, -1); fn_inval(f); }
-                if (i >= 0) { dragWin = f; dragItem = i; dragFrom = lp; fn_pos(f, i, &dragH, &dragV); }   /* the drag runs on the events that follow: mouse-up ends it */
+                if (i >= 0) { dragWin = f; dragMods = e.modifiers; dragItem = i; dragFrom = lp; fn_pos(f, i, &dragH, &dragV); }   /* the drag runs on the events that follow: mouse-up ends it */
             }
         }
     }
