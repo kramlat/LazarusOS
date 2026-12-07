@@ -345,6 +345,7 @@ long WM_CalculateRegionArea(RgnHandle rgn);
  */
 Boolean WM_WindowHasGrowBox(WindowPtr window);
 Boolean WM_WindowHasZoomBox(WindowPtr window);
+Boolean WM_WindowHasShadeBox(WindowPtr window);
 Boolean WM_WindowIsZoomed(WindowPtr window);
 
 /*

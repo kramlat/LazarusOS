@@ -102,6 +102,9 @@ extern QDGlobals qd;
 #define kAboutRefCon 0x41424F55L  /* 'ABOU' */
 
 /* Static state - single instance only */
+static Boolean About_StdState(WindowPtr w, const Rect* work, Rect* wanted) {   /* zoom grows the window taller, never wider */
+    (void)w; wanted->bottom = work->bottom; return true;
+}
 static WindowPtr sAboutWin = NULL;
 static UInt32 sLastUpdateTicks = 0;
 static Boolean sPendingShowOrToggle = 0;  /* Deferred window creation to avoid event re-entry deadlock */
@@ -290,7 +293,10 @@ static void AboutWindow_CreateIfNeeded(void)
 
     serial_puts("[ABOUT] CreateIfNeeded: NewWindow returned\n");
 
-    if (sAboutWin) sAboutWin->spareFlag = 1;      /* the zoom box, and with it the shade box */
+    if (sAboutWin) {
+        extern void WM_SetWindowStdStateProc(WindowPtr, Boolean (*)(WindowPtr, const Rect*, Rect*));
+        WM_SetWindowStdStateProc(sAboutWin, About_StdState);
+    }
 
     if (!sAboutWin) {
         serial_puts("[ABOUT] CreateIfNeeded: FAILED - window is NULL\n");

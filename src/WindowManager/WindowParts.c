@@ -717,11 +717,21 @@ void WM_CleanupWindowParts(WindowPtr window) {
  * Window Capability Queries
  * ============================================================================ */
 
-Boolean WM_WindowHasZoomBox(WindowPtr window) {
+/* Every window but a modal one (the dialog kinds) and a pop-up's tab has a shade box. */
+Boolean WM_WindowHasShadeBox(WindowPtr window) {
     if (window == NULL) return false;
+    short p = window->windowProcID;
+    if (p == dBoxProc || p == plainDBox || p == altDBoxProc || p == movableDBoxProc) return false;   /* modal */
+    if (window->refCon == 0x54414254) return false;                                                   /* a pop-up window's tab */
+    return true;
+}
 
-    /* Only the zoom procIDs have one; NewWindow records that in spareFlag. */
-    return window->spareFlag != 0;
+/* A zoom box goes in every resizable window (and in the zoom variants, which always have one). */
+Boolean WM_WindowHasZoomBox(WindowPtr window) {
+    if (!WM_WindowHasShadeBox(window)) return false;
+    short p = window->windowProcID;
+    Boolean resizable = (p == documentProc || p == zoomDocProc || p == rDocProc);
+    return resizable || window->spareFlag != 0;
 }
 
 Boolean WM_WindowHasGrowBox(WindowPtr window) {

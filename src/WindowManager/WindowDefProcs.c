@@ -93,7 +93,8 @@ static void ZF_DrawCorner(const Rect* f, Boolean active, Boolean grow) {
 static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR) {
     int W = f->right - f->left, H = f->bottom - f->top;
     Boolean active = window->hilited;
-    Boolean hasClose = window->goAwayFlag, hasZoom = window->spareFlag;
+    extern Boolean WM_WindowHasShadeBox(WindowPtr), WM_WindowHasZoomBox(WindowPtr);
+    Boolean hasClose = window->goAwayFlag, hasShade = WM_WindowHasShadeBox(window), hasZoom = WM_WindowHasZoomBox(window);
     Boolean grow = (window->windowKind >= 0) && !WindowShade_IsShaded(window) && H >= ZF_BR_H + ZF_TOP;
     if (W < ZF_TL_W + ZF_TR_W + 8) return;                    /* narrower than the art's two corners: nothing sensible to draw */
 
@@ -117,9 +118,9 @@ static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR)
                 int closeL = ZF_CLOSE_X, closeR = ZF_CLOSE_X + ZF_BOX;
                 int shadeL = W - ZF_SHADE_FROM_RIGHT, zoomL = W - ZF_ZOOM_FROM_RIGHT;
                 Boolean inClose = x >= closeL && x < closeR;
-                Boolean inShadeZoom = (x >= shadeL && x < shadeL + ZF_BOX) || (x >= zoomL && x < zoomL + ZF_BOX);
+                Boolean onShade = (x >= shadeL && x < shadeL + ZF_BOX), onZoom = (x >= zoomL && x < zoomL + ZF_BOX);
                 if (!active && x >= 4 && x < W - 4) g = 0xD9;                            /* no stripes, no buttons */
-                else if (active && ((inClose && !hasClose) || (inShadeZoom && !hasZoom))) g = 0xD9;
+                else if (active && ((inClose && !hasClose) || (onShade && !hasShade) || (onZoom && !hasZoom))) g = 0xD9;
                 else if (active && gapR > gapL && x >= gapL && x < gapR) g = (x == gapL && y >= 4 && y <= 13) ? 0xA7 : 0xD9;   /* room for the title */
             }
             WM_ChromePixel(f->left + x, f->top + y, ZF_Col(active, g));

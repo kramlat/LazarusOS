@@ -399,12 +399,13 @@ short Platform_WindowHitTest(WindowPtr window, Point pt) {
         if (PtInRect(pt, &closeBox)) return wInGoAway;
     }
 
-    /* Check the shade box (a window with a zoom box also has one) */
-    { Rect shadeBox; Platform_GetWindowShadeBoxRect(window, &shadeBox); if (window->spareFlag && PtInRect(pt, &shadeBox)) return wInShade; }
+    /* Check the shade box (every window but a modal one) */
+    extern Boolean WM_WindowHasShadeBox(WindowPtr), WM_WindowHasZoomBox(WindowPtr);
+    { Rect shadeBox; Platform_GetWindowShadeBoxRect(window, &shadeBox); if (WM_WindowHasShadeBox(window) && PtInRect(pt, &shadeBox)) return wInShade; }
 
     /* Check zoom box */
     Platform_GetWindowZoomBoxRect(window, &zoomBox);
-    if (window->spareFlag && PtInRect(pt, &zoomBox)) return wInZoomIn;
+    if (WM_WindowHasZoomBox(window) && PtInRect(pt, &zoomBox)) return wInZoomIn;
 
     /* Check grow box */
     Platform_GetWindowGrowBoxRect(window, &growBox);

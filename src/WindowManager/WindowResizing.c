@@ -122,7 +122,8 @@ Boolean WindowShade_IsShaded(WindowPtr window) {
 }
 
 void WindowShade_Toggle(WindowPtr window) {
-    if (!window) return;
+    extern Boolean WM_WindowHasShadeBox(WindowPtr);
+    if (!window || !WM_WindowHasShadeBox(window)) return;   /* a modal window cannot be shaded */
     short w = window->port.portRect.right - window->port.portRect.left;
     short h = window->port.portRect.bottom - window->port.portRect.top;
     for (int i = 0; i < MAX_SHADED; i++) {
