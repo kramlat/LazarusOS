@@ -267,7 +267,8 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
          * but InvertRect must use the original titleRect to ensure text is
          * positioned correctly within the inverted area */
         serial_puts("[DRAW-TITLE] About to call InvertRect\n");
-        InvertRect(titleRect);
+        { extern void Appearance_PaintRectRGB(const Rect*, uint32_t); extern uint32_t Appearance_Accent(uint32_t);
+          Appearance_PaintRectRGB(titleRect, Appearance_Accent(0xFF7E43FFu)); }   /* the control tint, like the menu's own selection */
         serial_puts("[DRAW-TITLE] InvertRect returned\n");
 
         MENU_LOG_TRACE("Drew highlighted menu title: %.*s\n", titleLen, &titleText[1]);
