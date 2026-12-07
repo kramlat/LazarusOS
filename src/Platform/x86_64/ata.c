@@ -573,6 +573,9 @@ static bool xhci_map_drive_lun(int drive_index, uint8_t *out_dev, uint8_t *out_l
 /*
  * ATA_GetDeviceCount - Get number of detected devices
  */
+/* The USB mass-storage (device, LUN) behind storage drive index `drive_index`. */
+bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun) { return xhci_map_drive_lun(drive_index, dev, lun); }
+
 int hal_storage_get_drive_count(void) {
     int total = g_device_count;
     uint8_t dev_count = xhci_msc_get_device_count();

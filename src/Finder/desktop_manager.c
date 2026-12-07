@@ -1288,6 +1288,8 @@ static void DesktopYield(void)
  * TrackIconDragSync - System 7 style synchronous modal drag with XOR ghost
  * This runs immediately when mouseDown is received, polls StillDown() directly
  */
+OSErr Desktop_EjectVolume(VRefNum vref);
+Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
 static void TrackIconDragSync(short iconIndex, Point startPt)
 {
     Rect ghost;
@@ -1315,7 +1317,10 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
 
     /* Safety timeout to prevent infinite loops */
     UInt32 loopCount = 0;
-    const UInt32 MAX_DRAG_ITERATIONS = 100000;  /* ~1666 seconds at 60Hz */
+    /* A stuck button is caught by the clock, not by counting passes: the loop spins far faster than 60 Hz. */
+    const UInt32 MAX_DRAG_ITERATIONS = 0xFFFFFFF0u;
+    extern UInt32 TickCount(void);
+    UInt32 dragStart = TickCount();
 
     /* Threshold using current button state (PS/2/USB safe) */
     Point last = startPt, cur;
@@ -1323,6 +1328,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
 
     while ((gCurrentButtons & 1) != 0 && loopCount < MAX_DRAG_ITERATIONS) {
         loopCount++;
+        if (TickCount() - dragStart > 7200) loopCount = MAX_DRAG_ITERATIONS;      /* two minutes with the button held */
         GetMouse(&cur);
         if (abs(cur.h - startPt.h) >= kDragThreshold || abs(cur.v - startPt.v) >= kDragThreshold) {
             last = cur;
@@ -1360,6 +1366,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
 
     while ((gCurrentButtons & 1) != 0 && loopCount < MAX_DRAG_ITERATIONS) {
         loopCount++;
+        if (TickCount() - dragStart > 7200) loopCount = MAX_DRAG_ITERATIONS;
         DesktopYield();  /* keeps input flowing but we don't paint desktop */
         GetMouse(&cur);
 
@@ -1418,7 +1425,11 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     /* Check drop targets in priority order */
     Boolean droppedOnTrash = Desktop_IsOverTrash(dropPoint);
 
-    if (droppedOnTrash && iconIndex != 0 && item->type != kDesktopItemVolume) {
+    if (droppedOnTrash && item->type == kDesktopItemVolume && item->data.volume.vRefNum != VFS_GetBootVRef()) {
+        /* a disk dropped on the Trash is ejected, as in the Finder it always was */
+        gDraggingIconIndex = -1; gInMouseTracking = false;      /* the icon is no longer the one in the hand */
+        Desktop_EjectVolume(item->data.volume.vRefNum);
+    } else if (droppedOnTrash && iconIndex != 0 && item->type != kDesktopItemVolume) {
         /* DROP TARGET: Trash - always move to trash folder with name conflict resolution */
         FINDER_LOG_DEBUG("TrackIconDragSync: Dropped on trash! Moving to trash folder\n");
 
@@ -1931,6 +1942,42 @@ OSErr Desktop_RemoveVolumeIcon(VRefNum vref) {
 
     FINDER_LOG_DEBUG("Desktop_RemoveVolumeIcon: Volume icon for vRef %d not found\n", vref);
     return fnfErr; /* Not found */
+}
+
+/* The selected desktop icon, when it is a disk other than the boot volume: what Put Away, Eject and a drop on the Trash act on. */
+Boolean Desktop_SelectedEjectableVolume(VRefNum* vref) {
+    if (!gDesktopIcons || gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) return false;
+    DesktopItem* it = &gDesktopIcons[gSelectedIcon];
+    if (it->type != kDesktopItemVolume || it->data.volume.vRefNum == VFS_GetBootVRef()) return false;
+    if (vref) *vref = it->data.volume.vRefNum;
+    return true;
+}
+
+/* Eject a disk (also: safely remove a USB drive): everything is on the medium once VFS_Unmount returns, then the icon goes.
+ * The boot volume refuses. */
+OSErr Desktop_EjectVolume(VRefNum vref) {
+    extern bool VFS_Unmount(VRefNum vref);
+    extern bool Trash_OnVolumeUnmount(VRefNum vref);
+    if (vref == VFS_GetBootVRef()) return -47;   /* fBsyErr */
+    Rect gone = {0, 0, 0, 0};
+    for (int i = 0; i < gDesktopIconCount; i++)
+        if (gDesktopIcons[i].type == kDesktopItemVolume && gDesktopIcons[i].data.volume.vRefNum == vref) {
+            short ix = gDesktopIcons[i].position.h, iy = gDesktopIcons[i].position.v;
+            SetRect(&gone, ix - 24, iy - 6, ix + 56, iy + 70);
+        }
+    Trash_OnVolumeUnmount(vref);
+    if (!VFS_Unmount(vref)) return -35;   /* nsvErr */
+    Desktop_RemoveVolumeIcon(vref);
+    gSelectedIcon = -1;
+    extern void serial_puts(const char*);
+    serial_puts("Finder: volume ejected, safe to remove\n");
+    {   /* a posted desktop update is dropped by the dispatcher: the desk hook repaints what the icon covered (and the icons left) */
+        RgnHandle r = NewRgn();
+        extern void HideCursor(void); extern void ShowCursor(void);
+        if (r) { HideCursor(); RectRgn(r, &gone); Finder_DeskHook(r); DisposeRgn(r); ShowCursor(); }
+        else DrawDesktop();
+    }
+    return noErr;
 }
 
 /* ============================================================================

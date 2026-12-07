@@ -214,6 +214,17 @@ void DoMenuCommand(short menuID, short item)
     serial_printf("*** DoMenuCommand: CALLED with menu=%d, item=%d\n", menuID, item);
     MENU_LOG_DEBUG("DoMenuCommand: menu=%d, item=%d\n", menuID, item);
 
+    {   /* Put Away and Eject on a selected disk icon on the desktop: unmount it, safe to remove (the boot volume has none of this) */
+        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref); extern OSErr Desktop_EjectVolume(VRefNum vref);
+        extern Boolean UserToolbox_FrontFinderState(short* selected);
+        unsigned c = (menuID == 129 || menuID == 133) ? FinderMenu_Command(menuID, item) : 0;
+        short winSel = 0; VRefNum dv;
+        if ((c == kCmdPutAway || c == kCmdEject) && Desktop_SelectedEjectableVolume(&dv) && !(UserToolbox_FrontFinderState(&winSel) && winSel > 0)) {
+            Desktop_EjectVolume(dv);
+            return;
+        }
+    }
+
     {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
         extern Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
         if (menuID >= 129 && menuID <= 136) {
@@ -432,7 +443,8 @@ void Finder_AdjustMenus(void) {
          * In System 7, Put Away restores items from Trash to original location. */
         extern short UserToolbox_FrontFinderFlags(void);
         Boolean r3Trash = ring3Finder && (UserToolbox_FrontFinderFlags() & 2);
-        if ((isTrashWindow || r3Trash) && hasSelection) {
+        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
+        if (((isTrashWindow || r3Trash) && hasSelection) || Desktop_SelectedEjectableVolume(NULL)) {
             EnableItem(fileMenu, kPutAwayItem);
         } else {
             DisableItem(fileMenu, kPutAwayItem);
@@ -504,8 +516,10 @@ void Finder_AdjustMenus(void) {
         } else {
             EnableItem(specialMenu, ItemOf(133, kCmdEmptyTrash));
         }
-        /* Eject and Erase Disk always disabled (no removable volumes) */
-        DisableItem(specialMenu, ItemOf(133, kCmdEject));
+        /* Eject: a disk other than the boot volume is selected on the desktop. Erase Disk stays off. */
+        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
+        if (Desktop_SelectedEjectableVolume(NULL)) EnableItem(specialMenu, ItemOf(133, kCmdEject));
+        else DisableItem(specialMenu, ItemOf(133, kCmdEject));
         DisableItem(specialMenu, ItemOf(133, kCmdEraseDisk));
     }
 }

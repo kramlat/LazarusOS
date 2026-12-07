@@ -8,6 +8,10 @@
 #include <string.h>
 #include <stdio.h>
 #include "FS/FSLogging.h"
+#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#include "Platform/x86_64/xhci.h"
+extern bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun);
+#endif
 
 #if defined(__powerpc__) || defined(__powerpc64__)
 #define HFS_DISABLE_ATA 1
@@ -117,7 +121,17 @@ bool HFS_BD_InitATA(HFS_BlockDev* bd, int device_index, bool readonly) {
 
     /* Get ATA device */
     ATADevice* ata_dev = ATA_GetDevice(device_index);
-    if (!ata_dev || !ata_dev->present) {
+    if (!ata_dev) {   /* past the ATA drives: a USB mass-storage LUN */
+        uint8_t ud, ul; uint32_t ubs = 0; uint64_t ubc = 0; bool uro = false;
+        if (!hal_storage_usb_map(device_index, &ud, &ul) || xhci_msc_get_info_device_lun(ud, ul, &ubs, &ubc, &uro) != 0 || ubs != 512) {
+            FS_LOG_DEBUG("HFS: storage drive %d not found\n", device_index);
+            return false;
+        }
+        bd->type = HFS_BD_TYPE_USB; bd->data = NULL; bd->device_index = device_index;
+        bd->size = ubc * ubs; bd->sectorSize = ubs; bd->readonly = readonly || uro;
+        return true;
+    }
+    if (!ata_dev->present) {
         FS_LOG_DEBUG("HFS: ATA device %d not found\n", device_index);
         return false;
     }
@@ -225,11 +239,33 @@ static void hfs_sc_invalidate(const HFS_BlockDev* bd, uint64_t offset, uint32_t 
     for (uint64_t x = a; x <= b; x++) { HFS_SCEntry* e = &g_sc[x % HFS_SC_ENTRIES]; if (e->valid && e->sector == (uint32_t)x && e->tag == hfs_sc_tag(bd)) e->valid = 0; }
 }
 
+
+#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+/* USB mass storage: whole 512-byte blocks go through the xHCI driver; a partial block is read, patched and written back. */
+static bool usb_io(const HFS_BlockDev* bd, uint64_t offset, void* rbuf, const void* wbuf, uint32_t length) {
+    uint8_t dev, lun;
+    if (!hal_storage_usb_map(bd->device_index, &dev, &lun)) return false;
+    uint32_t bs = bd->sectorSize ? bd->sectorSize : 512;
+    uint64_t first = offset / bs, last = (offset + length + bs - 1) / bs;
+    uint32_t n = (uint32_t)(last - first);
+    uint8_t* tmp = (uint8_t*)NewPtr((Size)n * bs);
+    if (!tmp) return false;
+    bool ok = xhci_msc_read_blocks_device_lun(dev, lun, first, n, tmp) == 0;
+    if (ok && wbuf) {
+        memcpy(tmp + (offset - first * bs), wbuf, length);
+        ok = xhci_msc_write_blocks_device_lun(dev, lun, first, n, tmp) == 0;
+    } else if (ok && rbuf) memcpy(rbuf, tmp + (offset - first * bs), length);
+    DisposePtr((Ptr)tmp);
+    return ok;
+}
+#endif
+
 bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t length) {
     if (!bd || !buffer) return false;
     if (offset + length > bd->size) return false;
 
 #if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+    if (bd->type == HFS_BD_TYPE_USB) return usb_io(bd, offset, buffer, NULL, length);
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* ATA device - read sectors */
         ATADevice* ata_dev = ATA_GetDevice(bd->device_index);
@@ -339,6 +375,7 @@ bool HFS_BD_Write(HFS_BlockDev* bd, uint64_t offset, const void* buffer, uint32_
     hfs_sc_invalidate(bd, offset, length);
 
 #if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+    if (bd->type == HFS_BD_TYPE_USB) return usb_io(bd, offset, NULL, buffer, length);
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* ATA device - write sectors */
         ATADevice* ata_dev = ATA_GetDevice(bd->device_index);

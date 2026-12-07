@@ -8,7 +8,8 @@ typedef enum {
     HFS_BD_TYPE_MEMORY = 0,    /* Memory-based (RAM disk) */
     HFS_BD_TYPE_FILE,          /* File-based (hosted) */
     HFS_BD_TYPE_ATA,           /* ATA/IDE disk */
-    HFS_BD_TYPE_SDHCI          /* SDHCI SD card (ARM/Raspberry Pi) */
+    HFS_BD_TYPE_SDHCI,         /* SDHCI SD card (ARM/Raspberry Pi) */
+    HFS_BD_TYPE_USB            /* USB mass storage (xHCI), device_index = the storage drive index */
 } HFS_BD_Type;
 
 /* Block device abstraction */
