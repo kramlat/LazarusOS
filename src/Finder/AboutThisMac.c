@@ -6,6 +6,8 @@
  */
 
 #include "Appearance/Appearance.h"
+#include "Finder/Icon/icon_types.h"
+#include "Finder/Icon/icon_system.h"
 #include "ControlManager/ControlManager.h"
 #include "Finder/Icon/icon_port.h"
 #include "Finder/app_list.h"
@@ -271,8 +273,8 @@ static void AboutWindow_CreateIfNeeded(void)
     /* Position window centered-ish on screen (classic About box position) */
     bounds.top = 70;
     bounds.left = 80;
-    bounds.bottom = bounds.top + 346;  /* banner, version block, application list */
-    bounds.right = bounds.left + 480;
+    bounds.bottom = bounds.top + 353;  /* banner, version block, application list */
+    bounds.right = bounds.left + 512;   /* wide enough for the 460-px banner inside its image well */
 
     /* Create window with movable dialog box proc, close box enabled */
     GetLocalizedString(title, kSTRListFinderAbout, kStrAboutTitle);
@@ -497,10 +499,8 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
 
     /* ---- the banner: the LazarusOS PICT (128 in the System file) in a sunken white frame ---- */
     {
-        Rect fr; SetRect(&fr, 12, 12, W - 12, 12 + 107);
-        Appearance_PaintRectRGB(&fr, 0xFF6A6A6Au);
-        Rect in = fr; InsetRect(&in, 1, 1);
-        Appearance_PaintRectRGB(&in, 0xFFFFFFFFu);
+        Rect fr; SetRect(&fr, 12, 12, W - 12, 12 + 114);
+        DrawThemeGenericWell(&fr, kThemeStateActive, true);          /* the Appearance image well */
         About_DrawLogo((short)((fr.left + fr.right) / 2), (short)((fr.top + fr.bottom) / 2));
     }
 
@@ -509,7 +509,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     {
         Str255 ps;
         const short lx = 14, vx = 150, rx = 290;
-        short y = 138;
+        short y = 145;
         const short dy = 15;
         TextFace(1);
         ToPStr("Version:", ps);            MoveTo(lx, y);           DrawString(ps);
@@ -522,16 +522,15 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         FormatKB_PStr(mem.totalRAM, ps);   MoveTo(vx, y + dy);      DrawString(ps);
         ToPStr("Off", ps);                 MoveTo(vx, y + 2 * dy);  DrawString(ps);
         FormatKB_PStr(mem.largestFree, ps); MoveTo(vx, y + 3 * dy); DrawString(ps);
-        ToPStr("(c) 2025 Kelsi Davis", ps);
+        ToPStr("(c) 2026 Mark Toman", ps);
         RightAlignPStringAt(ps, W - 14, y + 3 * dy);
     }
 
     /* ---- the application list: name, size, and a bar of its share of memory ---- */
     {
-        Rect box; SetRect(&box, 12, 204, W - 12 - 16, 204 + 5 * 22 + 2);
-        Appearance_PaintRectRGB(&box, 0xFF6A6A6Au);
-        Rect in = box; InsetRect(&in, 1, 1);
-        Appearance_PaintRectRGB(&in, 0xFFFFFFFFu);
+        Rect box; SetRect(&box, 12, 211, W - 12 - 16, 211 + 5 * 22 + 2);
+        Appearance_PaintRectRGB(&box, 0xFFFFFFFFu);
+        DrawThemeListBoxFrame(&box, kThemeStateActive);              /* the Appearance list box frame */
 
         /* a vertical scroll bar down the right of the list: the system's zinc scroll bar (the list fits, so it is disabled) */
         Rect sb; SetRect(&sb, box.right, box.top, box.right + 16, box.bottom);
@@ -548,31 +547,26 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
             Str255 nm;
             if (i < 0) { ToPStr("LazarusOS", nm); kb = mem.systemUsed >> 10; }
             else       { ToPStr(names[i], nm);    kb = (i == 0 ? (mem.appUsed >> 10) : 0); }
-            /* a small zinc square standing in for the application's icon */
-            Rect ic; SetRect(&ic, 20 - 8 + 0, top + 4, 20 + 8 + 0 - 0, top + 20);
-            ic.left = 18; ic.right = 34;
-            Appearance_PaintRectRGB(&ic, 0xFF6A6A6Au);
-            InsetRect(&ic, 1, 1);
-            Appearance_PaintRectRGB(&ic, i < 0 ? 0xFFF2B63Cu : 0xFFB8B5E4u);
+            /* the application's own small icon: the sun for the system, the Finder's monitor, else a generic application's */
+            {
+                IconHandle ih; memset(&ih, 0, sizeof ih);
+                if (i < 0) ih.fam = IconSys_SystemFolder();
+                else if (strcmp(names[i], "Finder") == 0) ih.fam = IconSys_Finder();
+                else { FileKind fk; memset(&fk, 0, sizeof fk); fk.type = 'APPL'; IconHandle r; memset(&r, 0, sizeof r);
+                       if (Icon_ResolveForNode(&fk, &r) && r.fam) ih.fam = r.fam; }
+                Icon_Draw16(&ih, 18, top + 3);
+            }
             TextFont(3); TextSize(10); TextFace(0); ForeColor(33);
             MoveTo(40, top + 15); DrawString(nm);
             Str255 kp;
             FormatKB_PStr(kb << 10, kp);
             RightAlignPStringAt(kp, sizeRight + 40, top + 15);
-            /* the bar: a bevelled black track, lavender fill */
+            /* the bar: the Appearance progress bar, this application's share of memory */
             Rect tr; SetRect(&tr, barL + 40, top + 5, barR, top + 17);
-            Appearance_PaintRectRGB(&tr, 0xFF4A4A4Au);
-            Rect tri = tr; InsetRect(&tri, 1, 1);
-            Appearance_PaintRectRGB(&tri, 0xFF000000u);
-            short fillW = (short)(((UInt32)(tri.right - tri.left) * kb) / totalKB);
-            if (kb > 0 && fillW < 2) fillW = 2;
-            if (fillW > tri.right - tri.left) fillW = tri.right - tri.left;
-            if (fillW > 0) {
-                Rect f = tri; f.right = f.left + fillW;
-                Appearance_PaintRectRGB(&f, 0xFF9D99D6u);
-                Rect hl = f; hl.bottom = hl.top + 1;
-                Appearance_PaintRectRGB(&hl, 0xFFC4C1EAu);
-            }
+            ThemeTrackDrawInfo ti; memset(&ti, 0, sizeof ti);
+            ti.kind = kThemeProgressBarMedium; ti.bounds = tr; ti.min = 0; ti.max = (SInt32)totalKB; ti.value = (SInt32)kb;
+            ti.attributes = kThemeTrackHorizontal; ti.enableState = kThemeTrackActive;
+            DrawThemeTrack(&ti, NULL, NULL, 0);
         }
         ForeColor(33);
     }
