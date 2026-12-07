@@ -688,6 +688,13 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 if (a3 == 11) return (long)Trash_Sequence();
                 if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
             }
+            if ((a3 & 0xFF) == 16) {                       /* (disk, destination dir, disk's name, 16 | destination volume << 8): the disk's contents, in a new folder named for it */
+                extern OSErr Desktop_CopyDiskInto(VRefNum, const char*, VRefNum, DirID);
+                unsigned char nm[256]; char c[40];
+                if (!a2 || !CopyInPString(nm, (uint64_t)a2)) return kParamErr;
+                memcpy(c, nm + 1, nm[0] > 31 ? 31 : nm[0]); c[nm[0] > 31 ? 31 : nm[0]] = 0;
+                return Desktop_CopyDiskInto((VRefNum)a0, c, (VRefNum)(a3 >> 8), (DirID)a1);
+            }
             long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
             {   /* 5, 6: an alias's target (its folder, its ID); 7: put one item in the Trash back where it came from */
                 extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*); extern bool Trash_PutBack(VRefNum, FileID);

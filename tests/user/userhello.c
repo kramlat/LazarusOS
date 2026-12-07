@@ -1165,6 +1165,13 @@ static void dk_drag(int i, Point start) {
         return;
     }
     FnWin* tw = (hp == 3 || hp == 4 || hp == 5 || hp == 7) ? fn_find(hit) : 0;
+    if (d->kind == 0) {                                                        /* a disk onto a window, a folder or another disk: its contents in a new folder there */
+        short dv = LZGetBootVRef(); long dd = 0;
+        if (over >= 0 && over != i) { if (g_dk[over].kind == 0) { dv = g_dk[over].vref; dd = 2; } else if (g_dk[over].kind == 2 && g_dk[over].it.isDir) dd = g_dk[over].it.id; }
+        else if (tw) { Point tl = cur; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir; }
+        if (dd && dv == d->vref) return;                                        /* a disk into itself would never end */
+        if (dd) { LZFileOp(d->vref, dd, (ConstStr255Param)d->name, 16 | ((long)dv << 8)); fn_command(FCMD('r','f','s','h')); LZDeskInval(&ghost); return; }
+    }
     if (tw && d->kind == 2) {                                                  /* into a folder window: it leaves the desktop */
         Point tl = cur; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
         FnHFS h; h.type = d->it.type; h.creator = 0; h.flags = (short)d->it.flags; h.vref = d->vref; h.parID = g_deskDir; dk_copy(h.name, d->name, 32);
@@ -1185,6 +1192,9 @@ static void dk_event(unsigned cmd, EventRecord* e) {
     if (cmd == FCMD('d','u','p','d')) dk_draw();
     else if (cmd == FCMD('d','m','o','d')) { dk_load(); Rect all = { 20, 0, g_scrH, g_scrW }; LZDeskInval(&all); }
     else if (cmd == FCMD('d','c','l','k')) dk_click(e);
+    else if (cmd == FCMD('d','o','p','n')) { if (g_dkSel >= 0) dk_openicon(g_dkSel); }
+    else if (cmd == FCMD('d','s','a','l')) { if (g_dkn > 1) dk_select(g_dkSel < 0 ? 1 : g_dkSel); }          /* one icon at a time on the desktop */
+    else if (cmd == FCMD('d','t','a','b')) { if (g_dkn) dk_select((g_dkSel + 1) % g_dkn); }
 }
 
 static int finder_app(void) {
@@ -1241,7 +1251,7 @@ static int finder_app(void) {
             }
             continue;
         }
-        if (e.what == 15 && (e.message == FCMD('d','u','p','d') || e.message == FCMD('d','m','o','d') || e.message == FCMD('d','c','l','k'))) { dk_event((unsigned)e.message, &e); continue; }   /* the desktop */
+        if (e.what == 15 && (e.message == FCMD('d','u','p','d') || e.message == FCMD('d','m','o','d') || e.message == FCMD('d','c','l','k') || e.message == FCMD('d','o','p','n') || e.message == FCMD('d','s','a','l') || e.message == FCMD('d','t','a','b'))) { dk_event((unsigned)e.message, &e); continue; }   /* the desktop */
         if (e.what == 15 && (e.message >> 24) < 0x80) { if (g_ren.f) fn_ren_commit(); g_pend.f = 0; fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());

@@ -1462,6 +1462,18 @@ static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
     return true;
 }
 
+/* The Finder dropped a disk into a folder (or onto another disk): the same new folder, holding everything on it. */
+OSErr Desktop_CopyDiskInto(VRefNum sv, const char* diskName, VRefNum dv, DirID dd) {
+    extern void SysBeep(short duration);
+    char base[32], unique[32];
+    strncpy(base, diskName, 31); base[31] = 0;
+    if (!VFS_GenerateUniqueName(dv, dd, base, unique)) return dupFNErr;
+    FileID nid = 0;
+    if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); return ioErr; }
+    { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x72667368u /* rfsh */); }
+    return noErr;
+}
+
 /*
  * TrackIconDragSync - System 7 style synchronous modal drag with XOR ghost
  * This runs immediately when mouseDown is received, polls StillDown() directly
@@ -2717,6 +2729,7 @@ OSErr HandleVolumeDoubleClick(Point clickPoint)
  */
 void SelectNextDesktopIcon(void)
 {
+    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x64746162u /* dtab */); return; }
 
     FINDER_LOG_DEBUG("SelectNextDesktopIcon: current=%d, count=%d\n",
                   gSelectedIcon, gDesktopIconCount);
@@ -2742,6 +2755,7 @@ void SelectNextDesktopIcon(void)
  */
 void OpenSelectedDesktopIcon(void)
 {
+    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
 
     FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: selected=%d, count=%d\n",
                   gSelectedIcon, gDesktopIconCount);
@@ -2836,6 +2850,7 @@ void Desktop_RefreshTrashIcon(void) {
  * Desktop_HasSelectedIcon - Check if a desktop icon is selected.
  */
 Boolean Desktop_HasSelectedIcon(void) {
+    if (g_deskOwned) return g_deskSel.kind != 0;
     return (gSelectedIcon >= 0 && gSelectedIcon < gDesktopIconCount);
 }
 
@@ -2844,6 +2859,10 @@ Boolean Desktop_HasSelectedIcon(void) {
  * Returns false if no icon is selected.
  */
 Boolean Desktop_GetSelectedIconInfo(VRefNum* outVref, FileID* outFileID) {
+    if (g_deskOwned) {                                  /* only an item in the Desktop Folder has a file to inform about */
+        if (g_deskSel.kind != 3 || !outVref || !outFileID) return false;
+        *outVref = g_deskSel.vref; *outFileID = (FileID)g_deskSel.id; return true;
+    }
     if (gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) return false;
     if (!outVref || !outFileID) return false;
 
@@ -2867,6 +2886,7 @@ Boolean Desktop_GetSelectedIconInfo(VRefNum* outVref, FileID* outFileID) {
  * Called by Cmd+A when the desktop is frontmost.
  */
 void Desktop_SelectAllIcons(void) {
+    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x6473616Cu /* dsal */); return; }
     /* In System 7, there's only single-select for desktop icons.
      * Select the first icon (typically LazarusOS Root). */
     if (gDesktopIconCount > 0) {
@@ -2881,6 +2901,7 @@ void Desktop_SelectAllIcons(void) {
  * Called when Return/Enter is pressed with no folder window front.
  */
 void Desktop_OpenSelectedIcon(void) {
+    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
     if (gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) {
         return;
     }

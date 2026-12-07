@@ -58,5 +58,9 @@ from then on:
 - **For the kernel's menus** the Finder publishes what is selected (`LZDeskSel`), so Put Away, Eject and Make Alias enable.
 - Ownership is sticky: a killed Finder leaves a bare desktop and a respawned one takes it again.
 
-Still the kernel's: Open / Get Info / Select All / Tab on a selected desktop icon, a disk dropped into a window or onto another
-disk (copy), non-boot disk windows, alias badges. Then stage 6 deletes the model in `desktop_manager.c`.
+Open, Select All and Tab on a selected desktop icon are the Finder's too (the kernel posts `dopn`, `dsal`, `dtab`; Get Info reads
+the published selection). A disk dropped onto a window, a folder or another disk becomes a new folder of its contents there
+(FILEOP 16); a disk onto itself is refused.
+
+Still the kernel's: non-boot disk windows, alias badges, multi-select on the desktop. Then stage 6 deletes the icon model in
+`desktop_manager.c`.
