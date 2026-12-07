@@ -52,6 +52,9 @@ extern short GetEOF(short ref, long* eof);
 extern short SetFPos(short ref, short mode, long offset);
 extern short GetFPos(short ref, long* pos);
 extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
+extern short SetEOF(short ref, long eof);
+extern short LZGetBootVRef(void);
+#include "ResourceManager.h"
 
 static int files_test(void) {
     unsigned char name[256]; CInfoPBRec pb; int n = 0;
@@ -1081,6 +1084,34 @@ static int forks_test(void) {
     return ok;
 }
 
+/* ---- the Resource Manager: create a resource file, add resources, save, close, open again and read them back ---- */
+static int resources_test(void) {
+    short v = LZGetBootVRef(); int ok = 0;
+    HCreateResFile(v, 2, (ConstStr255Param)"\x08ZResTest");
+    short rf = HOpenResFile(v, 2, (ConstStr255Param)"\x08ZResTest", 3);
+    if (rf > 0 && ResError() == 0) ok |= 1;
+    char** a = NewHandle(5); char** b = NewHandle(3);
+    if (a && b) {
+        char* pa = *a; pa[0] = 'a'; pa[1] = 'l'; pa[2] = 'p'; pa[3] = 'h'; pa[4] = 'a';
+        char* pb = *b; pb[0] = 'b'; pb[1] = 'e'; pb[2] = 't';
+        AddResource(a, 0x54455854 /* TEXT */, 128, (ConstStr255Param)"\005First"); if (ResError() == 0) ok |= 2;
+        AddResource(b, 0x53545223 /* STR# */, 7, (ConstStr255Param)"\x00"); if (ResError() == 0) ok |= 4;
+        ChangedResource(a); WriteResource(a); UpdateResFile(rf); if (ResError() == 0) ok |= 8;
+    }
+    CloseResFile(rf);
+    rf = HOpenResFile(v, 2, (ConstStr255Param)"\x08ZResTest", 1);
+    if (rf > 0 && CountResources(0x54455854) == 1 && Count1Resources(0x53545223) == 1) ok |= 16;
+    char** r = Get1Resource(0x54455854, 128);
+    if (r && GetHandleSize(r) == 5 && (*r)[0] == 'a' && (*r)[4] == 'a') ok |= 32;
+    short id = 0; RMType ty = 0; unsigned char nm[34];
+    if (r) { GetResInfo(r, &id, &ty, nm); if (id == 128 && ty == 0x54455854 && nm[0] == 5 && nm[1] == 'F') ok |= 64; }
+    char** s = GetResource(0x53545223, 7); if (s && GetHandleSize(s) == 3 && (*s)[1] == 'e') ok |= 128;
+    if (Get1Resource(0x54455854, 999) == 0 && ResError() == resNotFound) ok |= 256;
+    CloseResFile(rf);
+    if (HDelete(v, 2, (ConstStr255Param)"\x08ZResTest") == 0) ok |= 512;
+    return ok;
+}
+
 /* ---- the Thread Manager: two threads and the main one, all making progress ---- */
 static volatile long g_ta, g_tb, g_tc, g_td, g_tstop;
 static long thr_busy(long which) { while (!g_tstop) { if (which == 1) g_ta++; else g_tc++; } return 0; }          /* preemptive: never yields, only the timer takes the CPU */
@@ -1116,6 +1147,7 @@ int user_main(long mode) {
     if (mode == 14) return finder_app();
     if (mode == 17) LZExit(threads_test());
     if (mode == 18) LZExit(forks_test());
+    if (mode == 19) LZExit(resources_test());
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

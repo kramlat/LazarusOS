@@ -52,7 +52,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -720,6 +720,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             CopyOut((uint64_t)a1, &total, 8);
             return total < want ? -34 /* dskFulErr */ : 0;
         }
+        case UT_SETEOF: { long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr; return VFS_SetFileSize((VFSFile*)tb->files[ref], (uint32_t)a1) ? 0 : -34; }
         case UT_GETEOF: { long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr; long n = (long)VFS_GetFileSize((VFSFile*)tb->files[ref]); return CopyOut((uint64_t)a1, &n, 8) ? 0 : kParamErr; }
         case UT_GETFPOS: { long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr; long n = (long)VFS_GetFilePosition((VFSFile*)tb->files[ref]); return CopyOut((uint64_t)a1, &n, 8) ? 0 : kParamErr; }
         case UT_SETFPOS: {                                 /* (refNum, mode, offset): 1 from the start, 2 from the end, 3 from the mark */

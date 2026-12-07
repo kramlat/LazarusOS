@@ -59,6 +59,7 @@ bool VFS_ReadFile(VFSFile* file, void* buffer, uint32_t length, uint32_t* bytesR
 bool VFS_WriteFile(VFSFile* file, const void* buffer, uint32_t length, uint32_t* bytesWritten);
 bool VFS_SeekFile(VFSFile* file, uint32_t position);
 uint32_t VFS_GetFileSize(VFSFile* file);
+bool VFS_SetFileSize(VFSFile* file, uint32_t size);
 uint32_t VFS_GetFilePosition(VFSFile* file);
 
 /* Write operations (overlay-based, in-memory mutations) */

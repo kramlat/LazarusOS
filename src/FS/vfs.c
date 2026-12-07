@@ -1258,6 +1258,19 @@ bool VFS_SeekFile(VFSFile* file, uint32_t position) {
     return HFS_FileSeek(file->hfsFile, position);
 }
 
+/* Cut a file (an overlay file's fork) to a length, or lengthen it with zeros. */
+bool VFS_SetFileSize(VFSFile* file, uint32_t size) {
+    if (!file || !(file->memData || !file->hfsFile)) return false;
+    if (size > file->memSize) {
+        uint32_t keep = file->memPosition, put = 0; static const uint8_t z[256] = { 0 };
+        file->memPosition = file->memSize;
+        while (file->memSize < size) { uint32_t n = size - file->memSize; if (n > sizeof z) n = sizeof z; if (!VFS_WriteFile(file, z, n, &put) || !put) return false; }
+        file->memPosition = keep; return true;
+    }
+    file->memSize = size; if (file->memPosition > size) file->memPosition = size;
+    return true;
+}
+
 uint32_t VFS_GetFileSize(VFSFile* file) {
     if (!file) return 0;
     if (file->memData || !file->hfsFile) return file->memSize;
