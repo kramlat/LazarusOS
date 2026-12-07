@@ -2460,6 +2460,8 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening volume window\n");
 
         /* The volume's window is its root folder's window: one per folder, so an open one is brought forward. */
+        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        if (UserToolbox_PostToFinder(0x6F766F6Cu /* ovol */)) return;
         VolumeControlBlock vcbSel;
         memset(&vcbSel, 0, sizeof vcbSel);
         Str255 volTitle;
@@ -2479,6 +2481,8 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening trash window\n");
 
         /* There is one Trash window: an open one is brought forward instead of a second being made. */
+        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        if (UserToolbox_PostToFinder(0x6F747273u /* otrs */)) return;
         extern WindowPtr FolderWindow_FindTrash(void);
         WindowPtr existingTrash = FolderWindow_FindTrash();
         if (existingTrash) { SelectWindow(existingTrash); return; }

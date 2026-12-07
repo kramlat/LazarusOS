@@ -185,6 +185,19 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
     return true;
 }
 
+/* A command for the ring-3 Finder whichever window is in front (the desktop's icons open its windows). False when none runs. */
+Boolean UserToolbox_PostToFinder(unsigned cmd) {
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || !tb->isFinder) continue;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        ev.what = 15; ev.message = cmd;
+        Post(tb, &ev);
+        return true;
+    }
+    return false;
+}
+
 /* Is the front window a ring-3 Finder's, and how many items does it have selected? The kernel's menus enable by this. */
 short UserToolbox_FrontFinderView(void) {
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);

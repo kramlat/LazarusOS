@@ -868,6 +868,8 @@ static int lv_hit(FnWin* f, Point lp, int* zone) {
 /* ---- Finder menu commands (the kernel's menu bar sends them; see UserToolbox_ForwardFinderCommand) ---------------------------------- */
 #define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
 static void fn_command(unsigned cmd) {
+    if (cmd == FCMD('o','v','o','l')) { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); return; }
+    if (cmd == FCMD('o','t','r','s')) { long td = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8); if (td > 0) fn_open((int)td, (ConstStr255Param)"\005Trash"); return; }
     FnWin* f = fn_find(FrontWindow());
     if (!f) return;
     if (cmd == FCMD('c','l','o','s')) { fn_close(f); return; }
@@ -1011,7 +1013,7 @@ static int finder_app(void) {
     FnWin* dragWin = 0; int dragItem = -1; unsigned dragMods = 0; Point dragFrom = { 0, 0 }; short dragH = 0, dragV = 0;
     for (;;) {
         int alive = 0; for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w) alive++;
-        if (!alive) break;
+        (void)alive;                                                                       /* the Finder stays resident: the desktop is still its */
         EventRecord e;
         if (sbWin) {                                                                       /* the bar is tracked here, between events: the kernel never loops waiting on the button */
             if (!sbWin->w || !Button()) sbWin = 0;
