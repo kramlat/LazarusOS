@@ -1215,8 +1215,26 @@ bool VFS_ReadFile(VFSFile* file, void* buffer, uint32_t length, uint32_t* bytesR
     return HFS_FileRead(file->hfsFile, buffer, length, bytesRead);
 }
 
+/* A file still backed by the HFS volume has no write path yet: copy it into the
+ * overlay buffer first, so a write extends the existing contents instead of
+ * replacing them with an empty buffer. */
+static bool vfs_promote_to_memory(VFSFile* file) {
+    if (file->memData || !file->hfsFile) return true;
+    uint32_t size = HFS_FileGetSize(file->hfsFile), pos = HFS_FileTell(file->hfsFile);
+    uint32_t cap = ((size ? size : 1) + 4095) & ~4095u;
+    uint8_t* buf = (uint8_t*)NewPtr(cap);
+    if (!buf) return false;
+    memset(buf, 0, cap);
+    uint32_t got = 0;
+    if (size && (!HFS_FileSeek(file->hfsFile, 0) || !HFS_FileRead(file->hfsFile, buf, size, &got))) { DisposePtr((Ptr)buf); return false; }
+    file->memData = buf; file->memCapacity = cap; file->memSize = got; file->memPosition = pos > got ? got : pos;
+    return true;
+}
+
 bool VFS_WriteFile(VFSFile* file, const void* buffer, uint32_t length, uint32_t* bytesWritten) {
     if (!file || !buffer) return false;
+
+    if (!vfs_promote_to_memory(file)) return false;
 
     /* Check for integer overflow in position + length */
     if (length > (uint32_t)0xFFFFFFFF - file->memPosition) return false;
@@ -1260,7 +1278,7 @@ bool VFS_SeekFile(VFSFile* file, uint32_t position) {
 
 /* Cut a file (an overlay file's fork) to a length, or lengthen it with zeros. */
 bool VFS_SetFileSize(VFSFile* file, uint32_t size) {
-    if (!file || !(file->memData || !file->hfsFile)) return false;
+    if (!file || !vfs_promote_to_memory(file)) return false;
     if (size > file->memSize) {
         uint32_t keep = file->memPosition, put = 0; static const uint8_t z[256] = { 0 };
         file->memPosition = file->memSize;
