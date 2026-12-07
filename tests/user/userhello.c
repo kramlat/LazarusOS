@@ -21,10 +21,7 @@
 
 extern void   ExitToShell(void);
 extern void   LZExit(int status);
-extern long   LZNewThread(void (*entry)(long), long arg, long stackAndCoop);
-extern void   LZThreadExit(void);
-extern long   GetCurrentThread(void);
-extern void   YieldToAnyThread(void);
+#include "ThreadManager.h"
 extern void   DebugStr(ConstStr255Param s);
 extern UInt32 TickCount(void);
 
@@ -1063,18 +1060,27 @@ static int spinner(long n) {
 }
 
 /* ---- the Thread Manager: two threads and the main one, all making progress ---- */
-static volatile long g_ta, g_tb, g_tc, g_tstop;
-static void thr_busy(long which) { while (!g_tstop) { if (which == 1) g_ta++; else g_tc++; } }                    /* preemptive: never yields, only the timer takes the CPU */
-static void thr_coop(long unused) { (void)unused; for (int i = 0; i < 50; i++) { g_tb++; YieldToAnyThread(); } while (!g_tstop) YieldToAnyThread(); }   /* cooperative: runs until it yields */
+static volatile long g_ta, g_tb, g_tc, g_td, g_tstop;
+static long thr_busy(long which) { while (!g_tstop) { if (which == 1) g_ta++; else g_tc++; } return 0; }          /* preemptive: never yields, only the timer takes the CPU */
+static long thr_coop(long unused) { (void)unused; for (int i = 0; i < 50; i++) { g_tb++; YieldToAnyThread(); } while (!g_tstop) YieldToAnyThread(); return 0; }   /* cooperative: runs until it yields */
+static long thr_sleeper(long unused) { (void)unused; while (!g_tstop) g_td++; return 0; }
 static int threads_test(void) {
-    int ok = 0;
-    long a = LZNewThread(thr_busy, 1, 32768), b = LZNewThread(thr_coop, 0, 32768 | 1), c = LZNewThread(thr_busy, 2, 32768);
-    if (a > 0 && b > 0 && c > 0 && a != b && b != c) ok |= 1;
-    if (GetCurrentThread() > 0 && GetCurrentThread() != a) ok |= 2;
+    int ok = 0; ThreadID a = 0, b = 0, c = 0, d = 0, me = 0;
+    short ra = NewThread(kPreemptiveThread, thr_busy, 1, 32768, 0, 0, &a), rb = NewThread(kCooperativeThread, thr_coop, 0, 32768, 0, 0, &b), rc = NewThread(kPreemptiveThread, thr_busy, 2, 32768, 0, 0, &c);
+    if (!ra && !rb && !rc && a && b && c && a != b && b != c) ok |= 1;
+    GetCurrentThreadID(&me); if (me && me != a) ok |= 2;
     UInt32 t0 = TickCount();
     while (TickCount() - t0 < 120 && !(g_ta > 1000 && g_tc > 1000 && g_tb >= 50)) { }                              /* main spins too: three preemptive contexts share the CPU */
     if (g_ta > 1000 && g_tc > 1000) ok |= 4;                                                                         /* both busy threads ran though none yielded */
     if (g_tb >= 50) ok |= 8;                                                                                         /* the cooperative thread got its turns */
+    NewThread(kPreemptiveThread, thr_sleeper, 0, 32768, 0, 0, &d);                                                  /* stop a thread, see it stand still, make it ready again, dispose it */
+    t0 = TickCount(); while (TickCount() - t0 < 10) { }
+    SetThreadState(d, kStoppedThreadState, kNoThreadID); long frozen = g_td; t0 = TickCount(); while (TickCount() - t0 < 10) { }
+    if (g_td == frozen && frozen > 0) ok |= 16;
+    SetThreadState(d, kReadyThreadState, kNoThreadID); t0 = TickCount(); while (TickCount() - t0 < 10) { }
+    if (g_td > frozen) ok |= 32;
+    DisposeThread(d, 0, 0); long gone = g_td; t0 = TickCount(); while (TickCount() - t0 < 10) { }
+    if (g_td - gone < 3) ok |= 64;                                                                                   /* disposed: it counts no more (at most a slice's worth of drift) */
     g_tstop = 1;
     return ok;
 }

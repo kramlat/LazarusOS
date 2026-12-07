@@ -37,7 +37,7 @@ static int g_smap;                                              /* CR4.SMAP is o
 /* The user side calls the system by its classic Toolbox names: a process links against "InterfaceLib" and its
  * source is the Mac OS source (TickCount, DebugStr, SysBeep, ExitToShell...), each name a stub in the system page. */
 enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_SYSTEMTASK = 5,
-       SYS_NEWTHREAD = 6, SYS_THREADEXIT = 7, SYS_GETTHREAD = 8, SYS_YIELDANY = 9, SYS_COUNT = 10 };   /* the last four are the Thread Manager's */
+       SYS_NEWTHREAD = 6, SYS_THREADEXIT = 7, SYS_GETTHREAD = 8, SYS_YIELDANY = 9, SYS_THREADCTL = 10, SYS_COUNT = 11 };   /* the last five are the Thread Manager's */
 
 static void serial_hex(uint64_t v) {
     char b[19] = "0x"; for (int i = 0; i < 16; i++) b[2 + i] = "0123456789ABCDEF"[(v >> ((15 - i) * 4)) & 15]; b[18] = 0; serial_puts(b);
@@ -129,6 +129,7 @@ static const char* cur_proc_name(void);
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector);
 static long UserMode_NewThread(uint64_t entry, uint64_t arg, uint64_t stackBytes, int coop);
 static long thread_current_id(void);
+static long thread_ctl(long op, long id, long arg);
 static void thread_exit(void) __attribute__((noreturn));
 long syscall_dispatch(long* f) {
     long nr = f[0], a0 = f[1];
@@ -153,7 +154,8 @@ long syscall_dispatch(long* f) {
         case SYS_YIELDANY:    { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* YieldToAnyThread */
         case SYS_GETTHREAD:   return thread_current_id();                          /* GetCurrentThread */
         case SYS_NEWTHREAD:   return UserMode_NewThread((uint64_t)a0, (uint64_t)f[2], (uint64_t)f[3] & ~1ull, (int)(f[3] & 1));   /* LZNewThread(entry, arg, stackBytes | cooperative) */
-        case SYS_THREADEXIT:  thread_exit();   /* LZThreadExit: only this thread ends */
+        case SYS_THREADEXIT:  thread_exit();
+        case SYS_THREADCTL:   return thread_ctl(a0, (long)f[2], (long)f[3]);   /* LZThreadCtl(op, id, arg) */   /* LZThreadExit: only this thread ends */
         case SYS_SYSBEEP:     return 0;                                         /* void SysBeep(short duration): not routed yet */
         default:
             if (nr >= UT_FIRST && nr < UT_COUNT) {                                  /* a Toolbox call, run on the kernel's QuickDraw / Window Manager */
@@ -261,7 +263,7 @@ static void pm_setup(void) {
 /* the system page: one stub per call, `mov eax, n; syscall; ret`, read-only and executable for the process */
 /* a user fragment imports these from "InterfaceLib"; the kernel keeps its own InterfaceLib under another registry name, so
  * each fragment gets the table for the space it loads into (see UserMode_RunFragment). */
-static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask", "LZNewThread", "LZThreadExit", "GetCurrentThread", "YieldToAnyThread" };
+static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask", "LZNewThread", "LZThreadExit", "GetCurrentThread", "YieldToAnyThread", "LZThreadCtl" };
 static CFMSymbol g_sysSyms[SYS_COUNT + UT_COUNT - UT_FIRST];
 
 static int map_system_page(UserSpace* as) {
@@ -299,12 +301,13 @@ static int map_system_page(UserSpace* as) {
  * preempted by the timer after a few ticks, or gives the CPU up with SystemTask, or ends with ExitToShell /
  * LZExit / a fault. Scheduling is round robin over the processes that are ready; nothing preempts the kernel.
  */
-enum { P_FREE = 0, P_READY, P_RUNNING, P_ZOMBIE };
+enum { P_FREE = 0, P_READY, P_RUNNING, P_ZOMBIE, P_STOPPED };   /* P_STOPPED: a thread put to sleep with SetThreadState */
 #define MAX_PROCS 16
 #define KSTACK_PAGES 4
 #define SLICE_TICKS 3
 typedef struct Proc {
     struct Proc* owner;             /* a thread: the process whose address space, Toolbox state and name it shares (NULL for a process) */
+    int      crit;                  /* ThreadBeginCritical nesting: no preemption while it is above zero */
     int      coop;                  /* a cooperative thread: the timer does not take the CPU from it, only its own yield does */
     uint64_t krsp;                  /* the saved kernel stack pointer while it is not running */
     uint64_t kstack_pa, kstack_top;
@@ -451,11 +454,27 @@ uint64_t UserMode_CurrentUserRsp(const long* frame) { return (uint64_t)frame[9];
 
 /* the timer fired while a process was in ring 3 */
 void Sched_Tick(void) {
-    if (g_curp == &g_procs[0] || g_curp->inToolbox || g_curp->coop) return;
+    if (g_curp == &g_procs[0] || g_curp->inToolbox || g_curp->coop || g_curp->crit) return;
     if (++g_slice >= SLICE_TICKS) schedule();
 }
 int Sched_ProcessCount(void) { int n = 0; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state != P_FREE) n++; return n; }
 
+/* op 1: dispose thread id; 2: begin (arg +1) / end (arg -1) a critical section; 3: set thread id's state (arg 0 = stopped, 1 = ready) */
+static long thread_ctl(long op, long id, long arg) {
+    Proc* o = OWN(g_curp);
+    if (op == 2) { g_curp->crit += (int)arg; if (g_curp->crit < 0) g_curp->crit = 0; return 0; }
+    Proc* t = NULL;
+    for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].owner == o && g_procs[i].pid == (uint32_t)id && g_procs[i].state != P_FREE && g_procs[i].state != P_ZOMBIE) t = &g_procs[i];
+    if (!t) return -1;
+    if (op == 1) { if (t == g_curp) thread_exit(); t->status = 0; t->state = P_ZOMBIE; return 0; }
+    if (op == 3) {
+        if (arg == 0 && t->state == P_READY) { t->state = P_STOPPED; return 0; }
+        if (arg == 0 && t == g_curp) { t->state = P_STOPPED; schedule(); return 0; }     /* a thread may stop itself: it goes on when another makes it ready */
+        if (arg == 1 && t->state == P_STOPPED) { t->state = P_READY; return 0; }
+        return 0;
+    }
+    return -1;
+}
 static long thread_current_id(void) { return (long)g_curp->pid; }
 static void thread_exit(void) { g_curp->status = 0; g_curp->state = P_ZOMBIE; schedule(); for (;;) __asm__ volatile("hlt"); }   /* LZThreadExit: only this thread ends */
 
