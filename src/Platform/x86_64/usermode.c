@@ -36,7 +36,8 @@ static int g_smap;                                              /* CR4.SMAP is o
 
 /* The user side calls the system by its classic Toolbox names: a process links against "InterfaceLib" and its
  * source is the Mac OS source (TickCount, DebugStr, SysBeep, ExitToShell...), each name a stub in the system page. */
-enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_SYSTEMTASK = 5, SYS_COUNT = 6 };
+enum { SYS_EXITTOSHELL = 0, SYS_DEBUGSTR = 1, SYS_TICKCOUNT = 2, SYS_SYSBEEP = 3, SYS_LZEXIT = 4, SYS_SYSTEMTASK = 5,
+       SYS_NEWTHREAD = 6, SYS_THREADEXIT = 7, SYS_GETTHREAD = 8, SYS_YIELDANY = 9, SYS_COUNT = 10 };   /* the last four are the Thread Manager's */
 
 static void serial_hex(uint64_t v) {
     char b[19] = "0x"; for (int i = 0; i < 16; i++) b[2 + i] = "0123456789ABCDEF"[(v >> ((15 - i) * 4)) & 15]; b[18] = 0; serial_puts(b);
@@ -126,6 +127,9 @@ static int user_range_ok(uint64_t va, uint64_t len) {
 /* ---- the system calls ------------------------------------------------------------------------------ */
 static const char* cur_proc_name(void);
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector);
+static long UserMode_NewThread(uint64_t entry, uint64_t arg, uint64_t stackBytes, int coop);
+static long thread_current_id(void);
+static void thread_exit(void) __attribute__((noreturn));
 long syscall_dispatch(long* f) {
     long nr = f[0], a0 = f[1];
     switch (nr) {
@@ -146,6 +150,10 @@ long syscall_dispatch(long* f) {
         }
         case SYS_TICKCOUNT:   return (long)TickCount();                          /* UInt32 TickCount(void) */
         case SYS_SYSTEMTASK:  { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* void SystemTask(void): give up the rest of the slice */
+        case SYS_YIELDANY:    { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* YieldToAnyThread */
+        case SYS_GETTHREAD:   return thread_current_id();                          /* GetCurrentThread */
+        case SYS_NEWTHREAD:   return UserMode_NewThread((uint64_t)a0, (uint64_t)f[2], (uint64_t)f[3] & ~1ull, (int)(f[3] & 1));   /* LZNewThread(entry, arg, stackBytes | cooperative) */
+        case SYS_THREADEXIT:  thread_exit();   /* LZThreadExit: only this thread ends */
         case SYS_SYSBEEP:     return 0;                                         /* void SysBeep(short duration): not routed yet */
         default:
             if (nr >= UT_FIRST && nr < UT_COUNT) {                                  /* a Toolbox call, run on the kernel's QuickDraw / Window Manager */
@@ -253,7 +261,7 @@ static void pm_setup(void) {
 /* the system page: one stub per call, `mov eax, n; syscall; ret`, read-only and executable for the process */
 /* a user fragment imports these from "InterfaceLib"; the kernel keeps its own InterfaceLib under another registry name, so
  * each fragment gets the table for the space it loads into (see UserMode_RunFragment). */
-static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask" };
+static const char* const kSysNames[SYS_COUNT] = { "ExitToShell", "DebugStr", "TickCount", "SysBeep", "LZExit", "SystemTask", "LZNewThread", "LZThreadExit", "GetCurrentThread", "YieldToAnyThread" };
 static CFMSymbol g_sysSyms[SYS_COUNT + UT_COUNT - UT_FIRST];
 
 static int map_system_page(UserSpace* as) {
@@ -266,6 +274,10 @@ static int map_system_page(UserSpace* as) {
     {   /* where user_main returns to: ExitToShell(). A process whose main simply returns ends cleanly. */
         uint8_t* e = p + 0x100;
         e[0] = 0xB8; e[1] = SYS_EXITTOSHELL; e[2] = e[3] = e[4] = 0; e[5] = 0x0F; e[6] = 0x05; e[7] = 0xEB; e[8] = 0xFE;
+    }
+    {   /* where a thread's entry function returns to: the thread ends */
+        uint8_t* e = p + 0x110;
+        e[0] = 0xB8; e[1] = SYS_THREADEXIT; e[2] = e[3] = e[4] = 0; e[5] = 0x0F; e[6] = 0x05; e[7] = 0xEB; e[8] = 0xFE;
     }
     for (int k = 0; k < UT_COUNT - UT_FIRST; k++) {                     /* Toolbox stubs: mov r10, rcx; mov eax, n; syscall; ret (the 4th argument moves to r10) */
         uint8_t* s = p + 0x200 + k * 16;
@@ -288,10 +300,12 @@ static int map_system_page(UserSpace* as) {
  * LZExit / a fault. Scheduling is round robin over the processes that are ready; nothing preempts the kernel.
  */
 enum { P_FREE = 0, P_READY, P_RUNNING, P_ZOMBIE };
-#define MAX_PROCS 8
+#define MAX_PROCS 16
 #define KSTACK_PAGES 4
 #define SLICE_TICKS 3
-typedef struct {
+typedef struct Proc {
+    struct Proc* owner;             /* a thread: the process whose address space, Toolbox state and name it shares (NULL for a process) */
+    int      coop;                  /* a cooperative thread: the timer does not take the CPU from it, only its own yield does */
     uint64_t krsp;                  /* the saved kernel stack pointer while it is not running */
     uint64_t kstack_pa, kstack_top;
     int      state, status;
@@ -306,6 +320,7 @@ typedef struct {
 } Proc;
 static Proc g_procs[MAX_PROCS + 1] = { [0] = { .state = P_RUNNING, .name = "kernel" } };     /* [0] is the kernel */
 static Proc* g_curp = &g_procs[0];
+#define OWN(p) ((p)->owner ? (p)->owner : (p))      /* the process a thread belongs to */
 static uint32_t g_next_pid = 1;
 static int g_slice;
 
@@ -320,9 +335,18 @@ static struct {
 } g_shell;
 
 static void reap(void) {
+    for (int i = 1; i <= MAX_PROCS; i++) {                          /* threads first: they only own a kernel stack */
+        Proc* p = &g_procs[i];
+        if (p->state != P_ZOMBIE || p == g_curp || !p->owner) continue;
+        PhysPages_Free(p->kstack_pa, KSTACK_PAGES);
+        p->state = P_FREE; p->owner = NULL;
+    }
     for (int i = 1; i <= MAX_PROCS; i++) {
         Proc* p = &g_procs[i];
-        if (p->state != P_ZOMBIE || p == g_curp) continue;
+        if (p->state != P_ZOMBIE || p == g_curp || p->owner) continue;
+        int busy = 0;                                               /* its threads must be gone before its address space is */
+        for (int k = 1; k <= MAX_PROCS; k++) if (g_procs[k].owner == p && g_procs[k].state != P_FREE) busy = 1;
+        if (busy) continue;
         char b[96]; int n = 0;
         const char* h = "USER: process "; while (*h) b[n++] = *h++;
         b[n++] = (char)('0' + p->pid % 10); b[n++] = ' '; b[n++] = '('; for (const char* q = p->name; *q && n < 60; q++) b[n++] = *q; b[n++] = ')'; b[n] = 0;
@@ -350,8 +374,8 @@ static void schedule(void) {
     if (next->user) {
         tss_set_rsp0(next->kstack_top);                             /* interrupts and faults from its ring 3 land on its own stack */
         syscall_kstack_top = next->kstack_top;
-        g_cur = &next->as;
-        __asm__ volatile("mov %0, %%cr3" : : "r"(next->as.pml4_phys) : "memory");
+        g_cur = &OWN(next)->as;
+        __asm__ volatile("mov %0, %%cr3" : : "r"(OWN(next)->as.pml4_phys) : "memory");
     } else {
         g_cur = NULL;
         __asm__ volatile("mov %0, %%cr3" : : "r"(kernel_pml4_phys) : "memory");
@@ -360,8 +384,10 @@ static void schedule(void) {
     reap();                                                         /* resumed: whoever ended meanwhile can be cleaned up */
 }
 
-static void proc_exit(int status) {
-    g_curp->status = status;
+static void proc_exit(int status) {                                 /* the process ends, and every thread with it */
+    Proc* o = OWN(g_curp);
+    o->status = status; o->state = P_ZOMBIE;
+    for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].owner == o && g_procs[i].state != P_FREE) { g_procs[i].status = status; g_procs[i].state = P_ZOMBIE; }
     g_curp->state = P_ZOMBIE;
     schedule();
     for (;;) __asm__ volatile("hlt");                               /* not reached: the kernel is always ready */
@@ -383,7 +409,7 @@ void Sched_Yield(void) {
 /* a process gives up the rest of its slice (SystemTask) */
 void Sched_YieldProcess(void) { schedule(); }
 
-static const char* cur_proc_name(void) { return g_curp ? g_curp->name : 0; }
+static const char* cur_proc_name(void) { return g_curp ? OWN(g_curp)->name : 0; }
 
 /* Force Quit: the running ring-3 processes, and ending one. Ending is done from the kernel side, where nothing of the
  * victim is running: it is made a zombie and reaped like any process that exited, and its windows go with it. */
@@ -391,7 +417,7 @@ int UserMode_ListProcs(char names[][16], int* pids, int max) {
     int k = 0;
     for (int i = 1; i <= MAX_PROCS && k < max; i++) {
         Proc* p = &g_procs[i];
-        if (!p->user || (p->state != P_READY && p->state != P_RUNNING)) continue;
+        if (!p->user || p->owner || (p->state != P_READY && p->state != P_RUNNING)) continue;
         for (int c = 0; c < 16; c++) names[k][c] = p->name[c];
         pids[k++] = (int)p->pid;
     }
@@ -401,18 +427,21 @@ void UserMode_Kill(int pid) {
     if (g_curp != &g_procs[0]) return;
     for (int i = 1; i <= MAX_PROCS; i++) {
         Proc* p = &g_procs[i];
-        if (p->user && p->pid == (uint32_t)pid && (p->state == P_READY || p->state == P_RUNNING)) { p->status = -9; p->state = P_ZOMBIE; }
+        if (p->user && !p->owner && p->pid == (uint32_t)pid && (p->state == P_READY || p->state == P_RUNNING)) {
+            p->status = -9; p->state = P_ZOMBIE;
+            for (int k = 1; k <= MAX_PROCS; k++) if (g_procs[k].owner == p && g_procs[k].state != P_FREE) { g_procs[k].status = -9; g_procs[k].state = P_ZOMBIE; }
+        }
     }
     reap();
 }
 
 /* what the Toolbox bridge needs from here */
-UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &g_curp->tb : NULL; }
+UserToolbox* UserMode_CurrentToolbox(void) { return g_curp->user ? &OWN(g_curp)->tb : NULL; }
 const char* UserMode_NameOfToolbox(const UserToolbox* tb) {
     for (int i = 1; i <= MAX_PROCS; i++) if (&g_procs[i].tb == tb && g_procs[i].state != P_FREE) return g_procs[i].name;
     return NULL;
 }
-UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_PROCS && g_procs[slot].user && g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) ? &g_procs[slot].tb : NULL; }
+UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_PROCS && g_procs[slot].user && !g_procs[slot].owner && g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) ? &g_procs[slot].tb : NULL; }
 int  UserMode_RangeOK(uint64_t va, uint64_t len) { return user_range_ok(va, len); }
 void UserMode_UserAccess(int on) { if (g_smap) { if (on) __asm__ volatile("stac" ::: "memory"); else __asm__ volatile("clac" ::: "memory"); } }
 void UserMode_YieldProcess(void) { extern void Sched_YieldProcess(void); Sched_YieldProcess(); }
@@ -422,10 +451,45 @@ uint64_t UserMode_CurrentUserRsp(const long* frame) { return (uint64_t)frame[9];
 
 /* the timer fired while a process was in ring 3 */
 void Sched_Tick(void) {
-    if (g_curp == &g_procs[0] || g_curp->inToolbox) return;
+    if (g_curp == &g_procs[0] || g_curp->inToolbox || g_curp->coop) return;
     if (++g_slice >= SLICE_TICKS) schedule();
 }
 int Sched_ProcessCount(void) { int n = 0; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state != P_FREE) n++; return n; }
+
+static long thread_current_id(void) { return (long)g_curp->pid; }
+static void thread_exit(void) { g_curp->status = 0; g_curp->state = P_ZOMBIE; schedule(); for (;;) __asm__ volatile("hlt"); }   /* LZThreadExit: only this thread ends */
+
+/* The Thread Manager: a thread is another schedulable context inside a process - its own user stack and kernel stack, the
+ * process's address space, windows and events. A preemptive thread is time-sliced like a process; a cooperative one runs
+ * until it yields. Returns the thread's ID, or 0 if there is no room. */
+static long UserMode_NewThread(uint64_t entry, uint64_t arg, uint64_t stackBytes, int coop) {
+    Proc* o = OWN(g_curp);
+    if (!o->user || !user_range_ok(entry, 1)) return 0;
+    Proc* p = NULL;
+    for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].state == P_FREE) { p = &g_procs[i]; break; }
+    if (!p) return 0;
+    if (stackBytes < 16 * 1024) stackBytes = 16 * 1024;
+    if (stackBytes > 256 * 1024) stackBytes = 256 * 1024;
+    size_t pages = (size_t)((stackBytes + PAGE - 1) / PAGE);
+    memset(p, 0, sizeof *p);
+    o->as.next_va += PAGE;                                           /* an unmapped guard page below the stack */
+    uint64_t stack_va = 0;
+    void* stack_pa = as_alloc(&o->as, pages * PAGE, &stack_va, F_U | F_W | g_nx);
+    if (!stack_pa) return 0;
+    *(uint64_t*)((uint8_t*)stack_pa + pages * PAGE - 8) = USER_BASE + 0x110;   /* returning from the entry function ends the thread */
+    p->kstack_pa = PhysPages_Alloc(KSTACK_PAGES);
+    if (!p->kstack_pa) return 0;
+    p->kstack_top = p->kstack_pa + KSTACK_PAGES * PAGE;
+    uint64_t* f = (uint64_t*)(uintptr_t)(p->kstack_top - 8 - 48);
+    for (int i = 0; i < 6; i++) f[i] = 0;
+    f[6] = (uint64_t)(uintptr_t)proc_trampoline;
+    p->krsp = (uint64_t)(uintptr_t)f;
+    p->entry = entry; p->user_rsp = stack_va + pages * PAGE - 8; p->arg = arg;
+    p->pid = g_next_pid++; p->user = 1; p->owner = o; p->coop = coop ? 1 : 0;
+    for (int n = 0; n < 16; n++) p->name[n] = o->name[n];
+    p->state = P_READY;
+    return (long)p->pid;
+}
 
 /* Load a fragment (a PEF container in kernel memory) into a new address space as a new ring-3 process, ready to run.
  * Returns its process ID, or 0 if it could not be created. */

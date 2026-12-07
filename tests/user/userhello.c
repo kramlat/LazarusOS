@@ -21,6 +21,10 @@
 
 extern void   ExitToShell(void);
 extern void   LZExit(int status);
+extern long   LZNewThread(void (*entry)(long), long arg, long stackAndCoop);
+extern void   LZThreadExit(void);
+extern long   GetCurrentThread(void);
+extern void   YieldToAnyThread(void);
 extern void   DebugStr(ConstStr255Param s);
 extern UInt32 TickCount(void);
 
@@ -1058,6 +1062,23 @@ static int spinner(long n) {
     return 0;
 }
 
+/* ---- the Thread Manager: two threads and the main one, all making progress ---- */
+static volatile long g_ta, g_tb, g_tc, g_tstop;
+static void thr_busy(long which) { while (!g_tstop) { if (which == 1) g_ta++; else g_tc++; } }                    /* preemptive: never yields, only the timer takes the CPU */
+static void thr_coop(long unused) { (void)unused; for (int i = 0; i < 50; i++) { g_tb++; YieldToAnyThread(); } while (!g_tstop) YieldToAnyThread(); }   /* cooperative: runs until it yields */
+static int threads_test(void) {
+    int ok = 0;
+    long a = LZNewThread(thr_busy, 1, 32768), b = LZNewThread(thr_coop, 0, 32768 | 1), c = LZNewThread(thr_busy, 2, 32768);
+    if (a > 0 && b > 0 && c > 0 && a != b && b != c) ok |= 1;
+    if (GetCurrentThread() > 0 && GetCurrentThread() != a) ok |= 2;
+    UInt32 t0 = TickCount();
+    while (TickCount() - t0 < 120 && !(g_ta > 1000 && g_tc > 1000 && g_tb >= 50)) { }                              /* main spins too: three preemptive contexts share the CPU */
+    if (g_ta > 1000 && g_tc > 1000) ok |= 4;                                                                         /* both busy threads ran though none yielded */
+    if (g_tb >= 50) ok |= 8;                                                                                         /* the cooperative thread got its turns */
+    g_tstop = 1;
+    return ok;
+}
+
 int user_main(long mode) {
     if (mode % 1000 == 10) { if (mode / 1000 < 2) return (int)*(volatile long*)0xFFFFFFFF82000000ull; return window_app(); }
     if (mode >= 100 && mode < 1000) return spinner(mode - 100);
@@ -1065,6 +1086,7 @@ int user_main(long mode) {
     if (mode == 11) LZExit(files_test());
     if (mode == 13) return browser_app();
     if (mode == 14) return finder_app();
+    if (mode == 17) LZExit(threads_test());
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
