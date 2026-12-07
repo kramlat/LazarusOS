@@ -756,7 +756,7 @@ endif
 ASM_SOURCES = $(HAL_DIR)/platform_boot.S
 
 ifeq ($(PLATFORM),x86_64)
-    ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S
+    ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S $(HAL_DIR)/simpletext_blob.S
 endif
 
 ifeq ($(PLATFORM),arm64)
@@ -1397,6 +1397,12 @@ $(BUILD_DIR)/lib/UserHello.pef: $(BUILD_DIR)/lib/UserHello.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name UserHello $< $@
 $(OBJ_DIR)/userhello_blob.o: $(BUILD_DIR)/lib/UserHello.pef
 
+# SimpleText's resource fork (icons and bundle): copied from the local resources, or empty when they are not here
+$(BUILD_DIR)/SimpleText.rsrc: FORCE
+	@mkdir -p $(BUILD_DIR)
+	@if [ -f resources/apps/SimpleText/SimpleText.icons.rsrc ]; then cmp -s resources/apps/SimpleText/SimpleText.icons.rsrc $@ || cp resources/apps/SimpleText/SimpleText.icons.rsrc $@; else : > $@; fi
+$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc
+
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl
 	@mkdir -p $(BUILD_DIR)
@@ -1446,3 +1452,6 @@ run-efi: esp
 		-drive format=raw,file=$(DISK_IMG)
 
 .PHONY: all clean iso run debug info check-exports check-tools help sd import-icons build-configurations
+
+FORCE:
+.PHONY: FORCE

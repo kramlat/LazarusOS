@@ -740,50 +740,6 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         return;
     }
 
-    /* Handle Applications folder with virtual apps */
-    if (dirID == 18) {
-        state->itemCount = 2;  /* SimpleText, MacPaint */
-        state->items = FW_AllocItems(state->itemCount);
-        if (!state->items) {
-            state->itemCount = 0;
-            return;
-        }
-
-        /* SimpleText */
-        FolderItem *simpleText = &state->items[0];
-        memset(simpleText, 0, sizeof(FolderItem));
-        strncpy(simpleText->name, "SimpleText", sizeof(simpleText->name) - 1);
-        simpleText->isFolder = false;
-        simpleText->fileID = 200;  /* Virtual ID */
-        simpleText->parentID = dirID;
-        simpleText->type = 'APPL';
-        simpleText->creator = 'ttxt';
-
-        /* MacPaint */
-        FolderItem *macPaint = &state->items[1];
-        memset(macPaint, 0, sizeof(FolderItem));
-        strncpy(macPaint->name, "MacPaint", sizeof(macPaint->name) - 1);
-        macPaint->isFolder = false;
-        macPaint->fileID = 202;  /* Virtual ID */
-        macPaint->parentID = dirID;
-        macPaint->type = 'APPL';
-        macPaint->creator = 'MAPP';
-
-        /* Lay the icons out on the shared grid. */
-        state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
-        for (int i = 0; i < state->itemCount; i++) {
-            Point p_ = FW_GridPosition(w, (short)i);
-            state->items[i].position.h = p_.h;
-            state->items[i].position.v = p_.v;
-        }
-
-        FW_DeselectAll(state);
-
-        FINDER_LOG_DEBUG("InitializeFolderContentsEx: populated Applications folder with %d items\n",
-                         state->itemCount);
-        return;
-    }
-
     /*
      * The built-in control panels have no files behind them, so the Finder
      * lists them itself - but it was listing them under a "Control Panels"

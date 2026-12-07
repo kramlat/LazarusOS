@@ -818,6 +818,26 @@ bool VFS_PopulateSystemFolder(void) {
         }
     }
 
+    /* The applications: real files in the Applications folder, SimpleText carrying its icons and bundle in its resource fork. */
+    {
+        CatEntry apps;
+        if (VFS_Lookup(vref, 2, "Applications", &apps)) {
+            extern const unsigned char simpletext_rsrc[], simpletext_rsrc_end[];
+            CatEntry existing; FileID madeID = 0;
+            FileID stID = 0;
+            if (VFS_Lookup(vref, apps.id, "SimpleText", &existing)) stID = existing.id;
+            else VFS_CreateFile(vref, apps.id, "SimpleText", 'APPL', 'ttxt', &stID);
+            if (stID && simpletext_rsrc_end > simpletext_rsrc) {
+                VFSFile* rf = VFS_OpenFile(vref, stID, true);
+                if (rf) {
+                    if (VFS_GetFileSize(rf) == 0) { uint32_t put = 0; VFS_WriteFile(rf, simpletext_rsrc, (uint32_t)(simpletext_rsrc_end - simpletext_rsrc), &put); }
+                    VFS_CloseFile(rf);
+                }
+            }
+            if (!VFS_Lookup(vref, apps.id, "MacPaint", &existing)) VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MAPP', &madeID);
+        }
+    }
+
     /* The Apple menu lists this folder: an alias to the Control Panels folder is in it, as in System 7. */
     if (appleItemsID && controlPanelsID) {
         CatEntry existing, target;
