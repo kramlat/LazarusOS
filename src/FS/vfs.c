@@ -762,7 +762,7 @@ bool VFS_PopulateSystemFolder(void) {
         "Shutdown Items",
         "Startup Items",
     };
-    DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0;
+    DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0, appleItemsID = 0;
 
     for (unsigned i = 0; i < sizeof(kSystemFolders) / sizeof(kSystemFolders[0]); i++) {
         CatEntry existing;
@@ -773,6 +773,7 @@ bool VFS_PopulateSystemFolder(void) {
             FS_LOG_DEBUG("VFS: Failed to create System Folder/%s\n", kSystemFolders[i]);
             madeID = 0;
         }
+        if (i == 0) appleItemsID = madeID;      /* "Apple Menu Items" */
         if (i == 1) controlPanelsID = madeID;   /* "Control Panels" */
         if (i == 2) stripModulesID = madeID;    /* "Control Strip Modules" */
         if (i == 4) fontsID = madeID;           /* "Fonts" */
@@ -814,6 +815,16 @@ bool VFS_PopulateSystemFolder(void) {
         }
         if (!VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) {
             VFS_CreateFile(vref, systemID, "Scrapbook File", 'scrp', 'MACS', &madeID);
+        }
+    }
+
+    /* The Apple menu lists this folder: an alias to the Control Panels folder is in it, as in System 7. */
+    if (appleItemsID && controlPanelsID) {
+        CatEntry existing, target;
+        extern bool Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+        if (!VFS_Lookup(vref, appleItemsID, "Control Panels", &existing) && VFS_Lookup(vref, systemID, "Control Panels", &target)) {
+            FileID aliasID = 0;
+            Finder_CreateAliasFileTo(vref, appleItemsID, "Control Panels", vref, &target, &aliasID);
         }
     }
 
