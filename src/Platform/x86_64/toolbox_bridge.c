@@ -52,7 +52,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -705,6 +705,30 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             }
             if (!CopyOut((uint64_t)a1, &c, sizeof c)) return -1;
             return r;
+        }
+        case UT_FSWRITE: {                                 /* (refNum, long* count, const void* buffer): count in, bytes written out - at the file mark, either fork */
+            long ref = a0 - 1; long want = 0;
+            if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr;
+            if (!CopyIn(&want, (uint64_t)a1, 8) || want < 0 || !UserMode_RangeOK((uint64_t)a2, (uint64_t)want)) return kParamErr;
+            static unsigned char wbuf[4096]; long total = 0;
+            while (total < want) {
+                uint32_t n = (uint32_t)((want - total) > (long)sizeof wbuf ? sizeof wbuf : (want - total)), put = 0;
+                if (!CopyIn(wbuf, (uint64_t)a2 + total, n)) return kParamErr;
+                if (!VFS_WriteFile((VFSFile*)tb->files[ref], wbuf, n, &put) || put == 0) break;
+                total += put;
+            }
+            CopyOut((uint64_t)a1, &total, 8);
+            return total < want ? -34 /* dskFulErr */ : 0;
+        }
+        case UT_GETEOF: { long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr; long n = (long)VFS_GetFileSize((VFSFile*)tb->files[ref]); return CopyOut((uint64_t)a1, &n, 8) ? 0 : kParamErr; }
+        case UT_GETFPOS: { long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr; long n = (long)VFS_GetFilePosition((VFSFile*)tb->files[ref]); return CopyOut((uint64_t)a1, &n, 8) ? 0 : kParamErr; }
+        case UT_SETFPOS: {                                 /* (refNum, mode, offset): 1 from the start, 2 from the end, 3 from the mark */
+            long ref = a0 - 1; if (ref < 0 || ref >= UT_MAX_FILES || !tb->files[ref]) return kRfNumErr;
+            VFSFile* f = (VFSFile*)tb->files[ref]; long pos = a2;
+            if (a1 == 2) pos = (long)VFS_GetFileSize(f) + a2; else if (a1 == 3) pos = (long)VFS_GetFilePosition(f) + a2; else if (a1 != 1) return kParamErr;
+            if (pos < 0) return -40 /* posErr */;
+            if (pos > (long)VFS_GetFileSize(f)) return -39 /* eofErr */;
+            return VFS_SeekFile(f, (uint32_t)pos) ? 0 : -40;
         }
         case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */

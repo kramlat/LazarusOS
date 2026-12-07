@@ -47,6 +47,11 @@ extern short PBGetCatInfoSync(CInfoPBPtr pb);
 extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 extern short FSRead(short ref, long* count, void* buf);
 extern short FSClose(short ref);
+extern short FSWrite(short ref, long* count, const void* buf);
+extern short GetEOF(short ref, long* eof);
+extern short SetFPos(short ref, short mode, long offset);
+extern short GetFPos(short ref, long* pos);
+extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 
 static int files_test(void) {
     unsigned char name[256]; CInfoPBRec pb; int n = 0;
@@ -1059,6 +1064,23 @@ static int spinner(long n) {
     return 0;
 }
 
+/* ---- fork writes: both forks of a new file are written, closed, opened again and read back ---- */
+static int forks_test(void) {
+    short v = LZGetBootVRef(); int ok = 0; short r = 0; long n; char buf[16];
+    if (HCreate(v, 2, (ConstStr255Param)"\x05ZFork", 0x4D414353, 0x54455854) == 0) ok |= 1;
+    if (HOpenDF(v, 2, (ConstStr255Param)"\x05ZFork", 3, &r) == 0) { n = 5; if (FSWrite(r, &n, "Hello") == 0 && n == 5) ok |= 2; FSClose(r); }
+    if (HOpenRF(v, 2, (ConstStr255Param)"\x05ZFork", 3, &r) == 0) { n = 6; if (FSWrite(r, &n, "RSRC!!") == 0 && n == 6) ok |= 4; FSClose(r); }
+    if (HOpenDF(v, 2, (ConstStr255Param)"\x05ZFork", 1, &r) == 0) {
+        long eof = 0; if (GetEOF(r, &eof) == 0 && eof == 5) ok |= 8;
+        n = 5; if (FSRead(r, &n, buf) == 0 && buf[0] == 'H' && buf[4] == 'o') ok |= 16;
+        if (SetFPos(r, 1, 1) == 0) { long pos = 0; n = 2; if (FSRead(r, &n, buf) == 0 && buf[0] == 'e' && buf[1] == 'l' && GetFPos(r, &pos) == 0 && pos == 3) ok |= 32; }
+        FSClose(r);
+    }
+    if (HOpenRF(v, 2, (ConstStr255Param)"\x05ZFork", 1, &r) == 0) { n = 6; if (FSRead(r, &n, buf) == 0 && buf[0] == 'R' && buf[5] == '!') ok |= 64; FSClose(r); }
+    if (HDelete(v, 2, (ConstStr255Param)"\x05ZFork") == 0) ok |= 128;
+    return ok;
+}
+
 /* ---- the Thread Manager: two threads and the main one, all making progress ---- */
 static volatile long g_ta, g_tb, g_tc, g_td, g_tstop;
 static long thr_busy(long which) { while (!g_tstop) { if (which == 1) g_ta++; else g_tc++; } return 0; }          /* preemptive: never yields, only the timer takes the CPU */
@@ -1093,6 +1115,7 @@ int user_main(long mode) {
     if (mode == 13) return browser_app();
     if (mode == 14) return finder_app();
     if (mode == 17) LZExit(threads_test());
+    if (mode == 18) LZExit(forks_test());
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }
