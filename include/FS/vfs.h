@@ -3,6 +3,9 @@
 #include "hfs_types.h"
 #include <stdbool.h>
 
+/* Copy an item (a folder brings its contents; id 2 is a volume's root) into a folder on any volume. */
+bool VFS_CopyAcross(VRefNum sv, FileID id, VRefNum dv, DirID toDir, const char* newName, FileID* newID);
+
 /* File handle for VFS operations */
 typedef struct VFSFile VFSFile;
 

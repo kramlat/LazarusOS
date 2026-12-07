@@ -1294,6 +1294,37 @@ static void DesktopYield(void)
     SystemTask();    /* Handle time manager tasks */
 }
 
+
+/* A disk dropped into a window, onto another disk or onto a folder: a new folder named for the disk, holding everything on it.
+ * Returns true when the drop landed on such a target (and so the icon stays where it is). */
+static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
+    extern Boolean UserToolbox_FolderOfWindow(WindowPtr w, VRefNum* vref, DirID* dir); extern void SysBeep(short duration);
+    extern short FindWindow(Point thePoint, WindowPtr* theWindow);
+    VRefNum dv = VFS_GetBootVRef(); DirID dd = 0;
+    short other = IconAtPoint(dropPoint);
+    if (other >= 0 && other < gDesktopIconCount && &gDesktopIcons[other] != vol) {
+        DesktopItem* t = &gDesktopIcons[other];
+        if (t->type == kDesktopItemVolume) { dv = t->data.volume.vRefNum; dd = 2; }
+        else if (t->type == kDesktopItemFolder) dd = (DirID)t->data.folder.dirID;
+    }
+    if (!dd) {
+        WindowPtr hw = NULL;
+        if (FindWindow(dropPoint, &hw) == inContent && hw && UserToolbox_FolderOfWindow(hw, &dv, &dd)) { }
+        else dd = 0;
+    }
+    if (!dd) return false;
+    VRefNum sv = vol->data.volume.vRefNum;
+    char base[32], unique[32];
+    strncpy(base, vol->name, 31); base[31] = 0;
+    if (!VFS_GenerateUniqueName(dv, dd, base, unique)) return true;
+    FileID nid = 0;
+    { extern void serial_puts(const char*); serial_puts("Finder: copying a disk into a new folder\n"); }
+    if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); { extern void serial_puts(const char*); serial_puts("Finder: disk copy FAILED\n"); } }
+    else { extern void serial_puts(const char*); serial_puts("Finder: disk copy ok\n"); }
+    { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x72667368u /* rfsh */); }   /* open windows show the new folder */
+    return true;
+}
+
 /*
  * TrackIconDragSync - System 7 style synchronous modal drag with XOR ghost
  * This runs immediately when mouseDown is received, polls StillDown() directly
@@ -1435,7 +1466,10 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     /* Check drop targets in priority order */
     Boolean droppedOnTrash = Desktop_IsOverTrash(dropPoint);
 
-    if (droppedOnTrash && item->type == kDesktopItemVolume && item->data.volume.vRefNum != VFS_GetBootVRef()) {
+    if (!droppedOnTrash && item->type == kDesktopItemVolume && Desktop_DropVolumeCopy(item, dropPoint)) {
+        /* a disk dropped into a window or onto a disk or folder is copied there: nothing else to do */
+        gDraggingIconIndex = -1; gInMouseTracking = false;
+    } else if (droppedOnTrash && item->type == kDesktopItemVolume && item->data.volume.vRefNum != VFS_GetBootVRef()) {
         /* a disk dropped on the Trash is ejected, as in the Finder it always was */
         gDraggingIconIndex = -1; gInMouseTracking = false;      /* the icon is no longer the one in the hand */
         Desktop_EjectVolume(item->data.volume.vRefNum);
@@ -1999,6 +2033,46 @@ OSErr Desktop_EjectVolume(VRefNum vref) {
         else DrawDesktop();
     }
     return noErr;
+}
+
+
+static Point Desktop_NextFreePosition(void);
+OSErr Desktop_AddFileIcon(const char* name, Point position, FileID fileID, Boolean isFolder, UInt32 fileType, UInt32 creator);
+
+/* The selected desktop icon, when it can have an alias made of it: anything but the Trash. */
+Boolean Desktop_SelectedAliasable(void) {
+    if (!gDesktopIcons || gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) return false;
+    DesktopItem* it = &gDesktopIcons[gSelectedIcon];
+    return it->type != kDesktopItemTrash;
+}
+
+/* Make Alias on the selected desktop icon: a file, a folder, another alias or a disk. The alias is a file in the Desktop Folder
+ * and gets an icon of its own on the desktop. */
+OSErr Desktop_MakeAliasOfSelected(void) {
+    extern Boolean Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+    if (!Desktop_SelectedAliasable()) return paramErr;
+    DesktopItem* it = &gDesktopIcons[gSelectedIcon];
+    VRefNum boot = VFS_GetBootVRef();
+    DirID dir = Desktop_FolderDir(boot);
+    if (dir == HFS_ROOT_DIR_ID) return fnfErr;
+
+    CatEntry t; VRefNum tv = boot;
+    if (it->type == kDesktopItemVolume) {
+        tv = it->data.volume.vRefNum;
+        memset(&t, 0, sizeof t);                       /* a volume's root has no catalog record of its own to read */
+        t.kind = kNodeDir; t.id = 2; t.parent = 1;
+        strncpy(t.name, it->name, sizeof t.name - 1); t.name[sizeof t.name - 1] = 0;
+    } else {
+        if (it->iconID == 0xFFFFFFFF || !VFS_GetByID(boot, (FileID)it->iconID, &t)) return fnfErr;
+    }
+    char base[32], unique[32];
+    strncpy(base, t.name, 26); base[26] = 0; strcat(base, " alias");
+    if (!VFS_GenerateUniqueName(boot, dir, base, unique)) return dupFNErr;
+    FileID nid = 0;
+    if (!Finder_CreateAliasFileTo(boot, dir, unique, tv, &t, &nid)) return ioErr;
+    Point at = Desktop_NextFreePosition();
+    VFS_SetItemLocation(boot, nid, at.h, at.v);
+    return Desktop_AddFileIcon(unique, at, nid, false, 'alis', 'MACS');
 }
 
 /* ============================================================================

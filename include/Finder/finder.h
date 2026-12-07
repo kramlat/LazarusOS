@@ -230,6 +230,8 @@ Boolean Finder_DrawWindowContents(WindowPtr window);
  * does not go through alias_manager.c's classic File Manager calls. */
 Boolean Finder_CreateAliasFile(VRefNum vref, DirID parentDir, const char* aliasName,
                                const CatEntry* target, FileID* outID);
+Boolean Finder_CreateAliasFileTo(VRefNum vref, DirID parentDir, const char* aliasName, VRefNum targetVRef,
+                                 const CatEntry* target, FileID* outID);   /* the target may be on another volume */
 Boolean Finder_ResolveAlias(VRefNum vref, FileID aliasID, CatEntry* outTarget);
 Boolean Finder_IsAliasEntry(const CatEntry* entry);
 void FolderWindow_AddToSelectionByName(WindowPtr w, const char* name);

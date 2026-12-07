@@ -56,9 +56,8 @@ typedef struct {
  * file of type 'alis' that cannot be resolved is never left behind - an
  * alias that silently does nothing when opened is worse than no alias.
  */
-Boolean Finder_CreateAliasFile(VRefNum vref, DirID parentDir,
-                               const char* aliasName,
-                               const CatEntry* target, FileID* outID)
+Boolean Finder_CreateAliasFileTo(VRefNum vref, DirID parentDir, const char* aliasName,
+                                 VRefNum targetVRef, const CatEntry* target, FileID* outID)
 {
     if (!aliasName || !target) return false;
 
@@ -73,7 +72,7 @@ Boolean Finder_CreateAliasFile(VRefNum vref, DirID parentDir,
     payload.magic = kAliasMagic;
     payload.version = kAliasVersion;
     payload.targetIsFolder = (target->kind == kNodeDir) ? 1 : 0;
-    payload.targetVRef = (uint32_t)vref;
+    payload.targetVRef = (uint32_t)targetVRef;
     payload.targetID = (uint32_t)target->id;
     payload.targetParent = (uint32_t)target->parent;
     strncpy(payload.targetName, target->name, sizeof(payload.targetName) - 1);
@@ -108,6 +107,13 @@ Boolean Finder_CreateAliasFile(VRefNum vref, DirID parentDir,
     FINDER_LOG_DEBUG("Alias: '%s' -> '%s' (id=%d)\n",
                      aliasName, target->name, (int)target->id);
     return true;
+}
+
+/* An alias on the same volume as its target (the usual case). */
+Boolean Finder_CreateAliasFile(VRefNum vref, DirID parentDir, const char* aliasName,
+                               const CatEntry* target, FileID* outID)
+{
+    return Finder_CreateAliasFileTo(vref, parentDir, aliasName, vref, target, outID);
 }
 
 /*

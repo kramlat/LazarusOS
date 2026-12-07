@@ -219,6 +219,11 @@ void DoMenuCommand(short menuID, short item)
         extern Boolean UserToolbox_FrontFinderState(short* selected);
         unsigned c = (menuID == 129 || menuID == 133) ? FinderMenu_Command(menuID, item) : 0;
         short winSel = 0; VRefNum dv;
+        extern Boolean Desktop_SelectedAliasable(void); extern OSErr Desktop_MakeAliasOfSelected(void);
+        if (c == kCmdMakeAlias && Desktop_SelectedAliasable() && !(UserToolbox_FrontFinderState(&winSel) && winSel > 0)) {
+            Desktop_MakeAliasOfSelected();
+            return;
+        }
         if ((c == kCmdPutAway || c == kCmdEject) && Desktop_SelectedEjectableVolume(&dv) && !(UserToolbox_FrontFinderState(&winSel) && winSel > 0)) {
             Desktop_EjectVolume(dv);
             return;
@@ -436,6 +441,8 @@ void Finder_AdjustMenus(void) {
             DisableItem(fileMenu, kDuplicateItem);
             DisableItem(fileMenu, kMakeAliasItem);
         }
+        {   extern Boolean Desktop_SelectedAliasable(void);       /* a desktop icon can have an alias made of it */
+            if (Desktop_SelectedAliasable()) EnableItem(fileMenu, kMakeAliasItem); }
         /* Sharing always disabled (no AppleTalk/network stack) */
         /* Print always disabled (no Print Manager) */
         DisableItem(fileMenu, kPrintItem);
@@ -1059,6 +1066,9 @@ static void HandleSpecialMenu(short item)
             OSErr err = EmptyTrash(false);
             if (err == noErr) {
                 MENU_LOG_DEBUG("Trash emptied successfully\n");
+                extern Boolean UserToolbox_PostToFinder(unsigned cmd); extern void Desktop_RefreshTrashIcon(void);
+                UserToolbox_PostToFinder(0x72667368u /* rfsh */);        /* a Trash window empties */
+                Desktop_RefreshTrashIcon();                               /* and the can on the desktop is empty again */
             } else {
                 MENU_LOG_WARN("Failed to empty trash (error %d)\n", err);
             }

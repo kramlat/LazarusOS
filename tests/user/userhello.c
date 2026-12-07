@@ -870,6 +870,10 @@ static int lv_hit(FnWin* f, Point lp, int* zone) {
 #define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
 static void fn_command(unsigned cmd) {
     if (cmd == FCMD('o','v','o','l')) { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); return; }
+    if (cmd == FCMD('r','f','s','h')) {                              /* the kernel changed something on disk: every window reads its folder again */
+        for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && !g_fw[i].popup) { fn_load(&g_fw[i]); fn_layout(&g_fw[i]); fn_inval(&g_fw[i]); }
+        return;
+    }
     if (cmd == FCMD('o','t','r','s')) { long td = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8); if (td > 0) fn_open((int)td, (ConstStr255Param)"\005Trash"); return; }
     FnWin* f = fn_find(FrontWindow());
     if (!f) return;

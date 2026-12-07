@@ -100,6 +100,64 @@ static bool VFS_CopyData(VRefNum vref, FileID from, FileID to) {
     return ok;
 }
 
+
+/* One fork from one volume to a file on another (or the same). */
+static bool VFS_CopyForkAcross(VRefNum sv, FileID from, VRefNum dv, FileID to, bool rsrc) {
+    VFSFile* in = VFS_OpenFile(sv, from, rsrc);
+    if (!in) return !rsrc;                                  /* no resource fork is nothing to copy */
+    uint32_t size = VFS_GetFileSize(in);
+    if (size == 0) { VFS_CloseFile(in); return true; }
+    uint8_t* buf = (uint8_t*)NewPtr(size);
+    if (!buf) { VFS_CloseFile(in); return false; }
+    uint32_t got = 0;
+    bool ok = VFS_ReadFile(in, buf, size, &got) && got == size;
+    VFS_CloseFile(in);
+    if (ok) {
+        VFSFile* out = VFS_OpenFile(dv, to, rsrc);
+        uint32_t put = 0;
+        ok = out && VFS_WriteFile(out, buf, size, &put) && put == size;
+        if (out) VFS_CloseFile(out);
+    }
+    DisposePtr((Ptr)buf);
+    return ok;
+}
+
+/* Copy an item - a file, a folder with everything in it, or a whole volume's root (id 2) - to a folder on any volume.
+ * Spatial metadata comes along (icon places, window rectangles), as a Finder copy keeps them. */
+bool VFS_CopyAcross(VRefNum sv, FileID id, VRefNum dv, DirID toDir, const char* newName, FileID* newID) {
+    CatEntry src;
+    if (!VFS_GetByID(sv, id, &src)) {
+        if (id != 2) return false;
+        memset(&src, 0, sizeof src);                      /* a volume's root may have no record of its own: it is a folder all the same */
+        src.kind = kNodeDir; src.id = 2; src.parent = 1;
+    }
+    if (sv == dv && src.kind == kNodeDir && (DirID)src.id == toDir) return false;
+    char name[32];
+    strncpy(name, newName ? newName : src.name, 31); name[31] = 0;
+    if (src.kind == kNodeDir) {
+        DirID nd;
+        if (!VFS_CreateFolder(dv, toDir, name, &nd)) return false;
+        VFS_SetFolderWindow(dv, nd, src.rectT, src.rectL, src.rectB, src.rectR, src.viewMode);
+        VFS_SetItemLocation(dv, nd, src.locH, src.locV);
+        const int kMax = 256;
+        CatEntry* kids = (CatEntry*)NewPtr(sizeof(CatEntry) * kMax);
+        int count = 0;
+        if (kids && VFS_Enumerate(sv, (DirID)src.id, kids, kMax, &count)) {
+            for (int i = 0; i < count; i++) VFS_CopyAcross(sv, kids[i].id, dv, nd, NULL, NULL);
+        }
+        if (kids) DisposePtr((Ptr)kids);
+        if (newID) *newID = nd;
+        return true;
+    }
+    FileID nf;
+    if (!VFS_CreateFile(dv, toDir, name, src.type, src.creator, &nf)) return false;
+    if (!VFS_CopyForkAcross(sv, id, dv, nf, false) || !VFS_CopyForkAcross(sv, id, dv, nf, true)) { VFS_Delete(dv, nf); return false; }
+    VFS_SetCatEntryInfo(dv, nf, src.type, src.creator, src.flags);
+    VFS_SetItemLocation(dv, nf, src.locH, src.locV);
+    if (newID) *newID = nf;
+    return true;
+}
+
 bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir,
               const char* newName, FileID* newID) {
     FS_LOG_DEBUG("VFS_Copy: id=%u from dir=%u to dir=%u\n", id, fromDir, toDir);
