@@ -51,7 +51,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -621,6 +621,10 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a1) { w->refCon = 0x54414254; w->goAwayFlag = 0; w->spareFlag = 0; }
             else    { w->refCon = 0x55534552; w->goAwayFlag = 1; w->spareFlag = 1; }
             return 0;
+        }
+        case UT_WINPOS: {                                  /* (window): the frame's global left << 16 | top */
+            WindowPtr w = Resolve(tb, a0); if (!w || !w->strucRgn || !*w->strucRgn) return -1;
+            Rect r = (*w->strucRgn)->rgnBBox; return (long)((((uint32_t)(uint16_t)r.left) << 16) | (uint16_t)r.top);
         }
         case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */

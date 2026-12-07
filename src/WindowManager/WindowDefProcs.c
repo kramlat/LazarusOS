@@ -103,9 +103,11 @@ static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR)
         for (int x = 0; x < ZF_RIGHT; x++) WM_ChromePixel(f->left + W - ZF_RIGHT + x, f->top + y, ZF_Col(active, ZF_R[x]));
     }
 
-    /* the title bar */
+    /* the title bar (a pop-up window's tab is only as wide as its title: the rest of the bar is left as the desktop) */
+    int tabW = W;
+    if (window->refCon == 0x54414254) tabW = (gapR > gapL) ? (gapR - gapL - 7) + 24 : 40;
     for (int y = 0; y < ZF_TOP; y++) {
-        for (int x = 0; x < W; x++) {
+        for (int x = 0; x < W && x < tabW; x++) {
             uint8_t g;
             if (x < ZF_TL_W)               g = ZF_TL[y][x];
             else if (x >= W - ZF_TR_W)     g = ZF_TR[y][x - (W - ZF_TR_W)];

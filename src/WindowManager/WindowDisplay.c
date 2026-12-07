@@ -763,7 +763,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
 
     WDEF_ForWindow(window)->drawFrame(window, &frame, gapL, gapR);
 
-    if (haveTitle) {
+    if (haveTitle && window->refCon != 0x54414254) {
         extern void TextFace(short face);
         if (window->hilited) { PenPat(&qd.black); ForeColor(blackColor); }
         else                 { PenPat(&qd.gray);  ForeColor(8); }          /* a window behind has a grey title */
@@ -771,17 +771,18 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         DrawString(titleStr);
         PenPat(&qd.black); ForeColor(blackColor);
     }
-    if (window->refCon == 0x54414254) {                  /* a pop-up window's tab: flat dark, no boxes, the title in white */
+    if (window->refCon == 0x54414254) {                  /* a pop-up window's tab: flat dark, no boxes, only as wide as its title; the rest of the bar is desktop */
         uint32_t dark = window->hilited ? 0xFF3A3A44u : 0xFF55555Du;
+        int tabR = frame.left + (haveTitle ? textWidth + 24 : 40); if (tabR > frame.right) tabR = frame.right;
         for (int y = frame.top; y < frame.top + ZF_TOP; y++)
-            for (int x = frame.left; x < frame.right; x++) {
-                Boolean edge = (y == frame.top || x == frame.left || x == frame.right - 1);
+            for (int x = frame.left; x < tabR; x++) {
+                Boolean edge = (y == frame.top || x == frame.left || x == tabR - 1);
                 WM_ChromePixel(x, y, edge ? 0xFF000000u : dark);
             }
         if (haveTitle) {
             extern void TextFace(short face);
             TextFace(0); ForeColor(30);
-            MoveTo(textLeft, (short)(frame.top + 14));
+            MoveTo((short)(frame.left + 12), (short)(frame.top + 14));
             DrawString(titleStr);
             ForeColor(blackColor);
         }

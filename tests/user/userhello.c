@@ -283,6 +283,7 @@ extern long LZShadeOnDoubleClick(void);
 extern long LZGetInfo(short vref, long id);
 extern long LZScreenSize(void);
 extern long LZTabLook(void* w, long on);
+extern long LZWinPos(void* w);
 extern void SetWTitle(void* w, ConstStr255Param t);
 extern void MoveWindow(void* w, short h, short v, Boolean front);
 
@@ -561,7 +562,7 @@ static void fn_layout(FnWin* f) {                                  /* after the 
 }
 /* ---- as Pop-up Window: the window docks at the bottom of the screen as its title tab; a click raises it, another puts it down, dragging it out makes it a window again ---- */
 static int fn_rolled(FnWin* f) { Rect pr; GetWindowPortBounds(f->w, &pr); return pr.bottom - pr.top < 40; }
-static short fn_gleft(FnWin* f) { Rect pr; GetWindowPortBounds(f->w, &pr); SetPort(f->w); Point tl = { pr.top, pr.left }; LocalToGlobal(&tl); return tl.h; }
+static short fn_gleft(FnWin* f) { return (short)((LZWinPos(f->w) >> 16) + 1); }   /* the content's left: the frame's plus its border */
 static void fn_popdown(FnWin* f) {                                  /* dock: rolled up, its title bar on the screen's bottom edge */
     LZTabLook(f->w, 1);
     Rect pr; GetWindowPortBounds(f->w, &pr);
