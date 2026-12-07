@@ -51,7 +51,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -170,7 +170,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
+    static const unsigned kTaken[] = { 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -625,6 +625,42 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_WINPOS: {                                  /* (window): the frame's global left << 16 | top */
             WindowPtr w = Resolve(tb, a0); if (!w || !w->strucRgn || !*w->strucRgn) return -1;
             Rect r = (*w->strucRgn)->rgnBBox; return (long)((((uint32_t)(uint16_t)r.left) << 16) | (uint16_t)r.top);
+        }
+        case UT_CONTEXTMENU: {                             /* (items, h, v): a contextual menu - AppendMenu text, items separated by ';' - at the global point; the item chosen, from 1, or 0 */
+            unsigned char it[256]; if (!CopyInPString(it, (uint64_t)a0)) return 0;
+            extern Boolean IsShowContextualMenuClick(const EventRecord*);
+            extern long ContextualMenuSelect(MenuHandle, Point, Boolean, UInt32, ConstStr255Param, const void*, UInt32*, short*, unsigned short*);
+            static const short kCtxID = 0x7C01;
+            MenuHandle m = NewMenu(kCtxID, (ConstStr255Param)"\1c");
+            if (!m) return 0;
+            AppendMenu(m, it); InsertMenu(m, -1);
+            Point p; p.h = (short)a1; p.v = (short)a2;
+            UInt32 kind = 0; short mid = 0; unsigned short item = 0;
+            ContextualMenuSelect(m, p, 0, 0, 0, 0, &kind, &mid, &item);
+            DeleteMenu(kCtxID); DisposeMenu(m);
+            return kind == 1 ? (long)item : 0;
+        }
+        case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash */
+            VRefNum v; DirID d; CatEntry e;
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            extern bool VFS_GenerateUniqueName(VRefNum, DirID, const char*, char*);
+            extern bool VFS_Copy(VRefNum, DirID, FileID, DirID, const char*, FileID*);
+            extern bool Trash_MoveNode(VRefNum, DirID, FileID);
+            extern Boolean Finder_CreateAliasFile(VRefNum, DirID, const char*, const CatEntry*, void*);
+            unsigned char nm[256]; if (!CopyInPString(nm, (uint64_t)a2)) return kParamErr;
+            char base[300], out[300]; int n = nm[0] > 27 ? 27 : nm[0]; memcpy(base, nm + 1, n); base[n] = 0;
+            if (a3 == 1) {
+                strcat(base, " copy");
+                if (!VFS_GenerateUniqueName(v, d, base, out)) return -48;
+                FileID nid = 0; return VFS_Copy(v, d, e.id, d, out, &nid) ? 0 : -36;
+            }
+            if (a3 == 2) {
+                strcat(base, " alias");
+                if (!VFS_GenerateUniqueName(v, d, base, out)) return -48;
+                return Finder_CreateAliasFile(v, d, out, &e, NULL) ? 0 : -36;
+            }
+            if (a3 == 3) return Trash_MoveNode(v, d, e.id) ? 0 : -45;
+            return kParamErr;
         }
         case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */

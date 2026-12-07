@@ -322,6 +322,7 @@ C_SOURCES_MENU = \
     src/MenuManager/MenuTitleTracking.c \
     src/MenuManager/MenuTrack.c \
     src/MenuManager/PopUpList.c \
+    src/MenuManager/ContextualMenu.c \
     src/Image/ImageMem.c \
     src/Image/ImageDecode.c \
     src/Image/Inflate.c \

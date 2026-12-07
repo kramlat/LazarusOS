@@ -284,6 +284,8 @@ extern long LZGetInfo(short vref, long id);
 extern long LZScreenSize(void);
 extern long LZTabLook(void* w, long on);
 extern long LZWinPos(void* w);
+extern long LZFileOp(short vref, long dir, ConstStr255Param name, long op);
+extern long LZContextMenu(ConstStr255Param items, long h, long v);
 extern void SetWTitle(void* w, ConstStr255Param t);
 extern void MoveWindow(void* w, short h, short v, Boolean front);
 
@@ -582,6 +584,24 @@ static void fn_key(FnWin* f, EventRecord* e) {
     if (best < 0) for (int i = 0; i < f->n; i++) if (best < 0 || fn_cmpname(f->it[i].name, f->it[best].name) > 0) best = i;   /* past the last name: the last */
     fn_pick(f, best);
 }
+/* ---- the contextual menu (right button, or Control-click): the Contextual Menu Manager pops it up where the click was ---- */
+#ifndef FCMD
+#define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
+#endif
+static int lv_hit(FnWin* f, Point lp, int* zone);
+static void fn_draw(FnWin* f);
+static void fn_context(FnWin* f, Point global, Point lp) {
+    int i = fn_hit(f, lp);
+    if (f->view == 1) { int zone, r = lv_hit(f, lp, &zone); i = (zone == 3 || zone == 2) ? r : -1; }
+    if (i >= 0 && !f->it[i].selected) { fn_selectonly(f, i); SetPort(f->w); fn_draw(f); }          /* shown selected before the menu covers it */
+    if (i < 0 && fn_selcount(f)) { fn_selectonly(f, -1); SetPort(f->w); fn_draw(f); }
+    static const unsigned itemCmds[] = { FCMD('o','p','e','n'), FCMD('g','i','n','f'), 0, FCMD('d','u','p','l'), FCMD('a','l','i','s'), 0, FCMD('t','r','s','h') };
+    static const unsigned blankCmds[] = { FCMD('n','e','w','f'), FCMD('c','l','u','p'), 0, FCMD('v','i','c','n'), FCMD('v','b','t','n'), FCMD('v','l','s','t') };
+    const unsigned* cmds = i >= 0 ? itemCmds : blankCmds;
+    long pick = i >= 0 ? LZContextMenu((ConstStr255Param)"\x36" "Open;Get Info;(-;Duplicate;Make Alias;(-;Move to Trash", global.h, global.v)
+                       : LZContextMenu((ConstStr255Param)"\x30" "New Folder;Clean Up;(-;by Icon;by Button;by List", global.h, global.v);
+    if (pick > 0 && cmds[pick - 1]) fn_command(cmds[pick - 1]);
+}
 static void fn_std(FnWin* f) {
     if (f->view == 1) {                                             /* a table: wide enough for its columns, tall enough for its rows */
         short cw = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
@@ -775,6 +795,14 @@ static void fn_command(unsigned cmd) {
         fn_inval(f);
         return;
     }
+    if (cmd == FCMD('d','u','p','l') || cmd == FCMD('a','l','i','s') || cmd == FCMD('t','r','s','h') || cmd == FCMD('c','l','e','a')) {   /* File > Duplicate, Make Alias, Move to Trash; Edit > Clear */
+        long op = cmd == FCMD('d','u','p','l') ? 1 : cmd == FCMD('a','l','i','s') ? 2 : 3; int did = 0;
+        unsigned char names[FN_ITEMS][32]; int nn = 0;
+        for (int i = 0; i < f->n && nn < FN_ITEMS; i++) if (f->it[i].selected && f->it[i].depth == 0) { for (int k = 0; k < 32; k++) names[nn][k] = f->it[i].name[k]; nn++; }
+        for (int i = 0; i < nn; i++) if (LZFileOp(LZGetBootVRef(), f->dir, (ConstStr255Param)names[i], op) == 0) did++;
+        if (did) { fn_load(f); f->bval = -1; fn_layout(f); }
+        return;
+    }
     if (cmd == FCMD('n','e','w','f')) {                            /* New Folder: "untitled folder", then "untitled folder 2" ... */
         unsigned char nm[40]; long nd = 0;
         for (int n = 1; n < 100; n++) {
@@ -907,6 +935,7 @@ static int finder_app(void) {
             else if (part == 3) {
                 SelectWindow(f->w);
                 Point lp = e.where; SetPort(f->w); GlobalToLocal(&lp);
+                if (e.modifiers & 0x1000 /* controlKey: the right button */) { fn_context(f, e.where, lp); continue; }
                 { long c = 0; short cp = FindControl(lp, f->w, &c);
                   if (cp && f->hbar && c == f->hbar) {                                         /* the horizontal bar */
                       sbWin = f; sbH = 1; sbPart = cp; sbStartH = lp.h; sbStartVal = f->scrollX; sbLast = TickCount();

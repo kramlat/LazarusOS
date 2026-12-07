@@ -147,6 +147,16 @@ uint8_t GetMouseButtonsLatched(void) {
     return level;
 }
 
+/* A second button is a click with the Control key held, as on a classic Mac with a two-button mouse: the right button reads as
+ * the left one everywhere (menu tracking, Button()), and MouseRightHeld() tells the event poster to add controlKey, which is
+ * what IsShowContextualMenuClick looks for. */
+static volatile Boolean g_rightHeld = 0;
+static UInt8 FoldButtons(UInt8 b) {
+    g_rightHeld = (b & 6) && !(b & 1);                       /* the right button, or the middle one: a click with Control */
+    return (UInt8)((b & 7) ? 1 : 0);
+}
+Boolean MouseRightHeld(void) { return g_rightHeld; }
+
 void UpdateMouseStateDelta(SInt16 dx, SInt16 dy, UInt8 buttons) {
     g_mouseState.x += dx;
     g_mouseState.y += dy;
@@ -156,7 +166,7 @@ void UpdateMouseStateDelta(SInt16 dx, SInt16 dy, UInt8 buttons) {
     if (desk_width > 0 && g_mouseState.x >= (int16_t)desk_width) g_mouseState.x = desk_width - 1;
     if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
-    g_mouseState.buttons = buttons;
+    g_mouseState.buttons = FoldButtons(buttons);
     g_mousePos.h = g_mouseState.x;
     g_mousePos.v = g_mouseState.y;
 }
@@ -170,7 +180,7 @@ void UpdateMouseStateAbsolute(SInt16 x, SInt16 y, UInt8 buttons) {
     if (desk_width > 0 && g_mouseState.x >= (int16_t)desk_width) g_mouseState.x = desk_width - 1;
     if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
-    g_mouseState.buttons = buttons;
+    g_mouseState.buttons = FoldButtons(buttons);
     g_mousePos.h = g_mouseState.x;
     g_mousePos.v = g_mouseState.y;
 }
@@ -538,10 +548,10 @@ static void process_mouse_packet(void) {
         return;
     }
 
-    uint8_t new_buttons = status & 0x07;
     uint8_t old_buttons = g_mouseState.buttons;
 
-    UpdateMouseStateDelta(dx, -dy, new_buttons); /* PS/2 Y is inverted */
+    UpdateMouseStateDelta(dx, -dy, status & 0x07); /* PS/2 Y is inverted */
+    uint8_t new_buttons = g_mouseState.buttons;
 
     /* Extract scroll wheel delta from 4th byte (Intellimouse) */
     if (g_mouseState.packet_size == 4) {

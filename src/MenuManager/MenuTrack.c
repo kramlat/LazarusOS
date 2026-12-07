@@ -754,6 +754,9 @@ Boolean IsMenuTrackingNew(void) {
     return g_menuTrackState.isTracking;
 }
 
+/* A contextual (pop-up) menu opens where it is asked to rather than under the menu bar: TrackPopupMenuAt sets this for one call. */
+static short g_trackTop = -1;
+
 /* TrackMenu - Full implementation with mouse tracking loop */
 __attribute__((optimize("O0")))
 long TrackMenu(short menuID, Point *startPt) {
@@ -836,7 +839,10 @@ long TrackMenu(short menuID, Point *startPt) {
 
     /* Get coordinates from startPt (already validated non-NULL earlier) */
     short left = startPt->h;
-    short top = 20;
+    short top = g_trackTop >= 0 ? g_trackTop : 20;
+    Boolean popped = g_trackTop >= 0;
+    g_trackTop = -1;
+    if (popped && top + menuHeight + kMenuShadow > (int)fb_height) top = (short)((int)fb_height - menuHeight - kMenuShadow);   /* near the bottom edge it opens upward from the edge */
     if (left + menuWidth + kMenuShadow > (int)fb_width) left = (short)((int)fb_width - menuWidth - kMenuShadow);   /* right-end menus open leftwards */
 
     /* Calculate menu rectangle */
@@ -885,7 +891,7 @@ long TrackMenu(short menuID, Point *startPt) {
     g_menuTrackState.lineHeight = lineHeight;
 
     /* Draw the menu bar with the active menu highlighted */
-    DrawMenuBarWithHighlight(menuID);
+    if (!popped) DrawMenuBarWithHighlight(menuID);
     serial_puts("TrackMenu: Menu bar highlight drawn\n");
 
     /* Draw the menu dropdown */
@@ -1264,3 +1270,6 @@ void DrawMenuBarWithHighlight(short highlightMenuID) {
     lastHighlightMenuID = highlightMenuID;
 }
 
+
+/* The Contextual Menu Manager's tracker: the menu opens with its top-left corner at the given global point. */
+long TrackPopupMenuAt(short menuID, Point* where) { g_trackTop = where->v; return TrackMenu(menuID, where); }

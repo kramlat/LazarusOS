@@ -1569,3 +1569,5 @@ void DeleteMCEntries(short menuID, short menuItem)
     }
     gMenuColorTable->mctCount = writeIndex;
 }
+
+short Menu_IDOf(MenuHandle m) { return (m && *m) ? (*m)->menuID : 0; }   /* for the Contextual Menu Manager: struct Menu is private to this file */
