@@ -180,6 +180,51 @@ bool HFS_BD_InitSDHCI(HFS_BlockDev* bd, int drive_index, bool readonly) {
     #endif
 }
 
+/* ---- Sector read cache --------------------------------------------------
+ * Direct-mapped, shared by the ATA and SDHCI devices (tagged by type + index).
+ * Reads of a run of sectors are served from it when every sector is present;
+ * otherwise the run is read from the device once and its sectors are kept.
+ * Writes invalidate what they touch. This is the read half only: write-back
+ * (dirty sectors, ordered flush for the volume header/bitmap/catalog) arrives
+ * with the real HFS write path. */
+#define HFS_SC_ENTRIES 256
+#define HFS_SC_SECTOR  512
+typedef struct { uint32_t sector; int16_t tag; uint8_t valid; uint8_t data[HFS_SC_SECTOR]; } HFS_SCEntry;
+static HFS_SCEntry g_sc[HFS_SC_ENTRIES];
+
+static int16_t hfs_sc_tag(const HFS_BlockDev* bd) { return (int16_t)((int)bd->type * 64 + bd->device_index); }
+static bool hfs_sc_usable(const HFS_BlockDev* bd) { return bd->sectorSize == HFS_SC_SECTOR; }
+
+static bool hfs_sc_get(const HFS_BlockDev* bd, uint32_t sector, uint8_t* out) {
+    HFS_SCEntry* e = &g_sc[sector % HFS_SC_ENTRIES];
+    if (!e->valid || e->sector != sector || e->tag != hfs_sc_tag(bd)) return false;
+    memcpy(out, e->data, HFS_SC_SECTOR); return true;
+}
+static void hfs_sc_put(const HFS_BlockDev* bd, uint32_t sector, const uint8_t* in) {
+    HFS_SCEntry* e = &g_sc[sector % HFS_SC_ENTRIES];
+    e->sector = sector; e->tag = hfs_sc_tag(bd); e->valid = 1; memcpy(e->data, in, HFS_SC_SECTOR);
+}
+/* All `count` sectors from `first` in the cache? Then copy them out. */
+static bool hfs_sc_get_run(const HFS_BlockDev* bd, uint32_t first, uint32_t count, uint8_t* out) {
+    if (!hfs_sc_usable(bd)) return false;
+    for (uint32_t i = 0; i < count; i++) {
+        HFS_SCEntry* e = &g_sc[(first + i) % HFS_SC_ENTRIES];
+        if (!e->valid || e->sector != first + i || e->tag != hfs_sc_tag(bd)) return false;
+    }
+    for (uint32_t i = 0; i < count; i++) hfs_sc_get(bd, first + i, out + (size_t)i * HFS_SC_SECTOR);
+    return true;
+}
+static void hfs_sc_put_run(const HFS_BlockDev* bd, uint32_t first, uint32_t count, const uint8_t* in) {
+    if (!hfs_sc_usable(bd) || count > HFS_SC_ENTRIES) return;          /* long runs would only evict themselves */
+    for (uint32_t i = 0; i < count; i++) hfs_sc_put(bd, first + i, in + (size_t)i * HFS_SC_SECTOR);
+}
+static void hfs_sc_invalidate(const HFS_BlockDev* bd, uint64_t offset, uint32_t length) {
+    if (!hfs_sc_usable(bd) || length == 0) return;
+    uint64_t a = offset / HFS_SC_SECTOR, b = (offset + length - 1) / HFS_SC_SECTOR;
+    if (b - a >= HFS_SC_ENTRIES) { for (int i = 0; i < HFS_SC_ENTRIES; i++) if (g_sc[i].tag == hfs_sc_tag(bd)) g_sc[i].valid = 0; return; }
+    for (uint64_t x = a; x <= b; x++) { HFS_SCEntry* e = &g_sc[x % HFS_SC_ENTRIES]; if (e->valid && e->sector == (uint32_t)x && e->tag == hfs_sc_tag(bd)) e->valid = 0; }
+}
+
 bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t length) {
     if (!bd || !buffer) return false;
     if (offset + length > bd->size) return false;
@@ -215,10 +260,13 @@ bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t
         if (!temp_buffer) return false;
 
         /* Read sectors */
-        OSErr err = ATA_ReadSectors(ata_dev, start_sector, sector_count, temp_buffer);
-        if (err != noErr) {
-            DisposePtr((Ptr)temp_buffer);
-            return false;
+        if (!hfs_sc_get_run(bd, start_sector, sector_count, temp_buffer)) {
+            OSErr err = ATA_ReadSectors(ata_dev, start_sector, sector_count, temp_buffer);
+            if (err != noErr) {
+                DisposePtr((Ptr)temp_buffer);
+                return false;
+            }
+            hfs_sc_put_run(bd, start_sector, sector_count, temp_buffer);
         }
 
         /* Copy requested data from temp buffer */
@@ -258,10 +306,13 @@ bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t
         if (!temp_buffer) return false;
 
         /* Read blocks via HAL storage interface */
-        OSErr err = hal_storage_read_blocks(bd->device_index, start_block, block_count, temp_buffer);
-        if (err != 0) {  /* noErr should be 0 */
-            DisposePtr((Ptr)temp_buffer);
-            return false;
+        if (!hfs_sc_get_run(bd, start_block, block_count, temp_buffer)) {
+            OSErr err = hal_storage_read_blocks(bd->device_index, start_block, block_count, temp_buffer);
+            if (err != 0) {  /* noErr should be 0 */
+                DisposePtr((Ptr)temp_buffer);
+                return false;
+            }
+            hfs_sc_put_run(bd, start_block, block_count, temp_buffer);
         }
 
         /* Copy requested data from temp buffer */
@@ -285,6 +336,7 @@ bool HFS_BD_Write(HFS_BlockDev* bd, uint64_t offset, const void* buffer, uint32_
     if (!bd || !buffer) return false;
     if (bd->readonly) return false;
     if (offset + length > bd->size) return false;
+    hfs_sc_invalidate(bd, offset, length);
 
 #if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_ATA) {
@@ -397,6 +449,7 @@ bool HFS_BD_Write(HFS_BlockDev* bd, uint64_t offset, const void* buffer, uint32_
 
 void HFS_BD_Close(HFS_BlockDev* bd) {
     if (!bd) return;
+    hfs_sc_invalidate(bd, 0, (uint32_t)(bd->size > 0xFFFFFFFFu ? 0xFFFFFFFFu : bd->size));
 
 #if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_ATA) {
