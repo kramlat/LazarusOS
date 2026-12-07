@@ -434,7 +434,11 @@ Boolean HandleMouseDown(EventRecord* event)
                 sizeRect.right = 2000; /* Max width */
                 sizeRect.bottom = 2000;/* Max height */
 
+                { extern Boolean AboutWindow_IsOurs(WindowPtr); extern void AboutWindow_SizeLimits(Rect*);
+                  if (AboutWindow_IsOurs(whichWindow)) AboutWindow_SizeLimits(&sizeRect); }   /* vertical resize only */
                 GrowWindow(whichWindow, event->where, &sizeRect);
+                { extern Boolean AboutWindow_IsOurs(WindowPtr); extern void AboutWindow_Repaint(WindowPtr);
+                  if (AboutWindow_IsOurs(whichWindow)) AboutWindow_Repaint(whichWindow); }   /* the grow's repaint of what is behind can nick its title bar */
                 { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(whichWindow); }
             }
             return true;

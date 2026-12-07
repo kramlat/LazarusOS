@@ -529,7 +529,9 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     /* ---- the application list: name, size, and a bar of its share of memory ---- */
     {
         enum { kListRing = 2 };
-        Rect box; SetRect(&box, 12, 211, W - 12 - 16, 211 + 5 * 22 + 2 * kListRing);
+        /* the list stops short of the resize grip, and takes whatever height the window has */
+        short nRows = (short)((contentRect.bottom - 12 - 211 - 2 * kListRing) / 22); if (nRows < 1) nRows = 1; if (nRows > 12) nRows = 12;
+        Rect box; SetRect(&box, 12, 211, W - 12 - 16 - 16, 211 + nRows * 22 + 2 * kListRing);
         { extern void CTL_DrawListBox(const Rect*, short, short, const short[], short, short, long);
           CTL_DrawListBox(&box, 0, 0, NULL, -1, 22, 1); }           /* a headerless table: the frame and striped rows */
 
@@ -542,7 +544,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         UInt32 totalKB = mem.totalRAM >> 10; if (totalKB == 0) totalKB = 1;
         const short sizeRight = 190, barL = 200, barR = box.right - 8;
         short row = 0;
-        for (int i = -1; i < n && row < 5; i++, row++) {
+        for (int i = -1; i < n && row < nRows; i++, row++) {
             short top = (short)(box.top + kListRing + row * 22);
             UInt32 kb;
             Str255 nm;
@@ -661,4 +663,17 @@ Boolean AboutWindow_HandleMouseDown(WindowPtr w, short part, Point localPt)
 Boolean AboutWindow_IsOurs(WindowPtr w)
 {
     return (w && w == sAboutWin && w->refCon == kAboutRefCon) ? 1 : 0;
+}
+
+/* The About window grows vertically only: its width is fixed by the banner. */
+void AboutWindow_SizeLimits(Rect* r) {
+    short w = sAboutWin ? (short)(sAboutWin->port.portRect.right - sAboutWin->port.portRect.left) : 512;
+    r->left = r->right = w;
+    r->top = 300; r->bottom = 2000;
+}
+
+void AboutWindow_Repaint(WindowPtr w) {
+    extern void PaintOne(WindowPtr, RgnHandle);
+    PaintOne(w, NULL);
+    AboutWindow_HandleUpdate(w);
 }
