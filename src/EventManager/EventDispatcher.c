@@ -619,6 +619,12 @@ Boolean HandleKeyDownEvent(EventRecord* event)
         /* Command key combinations map to menu items via MenuKey. MenuKey
          * skips disabled items, so the owner's enable states have to be
          * current before it looks - the same preparation a click does. */
+        /* Option-Command-W closes every Finder window, one after another. It has no menu item: the key alone does it
+         * (as since System 6), so it is offered to the front Finder before MenuKey looks. */
+        if ((event->modifiers & optionKey) && (key == 'w' || key == 'W')) {
+            extern Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
+            if (UserToolbox_ForwardFinderCommand(0x636C616Cu /* 'clal' */)) return true;
+        }
         MenuBar_PrepareForTracking();
         long menuChoice = MenuKey(key);
 

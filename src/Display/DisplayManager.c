@@ -162,6 +162,7 @@ void DM_Init(void) {
         g_mirror = PRAM_GetByte(kPramMirror) ? 1 : 0;
         if (set_mode(1, w, h) != 0 && g_primary) g_n = 1;       /* the gpu has no second scanout */
     }
+    if (g_surface) update_extent();                             /* the desktop is the monitors there are, not the whole surface: every repaint covers it */
 }
 
 int DM_Count(void) { return g_n; }

@@ -172,7 +172,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
+    static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x73686F72 /* shor */, 0x70757461 /* puta */, 0x756E646F /* undo */, 0x636C616C /* clal */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -193,6 +193,10 @@ short UserToolbox_FrontFinderView(void) {
 short UserToolbox_FrontFinderSort(void) {          /* a list window's sort column, 1 name, 2 date, 3 size, 4 kind; 0 none */
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
     return (tb && tb->isFinder) ? (short)((tb->finderView >> 4) & 0xF) : 0;
+}
+short UserToolbox_FrontFinderFlags(void) {         /* 1: Undo is available, 2: the front window is the Trash, 4: the one selected item is an alias */
+    UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
+    return (tb && tb->isFinder) ? tb->finderFlags : 0;
 }
 Boolean UserToolbox_FrontFinderState(short* selected) {
     UserToolbox* tb = OwnerOf(FrontWindow(), NULL);
@@ -644,7 +648,18 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash */
             VRefNum v; DirID d; CatEntry e;
+            {   /* ops that name no item: 8 the Trash's folder, 11 a mark in the Trash's history, 12 put back everything trashed since the mark in a1 */
+                extern uint32_t Trash_Sequence(void); extern int Trash_PutBackSince(VRefNum, uint32_t); extern bool Trash_GetDir(VRefNum, DirID*);
+                if (a3 == 8) { DirID td = 0; return Trash_GetDir((VRefNum)a0, &td) ? (long)td : -35; }
+                if (a3 == 11) return (long)Trash_Sequence();
+                if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
+            }
             long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            {   /* 5, 6: an alias's target (its folder, its ID); 7: put one item in the Trash back where it came from */
+                extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*); extern bool Trash_PutBack(VRefNum, FileID);
+                if (a3 == 5 || a3 == 6) { CatEntry t; if (!Finder_ResolveAlias(v, e.id, &t)) return -43; return a3 == 5 ? (long)t.parent : (long)t.id; }
+                if (a3 == 7) return Trash_PutBack(v, e.id) ? 0 : -43;
+            }
             extern bool VFS_GenerateUniqueName(VRefNum, DirID, const char*, char*);
             extern bool VFS_Copy(VRefNum, DirID, FileID, DirID, const char*, FileID*);
             extern bool Trash_MoveNode(VRefNum, DirID, FileID);
@@ -810,7 +825,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             size_t n = strlen(k); if (n + 1 > (size_t)a3) return -1;
             return CopyOut((uint64_t)a2, k, n + 1) ? (long)n : -1;
         }
-        case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)(a0 & 0xFF); tb->finderView = (short)((a0 >> 8) & 0xFF); return 0;   /* (selected): what the Finder's menus need to know */
+        case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)(a0 & 0xFF); tb->finderView = (short)((a0 >> 8) & 0xFF); tb->finderFlags = (short)((a0 >> 16) & 0xFF); return 0;   /* (selected): what the Finder's menus need to know */
         case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
             extern void WM_SetWindowStdStateProc(WindowPtr window, Boolean (*proc)(WindowPtr, const Rect*, Rect*));
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;

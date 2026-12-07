@@ -991,6 +991,7 @@ bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry) {
         if (oe->deleted) return false;
         if (oe->moved && oe->newParent != dir) return false;
         if (oe->renamed) {
+            if (strcmp(oe->entry.name, name) != 0) return false;      /* renamed away: the catalog's old name no longer names it */
             strncpy(entry->name, oe->entry.name, 31);
             entry->name[31] = '\0';
         }

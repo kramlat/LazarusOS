@@ -107,6 +107,40 @@ uint32_t Trash_TotalItems(void) {
     return sum;
 }
 
+/* Where each trashed item came from, so Put Away (and Undo) can send it back. In memory only: it goes into the
+ * catalog (as classic Mac OS kept it in the Desktop database) with the real HFS write path. `seq` orders the moves. */
+typedef struct { bool used; VRefNum vref; FileID id; DirID origin; uint32_t seq; } TrashOrigin;
+static TrashOrigin g_orig[64];
+static uint32_t g_origSeq;
+uint32_t Trash_Sequence(void) { return g_origSeq; }
+static void remember_origin(VRefNum v, FileID id, DirID origin) {
+    int slot = -1;
+    for (int i = 0; i < 64; i++) { if (g_orig[i].used && g_orig[i].vref == v && g_orig[i].id == id) { slot = i; break; } if (slot < 0 && !g_orig[i].used) slot = i; }
+    if (slot < 0) { slot = 0; for (int i = 1; i < 64; i++) if (g_orig[i].seq < g_orig[slot].seq) slot = i; }      /* full: the oldest goes */
+    g_orig[slot].used = true; g_orig[slot].vref = v; g_orig[slot].id = id; g_orig[slot].origin = origin; g_orig[slot].seq = ++g_origSeq;
+}
+/* Send one item in the Trash back to the folder it came from. */
+bool Trash_PutBack(VRefNum v, FileID id) {
+    DirID trashDir = 0; if (!Trash_GetDir(v, &trashDir)) return false;
+    for (int i = 0; i < 64; i++) {
+        if (!g_orig[i].used || g_orig[i].vref != v || g_orig[i].id != id) continue;
+        const char* name = VFS_GetNameByID(v, trashDir, id); if (!name) return false;
+        char base[32], unique[32]; strncpy(base, name, 31); base[31] = 0;
+        if (!VFS_GenerateUniqueName(v, g_orig[i].origin, base, unique)) return false;
+        if (!VFS_Move(v, trashDir, id, g_orig[i].origin, unique)) return false;
+        g_orig[i].used = false;
+        TrashInfo* ti = find_slot(v); if (ti) { uint32_t c = 0; VFS_GetDirItemCount(v, trashDir, &c, false); ti->itemCount = c; }
+        return true;
+    }
+    return false;
+}
+/* Put back everything trashed after `mark` (a Trash_Sequence value): Undo of a Move to Trash. */
+int Trash_PutBackSince(VRefNum v, uint32_t mark) {
+    int n = 0;
+    for (int i = 0; i < 64; i++) if (g_orig[i].used && g_orig[i].vref == v && g_orig[i].seq > mark) { if (Trash_PutBack(v, g_orig[i].id)) n++; }
+    return n;
+}
+
 /* Move a file/folder to trash */
 bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id) {
     /* Refuse if busy or locked */
@@ -135,6 +169,8 @@ bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id) {
     if (!VFS_Move(vref, parent, id, trashDir, unique)) {
         return false;
     }
+
+    { FileID nid = 0; CatEntry ne; if (VFS_Lookup(vref, trashDir, unique, &ne)) nid = ne.id; remember_origin(vref, nid ? nid : id, parent); }
 
     /* Update cached count */
     TrashInfo* ti = find_slot(vref);

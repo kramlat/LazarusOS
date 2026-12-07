@@ -35,6 +35,7 @@ typedef struct UserToolbox {
     WindowPtr   port;                  /* the process's current port: one of its windows */
     int         isFinder;              /* it reports Finder state (LZFinderState), so the menus enable for its windows */
     short       finderView;            /* its front window's view: 0 icons, 1 list, 2 buttons */
+    short       finderFlags;           /* 1 Undo available, 2 front window is the Trash, 4 the one selected item is an alias */
     short       finderSel;             /* how many items are selected in its front window, as it last said */
 } UserToolbox;
 

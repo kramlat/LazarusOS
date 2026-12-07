@@ -456,6 +456,8 @@ static void lv_size(long bytes, char* out) {                       /* "12 K": ki
 }
 /* ---- renaming in place: Return (or a slow second click on a selected name) turns the name into an edit box ---- */
 static struct { FnWin* f; int idx; unsigned char old[32]; unsigned char buf[32]; int len, caret, all; short vref; long pdir; } g_ren;
+static struct { int kind; short vref; long dir; unsigned char a[32], b[32]; unsigned mark; } g_undo;       /* the last thing Undo can take back: 1 a rename (b -> a), 2 a Move to Trash */
+static int g_closeAll; static UInt32 g_closeTick;
 static struct { FnWin* f; int idx; UInt32 when; } g_pend;                  /* a slow second click, waiting out the double-click time */
 static void fn_ren_draw(FnWin* f);
 static void fn_ren_box(FnWin* f, int i, Rect* box, short* tx, short* ty);
@@ -650,6 +652,7 @@ static int fn_ren_commit(void) {                                                
     unsigned char nn[34]; nn[0] = (unsigned char)g_ren.len; for (int k = 0; k < g_ren.len; k++) nn[1 + k] = g_ren.buf[k];
     unsigned char on[34]; for (int k = 0; k <= g_ren.old[0]; k++) on[k] = g_ren.old[k];
     if (HRename(g_ren.vref, g_ren.pdir, on, nn) != 0) { SysBeep(1); return 0; }          /* a name already taken: the box stays, the beep says why */
+    g_undo.kind = 1; g_undo.vref = g_ren.vref; g_undo.dir = g_ren.pdir; for (int k = 0; k < 32; k++) { g_undo.a[k] = g_ren.old[k]; g_undo.b[k] = nn[k]; }
     fn_ren_end();
     for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) {                                    /* every window on the folder shows the new name */
         FnWin* w = &g_fw[k]; unsigned char was = 0;
@@ -940,13 +943,45 @@ static void fn_command(unsigned cmd) {
         fn_inval(f);
         return;
     }
+    if (cmd == FCMD('c','l','a','l')) { g_closeAll = 1; g_closeTick = 0; return; }                  /* Option-Command-W: every Finder window closes, one after another */
+    if (cmd == FCMD('s','h','o','r')) {                            /* File > Show Original: the folder an alias points into opens, with the original selected */
+        for (int i = 0; i < f->n; i++) if (f->it[i].selected) {
+            long par = LZFileOp(LZGetBootVRef(), f->it[i].pdir, (ConstStr255Param)f->it[i].name, 5), tid = LZFileOp(LZGetBootVRef(), f->it[i].pdir, (ConstStr255Param)f->it[i].name, 6);
+            if (par <= 0 || tid <= 0) { SysBeep(1); return; }                                  /* a broken alias */
+            unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(par, &pb, nm);
+            fn_open(par, nm);
+            for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w && g_fw[k].dir == par) { FnWin* w = &g_fw[k]; fn_reload(w); for (int j = 0; j < w->n; j++) if (w->it[j].id == tid) { fn_pick(w, j); break; } }
+            return;
+        }
+        return;
+    }
+    if (cmd == FCMD('p','u','t','a')) {                            /* File > Put Away: items in the Trash go back where they came from */
+        int did = 0;
+        for (int i = 0; i < f->n; i++) if (f->it[i].selected && f->it[i].depth == 0) if (LZFileOp(LZGetBootVRef(), f->dir, (ConstStr255Param)f->it[i].name, 7) == 0) did++;
+        if (!did) { SysBeep(1); return; }
+        for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) fn_reload(&g_fw[k]);
+        for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) fn_inval(&g_fw[k]);
+        return;
+    }
+    if (cmd == FCMD('u','n','d','o')) {                            /* Edit > Undo: the last rename or Move to Trash */
+        int did = 0;
+        if (g_undo.kind == 1) did = HRename(g_undo.vref, g_undo.dir, g_undo.b, g_undo.a) == 0;
+        else if (g_undo.kind == 2) did = LZFileOp(g_undo.vref, (long)g_undo.mark, (ConstStr255Param)"\000", 12) > 0;       /* everything trashed since the mark goes back */
+        g_undo.kind = 0;
+        if (!did) { SysBeep(1); return; }
+        for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) fn_reload(&g_fw[k]);
+        for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) fn_inval(&g_fw[k]);
+        return;
+    }
     if (cmd == FCMD('c','o','p','y')) { fn_copyfiles(f); return; }
     if (cmd == FCMD('p','a','s','t')) { fn_pastefiles(f); return; }
     if (cmd == FCMD('d','u','p','l') || cmd == FCMD('a','l','i','s') || cmd == FCMD('t','r','s','h') || cmd == FCMD('c','l','e','a')) {   /* File > Duplicate, Make Alias, Move to Trash; Edit > Clear */
         long op = cmd == FCMD('d','u','p','l') ? 1 : cmd == FCMD('a','l','i','s') ? 2 : 3; int did = 0;
+        unsigned mark = 0; if (op == 3) mark = (unsigned)LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 11);
         unsigned char names[FN_ITEMS][32]; int nn = 0;
         for (int i = 0; i < f->n && nn < FN_ITEMS; i++) if (f->it[i].selected && f->it[i].depth == 0) { for (int k = 0; k < 32; k++) names[nn][k] = f->it[i].name[k]; nn++; }
         for (int i = 0; i < nn; i++) if (LZFileOp(LZGetBootVRef(), f->dir, (ConstStr255Param)names[i], op) == 0) did++;
+        if (did && op == 3) { g_undo.kind = 2; g_undo.vref = LZGetBootVRef(); g_undo.mark = mark; }
         if (did) { fn_load(f); f->bval = -1; fn_layout(f); }
         return;
     }
@@ -1004,10 +1039,21 @@ static int finder_app(void) {
                 fn_setscroll(sbWin, sbWin->scroll + ((sbPart == 20 || sbPart == 22) ? -step : step)); sbLast = TickCount();
             }
         }
-        if (g_pend.f && !Button() && TickCount() - g_pend.when > 40 && !dragWin) { FnWin* pf = g_pend.f; int pi = g_pend.idx; g_pend.f = 0; if (pf->w && pi < pf->n && pf->it[pi].selected && fn_selcount(pf) == 1 && !g_ren.f) fn_ren_begin(pf, pi); }       /* the slow second click: it was not a double-click, so it is a rename
-        { FnWin* fr = fn_find(FrontWindow()); LZFinderState(fr ? fn_selcount(fr) | ((fr->view | (fr->popup ? 8 : 0) | ((fr->sortCol + 1) << 4)) << 8) : 0); }       /* what the kernel's menus enable by */
+        if (g_pend.f && !Button() && TickCount() - g_pend.when > 40 && !dragWin) { FnWin* pf = g_pend.f; int pi = g_pend.idx; g_pend.f = 0; if (pf->w && pi < pf->n && pf->it[pi].selected && fn_selcount(pf) == 1 && !g_ren.f) fn_ren_begin(pf, pi); }       /* the slow second click: it was not a double-click, so it is a rename */
+        {   FnWin* fr = fn_find(FrontWindow()); static long trashDir; if (trashDir <= 0) trashDir = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8);
+            long fl = (g_undo.kind ? 1 : 0) | ((fr && trashDir > 0 && fr->dir == trashDir) ? 2 : 0);
+            if (fr && fn_selcount(fr) == 1) for (int k = 0; k < fr->n; k++) if (fr->it[k].selected && (fr->it[k].type == 0x616C6973 || (fr->it[k].flags & 0x8000))) fl |= 4;
+            LZFinderState(fr ? fn_selcount(fr) | ((fr->view | (fr->popup ? 8 : 0) | ((fr->sortCol + 1) << 4)) << 8) | (fl << 16) : 0); }       /* what the kernel's menus enable by */
         if (dragWin && !Button()) e.what = 2;                                              /* the button came up: the drop, whether or not a mouse-up event was queued */
-        else if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
+        else if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) {                              /* idle: nothing queued, so a window can go without an update racing its disposal */
+            if (g_closeAll && TickCount() - g_closeTick >= 14) {                                  /* the next window goes: the front one first, then the one behind it */
+                FnWin* cf = fn_find(FrontWindow());
+                if (!cf) for (int k = 0; k < FN_WINS && !cf; k++) if (g_fw[k].w) cf = &g_fw[k];
+                if (cf) { if (g_ren.f) fn_ren_end(); fn_close(cf); g_closeTick = TickCount(); } else g_closeAll = 0;
+                { int any = 0; for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w) any = 1; if (!any) g_closeAll = 0; }
+            }
+            continue;
+        }
         if (e.what == 15 && (e.message >> 24) < 0x80) { if (g_ren.f) fn_ren_commit(); g_pend.f = 0; fn_command((unsigned)e.message); continue; }       /* a menu command from the kernel's bar */
         if (e.what == 15 && (e.message >> 24) == 0xFB) {                                   /* the wheel: three notches' worth per click, up is positive */
             FnWin* f = fn_find(FrontWindow());

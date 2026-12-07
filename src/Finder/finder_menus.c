@@ -40,7 +40,7 @@ static const struct { unsigned cmd; short list, index; } kLoc[] = {
 static const short kTitleIndex[] = { 129, kStrMenuFile, 130, kStrMenuFile + 1, 131, kStrMenuFile + 2, 132, kStrMenuFile + 3, 133, kStrMenuFile + 4 };
 
 /* Commands whose action is not built yet: their items are dimmed rather than silently doing nothing. */
-static const unsigned kNotYet[] = { kCmdTrash, kCmdAddFavorites, kCmdShowOriginal, kCmdPageSetup, kCmdPrintWindow, kCmdMemory, kCmdSharing,
+static const unsigned kNotYet[] = { kCmdTrash, kCmdAddFavorites, kCmdPageSetup, kCmdPrintWindow, kCmdMemory, kCmdSharing,
     kCmdShowClipboard, kCmdPreferences, kCmdSleep, kCmdHibernate, kCmdResetColumns, kCmdViewOptions, kCmdPrint };
 
 static unsigned BE32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }

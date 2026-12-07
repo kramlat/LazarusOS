@@ -352,7 +352,8 @@ void Finder_AdjustMenus(void) {
          * g_finderUndo is defined later in this file — use extern-like access
          * via a helper to avoid forward-reference issues. */
         extern short Finder_GetUndoType(void);
-        Boolean canUndo = (Finder_GetUndoType() == 1 /* kFinderUndoTrash */);
+        extern short UserToolbox_FrontFinderFlags(void);
+        Boolean canUndo = ring3Finder ? ((UserToolbox_FrontFinderFlags() & 1) != 0) : (Finder_GetUndoType() == 1 /* kFinderUndoTrash */);
         Str255 undoStr;
 
         /* These were English string literals compiled into this function, so
@@ -429,10 +430,16 @@ void Finder_AdjustMenus(void) {
         DisableItem(fileMenu, kPrintItem);
         /* Put Away: only enabled in Trash window with items selected.
          * In System 7, Put Away restores items from Trash to original location. */
-        if (isTrashWindow && hasSelection) {
+        extern short UserToolbox_FrontFinderFlags(void);
+        Boolean r3Trash = ring3Finder && (UserToolbox_FrontFinderFlags() & 2);
+        if ((isTrashWindow || r3Trash) && hasSelection) {
             EnableItem(fileMenu, kPutAwayItem);
         } else {
             DisableItem(fileMenu, kPutAwayItem);
+        }
+        {   /* Show Original: one alias selected in a ring-3 Finder window */
+            extern short UserToolbox_FrontFinderFlags(void);
+            if (ring3Finder && (UserToolbox_FrontFinderFlags() & 4)) EnableItem(fileMenu, ItemOf(129, kCmdShowOriginal)); else DisableItem(fileMenu, ItemOf(129, kCmdShowOriginal));
         }
         /* Close: enabled when a window is front, text changes based on context.
          * System 7 shows "Close Window" for Finder windows, "Close" for others. */
