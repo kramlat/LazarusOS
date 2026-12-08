@@ -18,6 +18,7 @@ short MenuAppIcon_Width(void);
 
 /* Name of the frontmost application, shown beside its icon. */
 void MenuAppIcon_SetName(const char* name);
+void MenuAppIcon_SetApplicationFile(short vref, long fileID, unsigned long creator);   /* the front application's own icon, from its file (fileID 0: none) */
 
 /* Show or hide the name (the slider handle of Mac OS 8.5+ will drive this later). */
 void MenuAppIcon_SetLabelVisible(Boolean visible);

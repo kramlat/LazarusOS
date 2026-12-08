@@ -8,6 +8,7 @@
  */
 #include "SystemTypes.h"
 #include "FS/vfs.h"
+#include "Platform/UserToolbox.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,5 +32,10 @@ Boolean Finder_LaunchFragment(VRefNum vref, DirID dir, const char* name) {
     char pname[16]; size_t n = 0; while (name[n] && n < 15) { pname[n] = name[n]; n++; } pname[n] = 0;
     uint32_t pid = UserMode_Spawn(buf, size, 0, pname);
     if (!pid) { serial_puts("LAUNCH: could not start "); serial_puts(name); serial_puts("\n"); free(buf); return false; }
+    {   /* remember the file: the Application menu shows the application's own icon */
+        extern UserToolbox* UserMode_ToolboxOfProcessID(uint32_t pid);
+        UserToolbox* tb = UserMode_ToolboxOfProcessID(pid);
+        if (tb) { tb->appVRef = vref; tb->appFileID = (long)ce.id; tb->appCreator = ce.creator; }
+    }
     return true;
 }

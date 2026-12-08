@@ -264,6 +264,9 @@ static void NameFrontApplication(UserToolbox* owner) {
     extern const char* UserMode_NameOfToolbox(const UserToolbox*);
     extern void Finder_SetFrontApplication(const char* name);
     Finder_SetFrontApplication(owner ? UserMode_NameOfToolbox(owner) : NULL);
+    { extern void MenuAppIcon_SetApplicationFile(short, long, unsigned long);
+      if (owner && !owner->isFinder && owner->appFileID) MenuAppIcon_SetApplicationFile(owner->appVRef, owner->appFileID, owner->appCreator);
+      else MenuAppIcon_SetApplicationFile(0, 0, 0); }
 }
 static void BarAcquire(UserToolbox* tb) {
     if (g_barOwner == tb) return;
@@ -322,6 +325,15 @@ void UserToolbox_SyncMenuBar(void) {
         FolderWindow_OpenFileAt(VFS_GetBootVRef(), (DirID)dir, nm, type, (FileID)id);
     }
     UserToolbox* owner = OwnerOf(front, NULL);
+    {   /* the Application menu names whichever ring-3 application is in front (the Finder, or another process, with or without menus of its own) */
+        static UserToolbox* named; static int namedOnce;
+        UserToolbox* nm = (owner && !owner->isFinder) ? owner : NULL;
+        if (!namedOnce || nm != named) { if (namedOnce || nm) {
+                if (nm) NameFrontApplication(nm);
+                else { extern const char* AppList_FrontmostName(void); extern void Finder_SetFrontApplication(const char*); extern void MenuAppIcon_SetApplicationFile(short, long, unsigned long);
+                       MenuAppIcon_SetApplicationFile(0, 0, 0); Finder_SetFrontApplication(AppList_FrontmostName()); }   /* a kernel application, or the Finder */
+                DrawMenuBar(); } named = nm; namedOnce = 1; }
+    }
     if (owner && !owner->hasBar) owner = NULL;                 /* it has no menus of its own: the system's bar stays */
     if (owner == g_barOwner) return;
     if (owner) BarAcquire(owner); else BarRelease();

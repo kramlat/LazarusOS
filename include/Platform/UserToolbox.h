@@ -41,6 +41,9 @@ typedef struct UserToolbox {
     short       deskOwner;             /* it owns the desktop's icons: the kernel paints only the backdrop and asks it to draw them */
     void*       te[UT_MAX_TES];        /* TextEdit records this process made (TEHandle, kernel side only), and the windows they draw in */
     WindowPtr   teWin[UT_MAX_TES];
+    short       appVRef;               /* the application file this process was started from (0 fileID: none), for its icon in the Application menu */
+    long        appFileID;
+    unsigned long appCreator;
     short       finderSel;             /* how many items are selected in its front window, as it last said */
 } UserToolbox;
 
