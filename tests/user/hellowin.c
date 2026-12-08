@@ -15,21 +15,37 @@ extern Boolean WaitNextEvent(short mask, EventRecord* e, long sleep, void* rgn);
 extern short FindWindow(Point pt, void** w);
 extern void  DragWindow(void* w, Point start, const Rect* bounds);
 extern Boolean TrackGoAway(void* w, Point start);
+extern void GlobalToLocal(Point* pt);
+extern long TENew(const Rect* dest, const Rect* view);
+extern void TESetText(const void* text, long len, long te);
+extern long LZTEGetText(long te, void* buf, long max);
+extern void TEKey(short key, long te);
+extern void TEClick(Point pt, Boolean extend, long te);
+extern void TEUpdate(const Rect* r, long te);
+extern void TEActivate(long te);
+extern void TEIdle(long te);
+extern void TESetSelect(long start, long end, long te);
 
 int user_main(long arg) {
     (void)arg;
     Rect bounds = { 120, 140, 240, 400 }, drag = { 30, 0, 700, 1000 }, all = { 0, 0, 120, 260 };
     void* w = NewWindow(0, &bounds, (ConstStr255Param)"\x08HelloWin", 1, 0, (void*)-1, 1, 0);
     if (!w) return 1;
+    Rect tv = { 30, 10, 110, 250 };
+    SetPort(w);
+    long te = TENew(&tv, &tv);
+    if (te) { TESetText("Hello from an application!", 26, te); TEActivate(te); TESetSelect(26, 26, te); }
     for (;;) {
         EventRecord e;
+        if (te) TEIdle(te);
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
-        if (e.what == 6) { BeginUpdate(w); SetPort(w); EraseRect(&all); MoveTo(20, 50); DrawString((ConstStr255Param)"\x1A" "Hello from an application!"); EndUpdate(w); }
+        if (e.what == 3 && te) { TEKey((short)(e.message & 0xFF), te); SetPort(w); EraseRect(&tv); TEUpdate(&tv, te); }   /* keyDown */
+        else if (e.what == 6) { BeginUpdate(w); SetPort(w); EraseRect(&all); MoveTo(10, 20); DrawString((ConstStr255Param)"\x08" "TextEdit:"); if (te) TEUpdate(&tv, te); EndUpdate(w); }
         else if (e.what == 1) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
             if (part == 5) { if (TrackGoAway(w, e.where)) break; }
             else if (part == 4) DragWindow(w, e.where, &drag);
-            else if (part == 3) SelectWindow(w);
+            else if (part == 3) { SelectWindow(w); if (te) { Point lp = e.where; SetPort(w); GlobalToLocal(&lp); TEClick(lp, 0, te); } }
         }
     }
     DisposeWindow(w);

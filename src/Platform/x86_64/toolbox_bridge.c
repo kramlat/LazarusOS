@@ -55,7 +55,10 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost"
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost",
+    "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
+    "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
+    "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -324,6 +327,7 @@ void UserToolbox_SyncMenuBar(void) {
     DrawMenuBar();
 }
 
+extern void TEDispose(TEHandle);
 void UserToolbox_ProcessExit(UserToolbox* tb) {
     if (g_barOwner == tb) { BarRelease(); }
     if (tb->bar) { DisposePtr((Ptr)tb->bar); tb->bar = NULL; }
@@ -333,8 +337,21 @@ void UserToolbox_ProcessExit(UserToolbox* tb) {
         if (tb->win[i]) { DisposeWindow(tb->win[i]); tb->win[i] = NULL; }
     for (int i = 0; i < UT_MAX_MENUS; i++) if (tb->menu[i]) { DeleteMenu(tb->menuID[i]); DisposeMenu(tb->menu[i]); tb->menu[i] = NULL; }
     if (any_menu) DrawMenuBar();
+    for (int i = 0; i < UT_MAX_TES; i++) if (tb->te[i]) { TEDispose((TEHandle)tb->te[i]); tb->te[i] = NULL; }
     for (int i = 0; i < UT_MAX_FILES; i++) if (tb->files[i]) { VFS_CloseFile((VFSFile*)tb->files[i]); tb->files[i] = NULL; }
     tb->head = tb->tail = 0; tb->port = NULL;
+}
+
+/* ---- TextEdit: tokens for the process's text records ---------------------------------------------------------------- */
+#include "TextEdit/TextEdit.h"
+extern OSErr TEToScrap(void); extern OSErr TEFromScrap(void);
+static TEHandle TEOf(UserToolbox* tb, long token) {
+    long i = token - UT_TE_BASE;
+    return (i >= 0 && i < UT_MAX_TES) ? (TEHandle)tb->te[i] : NULL;
+}
+static void TeEnter(UserToolbox* tb, long token) {     /* drawing goes to the window the record was made for */
+    long i = token - UT_TE_BASE;
+    if (i >= 0 && i < UT_MAX_TES && tb->teWin[i]) SetPort((GrafPtr)tb->teWin[i]);
 }
 
 /* ---- menus: a process names its own menus by token, and is told only about its own ------------------------------------- */
@@ -843,6 +860,62 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return CopyOut((uint64_t)a1, o, sizeof o) ? 0 : kParamErr;
         }
         case UT_DESKSEL: { extern void Desktop_FinderSelects(int, VRefNum, long); Desktop_FinderSelects((int)a0, (VRefNum)a1, a2); return 0; }   /* (kind, vRefNum, id): what is selected, for the kernel's menus */
+        /* ---- TextEdit: a text record is a token; the kernel's TextEdit does the work, in the window it was made for ---- */
+        case UT_TENEW: {                                   /* (destRect*, viewRect*) -> token, or 0 */
+            Rect d, v; int slot = -1;
+            if (!tb->port || !CopyIn(&d, (uint64_t)a0, sizeof d) || !CopyIn(&v, (uint64_t)a1, sizeof v)) return 0;
+            for (int i = 0; i < UT_MAX_TES; i++) if (!tb->te[i]) { slot = i; break; }
+            if (slot < 0) return 0;
+            SetPort((GrafPtr)tb->port);
+            TEHandle h = TENew(&d, &v);
+            if (!h) return 0;
+            tb->te[slot] = h; tb->teWin[slot] = tb->port;
+            return UT_TE_BASE + slot;
+        }
+        case UT_TEDISPOSE: { TEHandle h = TEOf(tb, a0); if (!h) return -1; int i = (int)(a0 - UT_TE_BASE); TEDispose(h); tb->te[i] = NULL; tb->teWin[i] = NULL; return 0; }
+        case UT_TESETTEXT: {                               /* (text*, length, te) */
+            TEHandle h = TEOf(tb, a2); static unsigned char buf[32768];
+            if (!h || a1 < 0 || a1 > (long)sizeof buf || (a1 && !CopyIn(buf, (uint64_t)a0, (size_t)a1))) return -1;
+            TeEnter(tb, a2); TESetText(buf, (SInt32)a1, h); return 0;
+        }
+        case UT_TEGETTEXT: {                               /* (te, buf*, max) -> the length copied */
+            TEHandle h = TEOf(tb, a0); if (!h) return -1;
+            Handle t = TEGetText(h); long n = (*h)->teLength; if (n > a2) n = a2; if (n < 0 || !t) n = 0;
+            return n == 0 || CopyOut((uint64_t)a1, *t, (size_t)n) ? n : -1;
+        }
+        case UT_TEKEY:      { TEHandle h = TEOf(tb, a1); if (!h) return -1; TeEnter(tb, a1); TEKey((CharParameter)a0, h); return 0; }
+        case UT_TECLICK:    { TEHandle h = TEOf(tb, a2); if (!h) return -1; Point pt; pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF); TeEnter(tb, a2); TEClick(pt, (Boolean)(a1 & 0xFF), h); return 0; }
+        case UT_TEUPDATE:   { TEHandle h = TEOf(tb, a1); Rect r; if (!h || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; TeEnter(tb, a1); TEUpdate(&r, h); return 0; }
+        case UT_TEACTIVATE: { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TEActivate(h); return 0; }
+        case UT_TEDEACTIVATE:{ TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TEDeactivate(h); return 0; }
+        case UT_TEIDLE:     { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TEIdle(h); return 0; }
+        case UT_TESETSELECT:{ TEHandle h = TEOf(tb, a2); if (!h) return -1; TeEnter(tb, a2); TESetSelect((SInt32)a0, (SInt32)a1, h); return 0; }
+        case UT_TEGETSELECT:{ TEHandle h = TEOf(tb, a0); long o[2]; if (!h) return -1; o[0] = (*h)->selStart; o[1] = (*h)->selEnd; return CopyOut((uint64_t)a1, o, sizeof o) ? 0 : -1; }
+        case UT_TECUT:      { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TECut(h); TEToScrap(); return 0; }
+        case UT_TECOPY:     { TEHandle h = TEOf(tb, a0); if (!h) return -1; TECopy(h); TEToScrap(); return 0; }
+        case UT_TEPASTE:    { TEHandle h = TEOf(tb, a0); if (!h) return -1; TEFromScrap(); TeEnter(tb, a0); TEPaste(h); return 0; }
+        case UT_TEDELETE:   { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TEDelete(h); return 0; }
+        case UT_TEINSERT:   {                              /* (text*, length, te) */
+            TEHandle h = TEOf(tb, a2); static unsigned char ibuf[4096];
+            if (!h || a1 < 0 || a1 > (long)sizeof ibuf || (a1 && !CopyIn(ibuf, (uint64_t)a0, (size_t)a1))) return -1;
+            TeEnter(tb, a2); TEInsert(ibuf, (SInt32)a1, h); return 0;
+        }
+        case UT_TECALTEXT:  { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TECalText(h); return 0; }
+        case UT_TESCROLL:   { TEHandle h = TEOf(tb, a2); if (!h) return -1; TeEnter(tb, a2); TEScroll((SInt16)a0, (SInt16)a1, h); return 0; }
+        case UT_TESELVIEW:  { TEHandle h = TEOf(tb, a0); if (!h) return -1; TeEnter(tb, a0); TESelView(h); return 0; }
+        case UT_TEGETOFFSET:{ TEHandle h = TEOf(tb, a1); if (!h) return -1; Point pt; pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF); TeEnter(tb, a1); return TEGetOffset(pt, h); }
+        case UT_TEGETPOINT: { TEHandle h = TEOf(tb, a1); if (!h) return -1; TeEnter(tb, a1); Point p = TEGetPoint((SInt16)a0, h); return (long)(((uint32_t)(uint16_t)p.h << 16) | (uint16_t)p.v); }
+        case UT_TESETRECTS: {                              /* (te, destRect*, viewRect*) */
+            TEHandle h = TEOf(tb, a0); Rect d, v;
+            if (!h || !CopyIn(&d, (uint64_t)a1, sizeof d) || !CopyIn(&v, (uint64_t)a2, sizeof v)) return -1;
+            (*h)->destRect = d; (*h)->viewRect = v; TeEnter(tb, a0); TECalText(h); return 0;
+        }
+        case UT_TEINFO: {                                  /* (te, long out[8]): length, lines, line height, selStart, selEnd, dest top, dest left, active */
+            TEHandle h = TEOf(tb, a0); long o[8]; if (!h) return -1;
+            o[0] = (*h)->teLength; o[1] = (*h)->nLines; o[2] = (*h)->lineHeight; o[3] = (*h)->selStart; o[4] = (*h)->selEnd;
+            o[5] = (*h)->destRect.top; o[6] = (*h)->destRect.left; o[7] = (*h)->active;
+            return CopyOut((uint64_t)a1, o, sizeof o) ? 0 : -1;
+        }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];
             if (!tb->port || !CopyInPString(s, (uint64_t)a0)) return -1;

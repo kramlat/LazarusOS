@@ -19,6 +19,8 @@
 #define UT_MENU_BASE   0x2000          /* a menu token is UT_MENU_BASE + its slot */
 #define UT_MAX_CONTROLS 24
 #define UT_CTL_BASE    0x3000          /* a control token is UT_CTL_BASE + its slot */
+#define UT_MAX_TES     4
+#define UT_TE_BASE     0x4000          /* a TextEdit token is UT_TE_BASE + its slot */
 #define UT_TOKEN_BASE  0x1000          /* a window token is UT_TOKEN_BASE + its slot (never a plausible kernel pointer) */
 
 typedef struct UserToolbox {
@@ -37,6 +39,8 @@ typedef struct UserToolbox {
     short       finderView;            /* its front window's view: 0 icons, 1 list, 2 buttons */
     short       finderFlags;           /* 1 Undo available, 2 front window is the Trash, 4 the one selected item is an alias */
     short       deskOwner;             /* it owns the desktop's icons: the kernel paints only the backdrop and asks it to draw them */
+    void*       te[UT_MAX_TES];        /* TextEdit records this process made (TEHandle, kernel side only), and the windows they draw in */
+    WindowPtr   teWin[UT_MAX_TES];
     short       finderSel;             /* how many items are selected in its front window, as it last said */
 } UserToolbox;
 
@@ -57,6 +61,9 @@ enum {
     UT_GROWWINDOW, UT_DRAWGROWICON, UT_HIDEWINDOW, UT_EVENTAVAIL, UT_FLUSHEVENTS,   /* windows and events, the rest */
     UT_TEXTFONT, UT_TEXTSIZE, UT_TEXTFACE, UT_PENSIZE, UT_PENNORMAL, UT_INVERTRECT, UT_PLOTFILEICON, UT_GETVOLNAME, UT_GETPORTRECT, UT_SETPAGESIZE, UT_OPENFILE, UT_FOLDERHEADER, UT_WALLPAPER, UT_TRACKBOX, UT_ZOOMWINDOW, UT_SHADEWINDOW, UT_WINFOLDER, UT_SETSTDSIZE, UT_FINDERSTATE, UT_LISTBOX, UT_DISCLOSURE, UT_SMALLICON, UT_KIND, UT_BEVEL, UT_SHADEPREF, UT_GETINFO, UT_SCREENSIZE, UT_TABLOOK, UT_WINPOS, UT_CONTEXTMENU, UT_FILEOP, UT_DRAG, UT_SCRAP, UT_FSWRITE, UT_GETEOF, UT_SETFPOS, UT_GETFPOS, UT_SETEOF, UT_STRINGWIDTH, UT_DESKHIT, UT_DESKOWN, UT_DESKBEGIN, UT_DESKEND, UT_PLOTDESK, UT_DESKVOL, UT_DESKSEL, UT_DESKCLIP, UT_DESKINVAL, UT_DESKGHOST,   /* drawing state */
     /* the File Manager */
+    UT_TENEW, UT_TEDISPOSE, UT_TESETTEXT, UT_TEGETTEXT, UT_TEKEY, UT_TECLICK, UT_TEUPDATE, UT_TEACTIVATE, UT_TEDEACTIVATE, UT_TEIDLE,
+    UT_TESETSELECT, UT_TEGETSELECT, UT_TECUT, UT_TECOPY, UT_TEPASTE, UT_TEDELETE, UT_TEINSERT, UT_TECALTEXT, UT_TESCROLL, UT_TESELVIEW,
+    UT_TEGETOFFSET, UT_TEGETPOINT, UT_TESETRECTS, UT_TEINFO,                                 /* TextEdit */
     UT_COUNT
 };
 void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */
