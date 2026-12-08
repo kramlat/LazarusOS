@@ -58,7 +58,8 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost",
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
-    "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo"
+    "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
+    "LZStandardGetFile", "LZStandardPutFile"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -915,6 +916,23 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             o[0] = (*h)->teLength; o[1] = (*h)->nLines; o[2] = (*h)->lineHeight; o[3] = (*h)->selStart; o[4] = (*h)->selEnd;
             o[5] = (*h)->destRect.top; o[6] = (*h)->destRect.left; o[7] = (*h)->active;
             return CopyOut((uint64_t)a1, o, sizeof o) ? 0 : -1;
+        }
+        /* ---- Standard File: the kernel's dialogs, run while this process waits; the reply is the classic StandardFileReply ---- */
+        case UT_STDGETFILE: {                              /* (typeList*, numTypes, reply*): a file to open; types are OSTypes, up to 4 */
+            extern void StandardGetFile(void*, short, const OSType*, StandardFileReply*);
+            OSType types[4] = { 0, 0, 0, 0 }; StandardFileReply r; memset(&r, 0, sizeof r);
+            long n = a1 < 0 ? 0 : (a1 > 4 ? 4 : a1);
+            if (n && (!a0 || !CopyIn(types, (uint64_t)a0, (size_t)n * sizeof(OSType)))) return -1;
+            StandardGetFile(NULL, (short)(n ? n : -1), types, &r);
+            return CopyOut((uint64_t)a2, &r, sizeof r) ? 0 : -1;
+        }
+        case UT_STDPUTFILE: {                              /* (prompt, defaultName, reply*): a name to save under */
+            extern void StandardPutFile(const unsigned char*, const unsigned char*, StandardFileReply*);
+            unsigned char pr[256], dn[256]; StandardFileReply r; memset(&r, 0, sizeof r);
+            if (!a0 || !CopyInPString(pr, (uint64_t)a0)) pr[0] = 0;
+            if (!a1 || !CopyInPString(dn, (uint64_t)a1)) dn[0] = 0;
+            StandardPutFile(pr, dn, &r);
+            return CopyOut((uint64_t)a2, &r, sizeof r) ? 0 : -1;
         }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];

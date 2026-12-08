@@ -25,6 +25,7 @@ extern void TEUpdate(const Rect* r, long te);
 extern void TEActivate(long te);
 extern void TEIdle(long te);
 extern void TESetSelect(long start, long end, long te);
+extern short LZStandardGetFile(const unsigned long* types, short n, StandardFileReply* reply);
 
 int user_main(long arg) {
     (void)arg;
@@ -39,7 +40,14 @@ int user_main(long arg) {
         EventRecord e;
         if (te) TEIdle(te);
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
-        if (e.what == 3 && te) { TEKey((short)(e.message & 0xFF), te); SetPort(w); EraseRect(&tv); TEUpdate(&tv, te); }   /* keyDown */
+        if (e.what == 3 && (e.message & 0xFF) == 'o' && (e.modifiers & 0x100)) {           /* Command-O: Standard File */
+            unsigned long types[1] = { 'TEXT' }; StandardFileReply r;
+            LZStandardGetFile(types, 1, &r);
+            SetPort(w); EraseRect(&all); MoveTo(10, 20);
+            if (r.sfGood) DrawString((ConstStr255Param)r.sfFile.name); else DrawString((ConstStr255Param)"\x09" "cancelled");
+            if (te) TEUpdate(&tv, te);
+        }
+        else if (e.what == 3 && te) { TEKey((short)(e.message & 0xFF), te); SetPort(w); EraseRect(&tv); TEUpdate(&tv, te); }   /* keyDown */
         else if (e.what == 6) { BeginUpdate(w); SetPort(w); EraseRect(&all); MoveTo(10, 20); DrawString((ConstStr255Param)"\x08" "TextEdit:"); if (te) TEUpdate(&tv, te); EndUpdate(w); }
         else if (e.what == 1) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
