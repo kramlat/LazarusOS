@@ -3133,7 +3133,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         /* One font inside a suitcase: show it */
         extern bool FontSuitcase_Open(const char* familyName);
         FontSuitcase_Open(name);
-    } else if (itemType == 'APPC' && ({ extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*); Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
+    } else if ((itemType == 'APPC' || itemType == 'appe') && ({ extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*); Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
         /* APPC that is a fragment on the volume: the same loader path as an application (ring-3 process) */
         FINDER_LOG_DEBUG("FW: Launched control panel '%s' as a ring-3 process\n", name);
     } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
