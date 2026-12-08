@@ -834,6 +834,16 @@ bool VFS_PopulateSystemFolder(void) {
                     VFS_CloseFile(rf);
                 }
             }
+#ifdef SEED_HELLO
+            {   /* the launcher's proof: a ring-3 application whose data fork is its fragment */
+                extern const unsigned char hellowin_pef[], hellowin_pef_end[];
+                FileID hid = 0;
+                if (!VFS_Lookup(vref, apps.id, "HelloWin", &existing) && VFS_CreateFile(vref, apps.id, "HelloWin", 'APPL', 'HELO', &hid)) {
+                    VFSFile* hf = VFS_OpenFile(vref, hid, false);
+                    if (hf) { uint32_t put = 0; VFS_WriteFile(hf, hellowin_pef, (uint32_t)(hellowin_pef_end - hellowin_pef), &put); VFS_CloseFile(hf); }
+                }
+            }
+#endif
             if (!VFS_Lookup(vref, apps.id, "MacPaint", &existing)) VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MAPP', &madeID);
         }
     }

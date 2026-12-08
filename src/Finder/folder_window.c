@@ -3137,8 +3137,11 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         /* APPC / cdev: a control panel, opened as one rather than launched */
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
     } else if (itemType == 'APPL') {
-        /* Application file */
-        if (strcmp(name, "SimpleText") == 0) {
+        /* Application file: a fragment on the volume runs as a ring-3 process; the rest are still built into the kernel */
+        extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*);
+        if (Finder_LaunchFragment(state->vref, state->currentDir, name)) {
+            FINDER_LOG_DEBUG("FW: Launched %s as a ring-3 process\n", name);
+        } else if (strcmp(name, "SimpleText") == 0) {
             FINDER_LOG_DEBUG("FW: Launching SimpleText application\n");
             extern void SimpleText_Launch(void);
             SimpleText_Launch();

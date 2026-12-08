@@ -496,7 +496,8 @@ C_SOURCES_PROCESS_MANAGER = \
     src/ProcessMgr/ProcessManager.c \
     src/ProcessMgr/AppFileManager.c \
     src/ProcessMgr/ProcessAPI.c \
-    src/ProcessMgr/ApplicationMenu.c
+    src/ProcessMgr/ApplicationMenu.c \
+    src/ProcessMgr/AppLauncher.c
 
 C_SOURCES_CPU = \
     src/CPU/CPUBackend.c \
@@ -757,6 +758,10 @@ ASM_SOURCES = $(HAL_DIR)/platform_boot.S
 
 ifeq ($(PLATFORM),x86_64)
     ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S $(HAL_DIR)/simpletext_blob.S
+    ifdef SEED_HELLO
+        ASM_SOURCES += $(HAL_DIR)/hellowin_blob.S
+        CFLAGS += -DSEED_HELLO=1
+    endif
 endif
 
 ifeq ($(PLATFORM),arm64)
@@ -1396,6 +1401,18 @@ $(BUILD_DIR)/lib/UserHello.so: $(BUILD_DIR)/lib/UserHello.o
 $(BUILD_DIR)/lib/UserHello.pef: $(BUILD_DIR)/lib/UserHello.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name UserHello $< $@
 $(OBJ_DIR)/userhello_blob.o: $(BUILD_DIR)/lib/UserHello.pef
+
+# HelloWin: the smallest ring-3 application, proof for the launcher (`make SEED_HELLO=1` seeds it into Applications)
+$(BUILD_DIR)/lib/HelloWin.o: tests/user/hellowin.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/HelloWin.so: $(BUILD_DIR)/lib/HelloWin.o
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/HelloWin.pef: $(BUILD_DIR)/lib/HelloWin.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name HelloWin $< $@
+ifdef SEED_HELLO
+$(OBJ_DIR)/hellowin_blob.o: $(BUILD_DIR)/lib/HelloWin.pef
+endif
 
 # SimpleText's resource fork (icons and bundle): copied from the local resources, or empty when they are not here
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
