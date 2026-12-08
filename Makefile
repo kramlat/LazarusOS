@@ -1414,6 +1414,16 @@ ifdef SEED_HELLO
 $(OBJ_DIR)/hellowin_blob.o: $(BUILD_DIR)/lib/HelloWin.pef
 endif
 
+# SimpleText: the ring-3 application (src/Apps/SimpleTextApp), its fragment is the data fork of Applications/SimpleText
+$(BUILD_DIR)/lib/SimpleTextApp.o: src/Apps/SimpleTextApp/simpletext_app.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/SimpleTextApp.so: $(BUILD_DIR)/lib/SimpleTextApp.o
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/SimpleText.pef: $(BUILD_DIR)/lib/SimpleTextApp.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name SimpleText $< $@
+$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
+
 # SimpleText's resource fork (icons and bundle): copied from the local resources, or empty when they are not here
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)

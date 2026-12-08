@@ -60,6 +60,7 @@ void LaunchAnim_Begin(const Rect* from, const char* name) {
     if (!name || !framebuffer) return;
     GrafPtr keep; GetPort(&keep); QD_SetScreenPort();
     HideCursor();                                  /* the squares are inverted into the screen: no cursor over them */
+    UpdateCursorDisplay();                         /* and the arrow already on the screen is taken off it now: ShowCursor later forgets what was under it */
 
     /* the empty menu bar with the application's name centred on it */
     Rect bar; SetRect(&bar, 0, 0, (short)qd.screenBits.bounds.right, 20);

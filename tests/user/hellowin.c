@@ -51,7 +51,7 @@ int user_main(long arg) {
         else if (e.what == 6) { BeginUpdate(w); SetPort(w); EraseRect(&all); MoveTo(10, 20); DrawString((ConstStr255Param)"\x08" "TextEdit:"); if (te) TEUpdate(&tv, te); EndUpdate(w); }
         else if (e.what == 1) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
-            if (part == 5) { if (TrackGoAway(w, e.where)) break; }
+            if (part == 6) { if (TrackGoAway(w, e.where)) break; }
             else if (part == 4) DragWindow(w, e.where, &drag);
             else if (part == 3) { SelectWindow(w); if (te) { Point lp = e.where; SetPort(w); GlobalToLocal(&lp); TEClick(lp, 0, te); } }
         }

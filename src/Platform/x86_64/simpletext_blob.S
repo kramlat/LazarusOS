@@ -1,4 +1,4 @@
-/* simpletext_blob.S - SimpleText's resource fork (its icons, BNDL and FREFs), embedded until the volume comes from the HFS+
+/* simpletext_blob.S - SimpleText's application (the LO64 fragment, its data fork) and resource fork (its icons, BNDL and FREFs), embedded until the volume comes from the HFS+
  * partition. Empty when resources/apps/SimpleText/SimpleText.icons.rsrc is not on this machine (it is not in the repository). */
     .section .rodata
     .align 16
@@ -7,4 +7,10 @@ simpletext_rsrc:
     .incbin "build/SimpleText.rsrc"
     .globl simpletext_rsrc_end
 simpletext_rsrc_end:
+    .align 16
+    .globl simpletext_pef
+simpletext_pef:
+    .incbin "build/lib/SimpleText.pef"
+    .globl simpletext_pef_end
+simpletext_pef_end:
     .section .note.GNU-stack,"",@progbits

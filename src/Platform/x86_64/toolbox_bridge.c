@@ -59,7 +59,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -946,6 +946,22 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             StandardPutFile(pr, dn, &r);
             return CopyOut((uint64_t)a2, &r, sizeof r) ? 0 : -1;
         }
+        case UT_TESETSTYLE: {                              /* (te, font, size, face): the record's one style, then the text is laid out again */
+            TEHandle h = TEOf(tb, a0); if (!h) return -1;
+            (*h)->txFont = (SInt16)a1; (*h)->txSize = (SInt16)a2; (*h)->txFace = (UInt8)a3; TeEnter(tb, a0); TECalText(h); return 0;
+        }
+        case UT_CONFIRM3: {                                /* (message, default 0/1/2): "Save / Cancel / Don't Save" alert -> 1 Save, 2 Cancel, 3 Don't Save */
+            extern short LZ_ConfirmSaveAlert(const unsigned char* msg);
+            unsigned char m[256]; if (!a0 || !CopyInPString(m, (uint64_t)a0)) m[0] = 0;
+            return LZ_ConfirmSaveAlert(m);
+        }
+        case UT_GETOPENDOC: {                              /* (out long[2]: vRefNum, dirID, name*): the document the Finder asked this process to open; 1 if there was one (taken once) */
+            long o[2]; if (!tb->openName[0]) return 0;
+            o[0] = tb->openVRef; o[1] = tb->openDir;
+            unsigned char pn[64]; size_t n = strlen(tb->openName); if (n > 31) n = 31; pn[0] = (unsigned char)n; memcpy(pn + 1, tb->openName, n);
+            if (!CopyOut((uint64_t)a0, o, sizeof o) || !CopyOut((uint64_t)a1, pn, n + 1)) return -1;
+            tb->openName[0] = 0; return 1;
+        }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];
             if (!tb->port || !CopyInPString(s, (uint64_t)a0)) return -1;
@@ -1213,4 +1229,42 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         default: return -38;
     }
+}
+
+/* ---- the "Save changes?" alert a ring-3 application asks for: the kernel runs the dialog while the process waits ---------- */
+#include "DialogManager/DialogManager.h"
+#include "DialogManager/DITLBuilder.h"
+extern void SystemTask(void);
+extern void DisposeHandle(Handle h);
+short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Cancel, 3 Don't Save */
+    char msg[256]; size_t n = pmsg[0]; memcpy(msg, pmsg + 1, n); msg[n] = 0;
+    DITLBuilder b;
+    if (!DITL_Begin(&b, 512)) return 2;
+    DITL_AddText(&b, 10, 10, 50, 286, msg);
+    DITL_AddButton(&b, 60, 210, 80, 286, "Save");
+    DITL_AddButton(&b, 60, 110, 80, 200, "Cancel");
+    DITL_AddButton(&b, 60, 10, 80, 100, "Don\xD5t Save");
+    Handle ditl = DITL_Finish(&b); if (!ditl) return 2;
+    Rect bounds = {140, 120, 240, 420};
+    static unsigned char title[] = {0};
+    DialogPtr dlg = NewDialog(NULL, &bounds, title, true, 1, (WindowPtr)-1, false, 0, ditl);
+    if (!dlg) { DisposeHandle(ditl); return 2; }
+    ShowWindow((WindowPtr)dlg);
+    short hit = 0;
+    while (!hit) {
+        EventRecord ev;
+        if (GetNextEvent(0xFFFF, &ev)) {
+            if (IsDialogEvent(&ev)) {
+                DialogPtr wd; short item;
+                if (DialogSelect(&ev, &wd, &item) && wd == dlg && item >= 2 && item <= 4) hit = item;
+            }
+            if (ev.what == 3) {
+                char ch = ev.message & 0xFF;
+                if (ch == '\r' || ch == 0x03) hit = 2; else if (ch == 0x1B) hit = 3; else if (ch == 'd' || ch == 'D') hit = 4;
+            }
+        }
+        SystemTask();
+    }
+    DisposeDialog(dlg);
+    return hit == 2 ? 1 : hit == 3 ? 2 : 3;
 }

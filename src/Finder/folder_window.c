@@ -3103,7 +3103,9 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         }
     }
 
-    if (isTextFile) {
+    if (isTextFile && ({ extern Boolean Finder_OpenDocInFragment(unsigned long, VRefNum, DirID, const char*); Finder_OpenDocInFragment('ttxt', state->vref, state->currentDir, name); })) {
+        FINDER_LOG_DEBUG("FW: Opened text file \"%s\" in the SimpleText application\n", name);
+    } else if (isTextFile) {
         FINDER_LOG_DEBUG("FW: Opening text file \"%s\" with SimpleText\n", name);
         extern void SimpleText_OpenFile(const char* path);
 

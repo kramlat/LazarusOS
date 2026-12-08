@@ -827,6 +827,14 @@ bool VFS_PopulateSystemFolder(void) {
             FileID stID = 0;
             if (VFS_Lookup(vref, apps.id, "SimpleText", &existing)) stID = existing.id;
             else VFS_CreateFile(vref, apps.id, "SimpleText", 'APPL', 'ttxt', &stID);
+            if (stID) {   /* the application itself: its fragment is the data fork */
+                extern const unsigned char simpletext_pef[], simpletext_pef_end[];
+                VFSFile* df = VFS_OpenFile(vref, stID, false);
+                if (df) {
+                    if (VFS_GetFileSize(df) == 0) { uint32_t put = 0; VFS_WriteFile(df, simpletext_pef, (uint32_t)(simpletext_pef_end - simpletext_pef), &put); }
+                    VFS_CloseFile(df);
+                }
+            }
             if (stID && simpletext_rsrc_end > simpletext_rsrc) {
                 VFSFile* rf = VFS_OpenFile(vref, stID, true);
                 if (rf) {
