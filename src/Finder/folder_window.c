@@ -3051,6 +3051,11 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     Boolean isTextFile = false;
     const char* name = itemName;
 
+    /* An appe that is a fragment runs through the same loader path as an application. */
+    if (itemType == 'appe') {
+        extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*);
+        if (Finder_LaunchFragment(state->vref, state->currentDir, name)) return;
+    }
     /* Files the system itself uses are not for opening. */
     if (itemType == 'INIT' || itemType == 'appe' || itemType == 'GBLY') {
         Finder_Alert("This file is used by System Software and cannot be opened.");
