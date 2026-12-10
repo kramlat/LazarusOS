@@ -1428,7 +1428,11 @@ $(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@if [ -f resources/apps/SimpleText/SimpleText.icons.rsrc ]; then cmp -s resources/apps/SimpleText/SimpleText.icons.rsrc $@ || cp resources/apps/SimpleText/SimpleText.icons.rsrc $@; else : > $@; fi
-$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc
+# MacPaint's resource fork (icons and bundle), the same way
+$(BUILD_DIR)/MacPaint.rsrc: FORCE
+	@mkdir -p $(BUILD_DIR)
+	@if [ -f resources/apps/MacPaint/MacPaint.icons.rsrc ]; then cmp -s resources/apps/MacPaint/MacPaint.icons.rsrc $@ || cp resources/apps/MacPaint/MacPaint.icons.rsrc $@; else : > $@; fi
+$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc
 
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl

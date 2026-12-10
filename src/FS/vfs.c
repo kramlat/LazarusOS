@@ -823,7 +823,7 @@ bool VFS_PopulateSystemFolder(void) {
         CatEntry apps;
         if (VFS_Lookup(vref, 2, "Applications", &apps)) {
             extern const unsigned char simpletext_rsrc[], simpletext_rsrc_end[];
-            CatEntry existing; FileID madeID = 0;
+            CatEntry existing;
             FileID stID = 0;
             if (VFS_Lookup(vref, apps.id, "SimpleText", &existing)) stID = existing.id;
             else VFS_CreateFile(vref, apps.id, "SimpleText", 'APPL', 'ttxt', &stID);
@@ -852,7 +852,19 @@ bool VFS_PopulateSystemFolder(void) {
                 }
             }
 #endif
-            if (!VFS_Lookup(vref, apps.id, "MacPaint", &existing)) VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MAPP', &madeID);
+            {   /* MacPaint: creator 'MPNT', its icons and bundle in the resource fork */
+                extern const unsigned char macpaint_rsrc[], macpaint_rsrc_end[];
+                FileID mpID = 0;
+                if (VFS_Lookup(vref, apps.id, "MacPaint", &existing)) mpID = existing.id;
+                else VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MPNT', &mpID);
+                if (mpID && macpaint_rsrc_end > macpaint_rsrc) {
+                    VFSFile* rf = VFS_OpenFile(vref, mpID, true);
+                    if (rf) {
+                        if (VFS_GetFileSize(rf) == 0) { uint32_t put = 0; VFS_WriteFile(rf, macpaint_rsrc, (uint32_t)(macpaint_rsrc_end - macpaint_rsrc), &put); }
+                        VFS_CloseFile(rf);
+                    }
+                }
+            }
         }
     }
 

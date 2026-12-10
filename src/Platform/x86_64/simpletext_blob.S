@@ -13,4 +13,10 @@ simpletext_pef:
     .incbin "build/lib/SimpleText.pef"
     .globl simpletext_pef_end
 simpletext_pef_end:
+    .align 16
+    .globl macpaint_rsrc
+macpaint_rsrc:
+    .incbin "build/MacPaint.rsrc"
+    .globl macpaint_rsrc_end
+macpaint_rsrc_end:
     .section .note.GNU-stack,"",@progbits
