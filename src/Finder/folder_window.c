@@ -95,6 +95,8 @@ typedef struct FolderItem {
     uint32_t type;         /* File type (OSType) */
     uint32_t creator;      /* Creator code (OSType) */
     Boolean isAlias;       /* Drawn with an italic name, as System 7 does */
+    short depth;           /* list view outline level: 0 = top level, 1 = inside an expanded folder... */
+    Boolean expanded;      /* list view: this folder's contents are listed below it */
 } FolderItem;
 
 /* View mode constants matching System 7 Finder view menu */
@@ -110,11 +112,14 @@ typedef struct FolderItem {
 #define kListHeaderHeight   16  /* Height of the column header bar */
 #define kListIconSize       16  /* Small icon size in list view */
 #define kListLeftMargin      4  /* Left margin before icon */
-#define kListNameColWidth  160  /* Width of the Name column */
-#define kListSizeColWidth   55  /* Width of the Size column */
-#define kListKindColWidth  110  /* Width of the Kind column */
-#define kListLabelColWidth  60  /* Width of the Label column */
-#define kListDateColWidth   80  /* Width of the Date column */
+/* Columns in the real Finder's order (fcol 4512): Name, Date Modified, Size, Kind, Label. */
+#define kListNameColWidth  190  /* Width of the Name column: triangle, icon, name */
+#define kListDateColWidth  112  /* Width of the Date Modified column */
+#define kListSizeColWidth   62  /* Width of the Size column */
+#define kListKindColWidth  112  /* Width of the Kind column */
+#define kListLabelColWidth  70  /* Width of the Label column */
+#define kListIndent         16  /* How far each outline level moves right */
+#define kListTriW           12  /* the disclosure triangle's box */
 #define kListScrollBarWidth 16  /* Width of the list view's vertical scroll bar: the zinc scroll bar's 16 px */
 #define kListBarCorner      19  /* the resize box's height: the list's bar stops above it */
 #define kFWInfoH            18  /* the info header ("n items / in disk / available") across the top */
@@ -170,6 +175,8 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
                                   FileID itemID, Boolean isFolder);
 void InitializeFolderContents(WindowPtr w, Boolean isTrash);
 static void GhostEraseIf(void);  /* Forward declaration for ghost system */
+static short FW_ListColX(int col);
+static void FW_SortByMode(FolderItem* items, short n, short mode);
 
 /* Draw a simple file/folder icon */
 /* DrawFileIcon removed: it drew a placeholder folder or document shape and
@@ -1108,6 +1115,67 @@ static void FW_ListBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
     FW_RedrawNow(w);
 }
 
+/* ---- Outline: folders opened in place in the list view ------------------------------------------------------------------
+ * Children sit right below their folder in items[] with depth + 1, so rows, hit testing, selection and scrolling stay index
+ * based. A sort or a change of view folds everything back (FW_CollapseAll). */
+static void FW_SortSlice(FolderItem* items, short n, short mode) {
+    FW_SortByMode(items, n, mode);
+}
+
+static void FW_CollapseAll(FolderWindowState* st) {
+    if (!st || !st->items) return;
+    short keep = 0;
+    for (short i = 0; i < st->itemCount; i++) {
+        if (st->items[i].depth != 0) continue;
+        st->items[i].expanded = false;
+        if (keep != i) st->items[keep] = st->items[i];
+        keep++;
+    }
+    st->itemCount = keep;
+}
+
+static void FW_Collapse(FolderWindowState* st, short idx) {
+    short d = st->items[idx].depth, end = (short)(idx + 1);
+    while (end < st->itemCount && st->items[end].depth > d) end++;
+    short n = (short)(end - idx - 1);
+    for (short i = end; i < st->itemCount; i++) st->items[i - n] = st->items[i];
+    st->itemCount = (short)(st->itemCount - n);
+    st->items[idx].expanded = false;
+}
+
+static void FW_Expand(FolderWindowState* st, short idx) {
+    #define FW_OUTLINE_MAX 128
+    static CatEntry entries[FW_OUTLINE_MAX];
+    int count = 0;
+    if (!VFS_Enumerate(st->vref, (DirID)st->items[idx].fileID, entries, FW_OUTLINE_MAX, &count)) return;
+    FW_DropHiddenEntries(entries, &count);
+    if (count <= 0) { st->items[idx].expanded = true; return; }
+    FolderItem* ni = FW_AllocItems((short)(st->itemCount + count));
+    if (!ni) return;
+    memcpy(ni, st->items, sizeof(FolderItem) * (idx + 1));
+    FolderItem* kids = ni + idx + 1;
+    for (int i = 0; i < count; i++) {
+        size_t nl = strlen(entries[i].name); if (nl >= 256) nl = 255;
+        memcpy(kids[i].name, entries[i].name, nl); kids[i].name[nl] = 0;
+        kids[i].isFolder = (entries[i].kind == kNodeDir);
+        kids[i].size = entries[i].size;
+        kids[i].modTime = entries[i].modTime;
+        kids[i].label = FinderLabel_FromFlagsBits((entries[i].flags >> 1) & 0x07);
+        kids[i].fileID = entries[i].id;
+        kids[i].parentID = entries[i].parent;
+        kids[i].type = entries[i].type;
+        kids[i].creator = entries[i].creator;
+        kids[i].isAlias = Finder_IsAliasEntry(&entries[i]);
+        kids[i].depth = (short)(st->items[idx].depth + 1);
+    }
+    FW_SortSlice(kids, (short)count, st->viewMode);
+    memcpy(ni + idx + 1 + count, st->items + idx + 1, sizeof(FolderItem) * (st->itemCount - idx - 1));
+    ni[idx].expanded = true;
+    DisposePtr((Ptr)st->items);
+    st->items = ni;
+    st->itemCount = (short)(st->itemCount + count);
+}
+
 static short FW_IconAtPoint(WindowPtr w, Point localPt) {
     FolderWindowState* state = GetFolderState(w);
     if (!state || !state->items) return -1;
@@ -1138,17 +1206,12 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
             short clickX = localPt.h - left;
             short sortMode = 0;
 
-            /* Determine which column was clicked based on cumulative widths */
-            short nameEnd = kListNameColWidth;
-            short sizeEnd = nameEnd + kListSizeColWidth;
-            short kindEnd = sizeEnd + kListKindColWidth;
-            short labelEnd = kindEnd + kListLabelColWidth;
-
-            if (clickX < nameEnd)         sortMode = kViewByName;
-            else if (clickX < sizeEnd)    sortMode = kViewBySize;
-            else if (clickX < kindEnd)    sortMode = kViewByKind;
-            else if (clickX < labelEnd)   sortMode = kViewByLabel;
-            else                          sortMode = kViewByDate;
+            /* Which column was clicked: the real Finder's order, Name / Date Modified / Size / Kind / Label */
+            if (clickX < FW_ListColX(1))      sortMode = kViewByName;
+            else if (clickX < FW_ListColX(2)) sortMode = kViewByDate;
+            else if (clickX < FW_ListColX(3)) sortMode = kViewBySize;
+            else if (clickX < FW_ListColX(4)) sortMode = kViewByKind;
+            else                              sortMode = kViewByLabel;
 
             if (sortMode > 0) {
                 extern void FolderWindow_SortAndArrange(WindowPtr w, short sortType);
@@ -1162,6 +1225,15 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
 
         short rowIndex = (contentY / kListRowHeight) + state->scrollOffset;
         if (rowIndex >= 0 && rowIndex < state->itemCount) {
+            /* A click on a folder's disclosure triangle opens or closes it in place */
+            if (state->items[rowIndex].isFolder) {
+                short triX = (short)(w->port.portRect.left + kListLeftMargin + state->items[rowIndex].depth * kListIndent);
+                if (localPt.h >= triX && localPt.h < triX + kListTriW) {
+                    if (state->items[rowIndex].expanded) FW_Collapse(state, rowIndex); else FW_Expand(state, rowIndex);
+                    PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
+                    return -1;
+                }
+            }
             FINDER_LOG_DEBUG("FW: list hit row %d name='%s'\n", rowIndex, state->items[rowIndex].name);
             return rowIndex;
         }
@@ -2012,68 +2084,38 @@ static const char* GetFileKindString(const FolderItem* item) {
  * Draw the column header bar for list view.
  * Renders column headers with the active sort column in bold.
  */
+/* Left edge of each list column, in the real Finder's order: 0 Name, 1 Date Modified, 2 Size, 3 Kind, 4 Label; 5 = the right edge. */
+static short FW_ListColX(int col) {
+    static const short w[5] = { kListNameColWidth, kListDateColWidth, kListSizeColWidth, kListKindColWidth, kListLabelColWidth };
+    short x = 0;
+    for (int i = 0; i < col && i < 5; i++) x = (short)(x + w[i]);
+    return x;
+}
+
 static void FolderWindow_DrawListHeader(const Rect* portRect, short viewMode) {
     extern void TextFace(short style);
     short y = portRect->top + kFWInfoH;
     short left = portRect->left;
 
-    /* Header background.
-     *
-     * This was a 50% gray pattern, which at one pixel per bit is a dense
-     * stripe the column titles then had to be read through - the header was
-     * effectively illegible. System 7 puts the column titles on the same white
-     * as the list body and separates them with the rule drawn below. */
+    /* The column titles sit on the same white as the list body, separated by the rule below (a grey stipple made them illegible). */
     Rect headerRect;
     SetRect(&headerRect, left, y, portRect->right, y + kListHeaderHeight);
     EraseRect(&headerRect);
 
-    /* Draw header text — active sort column is bold */
     short textY = y + 12;
-
-    /* Name column */
-    TextFace(viewMode == kViewByName ? 1 : 0);  /* 1 = bold */
-    MoveTo(left + kListLeftMargin + kListIconSize + 4, textY);
-    DrawText("Name", 0, 4);
-
-    /* Size column */
-    short sizeX = left + kListNameColWidth;
-    TextFace(viewMode == kViewBySize ? 1 : 0);
-    MoveTo(sizeX + 4, textY);
-    DrawText("Size", 0, 4);
-
-    /* Kind column */
-    short kindX = sizeX + kListSizeColWidth;
-    TextFace(viewMode == kViewByKind ? 1 : 0);
-    MoveTo(kindX + 4, textY);
-    DrawText("Kind", 0, 4);
-
-    /* Label column */
-    short labelX = kindX + kListKindColWidth;
-    TextFace(viewMode == kViewByLabel ? 1 : 0);
-    MoveTo(labelX + 4, textY);
-    DrawText("Label", 0, 5);
-
-    /* Date column */
-    short dateX = labelX + kListLabelColWidth;
-    TextFace(viewMode == kViewByDate ? 1 : 0);
-    MoveTo(dateX + 4, textY);
-    DrawText("Date", 0, 4);
-
-    TextFace(0);  /* Reset to plain */
-
-    /* Draw bottom separator line */
+    static const char* const title[5] = { "Name", "Date Modified", "Size", "Kind", "Label" };
+    static const short len[5] = { 4, 13, 4, 4, 5 };
+    static const short sortOf[5] = { kViewByName, kViewByDate, kViewBySize, kViewByKind, kViewByLabel };
+    for (int c = 0; c < 5; c++) {
+        short x = (short)(left + FW_ListColX(c));
+        TextFace(viewMode == sortOf[c] ? 1 : 0);          /* the sort column is bold */
+        MoveTo(x + (c == 0 ? kListLeftMargin + kListTriW + kListIconSize + 2 : 4), textY);
+        DrawText(title[c], 0, len[c]);
+        TextFace(0);
+        if (c > 0) { MoveTo(x, y); LineTo(x, y + kListHeaderHeight - 1); }
+    }
     MoveTo(left, y + kListHeaderHeight - 1);
     LineTo(portRect->right, y + kListHeaderHeight - 1);
-
-    /* Draw column separator lines */
-    MoveTo(sizeX, y);
-    LineTo(sizeX, y + kListHeaderHeight - 1);
-    MoveTo(kindX, y);
-    LineTo(kindX, y + kListHeaderHeight - 1);
-    MoveTo(labelX, y);
-    LineTo(labelX, y + kListHeaderHeight - 1);
-    MoveTo(dateX, y);
-    LineTo(dateX, y + kListHeaderHeight - 1);
 }
 
 /*
@@ -2094,6 +2136,36 @@ static void FolderWindow_DrawListScrollbar(WindowPtr w, FolderWindowState* state
     short pressed = state->barPressed == 3 ? state->barPart : 0;
     long maxScroll = state->itemCount > visibleRows ? state->itemCount - visibleRows : 0;
     ZincScrollBar_Draw((GrafPtr)w, &bar, true, state->scrollOffset, maxScroll, visibleRows, state->itemCount, pressed);
+}
+
+extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+
+/* A disclosure triangle in its kTriW box at (x, rowY): pointing right when closed, down when open. */
+static void FW_DrawTriangle(short x, short rowY, Boolean open) {
+    short cy = (short)(rowY + 8);
+    if (!open) {                                   /* right-pointing: 4 wide, 7 tall */
+        for (short k = 0; k < 4; k++) { MoveTo((short)(x + 3 + k), (short)(cy - 3 + k)); LineTo((short)(x + 3 + k), (short)(cy + 3 - k)); }
+    } else {                                       /* down-pointing: 7 wide, 4 tall */
+        for (short k = 0; k < 4; k++) { MoveTo((short)(x + 1 + k), (short)(cy - 2 + k)); LineTo((short)(x + 7 - k), (short)(cy - 2 + k)); }
+    }
+}
+
+/* Copies text into out, cut with an ellipsis (Mac Roman 0xC9) so it fits avail pixels. Returns the length. */
+static int FW_FitText(const char* text, short avail, char* out, int outsz) {
+    extern short CharWidth(short ch);
+    int n = (int)strlen(text); if (n > outsz - 2) n = outsz - 2;
+    short used = 0; int fit = 0;
+    while (fit < n) { short cw = CharWidth((unsigned char)text[fit]); if (used + cw > avail) break; used += cw; fit++; }
+    if (fit < n) {
+        short ew = CharWidth(0xC9);
+        while (fit > 0 && used + ew > avail) { used = (short)(used - CharWidth((unsigned char)text[fit - 1])); fit--; }
+        for (int c = 0; c < fit; c++) out[c] = text[c];
+        out[fit] = (char)0xC9; out[fit + 1] = 0;
+        return fit + 1;
+    }
+    for (int c = 0; c < fit; c++) out[c] = text[c];
+    out[fit] = 0;
+    return fit;
 }
 
 static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {
@@ -2129,12 +2201,15 @@ static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {
         Rect rowRect;
         SetRect(&rowRect, left, rowY, contentRight, rowY + kListRowHeight);
 
-        /* Draw small icon */
-        short iconX = left + kListLeftMargin;
+        /* Outline level, disclosure triangle, small icon, name */
+        short indent = (short)(state->items[i].depth * kListIndent);
+        short triX = (short)(left + kListLeftMargin + indent);
+        short iconX = (short)(triX + kListTriW);
         short iconY = rowY + 1;
+        if (state->items[i].isFolder) FW_DrawTriangle(triX, rowY, state->items[i].expanded);
+
         Rect miniIconRect;
         SetRect(&miniIconRect, iconX, iconY, iconX + 12, iconY + 12);
-
         if (state->items[i].isFolder) {
             Rect tabRect;
             SetRect(&tabRect, iconX, iconY, iconX + 5, iconY + 3);
@@ -2147,119 +2222,54 @@ static void FolderWindow_DrawListView(WindowPtr w, FolderWindowState* state) {
             LineTo(iconX + 12, iconY + 4);
         }
 
-        /* Draw file name */
         short textY = rowY + 12;
-        short nameX = left + kListLeftMargin + kListIconSize + 4;
+        short nameX = (short)(iconX + kListIconSize + 2);
+        char fit[260];
+        int nl = FW_FitText(state->items[i].name, (short)(left + FW_ListColX(1) - nameX - 4), fit, sizeof fit);
         MoveTo(nameX, textY);
+        DrawText(fit, 0, nl);
 
-        int nameLen = 0;
-        while (state->items[i].name[nameLen] && nameLen < 255) nameLen++;
-        int maxNameChars = (kListNameColWidth - kListIconSize - kListLeftMargin - 8) / 7;
-        if (nameLen > maxNameChars) nameLen = maxNameChars;
-        DrawText(state->items[i].name, 0, nameLen);
-
-        /* Draw size */
-        short sizeX = left + kListNameColWidth;
-        if (!state->items[i].isFolder) {
-            char sizeBuf[16];
-            FormatFileSize(state->items[i].size, sizeBuf, sizeof(sizeBuf));
-            int sizeLen = 0;
-            while (sizeBuf[sizeLen]) sizeLen++;
-            short sizeTextX = sizeX + kListSizeColWidth - 4 - (sizeLen * 7);
-            if (sizeTextX < sizeX + 4) sizeTextX = sizeX + 4;
-            MoveTo(sizeTextX, textY);
-            DrawText(sizeBuf, 0, sizeLen);
-        } else {
-            MoveTo(sizeX + kListSizeColWidth - 4 - 14, textY);
-            DrawText("--", 0, 2);
-        }
-
-        /* Draw kind */
-        short kindX = sizeX + kListSizeColWidth;
-        const char* kindStr = GetFileKindString(&state->items[i]);
-        int kindLen = 0;
-        while (kindStr[kindLen]) kindLen++;
-        /* Clamp to what the column can hold, the way the Name column does.
-         * A flat 14-character limit is wider than the column: "text document"
-         * fitted the limit and then ran on into the Label column. */
-        int maxKindChars = (kListKindColWidth - 8) / 7;
-        if (kindLen > maxKindChars) kindLen = maxKindChars;
-        MoveTo(kindX + 4, textY);
-        DrawText(kindStr, 0, kindLen);
-
-        /* Draw label */
-        short labelX = kindX + kListKindColWidth;
-        if (state->items[i].label > 0) {
-            const char* labelStr = GetLabelName(state->items[i].label);
-            int labelLen = 0;
-            while (labelStr[labelLen]) labelLen++;
-
-            /*
-             * Fit the name to the column by measuring it, not by cutting it at
-             * eight characters. Eight is one short of "Essential", so the
-             * shortest label anyone is likely to apply lost its last letter,
-             * and "In Progress" lost three. Measuring uses the same widths the
-             * drawing does, so what survives is what actually fits.
-             */
-            {
-                extern short CharWidth(short ch);
-                static char fitted[64];
-                const short kEllipsis = 0xC9;   /* Mac Roman ... as one glyph */
-                short avail = kListLabelColWidth - 8;
-                short used = 0;
-                int fit = 0;
-
-                while (fit < labelLen) {
-                    short cw = CharWidth((unsigned char)labelStr[fit]);
-                    if (used + cw > avail) break;
-                    used += cw;
-                    fit++;
-                }
-
-                if (fit < labelLen) {
-                    /* Does not fit: end it with an ellipsis, which is how
-                     * System 7 says a column has cut something short. Give the
-                     * ellipsis room by dropping characters until it fits. */
-                    short ellW = CharWidth(kEllipsis);
-                    while (fit > 0 && used + ellW > avail) {
-                        used -= CharWidth((unsigned char)labelStr[fit - 1]);
-                        fit--;
-                    }
-                    if (fit > (int)sizeof(fitted) - 2) fit = (int)sizeof(fitted) - 2;
-                    for (int c = 0; c < fit; c++) fitted[c] = labelStr[c];
-                    fitted[fit] = (char)kEllipsis;
-                    fitted[fit + 1] = '\0';
-                    labelStr = fitted;
-                    labelLen = fit + 1;
-                } else {
-                    labelLen = fit;
-                }
-            }
-
-            MoveTo(labelX + 4, textY);
-            DrawText(labelStr, 0, labelLen);
-        }
-
-        /* Draw last modified date */
-        short dateX = labelX + kListLabelColWidth;
+        /* Date Modified */
+        short dateX = (short)(left + FW_ListColX(1));
         if (state->items[i].modTime != 0) {
             char dateBuf[16];
             FormatMacDateShort(state->items[i].modTime, dateBuf, sizeof(dateBuf));
-            int dateLen = 0;
-            while (dateBuf[dateLen]) dateLen++;
             MoveTo(dateX + 4, textY);
-            DrawText(dateBuf, 0, dateLen);
+            DrawText(dateBuf, 0, (short)strlen(dateBuf));
+        }
+
+        /* Size, right-aligned; folders show a dash */
+        short sizeX = (short)(left + FW_ListColX(2));
+        {
+            char sizeBuf[16];
+            if (state->items[i].isFolder) { sizeBuf[0] = '-'; sizeBuf[1] = '-'; sizeBuf[2] = 0; }
+            else FormatFileSize(state->items[i].size, sizeBuf, sizeof(sizeBuf));
+            short wpx = TextWidth(sizeBuf, 0, (short)strlen(sizeBuf));
+            short tx = (short)(sizeX + kListSizeColWidth - 6 - wpx);
+            if (tx < sizeX + 4) tx = sizeX + 4;
+            MoveTo(tx, textY);
+            DrawText(sizeBuf, 0, (short)strlen(sizeBuf));
+        }
+
+        /* Kind */
+        short kindX = (short)(left + FW_ListColX(3));
+        nl = FW_FitText(GetFileKindString(&state->items[i]), (short)(kListKindColWidth - 8), fit, sizeof fit);
+        MoveTo(kindX + 4, textY);
+        DrawText(fit, 0, nl);
+
+        /* Label */
+        short labelX = (short)(left + FW_ListColX(4));
+        if (state->items[i].label > 0) {
+            nl = FW_FitText(GetLabelName(state->items[i].label), (short)(kListLabelColWidth - 8), fit, sizeof fit);
+            MoveTo(labelX + 4, textY);
+            DrawText(fit, 0, nl);
         }
 
         /* Column separators */
-        MoveTo(sizeX, rowY);
-        LineTo(sizeX, rowY + kListRowHeight - 1);
-        MoveTo(kindX, rowY);
-        LineTo(kindX, rowY + kListRowHeight - 1);
-        MoveTo(labelX, rowY);
-        LineTo(labelX, rowY + kListRowHeight - 1);
-        MoveTo(dateX, rowY);
-        LineTo(dateX, rowY + kListRowHeight - 1);
+        MoveTo(dateX, rowY);  LineTo(dateX, rowY + kListRowHeight - 1);
+        MoveTo(sizeX, rowY);  LineTo(sizeX, rowY + kListRowHeight - 1);
+        MoveTo(kindX, rowY);  LineTo(kindX, rowY + kListRowHeight - 1);
+        MoveTo(labelX, rowY); LineTo(labelX, rowY + kListRowHeight - 1);
 
         /* A selected row is the row inverted, which is how the Finder does it
          * and how the close box highlight does it - the text comes along with
@@ -3669,6 +3679,16 @@ static void SortFolderItemsByLabel(FolderItem* items, short count) {
     }
 }
 
+static void FW_SortByMode(FolderItem* items, short n, short mode) {
+    switch (mode) {
+        case kViewBySize:  SortFolderItemsBySize(items, n); break;
+        case kViewByKind:  SortFolderItemsByKind(items, n); break;
+        case kViewByLabel: SortFolderItemsByLabel(items, n); break;
+        case kViewByDate:  SortFolderItemsByDate(items, n); break;
+        default:           SortFolderItemsByName(items, n); break;
+    }
+}
+
 /*
  * FolderWindow_SortAndArrange - Sort items and arrange in grid
  * sortType: 0=none, 1=by Icon, 2=by Name, 3=by Size, 4=by Kind, 5=by Label, 6=by Date
@@ -3681,6 +3701,9 @@ void FolderWindow_SortAndArrange(WindowPtr w, short sortType) {
 
     FINDER_LOG_DEBUG("FolderWindow_SortAndArrange: sortType=%d, itemCount=%d\n",
                      sortType, state->itemCount);
+
+    /* Folded-out folders fold back: the sort and the icon grid work on one level */
+    FW_CollapseAll(state);
 
     /* Store the view mode and reset scroll */
     state->viewMode = sortType;
