@@ -3,7 +3,7 @@
 #include <string.h>
 #include "Finder/app_palette.h"
 #include "Platform/x86_64/toolbox_bridge.h"
-#include "Apps/SimpleText/SimpleText.h"
+#include "Apps/SimpleText.h"
 #include "ControlPanels/control_strip.h"
 #include <stdio.h>
 #include "SystemTypes.h"

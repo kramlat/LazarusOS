@@ -1,4 +1,4 @@
-/* Declarations for functions defined in src/Apps/MacPaintApp/macpaint_app.c and used from other files.
+/* Declarations for functions defined in src/Apps/MacPaint/macpaint_app.c and used from other files.
  * (Generated from the definitions when the missing-prototypes gate was introduced;
  * edit freely, but keep one declaration per function and no `extern` copies elsewhere.) */
 #ifndef INCLUDE_USERMAIN_H

@@ -110,6 +110,8 @@ typedef struct STGlobals {
 
 /* SimpleText.c - Main application */
 extern void SimpleText_Init(void);
+extern Boolean SimpleText_OwnsWindow(WindowPtr w);
+extern void SimpleText_BringToFront(void);
 extern void SimpleText_Run(void);
 extern void SimpleText_Quit(void);
 extern void SimpleText_HandleEvent(EventRecord* event);

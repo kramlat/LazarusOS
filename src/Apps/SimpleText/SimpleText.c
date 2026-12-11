@@ -6,7 +6,6 @@
  */
 
 #include <string.h>
-#include "Apps/SimpleText/SimpleText.h"
 #include "Apps/SimpleText.h"
 #include "DialogManager/DITLBuilder.h"
 #include "MemoryMgr/MemoryManager.h"

@@ -1149,8 +1149,8 @@ ifdef SEED_HELLO
 $(OBJ_DIR)/hellowin_blob.o: $(BUILD_DIR)/lib/HelloWin.pef
 endif
 
-# SimpleText: the ring-3 application (src/Apps/SimpleTextApp), its fragment is the data fork of Applications/SimpleText
-$(BUILD_DIR)/lib/SimpleTextApp.o: src/Apps/SimpleTextApp/simpletext_app.c $(CFLAGS_STAMP)
+# SimpleText: the ring-3 application (src/Apps/SimpleText), its fragment is the data fork of Applications/SimpleText
+$(BUILD_DIR)/lib/SimpleTextApp.o: src/Apps/SimpleText/simpletext_app.c $(CFLAGS_STAMP)
 	@mkdir -p $(BUILD_DIR)/lib
 	@$(CC) $(LIB_CFLAGS) -c $< -o $@
 $(BUILD_DIR)/lib/SimpleTextApp.so: $(BUILD_DIR)/lib/SimpleTextApp.o
@@ -1163,8 +1163,8 @@ $(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@if [ -f resources/apps/SimpleText/SimpleText.icons.rsrc ]; then cmp -s resources/apps/SimpleText/SimpleText.icons.rsrc $@ || cp resources/apps/SimpleText/SimpleText.icons.rsrc $@; else : > $@; fi
-# MacPaint: the ring-3 application (src/Apps/MacPaintApp), its fragment is the data fork of Applications/MacPaint
-$(BUILD_DIR)/lib/MacPaintApp.o: src/Apps/MacPaintApp/macpaint_app.c $(CFLAGS_STAMP)
+# MacPaint: the ring-3 application (src/Apps/MacPaint), its fragment is the data fork of Applications/MacPaint
+$(BUILD_DIR)/lib/MacPaintApp.o: src/Apps/MacPaint/macpaint_app.c $(CFLAGS_STAMP)
 	@mkdir -p $(BUILD_DIR)/lib
 	@$(CC) $(LIB_CFLAGS) -c $< -o $@
 $(BUILD_DIR)/lib/MacPaintApp.so: $(BUILD_DIR)/lib/MacPaintApp.o
