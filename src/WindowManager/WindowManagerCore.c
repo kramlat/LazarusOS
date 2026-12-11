@@ -36,6 +36,10 @@
 #include "Finder/folder_window.h"
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
+#include "FontManager/FontManager.h"
+#include "stdio.h"
+#include "ResourceManager.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* ============================================================================
  * Global Window Manager State
@@ -145,7 +149,7 @@ void GetCWMgrPort(CGrafPtr* wMgrCPort) {
 WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
                    ConstStr255Param title, Boolean visible,
                    short theProc, WindowPtr behind,
-                   Boolean goAwayFlag, long refCon) {
+                   Boolean goAwayFlag, SInt32 refCon) {
 
     serial_puts("[NEWWIN] enter\n");
 
@@ -258,7 +262,7 @@ WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
 WindowPtr NewCWindow(void* wStorage, const Rect* boundsRect,
                     ConstStr255Param title, Boolean visible,
                     short procID, WindowPtr behind,
-                    Boolean goAwayFlag, long refCon) {
+                    Boolean goAwayFlag, SInt32 refCon) {
 
     if (!g_wmState.initialized) {
         InitWindows();

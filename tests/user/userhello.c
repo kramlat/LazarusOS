@@ -54,7 +54,6 @@ extern short SetFPos(short ref, short mode, long offset);
 extern short GetFPos(short ref, long* pos);
 extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 extern short SetEOF(short ref, long eof);
-extern short LZGetBootVRef(void);
 #include "Platform/UserResourceManager.h"
 
 static int files_test(void) {
@@ -79,7 +78,6 @@ static int files_test(void) {
 }
 
 extern short PBSetCatInfoSync(CInfoPBPtr pb);
-extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
 extern short DirCreate(short vRefNum, long parentDirID, ConstStr255Param name, long* newDirID);
 extern short HDelete(short vRefNum, long dirID, ConstStr255Param name);
 extern short HRename(short vRefNum, long dirID, ConstStr255Param oldName, ConstStr255Param newName);
@@ -133,7 +131,6 @@ extern void SetControlPageSize(long ctl, short v);
 extern long LZFinderState(long selected);
 extern long LZOpenFile(long dirID, ConstStr255Param name, long fileID, long type);
 extern void* FrontWindow(void);
-extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
 extern void GetMouse(Point* p);
 extern Boolean Button(void);
@@ -261,8 +258,6 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 #define FN_ITEMS 96
 typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; unsigned char selected; long pdir; long mod; short depth; unsigned char expanded; long cre; } FnItem;
 typedef struct { void* w; long dir; int n; int sel; long vbar, hbar; short scroll, scrollX, hmax, hpage, hval; short bmax, bpage, bval; char skipBar; short view; short sortCol; short popup, popW, popH; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
-extern long NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
-extern void DrawControls(void* w);
 extern void DisposeControl(long ctl);
 extern long GrowWindow(void* w, Point start, const Rect* limits);
 extern void SizeWindow(void* w, short width, short height, Boolean update);
@@ -542,7 +537,6 @@ static int fn_selcount(FnWin* f) { int c = 0; for (int i = 0; i < f->n; i++) if 
 static void fn_selectonly(FnWin* f, int i) { for (int k = 0; k < f->n; k++) f->it[k].selected = (unsigned char)(k == i); f->sel = i; }
 static FnWin* fn_find(void* tok);
 static void fn_open(long dir, ConstStr255Param title);
-static void fn_inval(FnWin* f);
 static void fn_layout(FnWin* f);
 static void fn_command(unsigned cmd);                              /* a Finder menu command, sent by the kernel's menu bar */
 static void fn_inval(FnWin* f) { Rect all = { 0, 0, 1000, 1000 }; SetPort(f->w); InvalRect(&all); }
@@ -699,7 +693,6 @@ static void fn_ren_key(EventRecord* e) {
 #define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
 #endif
 static int lv_hit(FnWin* f, Point lp, int* zone);
-static void fn_draw(FnWin* f);
 static void fn_context(FnWin* f, Point global, Point lp) {
     int i = fn_hit(f, lp);
     if (f->view == 1) { int zone, r = lv_hit(f, lp, &zone); i = (zone == 3 || zone == 2) ? r : -1; }

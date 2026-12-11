@@ -66,6 +66,15 @@
 #include "QuickDraw/Coordinates.h"
 #include "WindowManager/WindowResizing.h"
 #include "FontManager/FontManager.h"
+#include "Apps/MacPaint.h"
+#include "EventManager/ModernInput.h"
+#include "FolderManager/FolderManager.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "QuickDraw/QuickDrawInternal.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManagerInternal.h"
+#include "QuickDraw/CursorManager.h"
 /* PostEvent declared in EventManager.h */
 
 

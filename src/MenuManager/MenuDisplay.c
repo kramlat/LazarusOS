@@ -39,6 +39,10 @@
 #include "WindowManager/WindowPlatform.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "TimeManager/TimeBase.h"
+#include "DeskManager/DeskManager.h"
+#include "QuickDraw/QuickDrawInternal.h"
+#include "WindowManager/WindowManagerInternal.h"
+#include "stdio.h"
 
 
 /* Serial output */

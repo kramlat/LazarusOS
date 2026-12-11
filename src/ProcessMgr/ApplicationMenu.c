@@ -9,8 +9,8 @@
 #include "MenuManager/MenuBarServer.h"
 #include "MenuManager/MenuAppIcon.h"
 #include "MenuManager/MenuItems.h"
+#include "MenuManager/menu_private.h"
 
-#define kApplicationMenuID ((short)0xBF97)
 
 
 static char g_front[48] = "Finder";

@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern bool Wallpaper_Restore(void);
 
 #endif /* LAZARUS_WALLPAPERSTATE_H */

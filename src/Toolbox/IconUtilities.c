@@ -19,6 +19,7 @@
 #include "QuickDrawConstants.h"
 #include "ResourceManager.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Icon alignment types */
 typedef enum {

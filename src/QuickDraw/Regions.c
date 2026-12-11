@@ -28,6 +28,7 @@
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "QuickDraw/Regions.h"
+#include "ResourceManager.h"
 
 /* Serial logging for defensive diagnostics */
 

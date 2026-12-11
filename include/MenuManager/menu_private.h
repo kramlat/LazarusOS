@@ -119,7 +119,6 @@ short* ParseMBARResource(Handle resourceHandle, short* outMenuCount);
 OSErr MenuDispatch(SInt16 selector, void *params);
 
 /* Menu command handling */
-void DoMenuCommand(short menuID, short item);
 
 /* Menu item functions */
 SInt16 CountMenuItems(MenuHandle theMenu);
@@ -139,12 +138,9 @@ MenuHandle GetMenuTitleByIndex(SInt16 index);
 SInt16 FindMenuAtPoint_Internal(Point pt);
 
 /* Menu tracking */
-void BeginTrackMenu(void);
-void UpdateMenuTrackingNew(Point where);
+long BeginTrackMenu(short menuID, Point *startPt);
 /* Returns the menu choice as a long, which is what MenuTrack.c defines and
  * what both callers read. This said void. */
-long EndMenuTrackingNew(void);
-Boolean IsMenuTrackingNew(void);
 long TrackMenu(short menuID, Point *startPt);
 
 /* Menu save/restore bits - declared in MenuDisplay.h */

@@ -13,6 +13,10 @@
 #include "ProcessMgr/ProcessLogging.h"
 #include "EventManager/KeyboardEvents.h"
 #include "WindowManager/WindowDisplay.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManager.h"
 
 /* Event queue - ring buffer */
 #define EVENT_QUEUE_SIZE 64

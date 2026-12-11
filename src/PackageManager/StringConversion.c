@@ -13,8 +13,6 @@
 #include "PackageManager/StringConversion.h"
 
 /* Forward declarations to avoid including full StringPackage.h */
-void StringToNum(const char *theString, SInt32 *theNum);
-void NumToString(SInt32 theNum, char *theString);
 
 /* Debug logging */
 #define STR_CONV_DEBUG 0

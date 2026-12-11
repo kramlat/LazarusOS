@@ -11,6 +11,7 @@
 #include <string.h>
 #include "FontManager/FontLogging.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "ResourceManager.h"
 
 /* Ensure boolean constants */
 #ifndef TRUE

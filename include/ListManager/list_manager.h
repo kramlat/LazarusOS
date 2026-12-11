@@ -20,8 +20,8 @@
  * ===========================================================================
  */
 
-#ifndef LIST_MANAGER_H
-#define LIST_MANAGER_H
+#ifndef LAZARUS_LISTMANAGER_LIST_MANAGER_H
+#define LAZARUS_LISTMANAGER_LIST_MANAGER_H
 
 #include "SystemTypes.h"
 
@@ -144,4 +144,4 @@ void LDraw(Cell theCell, ListHandle lHandle);
 /* ---- Error Codes --------------------------------------------------------*/
 /* PROV: String "List Manager not present" @ 0x0000a98d suggests error handling */
 
-#endif /* LIST_MANAGER_H */
+#endif /* LAZARUS_LISTMANAGER_LIST_MANAGER_H */

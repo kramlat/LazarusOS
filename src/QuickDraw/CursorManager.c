@@ -22,6 +22,7 @@
 #include "QuickDraw/CursorManager.h"
 #include "Appearance/Appearance.h"
 #include "ResourceMgr/ResourceMgr.h"
+#include "PS2Controller.h"
 
 /* Standard cursor definitions */
 static const Cursor* gArrowCursor = NULL;
@@ -182,7 +183,6 @@ static void CursorManager_SetCursorInternal(const Cursor* crsr, Boolean watchAct
     InvalidateCursor();
 }
 
-const uint32_t* CursorManager_GetCurrentColorImage(void);
 
 /* ---- 'crsr' (colour cursor) resources ----------------------------------
  * A crsr is a big-endian CCrsr (96 bytes: type, offsets to the PixMap and the
@@ -305,8 +305,6 @@ void SetCursor(const Cursor* crsr) {
 }
 
 /* Forward declarations for functions used externally */
-void SetWatchCursor(void);
-const Cursor* CursorManager_GetIBeamCursor(void);
 
 /*
  * SetWatchCursor - Show the animated watch (busy) cursor.

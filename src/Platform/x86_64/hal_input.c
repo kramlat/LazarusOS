@@ -7,6 +7,7 @@
 #include "Platform/include/input.h"
 #include "PS2Controller.h"
 #include "System71StdLib.h"
+#include "Platform/PS2Input.h"
 
 
 /* Mouse source selection — defaults to PS/2, set once at init */

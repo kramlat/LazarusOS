@@ -10,6 +10,7 @@
 #define FILE_MANAGER_H
 
 #include "SystemTypes.h"
+#include "FileManager.h"
 
 /* Forward declarations */
 
@@ -158,23 +159,7 @@ OSErr ConvertCStringToPascal(const char* c_str, UInt8* pascal_str, size_t max_le
 /*
  * High-level File Manager API Functions
  */
-OSErr FSMakeFSSpec(short vRefNum, long dirID, const unsigned char *fileName, FSSpec *spec);
-OSErr FSpCreate(const FSSpec *spec, OSType creator, OSType fileType, short scriptTag);
-OSErr FSCreate(ConstStr255Param fileName, short vRefNum, UInt32 creator, UInt32 fileType);
-OSErr FSpOpenDF(const FSSpec *spec, short permission, short *refNum);
-OSErr FSClose(short refNum);
-OSErr FSRead(short refNum, long *count, void *buffPtr);
-OSErr FSWrite(short refNum, long *count, const void *buffPtr);
-OSErr SetEOF(short refNum, long logEOF);
 OSErr PBHGetVInfoSync(void *paramBlock);
-OSErr PBGetCatInfoSync(void *paramBlock);
-OSErr PBSetCatInfoSync(void *paramBlock);
-OSErr HGetFInfo(short vRefNum, long dirID, ConstStr255Param fileName, FInfo *fndrInfo);
-OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID);
 
-OSErr FSOpen(const unsigned char* fileName, short vRefNum, short* refNum);
-OSErr FSDelete(const unsigned char* fileName, short vRefNum);
-OSErr FSSetEOF(short refNum, UInt32 eof);
-OSErr FSGetEOF(short refNum, UInt32* eof);
 
 #endif /* FILE_MANAGER_H */

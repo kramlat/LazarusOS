@@ -14,7 +14,6 @@
 #include "StandardFile/StandardFile.h"
 
 /* Forward declaration */
-void STView_Draw(STDocument* doc);
 
 #define STIO_MAX_HFS_NAME   31
 #define STIO_MAX_CACHED_DOCS 16

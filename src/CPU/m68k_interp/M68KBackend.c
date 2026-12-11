@@ -34,12 +34,11 @@
 #include <string.h>
 #include "CPU/m68k_interp/M68KBackend.h"
 #include "CPU/m68k_interp/M68KDecode.h"
+#include "SystemInternal.h"
+#include "stdio.h"
 
 /* Forward declarations of ICPUBackend methods */
 /* Guest memory accessors, defined with the opcode implementations. */
-void M68K_Write8(M68KAddressSpace* as, UInt32 addr, UInt8 value);
-void M68K_Write16(M68KAddressSpace* as, UInt32 addr, UInt16 value);
-void M68K_Write32(M68KAddressSpace* as, UInt32 addr, UInt32 value);
 
 static OSErr M68K_CreateAddressSpace(void* processHandle, CPUAddressSpace* out);
 static OSErr M68K_DestroyAddressSpace(CPUAddressSpace as);
@@ -179,7 +178,6 @@ static OSErr M68K_DestroyAddressSpace(CPUAddressSpace as)
 }
 
 /* Forward declaration */
-void* M68K_GetPage(M68KAddressSpace* as, UInt32 addr, Boolean allocate);
 
 /*
  * M68K_MemCopy - Copy data to paged memory (lazy page allocation)

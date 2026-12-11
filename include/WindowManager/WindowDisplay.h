@@ -22,16 +22,9 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void BringToFront(WindowPtr window);
-extern WindowPtr FrontWindow(void);
-extern void SelectWindow(WindowPtr window);
-extern void ShowWindow(WindowPtr window);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void DrawGrowIcon(WindowPtr window);
-extern void PaintOne(WindowPtr, RgnHandle);
-extern WindowPtr WM_FindWindowNeedingUpdate(void);
 extern void (*g_deskHook)(RgnHandle);
 
 #endif /* INCLUDE_WINDOWMANAGER_WINDOWDISPLAY_H */

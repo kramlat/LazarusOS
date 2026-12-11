@@ -24,6 +24,7 @@
 #include "MenuManager/MenuItems.h"
 #include "FontManager/FontManagerCore.h"
 #include "ResourceMgr/ResourceMgr.h"
+#include "FontManager/FontManager.h"
 
 /* External debug output */
 

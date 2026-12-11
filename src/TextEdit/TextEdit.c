@@ -22,6 +22,7 @@
 #include "TextEdit/TELogging.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "TimeManager/TimeBase.h"
+#include "SystemInternal.h"
 
 /* Boolean constants */
 #ifndef TRUE

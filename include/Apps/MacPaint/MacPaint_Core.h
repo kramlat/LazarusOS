@@ -5,7 +5,6 @@
 #include "SystemTypes.h"
 
 extern unsigned char gPaintBufferData[];
-extern WindowPtr gPaintWindow;
 extern int gUndoAvailable;
 extern unsigned char gUndoBufferData[];
 

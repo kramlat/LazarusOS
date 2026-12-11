@@ -23,6 +23,8 @@
 #include "DialogManager/DialogLogging.h"
 #include "TimeManager/TimeBase.h"
 #include "WindowManager/WindowEvents.h"
+#include "SystemInternal.h"
+#include "WindowManager/WindowManager.h"
 
 
 /* Private structures for item management */

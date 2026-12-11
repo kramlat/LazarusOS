@@ -34,6 +34,9 @@
 #include "StandardFile/StandardFileHAL_Shims.h"
 #include "QuickDraw/CursorManager.h"
 #include "main.h"
+#include "DialogManager/ModalDialogs.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SystemInternal.h"
 
 /* Debug logging */
 #ifdef SF_HAL_DEBUG

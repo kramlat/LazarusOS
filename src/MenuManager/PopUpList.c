@@ -18,6 +18,10 @@
 #include "Platform/x86_64/ps2.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "main.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "QuickDraw/QDRegions.h"
+#include "SystemInternal.h"
 
 #define kRowH 16
 

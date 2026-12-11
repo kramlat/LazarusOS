@@ -80,6 +80,7 @@ OSErr FSGetFPos(FileRefNum refNum, UInt32* position);
 OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
 OSErr FSGetEOF(FileRefNum refNum, UInt32* eof);
 OSErr FSSetEOF(FileRefNum refNum, UInt32 eof);
+void FM_RegisterVFSVolume(SInt16 vref, const char* name);
 OSErr FSAllocate(FileRefNum refNum, UInt32* count);
 
 /* File Information */
@@ -191,8 +192,6 @@ void FM_DumpOpenFiles(void);
 /* Register a mounted VFS volume with the classic File Manager, so VCB_Find -
  * and therefore PBGetCatInfoSync, FSMakeFSSpec and everything built on them -
  * can resolve it. Called by the VFS as each volume mounts. */
-void FM_RegisterVFSVolume(SInt16 vref, const char* name);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern UInt32 DateTime_Current(void);

@@ -13,6 +13,7 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "stdio.h"
 
 /* Forward declarations */
 void Debugger(void);

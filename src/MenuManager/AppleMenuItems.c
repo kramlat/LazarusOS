@@ -15,6 +15,8 @@
 #include "Finder/Icon/icon_system.h"
 #include "MenuManager/MenuItems.h"
 #include "Finder/finder_alias.h"
+#include "Finder/finder.h"
+#include "MenuManager/menu_private.h"
 
 #define kItemIconFlag 0x4000            /* an item icon id with this bit is a slot in the table below */
 #define kMaxItems 40

@@ -8,6 +8,7 @@
 #include "TimeManager/TimeBase.h"
 #include "TimeManager/TimeManagerCore.h"
 #include "TimeManager/TimerTasks.h"
+#include "TimeManager/TimeManagerPriv.h"
 
 /* Core functions (implemented in TimeManagerCore.c) */
 

@@ -17,6 +17,7 @@
 #include "Finder/FinderLogging.h"
 #include "Finder/finder.h"
 #include "EventManager/EventManager.h"
+#include "ProcessMgr/ProcessMgr.h"
 
 /* Forward declarations */
 

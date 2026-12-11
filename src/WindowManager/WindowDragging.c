@@ -37,12 +37,13 @@
 #include "main.h"
 #include "EventManager/EventManager.h"
 #include "sys71_stubs.h"
+#include "stdio.h"
+#include "EventManager/MouseEvents.h"
+#include "SystemInternal.h"
 
 /* Forward declarations */
 Boolean WM_ValidateWindowPosition(WindowPtr window, const Rect* bounds);
 void WM_ConstrainWindowPosition(WindowPtr window, Rect* bounds);
-void WM_UpdateWindowVisibility(WindowPtr window);
-void WM_OffsetRect(Rect* rect, short deltaH, short deltaV);
 
 
 /* ============================================================================

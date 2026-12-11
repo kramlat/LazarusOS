@@ -15,6 +15,7 @@
 #include "SystemTypes.h"
 #include "SpeechManager/SpeechOutput.h"
 #include "SoundManager/SoundManagerBareMetal.h"
+#include "SoundManager/SoundManager.h"
 
 /* Forward declaration of SoundManager function */
 

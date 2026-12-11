@@ -16,6 +16,7 @@
 #include "Platform/x86_64/rtc.h"
 #include "FileManager.h"
 #include "OSUtils/DateTime.h"
+#include "FileManager_Internal.h"
 #endif
 
 /* Debug logging */
@@ -143,9 +144,7 @@ void InitDateTime(void) {
 }
 
 /* Forward declarations */
-void Secs2Date(UInt32 secs, DateTimeRec *d);
 void SecondsToDate(UInt32 secs, DateTimeRec *d);
-void Date2Secs(const DateTimeRec *d, UInt32 *secs);
 void DateToSeconds(const DateTimeRec *d, UInt32 *secs);
 
 void Secs2Date(UInt32 secs, DateTimeRec *d) {

@@ -19,6 +19,7 @@
 #include "TimeManager/TimeBase.h"
 #include "main.h"
 #include "Finder/finder_confirm.h"
+#include "stdio.h"
 
 
 #define USER_BASE   0x0000008000000000ull
@@ -173,7 +174,6 @@ long syscall_dispatch(long* f) {
 /* A fault that ends an application is not fatal to the system, but the user is told: a modal dialog, "<name> has
  * unexpectedly quit" with what went wrong. The fault handler only records it; the main loop shows the dialog. The
  * self-test processes (named test, spin-*) fault on purpose and are not reported. */
-static const char* cur_proc_name(void);
 static struct { char name[16]; const char* what; int id; } g_quits[4];
 static volatile int g_quitN;
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {

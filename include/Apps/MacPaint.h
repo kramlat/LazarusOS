@@ -359,8 +359,6 @@ int MacPaint_IsEventInPaintWindow(int x, int y);
 /* Window Invalidation and Update Management */
 void MacPaint_InvalidateWindowArea(void);
 void MacPaint_InvalidatePaintArea(void);
-void MacPaint_InvalidateToolArea(void);
-void MacPaint_InvalidateStatusArea(void);
 void MacPaint_InvalidateRectArea(const Rect *rect);
 int MacPaint_GetInvalidState(int *paintDirty, int *toolboxDirty, int *statusDirty);
 void MacPaint_ClearInvalidState(void);
@@ -372,7 +370,6 @@ int MacPaint_ShouldQuit(void);
 void MacPaint_RequestQuit(void);
 
 /* Save Prompts */
-int MacPaint_PromptSaveChanges(void);
 
 /* Tool State */
 void MacPaint_SetActiveTool(int toolID);

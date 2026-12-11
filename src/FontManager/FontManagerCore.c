@@ -24,6 +24,7 @@
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "ResourceMgr/ResourceMgr.h"
 #include "sys71_stubs.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* Debug logging */
 #define FM_DEBUG 1

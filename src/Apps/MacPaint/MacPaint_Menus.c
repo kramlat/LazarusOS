@@ -19,6 +19,7 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include "Apps/MacPaint/MacPaint_Core.h"
+#include "stdio.h"
 
 /*
  * MENU CONSTANTS AND DEFINITIONS

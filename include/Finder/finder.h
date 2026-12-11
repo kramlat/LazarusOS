@@ -73,7 +73,6 @@ void HandleKeyDown(EventRecord* event);
 OSErr HandleContentClick(WindowPtr window, EventRecord* event);
 OSErr CloseFinderWindow(WindowPtr window);
 void DoUpdate(WindowPtr window);
-OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder, SInt16* foundVRefNum, SInt32* foundDirID);
 
 /* Menu Commands */
 void DoMenuCommand(short menuID, short item);
@@ -99,16 +98,12 @@ OSErr SetDesktopIconPosition(FSSpec *item, Point position);
 OSErr Desktop_AddAliasIcon(const char* name, Point position, FileID targetID, VRefNum vref, Boolean isFolder);
 OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref);
 OSErr Desktop_RemoveVolumeIcon(VRefNum vref);
-Boolean Desktop_IsOverTrash(Point where);
-Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick);
 void ArrangeDesktopIcons(void);
 OSErr InitializeDesktopDB(void);
 OSErr InitializeVolumeIcon(void);
 OSErr HandleVolumeDoubleClick(Point clickPoint);
 void Desktop_GhostEraseIf(void);
 void Desktop_GhostShowAt(const Rect* r);
-void SelectNextDesktopIcon(void);
-void OpenSelectedDesktopIcon(void);
 
 /* File Manager API - Evidence: "Do you want to copy", "Items from ^1 disks cannot be moved" */
 OSErr CopyItems(FSSpec *source, FSSpec *dest, Boolean askUser);
@@ -132,8 +127,6 @@ void DrawFolderWindowContents(WindowPtr window, Boolean isTrash);
  * every one of them reset the window's layout as a side effect. */
 WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title);
 Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleClick);
-void FolderWindow_Draw(WindowPtr w);
-Boolean IsFolderWindow(WindowPtr w);
 void FolderWindow_SelectAll(WindowPtr w);
 Boolean FolderWindow_GetSelectedItem(WindowPtr w, VRefNum* outVref, FileID* outFileID);
 void FolderWindow_DeleteSelected(WindowPtr w);
@@ -141,12 +134,8 @@ void FolderWindow_OpenSelected(WindowPtr w);
 void FolderWindow_DuplicateSelected(WindowPtr w);
 short FolderWindow_GetSelectedAsSpecs(WindowPtr w, FSSpec** outSpecs);
 void FolderWindow_GetSelectedFileIDs(WindowPtr w, FileID* ids, short* count);
-VRefNum FolderWindow_GetVRef(WindowPtr w);
-DirID FolderWindow_GetCurrentDir(WindowPtr w);
-void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
 void FolderWindow_SortAndArrange(WindowPtr w, short sortType);
 void FolderWindowProc(WindowPtr window, short message, long param);
-void CleanupFolderWindow(WindowPtr w);
 void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex);
 
 /* Trash Folder API - Evidence: "Empty Trash", "The Trash cannot be emptied" */
@@ -206,9 +195,7 @@ void FolderWindow_ArrowKey(WindowPtr w, Boolean isDown, Boolean extendSel);
 void FolderWindow_ArrowKeyLR(WindowPtr w, Boolean isRight);
 void FolderWindow_TabKey(WindowPtr w, Boolean reverse);
 void FolderWindow_TypeAhead(WindowPtr w, char ch);
-void FolderWindow_ScrollWheel(int8_t delta);
 void FolderWindow_RenameItem(WindowPtr w, short itemIndex);
-short FolderWindow_GetViewMode(WindowPtr w);
 Boolean FolderWindow_HasSelection(WindowPtr w);
 short FolderWindow_GetSelectedLabel(WindowPtr w);
 short FolderWindow_FindItemByName(WindowPtr w, const char* name);
@@ -240,7 +227,6 @@ void FolderWindow_SelectByName(WindowPtr w, const char* name);
 /* ============================================================================
  * Desktop Functions (desktop_manager.c)
  * ============================================================================ */
-void Desktop_RefreshTrashIcon(void);
 Boolean Desktop_HasSelectedIcon(void);
 Boolean Desktop_GetSelectedIconInfo(VRefNum* vref, FileID* fileID);
 void Desktop_SelectAllIcons(void);
@@ -260,9 +246,6 @@ short Finder_GetUndoType(void);
 /* ============================================================================
  * Cursor Functions (CursorManager.c)
  * ============================================================================ */
-void MenuBar_UpdateClock(void);
-void SetWatchCursor(void);
-const Cursor* CursorManager_GetIBeamCursor(void);
 
 #endif /* __FINDER_H__ */
 

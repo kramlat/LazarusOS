@@ -28,6 +28,9 @@
 #include "WindowManager/WindowDisplay.h"
 #include "WindowManager/WindowEvents.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "QuickDraw/QuickDraw.h"
+#include "SoundManager/SoundManager.h"
+#include "WindowManager/WindowManager.h"
 
 /* External dependencies */
 /* NewHandleClear, DisposeHandle, HLock, HUnlock now provided by MemoryManager.h */

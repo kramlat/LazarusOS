@@ -30,6 +30,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "MenuManager/menu_savebits.h"
 #include "main.h"
+#include "stdio.h"
 
 
 /* Screen bits handle structure */

@@ -5,6 +5,7 @@
  */
 
 #include "Platform/include/io.h"
+#include "rom/rom_main.h"
 
 void hal_outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -37,7 +38,6 @@ uint32_t hal_inl(uint16_t port) {
 }
 
 /* Stub for uart_flush - used by ARM64 debugging but not needed on x86 */
-void uart_flush(void); /* prototype */
 void uart_flush(void) {
     /* No-op on x86 - serial output is not buffered */
 }

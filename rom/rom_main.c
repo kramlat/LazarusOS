@@ -10,6 +10,7 @@
 #include "FileManager.h"
 #include "PS2Controller.h"
 #include "rom/rom_main.h"
+#include "stdio.h"
 
 static const RomHost *g_host __attribute__((used));
 _Static_assert(offsetof(RomHost, serial_logf) == 24, "serial_logf shim hard-codes this offset");

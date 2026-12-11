@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void MousePanel_Open(void);
 
 #endif /* LAZARUS_MOUSE_CDEV_H */

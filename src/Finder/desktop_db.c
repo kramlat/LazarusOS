@@ -25,6 +25,7 @@
 #include "Finder/Icon/icon_resources.h"
 #include "System71StdLib.h"
 #include "FS/trash.h"
+#include "stdio.h"
 
 
 

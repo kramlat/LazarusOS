@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void SoundPanel_Open(void);
 
 #endif /* LAZARUS_SOUND_CDEV_H */

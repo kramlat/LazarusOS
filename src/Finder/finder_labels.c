@@ -7,6 +7,7 @@
 #include "ColorManager.h"
 #include "ResourceMgr/StringResources.h"
 #include "System71StdLib.h"
+#include "ResourceManager.h"
 
 
 static const uint32_t kDefaultColors[kFinderLabelCount] = {
@@ -27,7 +28,6 @@ static char g_defaultNames[kFinderLabelCount][kFinderLabelNameMax + 1];
 static char g_names[kFinderLabelCount][kFinderLabelNameMax + 1];
 static uint32_t g_colors[kFinderLabelCount];
 static bool g_ready;
-void FinderLabel_SyncToResources(void);
 static void (*g_hook)(void);
 
 static void ensure(void) {

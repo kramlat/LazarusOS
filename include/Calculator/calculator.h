@@ -3,8 +3,8 @@
  * Portable implementation with cross-platform support
  */
 
-#ifndef CALCULATOR_H
-#define CALCULATOR_H
+#ifndef LAZARUS_CALCULATOR_CALCULATOR_H
+#define LAZARUS_CALCULATOR_CALCULATOR_H
 
 #include "SystemTypes.h"
 
@@ -59,4 +59,4 @@ void DoubleToString(double value, char *str);
 WindowPtr GetCalculatorWindow(void);
 Boolean IsCalculatorActive(void);
 
-#endif /* CALCULATOR_H */
+#endif /* LAZARUS_CALCULATOR_CALCULATOR_H */

@@ -14,6 +14,8 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include "sys71_stubs.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "TimeManager/TimeBase.h"
 
 /* Resource fetching - use standard Resource Manager */
 

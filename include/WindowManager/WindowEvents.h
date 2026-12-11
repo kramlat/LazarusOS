@@ -4,8 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void BeginUpdate(WindowPtr window);
-extern void EndUpdate(WindowPtr window);
-extern void InvalRect(const Rect* r);
 
 #endif /* LAZARUS_WINDOWEVENTS_H */

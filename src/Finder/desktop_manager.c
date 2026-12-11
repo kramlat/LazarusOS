@@ -49,6 +49,15 @@
 #include "EventManager/EventGlobals.h"
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "SoundManager/SoundManagerBareMetal.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/KeyboardEvents.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SoundManager/SoundManager.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
+#include "FileManager.h"
 
 /* HD Icon data - still needed by icon_system.c */
 
@@ -125,7 +134,6 @@ static Boolean IsPositionOccupied(Point position);
 */
 static OSErr ScanDesktopDirEntries(short vRefNum, long dirID, short databaseRefNum);
 static Point SnapToGrid(Point p);
-DirID Desktop_FolderDir(VRefNum vref);
 static void UpdateIconRect(short iconIndex, Rect *outRect);
 static short IconAtPoint(Point where);
 static void GhostXOR(const Rect* r);
@@ -515,8 +523,6 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
 }
 
 /* Public function to draw the desktop */
-void DrawDesktop(void);
-void DrawVolumeIcon(void);
 
 /*
  * CleanUpDesktop - Arranges all desktop icons in a grid pattern
@@ -1442,8 +1448,6 @@ OSErr Desktop_CopyDiskInto(VRefNum sv, const char* diskName, VRefNum dv, DirID d
  * TrackIconDragSync - System 7 style synchronous modal drag with XOR ghost
  * This runs immediately when mouseDown is received, polls StillDown() directly
  */
-OSErr Desktop_EjectVolume(VRefNum vref);
-Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
 static void TrackIconDragSync(short iconIndex, Point startPt)
 {
     Rect ghost;
@@ -1823,7 +1827,7 @@ static OSErr LoadDesktopDatabase(short vRefNum)
     OSErr err;
     FSSpec databaseSpec;
     short databaseRefNum;
-    long dataSize;
+    UInt32 dataSize;
 
     /* Create FSSpec for desktop database */
     err = FSMakeFSSpec(vRefNum, fsRtDirID, kDesktopDatabaseName, &databaseSpec);
@@ -1896,7 +1900,7 @@ static OSErr SaveDesktopDatabase(short vRefNum)
     OSErr err;
     FSSpec databaseSpec;
     short databaseRefNum;
-    long dataSize;
+    UInt32 dataSize;
 
     /* Create FSSpec for desktop database */
     err = FSMakeFSSpec(vRefNum, fsRtDirID, kDesktopDatabaseName, &databaseSpec);
@@ -1951,7 +1955,7 @@ static OSErr ScanDesktopDirEntries(short vRefNum, long dirID, short databaseRefN
     Str255 itemName;
     short itemIndex = 1;
     DesktopRecord record;
-    long dataSize;
+    UInt32 dataSize;
 
     /* Scan all items in directory */
     do {
@@ -2226,7 +2230,6 @@ OSErr Desktop_EjectVolume(VRefNum vref) {
 
 
 static Point Desktop_NextFreePosition(void);
-OSErr Desktop_AddFileIcon(const char* name, Point position, FileID fileID, Boolean isFolder, UInt32 fileType, UInt32 creator);
 
 /* The selected desktop icon, when it can have an alias made of it: anything but the Trash. */
 Boolean Desktop_SelectedAliasable(void) {

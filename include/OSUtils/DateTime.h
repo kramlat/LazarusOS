@@ -18,7 +18,6 @@ typedef struct {
 } DateTimeRec;
 
 extern void Date2Secs(const DateTimeRec *d, UInt32 *secs);
-extern void GetDateTime(UInt32* secs);
 extern void Secs2Date(UInt32 secs, DateTimeRec *d);
 
 #endif /* LAZARUS_DATETIME_H */

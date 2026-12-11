@@ -26,7 +26,6 @@ extern volatile UInt8 gCurrentButtons;
  * GetDblTime - Get current double-click time threshold
  * @return Double-click time in ticks
  */
-UInt32 GetDblTime(void);
 
 #ifdef __cplusplus
 }

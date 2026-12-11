@@ -16,6 +16,10 @@
 #include "PatternMgr/pattern_manager.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "src/Platform/include/serial.h"
+#include "src/Finder/Icon/icon_port.h"
+#include "stdio.h"
+#include "QuickDraw/QuickDrawInternal.h"
 
 /* Define M_PI if not defined */
 #ifndef M_PI

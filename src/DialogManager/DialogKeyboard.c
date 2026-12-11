@@ -23,6 +23,9 @@
 #include "QuickDraw/Regions.h"
 #include "main.h"
 #include "sys71_stubs.h"
+#include "QuickDraw/QDRegions.h"
+#include "SystemInternal.h"
+#include "TimeManager/TimeBase.h"
 
 /* Logging helpers */
 #define DM_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleDialog, kLogLevelDebug, "[DM] " fmt, ##__VA_ARGS__)

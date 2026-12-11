@@ -26,6 +26,11 @@
 #include "ControlPanels/control_strip.h"
 #include "DeskManager/DeskManagerCore.h"
 #include "Platform/x86_64/ps2.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "SystemInternal.h"
+#include "TimeManager/TimeBase.h"
 
 
 

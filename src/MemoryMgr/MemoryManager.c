@@ -26,6 +26,9 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
+#include "MemoryMgr/memory_manager_types.h"
+#include "ResourceManager.h"
+#include "rom/rom_main.h"
 
 /* Serial debug output */
 

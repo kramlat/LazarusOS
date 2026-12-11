@@ -19,6 +19,10 @@
 #include "FontManager/FontManagerCore.h"
 #include "OSUtils/DateTime.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "FontManager/FontManager.h"
+#include "OSUtils/OSUtils.h"
+#include "QuickDraw/QuickDraw.h"
+#include "stdio.h"
 
 static inline int ac_tolower(int c) {
     return (c >= 'A' && c <= 'Z') ? c + 32 : c;

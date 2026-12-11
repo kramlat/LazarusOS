@@ -17,7 +17,6 @@
 /* Forward declarations for List Manager functions */
 
 /* Forward declaration for Pack0 dispatcher */
-OSErr Pack0_Dispatch(short selector, void* params);
 
 /* Debug logging */
 #define PACK0_DEBUG 0

@@ -15,10 +15,6 @@
 #include "PackageManager/InternationalUtilities.h"
 
 /* Forward declarations */
-Handle IUGetIntl(SInt16 theID);
-void IUSetIntl(SInt16 refNum, SInt16 theID, const void* intlParam);
-Boolean IUMetric(void);
-void IUClearCache(void);
 
 /* Debug logging */
 #define INTL_UTIL_DEBUG 0

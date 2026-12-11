@@ -4,6 +4,7 @@
 #ifdef ENABLE_GESTALT
 #include "Gestalt/Gestalt.h"
 #include "main.h"
+#include "src/Finder/Icon/icon_port.h"
 #endif
 
 

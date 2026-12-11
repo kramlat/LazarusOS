@@ -7,6 +7,5 @@
 
 
 /* Shared with other source files (formerly extern copies) */
-extern Boolean MonitorsSound_HandleEvent(EventRecord* event);
 
 #endif /* LAZARUS_CDEV_MONSOUND_H */

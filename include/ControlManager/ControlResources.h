@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern ControlHandle LoadControlFromResource(Handle cntlRes, WindowPtr owner);
 
 #endif /* LAZARUS_CONTROLRESOURCES_H */

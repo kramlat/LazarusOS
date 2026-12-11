@@ -25,6 +25,10 @@
 #include "System71StdLib.h"
 #include "ControlManager/ControlDefProcs.h"
 #include "WindowManager/WindowEvents.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManager.h"
 
 /* External QuickDraw functions */
 

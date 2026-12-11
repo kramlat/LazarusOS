@@ -33,6 +33,12 @@
 #include "Platform/x86_64/ps2.h"
 #include "QuickDraw/CursorManager.h"
 #include "TimeManager/TimeBase.h"
+#include "DeskManager/DeskManager.h"
+#include "MenuManager/MenuDisplay.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "MenuManager/menu_private.h"
+#include "SystemInternal.h"
+#include "stdio.h"
 
 /* Function declarations */
 
@@ -46,11 +52,6 @@ static void DrawInvertedAppleIcon(short x, short y);
 void DrawMenuBarWithHighlight(short highlightMenuID);
 
 /* Forward declarations for menu tracking functions */
-long BeginTrackMenu(short menuID, Point *startPt);
-void UpdateMenuTrackingNew(Point mousePt);
-long EndMenuTrackingNew(void);
-Boolean IsMenuTrackingNew(void);
-long TrackMenu(short menuID, Point *startPt);
 
 /* Global menu tracking state for event-based menu handling */
 static struct {
@@ -216,7 +217,7 @@ static void DrawCommandGlyph(short x, short y, uint32_t color) {
 }
 
 /* Draw text */
-static void DrawMenuItemText(const char* text, short x, short y) {
+static void MenuTrack_DrawItemText(const char* text, short x, short y) {
     MoveTo(x, y);
     short len = 0;
     while (text[len] != 0) len++;
@@ -343,7 +344,7 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
     if (highlighted) {
         DrawInvertedText(itemText, left + kMenuMarkColumn + indent, itemTop + 12, true);
     } else {
-        DrawMenuItemText(itemText, left + kMenuMarkColumn + indent, itemTop + 12);
+        MenuTrack_DrawItemText(itemText, left + kMenuMarkColumn + indent, itemTop + 12);
     }
 
     /* Item mark - the View menu checks its current view. CheckItem has always
@@ -383,7 +384,7 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
         if (highlighted) {
             DrawInvertedText(cmdBuf, left + menuWidth - 16, itemTop + 12, true);
         } else {
-            DrawMenuItemText(cmdBuf, left + menuWidth - 16, itemTop + 12);
+            MenuTrack_DrawItemText(cmdBuf, left + menuWidth - 16, itemTop + 12);
         }
     }
 }

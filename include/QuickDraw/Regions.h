@@ -4,7 +4,8 @@
 
 #include "SystemTypes.h"
 
-extern void DisposeRgn(RgnHandle rgn);
-extern RgnHandle NewRgn(void);
+SInt16 WM_RegionRectCount(RgnHandle rgn);
+void   WM_RegionGetRect(RgnHandle rgn, SInt16 index, Rect *out);
+
 
 #endif /* LAZARUS_REGIONS_H */

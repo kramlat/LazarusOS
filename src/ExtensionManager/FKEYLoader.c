@@ -13,6 +13,7 @@
 #include "ResourceMgr/ResourceMgr.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "System/SystemLogging.h"
+#include "ResourceManager.h"
 
 /* ========================================================================
  * GLOBAL STATE

@@ -9,10 +9,8 @@ typedef struct {
     uint64_t block_count;
 } hal_storage_info_t;
 
-OSErr hal_storage_init(void);
 OSErr hal_storage_shutdown(void);
 
-int hal_storage_get_drive_count(void);
 int hal_storage_get_ata_count(void);
 OSErr hal_storage_get_drive_info(int drive_index, hal_storage_info_t* info);
 

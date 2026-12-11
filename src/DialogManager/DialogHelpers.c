@@ -21,6 +21,8 @@
 #include "Platform/x86_64/ps2.h"
 #include "WindowManager/WindowDragging.h"
 #include "main.h"
+#include "EventManager/MouseEvents.h"
+#include "WindowManager/WindowManager.h"
 
 /* DialogGlobals and DialogManagerState are now defined in DialogManagerInternal.h */
 

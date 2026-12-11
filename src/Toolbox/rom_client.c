@@ -20,6 +20,7 @@
 #include "Appearance/Appearance.h"
 #include "main.h"
 #include "Platform/x86_64/crash.h"
+#include "stdio.h"
 
 
 

@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern OSErr SpeechManagerInit(void);
 
 #endif /* LAZARUS_SPEECHMANAGERCORE_H */

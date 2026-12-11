@@ -44,6 +44,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "QuickDraw/QDRegions.h"
 
 /* External QuickDraw functions */
 

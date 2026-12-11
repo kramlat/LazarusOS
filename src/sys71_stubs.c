@@ -45,9 +45,14 @@
 #include "../include/FS/hfs_types.h"
 #include "sys71_stubs.h"
 #include "DeskManager/DeskManagerCore.h"
+#include "DeskManager/DeskManager.h"
+#include "math.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
 #include "FileMgr/file_manager.h"
+#include "FileManager.h"
+#include "TimeManager/TimeBase.h"
+#include "DeskManager/DeskManager.h"
 
 /* DeskHook type definition if not in headers */
 typedef void (*DeskHookProc)(RgnHandle invalidRgn);
@@ -1351,7 +1356,6 @@ OSErr ScanDirectoryForDesktopEntries(SInt16 vRefNum, SInt32 dirID, SInt16 databa
 /* Minimal math functions for -nostdlib build */
 
 /* Forward declarations */
-double fabs(double x);
 
 /* Helper function for atan2 */
 static double _atan_approx(double z) {

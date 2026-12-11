@@ -9,6 +9,7 @@
 #include "TimeManager/TimeManager.h"
 #if defined(__x86_64__)
 #include "Platform/include/io.h"  /* hal_inb/hal_outb for PIT calibration */
+#include "rom/rom_main.h"
 #endif
 
 /* Simple 64-bit division for 32-bit builds */
@@ -24,7 +25,6 @@ static struct {
 } gTimeBase = {0};
 
 /* Forward declarations */
-UInt32 TickCount(void);
 
 /* External functions */
 

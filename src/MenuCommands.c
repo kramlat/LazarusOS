@@ -50,6 +50,17 @@
 #include "WindowManager/WindowDisplay.h"
 #include "WindowManager/WindowManagerCore.h"
 #include "main.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/MouseEvents.h"
+#include "Finder/folder_window.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "QuickDraw/QDRegions.h"
+#include "SystemInternal.h"
+#include "WindowManager/WindowManager.h"
+#include "rom/rom_main.h"
+#include "stdio.h"
 
 #define MENU_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleMenu, kLogLevelDebug, "[MENU] " fmt, ##__VA_ARGS__)
 #define MENU_LOG_WARN(fmt, ...)  serial_logf(kLogModuleMenu, kLogLevelWarn,  "[MENU] " fmt, ##__VA_ARGS__)

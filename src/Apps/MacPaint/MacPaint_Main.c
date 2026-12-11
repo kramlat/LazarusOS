@@ -14,6 +14,8 @@
 #include <string.h>
 #include "Apps/MacPaint/MacPaint_Main.h"
 #include "DialogManager/AlertDialogs.h"
+#include "DialogManager/DialogManager.h"
+#include "stdio.h"
 
 /*
  * APPLICATION STARTUP

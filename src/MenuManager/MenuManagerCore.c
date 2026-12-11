@@ -33,6 +33,8 @@
 #include "sys71_stubs.h"
 #include "WindowManager/WindowPlatform.h"
 #include "Platform/x86_64/rtc.h"
+#include "WindowManager/WindowManagerInternal.h"
+#include "stdio.h"
 
 /* QuickDraw globals */
 
@@ -271,8 +273,6 @@ MenuBarList* MenuMgr_GetMenuBarList(void)
  * bar for later. Swap installs a list and returns the one it replaced, undisposed, for its owner to keep.
  */
 Handle MenuMgr_NewEmptyBar(void);
-Handle MenuMgr_NewAppBar(Handle sysBar);
-Handle MenuMgr_SwapMenuBar(Handle newList);
 
 /* An application's bar starts with what the system keeps there for every application: the Apple menu, Help and the
  * Application menu, copied from the system's bar. The application adds its own between them. */
@@ -588,9 +588,7 @@ static void MenuBar_DrawClock(void) {
  * Called periodically from SystemTask or the main event loop.
  * Only redraws when the minute changes — very lightweight.
  */
-void MenuBar_UpdateClock(void); /* prototype */
 /* Forward declaration */
-void MenuBar_UpdateClock(void);
 void MenuBar_UpdateClock(void) {
 #if defined(__x86_64__)
     if (!gMenuMgrInitialized) return;

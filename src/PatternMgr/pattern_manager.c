@@ -13,7 +13,7 @@
 #include "PatternMgr/pram_prefs.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
-#include "WindowManager/window_manager.h"
+#include "WindowManager/WindowManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include <stdlib.h>
@@ -21,6 +21,8 @@
 #include "WindowManager/WindowEvents.h"
 #include "main.h"
 #include "System71StdLib.h"
+#include "QuickDraw/QuickDrawInternal.h"
+#include "ResourceManager.h"
 
 /* Forward declarations */
 

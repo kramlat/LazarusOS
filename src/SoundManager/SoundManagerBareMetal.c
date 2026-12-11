@@ -19,6 +19,7 @@
 #include "SystemInternal.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "SoundManager/SoundManagerBareMetal.h"
+#include "ResourceManager.h"
 
 /* Error codes */
 #define unimpErr -4      /* Unimplemented trap */

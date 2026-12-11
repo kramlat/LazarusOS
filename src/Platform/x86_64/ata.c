@@ -13,6 +13,7 @@
 #include "xhci.h"
 #include <stddef.h>
 #include "Platform/PlatformLogging.h"
+#include "rom/rom_main.h"
 
 /* External functions */
 

@@ -29,7 +29,7 @@
 #include "Finder/finder.h"
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
-#include "WindowManager/WindowFunctions.h"
+#include "WindowManager/WindowManager.h"
 #include <string.h>
 #include "Apps/MacPaint/MacPaint_Core.h"
 

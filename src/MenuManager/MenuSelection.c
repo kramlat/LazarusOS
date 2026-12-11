@@ -37,6 +37,9 @@
 #include "TimeManager/TimeBase.h"
 #include "WindowManager/WindowManagerCore.h"
 #include "EventManager/EventManager.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/MouseEvents.h"
+#include "WindowManager/WindowManager.h"
 
 /* Serial output functions */
 

@@ -1,4 +1,5 @@
 #include "MemoryMgr/MemoryManager.h"
+#include "QuickDraw/QuickDrawInternal.h"
 #include "Platform/x86_64/toolbox_bridge.h"
 #include "Platform/x86_64/usermode.h"
 #include "EventManager/EventManagerInternal.h"
@@ -26,6 +27,10 @@
 #include "EventManager/EventStructs.h"
 #include "EventManager/EventLogging.h"
 #include "EventManager/EventGlobals.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "TimeManager/TimeBase.h"
 /* Simple integer square root for distance calculations */
 static inline int isqrt(int n) {
     if (n < 0) return -1;
@@ -390,7 +395,8 @@ Boolean StillDown(void)
 void GetLocalMouse(WindowPtr window, Point* mouseLoc)
 {
     if (mouseLoc) {
-        *mouseLoc = GlobalToLocal(window, g_mouseTracking.currentPos);
+        *mouseLoc = g_mouseTracking.currentPos;
+        GlobalToLocalWindow(window, mouseLoc);
     }
 }
 

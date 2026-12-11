@@ -8,8 +8,8 @@
  * Derived from System 7 ROM analysis (Ghidra) QuickDraw
  */
 
-#ifndef __QUICKDRAW_H__
-#define __QUICKDRAW_H__
+#ifndef LAZARUS_QUICKDRAW_QUICKDRAW_H
+#define LAZARUS_QUICKDRAW_QUICKDRAW_H
 
 /* The screen port - the GrafPtr that draws straight to the framebuffer.
  * Declared here so callers stop writing their own extern for it. */
@@ -235,7 +235,6 @@ void StdLine(Point newPt);
 /* Rectangle Operations */
 void SetRect(Rect *r, SInt16 left, SInt16 top, SInt16 right, SInt16 bottom);
 void OffsetRect(Rect *r, SInt16 dh, SInt16 dv);
-void InsetRect(Rect *r, SInt16 dh, SInt16 dv);
 Boolean SectRect(const Rect *src1, const Rect *src2, Rect *dstRect);
 void UnionRect(const Rect *src1, const Rect *src2, Rect *dstRect);
 Boolean EqualRect(const Rect *rect1, const Rect *rect2);
@@ -269,9 +268,7 @@ QDErr QDError(void);
 }
 #endif
 
-#endif /* __QUICKDRAW_H__ */
+#endif /* LAZARUS_QUICKDRAW_QUICKDRAW_H */
 
 /* Walk a region's rectangles. A rectangular region reports one; a region
  * with a notch in it reports the disjoint pieces that make up its area. */
-SInt16 WM_RegionRectCount(RgnHandle rgn);
-void   WM_RegionGetRect(RgnHandle rgn, SInt16 index, Rect *out);

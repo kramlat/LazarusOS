@@ -23,6 +23,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include "ScrapManager/ScrapManager.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "stdio.h"
 
 /*
  * EVENT TYPE CONSTANTS (System 7.1 compatible)

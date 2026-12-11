@@ -14,6 +14,7 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 /* Debug logging */
 #define NM_DEBUG 1

@@ -16,8 +16,6 @@ void SetRadioGroup(ControlHandle ctrl, SInt16 groupID);
 SInt16 GetRadioGroup(ControlHandle ctrl);
 
 /* Control list helpers (WM interop) */
-ControlHandle _GetFirstControl(WindowPtr window);
-void _SetFirstControl(WindowPtr window, ControlHandle control);
 
 /* Basic window bounds helper used during control drag */
 void GetWindowBounds(WindowPtr window, Rect* bounds);

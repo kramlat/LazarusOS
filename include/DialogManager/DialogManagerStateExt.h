@@ -10,7 +10,7 @@
 /* DialogGlobals and DialogManagerState are now defined in DialogManagerInternal.h */
 
 /* Only define extended DialogManagerState if not already defined */
-#ifndef DIALOGMANAGERINTERNAL_H
+#ifndef LAZARUS_DIALOGMANAGER_DIALOGMANAGERSTATEEXT_H
 /* Extended DialogManagerState with all expected fields */
 typedef struct DialogManagerState {
     /* Basic fields from DialogManagerInternal.h */

@@ -24,6 +24,9 @@
 #include "ControlManager/ControlPoint.h"
 #include "Platform/x86_64/ps2.h"
 #include "System71StdLib.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
 
 
 /* Tracking state */

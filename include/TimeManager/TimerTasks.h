@@ -4,7 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void InitDeferredQueue(void);
-extern void ShutdownDeferredQueue(void);
 
 #endif /* LAZARUS_TIMERTASKS_H */

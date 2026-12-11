@@ -4,6 +4,7 @@
 
 #include "pic.h"
 #include "Platform/include/io.h"
+#include "rom/rom_main.h"
 
 #define PIC1_COMMAND 0x20
 #define PIC1_DATA    0x21

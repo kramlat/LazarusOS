@@ -42,7 +42,6 @@ extern "C" {
  * Returns:
  *   The item number of the button that was clicked
  */
-SInt16 Alert(SInt16 alertID, ModalFilterProcPtr filterProc);
 
 /*
  * StopAlert - Display a stop alert dialog
@@ -57,7 +56,6 @@ SInt16 Alert(SInt16 alertID, ModalFilterProcPtr filterProc);
  * Returns:
  *   The item number of the button that was clicked
  */
-SInt16 StopAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
 
 /*
  * NoteAlert - Display a note alert dialog
@@ -72,7 +70,6 @@ SInt16 StopAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
  * Returns:
  *   The item number of the button that was clicked
  */
-SInt16 NoteAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
 
 /*
  * CautionAlert - Display a caution alert dialog
@@ -87,7 +84,6 @@ SInt16 NoteAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
  * Returns:
  *   The item number of the button that was clicked
  */
-SInt16 CautionAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
 
 /* Alert stage management */
 
@@ -101,7 +97,6 @@ SInt16 CautionAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
  * Returns:
  *   Current alert stage (0-3)
  */
-SInt16 GetAlertStage(void);
 
 /*
  * ResetAlertStage - Reset alert stage to 0
@@ -109,7 +104,6 @@ SInt16 GetAlertStage(void);
  * This function resets the alert stage counter to 0, causing
  * subsequent alerts to start from the first stage.
  */
-void ResetAlertStage(void);
 
 /*
  * SetAlertStage - Set current alert stage
@@ -133,8 +127,6 @@ void SetAlertStage(SInt16 stage);
  *   param2 - Third parameter string (Pascal string)
  *   param3 - Fourth parameter string (Pascal string)
  */
-void ParamText(const unsigned char* param0, const unsigned char* param1,
-               const unsigned char* param2, const unsigned char* param3);
 
 /*
  * GetParamText - Get current parameter text
@@ -368,7 +360,6 @@ void PlayAlertSound(SInt16 alertType, SInt16 stage);
 /* Internal alert dialog functions */
 void InitAlertDialogs(void);
 void CleanupAlertDialogs(void);
-OSErr LoadAlertTemplate(SInt16 alertID, AlertTemplate** alertTemplate);
 DialogPtr CreateAlertDialog(const AlertTemplate* alertTemplate);
 void ProcessAlertStages(SInt16 alertType, SInt16 stage);
 void SubstituteParamText(char* text, size_t textSize);

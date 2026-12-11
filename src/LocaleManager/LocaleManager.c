@@ -13,6 +13,7 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include "PackageManager/TextEncodingUtils.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Debug logging */
 #define LOCALE_DEBUG 1

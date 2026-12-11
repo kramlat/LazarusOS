@@ -170,8 +170,6 @@ OSErr GetSpeechChannelDictionary(SpeechChannel chan, void **dictionary);
 /* ===== Channel Text Processing ===== */
 
 /* Text speaking */
-OSErr SpeakText(SpeechChannel chan, void *textBuf, long textBytes);
-OSErr SpeakBuffer(SpeechChannel chan, void *textBuf, long textBytes, long controlFlags);
 
 /* Text queueing */
 OSErr QueueSpeechText(SpeechChannel chan, void *textBuf, long textBytes);
@@ -186,10 +184,6 @@ OSErr EndSpeechStream(SpeechChannel chan);
 /* ===== Channel Control ===== */
 
 /* Speech control */
-OSErr StopSpeech(SpeechChannel chan);
-OSErr StopSpeechAt(SpeechChannel chan, long whereToStop);
-OSErr PauseSpeechAt(SpeechChannel chan, long whereToPause);
-OSErr ContinueSpeech(SpeechChannel chan);
 
 /* Channel synchronization */
 OSErr WaitForSpeechCompletion(SpeechChannel chan, long timeoutMs);

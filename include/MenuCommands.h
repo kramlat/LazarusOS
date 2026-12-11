@@ -4,10 +4,8 @@
 
 #include "SystemTypes.h"
 
-extern void DoMenuCommand(short menuID, short item);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void Finder_UpdateViewMenuForWindow(WindowPtr w);
 
 #endif /* LAZARUS_MENUCOMMANDS_H */

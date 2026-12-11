@@ -114,21 +114,14 @@ u32     CompactMem(u32 cbNeeded);
 void    PurgeMem(u32 cbNeeded);
 
 /* Memory utility functions */
-void    BlockMoveData(const void* srcPtr, void* destPtr, Size byteCount);
-SInt16  MemError(void);
 
 /* Standard C library interface */
-void*   malloc(size_t size);
-void    free(void* ptr);
-void*   calloc(size_t nmemb, size_t size);
-void*   realloc(void* ptr, size_t size);
 
 /* Memory Manager initialization */
 void    InitMemoryManager(void);
 void    init_memory_manager(ZonePtr sysZone, ZonePtr applZone);
 
 /* Internal implementation functions */
-bool    SetHandleSize_MemMgr(Handle h, u32 newSize);
 OSErr   memory_manager_handle_prologue(Handle handle, ZonePtr* outZone);
 OSErr   set_handle_size_24bit(Handle h, Size newSize);
 OSErr   set_handle_size_32bit(Handle h, Size newSize);

@@ -24,6 +24,13 @@
 #include "DialogManager/AlertDialogs.h"
 #include "QuickDraw/Coordinates.h"
 #include "QuickDraw/CursorManager.h"
+#include "DeskManager/DeskManager.h"
+#include "DialogManager/ModalDialogs.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "QuickDraw/QuickDrawInternal.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 #define ST_DEBUG 1
 
 #if ST_DEBUG

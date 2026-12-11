@@ -19,6 +19,7 @@
 #include "System71StdLib.h"
 #include "ScrapManager/ScrapLogging.h"
 #include "FileManager.h"
+#include "SystemInternal.h"
 
 /* Additional function declarations */
 /* Note: BlockMoveData and MemError declared in MemoryMgr/MemoryManager.h */

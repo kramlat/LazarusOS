@@ -32,6 +32,11 @@
 #include "EventManager/ModernInput.h"
 #include "EventManager/event_manager.h"
 #include "main.h"
+#include "DeskManager/DeskManager.h"
+#include "DialogManager/DialogManager.h"
+#include "DialogManager/ModalDialogs.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SystemInternal.h"
 
 /* Header bytes before an item's data: 4 handle + 8 rect + 1 type + 1 length. */
 #define kDITLItemHeaderSize 14

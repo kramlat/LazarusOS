@@ -37,6 +37,9 @@
 #include "WindowManager/WindowResizing.h"
 #include "main.h"
 #include "EventManager/EventManager.h"
+#include "stdio.h"
+#include "EventManager/MouseEvents.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* [WM-017] Forward declarations for file-local helpers */
 /* Provenance: Standard C practice for static functions called before definition */
@@ -417,7 +420,7 @@ void WM_XorOutline(const Rect* global) {
  * Grow Box Tracking
  * ============================================================================ */
 
-long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
+SInt32 GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
 
     serial_puts("[GW] GrowWindow ENTRY\n");
 

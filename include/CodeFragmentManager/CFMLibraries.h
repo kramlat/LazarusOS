@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void CFM_RegisterToolkitLibraries(void);
 
 #endif /* LAZARUS_CFMLIBRARIES_H */

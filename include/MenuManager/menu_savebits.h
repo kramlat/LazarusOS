@@ -4,8 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern OSErr DiscardMenuBits(Handle bitsHandle);
-extern OSErr RestoreMenuBits(Handle bitsHandle);
-extern Handle SaveMenuBits(const Rect* menuRect);
 
 #endif /* LAZARUS_MENU_SAVEBITS_H */

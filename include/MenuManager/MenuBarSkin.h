@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void MenuBar_PaintBackground(const Rect* r);
 
 #endif /* LAZARUS_MENUBARSKIN_H */

@@ -21,9 +21,7 @@ Boolean MouseRightHeld(void);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void GetMouseLocal(Point* mouseLoc);
 extern uint8_t GetMouseButtons(void);
 extern UInt16 GetPS2Modifiers(void);
-extern Boolean StillDown(void);
 
 #endif /* INCLUDE_PLATFORM_X86_64_PS2_H */

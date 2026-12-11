@@ -33,7 +33,7 @@
 #include <stdio.h>
 #include "DeskManager/DeskManagerCore.h"
 #include "MemoryMgr/MemoryManager.h"
-#include "TextEdit/textedit.h"
+#include "TextEdit/TextEdit.h"
 #include "ControlManager/ControlDefProcs.h"
 #include "FS/trash.h"
 #include "Finder/GetInfo.h"
@@ -50,6 +50,18 @@
 #include "StandardFile/StandardFile.h"
 #include "StandardFile/StandardFileHAL_Shims.h"
 #include "WindowManager/WindowResizing.h"
+#include "WindowManager/WindowManagerInternal.h"
+#include "TimeManager/TimeBase.h"
+#include "SystemInternal.h"
+#include "StandardFile/StandardFileHAL.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "PS2Controller.h"
+#include "Finder/finder.h"
+#include "EventManager/MouseEvents.h"
+#include "EventManager/KeyboardEvents.h"
+#include "DialogManager/ModalDialogs.h"
+#include "DeskManager/DeskManager.h"
+#include "TextEdit/TextEdit.h"
 
 
 const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
@@ -397,7 +409,6 @@ void UserToolbox_ProcessExit(UserToolbox* tb) {
 }
 
 /* ---- TextEdit: tokens for the process's text records ---------------------------------------------------------------- */
-#include "TextEdit/TextEdit.h"
 static TEHandle TEOf(UserToolbox* tb, long token) {
     long i = token - UT_TE_BASE;
     return (i >= 0 && i < UT_MAX_TES) ? (TEHandle)tb->te[i] : NULL;

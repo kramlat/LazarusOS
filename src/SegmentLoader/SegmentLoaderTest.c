@@ -17,6 +17,7 @@
 #include "OSUtils/OSUtilsTraps.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "stdio.h"
 
 /*
  * Resource Management

@@ -13,6 +13,7 @@
 #include "CPU/CPULogging.h"
 #include "CPU/m68k_interp/M68KBackend.h"
 #include "CPU/m68k_interp/M68KDecode.h"
+#include "rom/rom_main.h"
 
 /* Forward declarations */
 

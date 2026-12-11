@@ -18,6 +18,9 @@
 #include "EventManager/EventManager.h"
 #include "ControlManager/ControlPoint.h"
 #include "Platform/x86_64/ps2.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
 
 
 static Boolean Active(ControlHandle c) { return (*c)->contrlHilite != inactiveHilite; }

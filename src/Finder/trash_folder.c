@@ -32,6 +32,10 @@
 #include "FS/hfs_types.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
+#include "Finder/desktop_manager.h"
+#include "FolderManager/FolderManager.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 /* Trash Folder Constants */

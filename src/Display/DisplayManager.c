@@ -21,6 +21,7 @@
 #include "MenuManager/MenuManagerCore.h"
 #include "System71StdLib.h"
 #include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 
@@ -96,7 +97,6 @@ static int set_mode(int d, int w, int h);
 static int g_n;
 static int g_mirror;
 
-void DM_PresentMain(void);
 enum { BE_FIRMWARE, BE_VIRTIO };
 
 /* The extra monitor's desktop: a flat colour with the mode written on it, so a switch is visible. */
@@ -175,7 +175,6 @@ int DM_GetMode(int d, int m, int* w, int* h) {
     return 0;
 }
 
-static void update_extent(void); static int g_ticked;
 static int set_mode(int d, int w, int h) {
     if (d < 0 || d >= g_n || !g_d[d].info.canSwitch) return -1;
     if (g_surface && (int)fb_width + w > kSurfW) return -1;                        /* no room beside the main screen */

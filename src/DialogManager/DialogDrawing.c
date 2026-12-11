@@ -25,9 +25,9 @@
 #include "FontManager/FontManager.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/StandardControls.h"
+#include "QuickDraw/QDRegions.h"
 
 /* External QuickDraw dependencies */
-void Dialog_EraseBackground(const Rect* r);
 
 /* External Window Manager dependencies */
 

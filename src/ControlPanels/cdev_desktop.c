@@ -33,6 +33,11 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
 #include "FontManager/FontManager.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 /* ---- layout ------------------------------------------------------------------------- */

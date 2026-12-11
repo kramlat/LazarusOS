@@ -16,6 +16,7 @@
 #include "FS/hfs_types.h"
 #include "FileManagerStubs.h"
 #include "OSUtils/DateTime.h"
+#include "OSUtils/OSUtils.h"
 
 /* Forward declaration for POSIX stub */
 int sched_yield(void);

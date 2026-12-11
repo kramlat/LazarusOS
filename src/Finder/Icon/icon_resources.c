@@ -11,6 +11,7 @@
 #include "ResourceManager.h"
 #include "SystemTypes.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Resource types */
 #define FOUR_CHAR_CODE(x) ((UInt32)(x))

@@ -20,8 +20,8 @@
  * reverse engineering analysis of the original System 7.1 binary.
  */
 
-#ifndef EVENT_MANAGER_H
-#define EVENT_MANAGER_H
+#ifndef LAZARUS_EVENTMANAGER_EVENT_MANAGER_H
+#define LAZARUS_EVENTMANAGER_EVENT_MANAGER_H
 
 #include "SystemTypes.h"
 
@@ -97,21 +97,18 @@
  * Trap: 0xA970
 
  */
-Boolean GetNextEvent(UInt16 eventMask, EventRecord *theEvent);
 
 /*
  * EventAvail - Check if event is available without removing from queue
  * Trap: 0xA971
 
  */
-Boolean EventAvail(UInt16 eventMask, EventRecord *theEvent);
 
 /*
  * GetMouse - Get current mouse position
  * Trap: 0xA972
 
  */
-Point GetMouse(void);
 
 /*
  * StillDown - Check if mouse button is still being held down
@@ -146,35 +143,30 @@ void GetKeys(KeyMap theKeys);
  * Trap: 0xA860
 
  */
-Boolean WaitNextEvent(UInt16 eventMask, EventRecord *theEvent, UInt32 sleep, RgnHandle mouseRgn);
 
 /*
  * PostEvent - Post an event to the event queue
  * Trap: 0xA02F
 
  */
-OSErr PostEvent(UInt16 eventNum, unsigned long eventMsg);
 
 /*
  * FlushEvents - Remove events from the event queue
  * Trap: 0xA032
 
  */
-void FlushEvents(UInt16 whichMask, UInt16 stopMask);
 
 /*
  * SystemEvent - Handle system-level events
  * Trap: 0xA9B2
 
  */
-Boolean SystemEvent(EventRecord *theEvent);
 
 /*
  * SystemClick - Handle system clicks in window frames, menu bar, etc.
  * Trap: 0xA9B3
 
  */
-void SystemClick(EventRecord *theEvent, WindowPtr whichWindow);
 
 /*
  * Internal Queue Management Structures
@@ -197,7 +189,7 @@ extern UInt8 gButtonState;         /* Current mouse button state */
 extern KeyMap gKeyMap;             /* Current keyboard state */
 extern QHdr gEventQueue;           /* Event queue header */
 
-#endif /* EVENT_MANAGER_H */
+#endif /* LAZARUS_EVENTMANAGER_EVENT_MANAGER_H */
 
 /* RE-AGENT-TRAILER-JSON
 {

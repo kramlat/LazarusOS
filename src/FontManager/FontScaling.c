@@ -17,6 +17,7 @@
 #include "FontManager/FontLogging.h"
 #include "FontManager/FontManagerCore.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "FontManager/FontInternal.h"
 
 /* Ensure boolean constants */
 #ifndef TRUE

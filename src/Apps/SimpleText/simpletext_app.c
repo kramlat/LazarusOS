@@ -7,6 +7,7 @@
 #include "SystemTypes.h"
 #include "UserMain.h"
 #include "Platform/UserAPI.h"
+#include "Platform/UserResourceManager.h"
 
 /* ---- the application's own state ---------------------------------------------------------------------------------- */
 #define MAXDOC   4              /* the Toolbox gives a process this many text records */

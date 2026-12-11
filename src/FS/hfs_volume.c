@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "FS/FSLogging.h"
 #include "OSUtils/DateTime.h"
+#include "OSUtils/OSUtils.h"
 
 /* Serial debug output */
 

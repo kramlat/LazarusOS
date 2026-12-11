@@ -22,6 +22,8 @@
 #include <time.h>
 #include "main.h"
 #include "OSUtils/DateTime.h"
+#include "OSUtils/OSUtils.h"
+#include "stdio.h"
 
 
 /* ----------------------------------------------------------------------------

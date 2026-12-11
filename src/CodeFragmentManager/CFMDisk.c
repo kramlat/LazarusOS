@@ -17,6 +17,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include "Toolbox/rom_client.h"
+#include "stdio.h"
 
 /* boot diagnostics go straight to the serial port: serial_printf is filtered by the log level */
 #define serial_printf(...) do { char _b[200]; snprintf(_b, sizeof _b, __VA_ARGS__); serial_puts(_b); } while (0)

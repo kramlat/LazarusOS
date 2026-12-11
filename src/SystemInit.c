@@ -34,6 +34,8 @@
     #include <unistd.h>
 #include "Platform/x86_64/ata.h"
 #include "SoundManager/SoundManagerBareMetal.h"
+#include "SoundManager/SoundManager.h"
+#include "stdio.h"
 #endif
 
 /* Extended System Globals Structure */

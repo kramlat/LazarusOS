@@ -34,6 +34,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "ControlManager/ControlResources.h"
+#include "ControlManager/ControlInternal.h"
 
 /* Logging helpers */
 #define CTRL_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleControl, kLogLevelDebug, "[CTRL] " fmt, ##__VA_ARGS__)

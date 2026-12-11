@@ -8,6 +8,7 @@
 #include "WindowManager/WindowManager.h"
 #include "EventManager/EventManager.h"
 #include "QuickDraw/QuickDraw.h"
+#include "ProcessMgr/ProcessMgr.h"
 
 /* Boolean constants */
 #ifndef TRUE

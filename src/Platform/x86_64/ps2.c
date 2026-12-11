@@ -85,6 +85,8 @@
 #include "Finder/force_quit.h"
 #include "QuickDraw/Coordinates.h"
 #include "QuickDraw/QuickDraw.h"
+#include "Finder/finder_confirm.h"
+#include "rom/rom_main.h"
 
 #define inb(port) hal_inb(port)
 #define outb(port, value) hal_outb(port, value)

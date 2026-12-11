@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void DisposeGWorld(GWorldPtr offscreenGWorld);
 
 #endif /* LAZARUS_GWORLD_H */

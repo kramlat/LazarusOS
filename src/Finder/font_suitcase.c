@@ -9,6 +9,8 @@
 #include <string.h>
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
+#include "FontManager/UnicodeFont.h"
+#include "stdio.h"
 
 
 #define MAX_SUITCASES 4

@@ -18,6 +18,7 @@
 #include <string.h>
 #include "QuickDraw/GWorld.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "ResourceManager.h"
 
 /* Current GWorld state */
 static CGrafPtr g_currentGWorld = NULL;

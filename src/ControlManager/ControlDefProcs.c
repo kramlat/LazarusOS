@@ -18,6 +18,7 @@
 #include "Appearance/Appearance.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "System71StdLib.h"
+#include "QuickDraw/QDRegions.h"
 
 
 

@@ -22,6 +22,8 @@
 #include "FontManager/FontManagerCore.h"
 #include "MenuManager/MenuManagerCore.h"
 #include "FontManager/FontManager.h"
+#include "ResourceManager.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* Color constants */
 #define blackColor 33

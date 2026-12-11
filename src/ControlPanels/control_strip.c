@@ -24,6 +24,16 @@
 #include "main.h"
 #include "Finder/desktop_manager.h"
 #include "MenuManager/MenuItems.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/ModernInput.h"
+#include "MenuManager/MenuDisplay.h"
+#include "MenuManager/MenuManager.h"
+#include "MenuManager/menu_private.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SystemInternal.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 
@@ -69,7 +79,6 @@ static void strip_rect(Rect* r) { int x0 = strip_x0(); SetRect(r, (short)x0, (sh
 
 /* Repaints what is under a screen rectangle: the desktop and every window that reaches it. The strip's
  * own tracks vacate pixels when it shrinks, collapses or is moved. */
-void Screen_RepaintUnder(const Rect* r);
 static void repaint_under(const Rect* r) { Screen_RepaintUnder(r); }
 void Screen_RepaintUnder(const Rect* r) {
 

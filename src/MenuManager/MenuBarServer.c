@@ -6,6 +6,7 @@
 #include "LocaleManager/LocaleManager.h"
 #include "LocaleManager/StringIDs.h"
 #include <string.h>
+#include "MenuManager/MenuManagerCore.h"
 
 #define MAX_OWNERS 8
 static const MenuBarOwner* g_owner[MAX_OWNERS];
@@ -13,7 +14,6 @@ static int g_count;
 static const MenuBarOwner* g_default;
 static Boolean g_barBuilt;                 /* the bar has been put together once: a default owner arriving later repopulates it */
 
-void MenuBar_InstallDefault(void);
 
 
 void MenuBar_RegisterOwner(const MenuBarOwner* owner, Boolean isDefault) {

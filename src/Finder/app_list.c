@@ -18,6 +18,11 @@
 #include "ControlPanels/MonitorsSound.h"
 #include "MenuManager/MenuAppIcon.h"
 #include "MenuManager/MenuItems.h"
+#include "TimeManager/TimeBase.h"
+#include "MenuManager/menu_private.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "Finder/folder_window.h"
+#include "Apps/MacPaint.h"
 
 #define kAppMenuID ((short)0xBF97)
 #define MAX_APPS 16

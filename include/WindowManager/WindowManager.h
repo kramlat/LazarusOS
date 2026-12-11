@@ -193,7 +193,7 @@ void GetCWMgrPort(CGrafPtr* wMgrCPort);
 WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
                    ConstStr255Param title, Boolean visible,
                    short theProc, WindowPtr behind,
-                   Boolean goAwayFlag, long refCon);
+                   Boolean goAwayFlag, SInt32 refCon);
 
 /*
  * GetNewWindow - Create window from WIND resource
@@ -216,7 +216,7 @@ WindowPtr GetNewWindow(short windowID, void* wStorage, WindowPtr behind);
 WindowPtr NewCWindow(void* wStorage, const Rect* boundsRect,
                     ConstStr255Param title, Boolean visible,
                     short procID, WindowPtr behind,
-                    Boolean goAwayFlag, long refCon);
+                    Boolean goAwayFlag, SInt32 refCon);
 
 /*
  * GetNewCWindow - Create color window from WIND resource
@@ -466,7 +466,7 @@ void WM_ReleaseWindowStateData(WindowPtr window);
  *
  * Returns: New size as long with width in high word, height in low word
  */
-long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox);
+SInt32 GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox);
 
 /*
  * DragWindow - Track mouse for window dragging

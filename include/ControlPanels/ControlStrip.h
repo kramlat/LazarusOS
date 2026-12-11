@@ -77,12 +77,9 @@ void ControlStrip_Hide(void);
 void ControlStrip_Toggle(void);
 Boolean ControlStrip_IsVisible(void);
 Boolean ControlStrip_HandleEvent(EventRecord *event);   /* mouse clicks in the strip; the hot key */
-void ControlStrip_Tick(void);                           /* from the main loop: tickles; keeps the strip on top */
-int  ControlStrip_ScanModulesFolder(void);              /* boot: bind the 'sdev' files in Control Strip Modules to modules */
 void ControlStrip_ModuleDropped(const char* fileName);  /* a module file was put in the folder: load it now (sdevInitModule) */
 
 /* The Control Strip control panel ('APPC', creator 'sdev') */
-void ControlStripPanel_Open(void);
 Boolean ControlStripPanel_HandleEvent(EventRecord *event);
 
 #ifdef __cplusplus

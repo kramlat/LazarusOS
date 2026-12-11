@@ -22,6 +22,7 @@
 #include "WindowManager/WindowDisplay.h"
 #include "WindowManager/WindowEvents.h"
 #include "Finder/finder.h"
+#include "WindowManager/WindowManager.h"
 
 #define kWallpaperMenuID 137
 #define kWallMax 64

@@ -19,6 +19,7 @@
 #include "EventManager/EventManager.h"
 #include "LocaleManager/StringIDs.h"
 #include "LocaleManager/LocaleManager.h"
+#include "ProcessMgr/ProcessMgr.h"
 
 /* Forward declarations */
 

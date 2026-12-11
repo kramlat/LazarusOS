@@ -12,6 +12,9 @@
 #include <string.h>
 #include "TextEdit/TELogging.h"
 #include "WindowManager/WindowEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManager.h"
 
 /* Boolean constants */
 #ifndef TRUE

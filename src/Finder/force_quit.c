@@ -20,6 +20,14 @@
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/x86_64/ps2.h"
 #include "main.h"
+#include "DeskManager/DeskManager.h"
+#include "EventManager/ModernInput.h"
+#include "PS2Controller.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "QuickDraw/QDRegions.h"
+#include "SystemInternal.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 

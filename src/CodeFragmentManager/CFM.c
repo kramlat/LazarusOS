@@ -459,8 +459,6 @@ static Boolean ExportAddr(const Connection* c, uint32_t i, void** addr, CFragSym
 
 /* ---- the API ------------------------------------------------------------------------- */
 
-OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
-                       CFragConnectionID* connID, void** mainAddr, char* errMessage);
 OSErr GetMemFragment(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options,
                      CFragConnectionID* connID, void** mainAddr, char* errMessage) {
     return GetMemFragmentEx(memAddr, length, fragName, options, NULL, connID, mainAddr, errMessage);

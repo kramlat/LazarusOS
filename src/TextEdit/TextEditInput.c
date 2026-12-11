@@ -10,6 +10,11 @@
 #include <string.h>
 #include "TextEdit/TELogging.h"
 #include "Platform/x86_64/ps2.h"
+#include "EventManager/KeyboardEvents.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "TimeManager/TimeBase.h"
 
 /* Boolean constants */
 #ifndef TRUE

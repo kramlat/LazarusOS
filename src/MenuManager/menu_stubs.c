@@ -17,8 +17,6 @@
 #include "ResourceMgr/ResourceMgr.h"
 
 /* Forward declarations */
-void AddResMenu(MenuHandle theMenu, ResType theType);
-void InsertResMenu(MenuHandle theMenu, ResType theType, short afterItem);
 
 /* Standard menu commands */
 

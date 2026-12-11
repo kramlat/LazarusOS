@@ -11,7 +11,7 @@
 extern void uart_puts(const char *str);
 #define assert(expr) ((void)((expr) || (uart_puts("[ASSERT] " #expr "\n"), 0)))
 #else
-extern void serial_puts(const char *str);
+#include "System71StdLib.h"
 #define assert(expr) ((void)((expr) || (serial_puts("[ASSERT] " #expr "\n"), 0)))
 #endif
 #endif

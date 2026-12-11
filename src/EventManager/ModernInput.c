@@ -26,6 +26,8 @@
 #include "EventManager/ModernInput.h"
 #include "Platform/x86_64/ps2.h"
 #include "Finder/desktop_manager.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "TimeManager/TimeBase.h"
 
 /* External functions */
 /* PostEvent declared in EventManager.h */

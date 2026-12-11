@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void KeyboardPanel_Open(void);
 
 #endif /* LAZARUS_KEYBOARD_CDEV_H */

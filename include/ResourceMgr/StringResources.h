@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern void GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
 
 #endif /* LAZARUS_STRINGRESOURCES_H */

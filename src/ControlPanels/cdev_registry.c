@@ -13,6 +13,9 @@
 #include "Datetime/datetime_cdev.h"
 #include "System71StdLib.h"
 #include "ControlPanels/cdev_registry.h"
+#include "ControlPanels/Keyboard.h"
+#include "ControlPanels/Mouse.h"
+#include "ControlPanels/Sound.h"
 
 
 

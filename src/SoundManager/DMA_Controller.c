@@ -11,6 +11,7 @@
 
 /* I/O port access */
 #include "Platform/include/io.h"
+#include "rom/rom_main.h"
 
 #define inb(port) hal_inb(port)
 #define outb(port, value) hal_outb(port, value)

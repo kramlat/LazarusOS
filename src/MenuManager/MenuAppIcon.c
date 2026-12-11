@@ -20,6 +20,10 @@
 #include "EventManager/EventManager.h"
 #include <string.h>
 #include "MenuManager/MenuManagerCore.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "SystemInternal.h"
 
 #define kAppIconSize   16
 #define kAppMenuGap    4     /* icon to label */

@@ -1,11 +1,14 @@
 /* System 7.1 Standard Library Implementation */
 
 #include "System71StdLib.h"
+#include "math.h"
 #include "MacTypes.h"
 #include "SystemInternal.h"
 
 #include <stdbool.h>
 #include "runtime_stubs.h"
+#include "stdio.h"
+#include "rom/rom_main.h"
 
 /* Forward declarations for character classification functions */
 int tolower(int c);
@@ -1969,7 +1972,6 @@ static bool SysLogShouldEmit(SystemLogModule module, SystemLogLevel level) {
 
 /* Defined below; the one formatter this file has that parses flags, width,
  * precision and length modifiers properly. */
-int vsnprintf(char* str, size_t size, const char* format, va_list args);
 
 /*
  * SysLogFormatAndSend - render a log line and put it on the wire.

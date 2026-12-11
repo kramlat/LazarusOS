@@ -22,6 +22,7 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
+#include "MenuManager/MenuManagerCore.h"
 
 /*
  * WINDOW AND DOCUMENT MANAGEMENT

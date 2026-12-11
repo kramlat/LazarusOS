@@ -3,13 +3,10 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "QuickDraw/QuickDraw.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* Shared QuickDraw globals */
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
-extern GrafPtr g_currentPort;
 
 /* Write a single pixel at local (x, y) coordinates into the active QuickDraw port.
  * Falls back to the global framebuffer if no port is active. */

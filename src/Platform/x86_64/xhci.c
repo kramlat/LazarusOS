@@ -26,6 +26,7 @@
 #include "dma.h"
 #include "Platform/x86_64/mmio.h"
 #include "main.h"
+#include "TimeManager/TimeBase.h"
 
 
 #define XHCI_CLASS_CODE 0x0C

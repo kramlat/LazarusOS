@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
 
 #endif /* LAZARUS_MENUTITLETRACKING_H */

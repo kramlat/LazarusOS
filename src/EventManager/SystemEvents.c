@@ -23,6 +23,9 @@
 #include "EventManager/EventManager.h"
 #include "EventManager/EventLogging.h"
 #include "QuickDraw/QuickDraw.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
 
 
 /*---------------------------------------------------------------------------
@@ -144,7 +147,6 @@ static void* g_diskEventUserData = NULL;
  *---------------------------------------------------------------------------*/
 
 static void NotifyCallbacks(SInt16 eventType, SystemEventContext* context);
-EventRecord GenerateOSEvent(SInt16 eventSubtype, SInt32 message);
 static UpdateRegion* FindUpdateRegion(WindowPtr window);
 static void RemoveUpdateRegion(UpdateRegion* region);
 

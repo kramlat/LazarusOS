@@ -13,6 +13,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "ResourceManager.h"
 
 /* Debug logging */
 #define HANDLE_UTIL_DEBUG 0

@@ -25,6 +25,7 @@
 #include "System/SystemLogging.h"
 #include "EventManager/event_manager.h"
 #include "ExtensionManager/ExtensionManagerCore.h"
+#include "ResourceManager.h"
 
 /* ========================================================================
  * GLOBAL STATE

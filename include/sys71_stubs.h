@@ -35,14 +35,12 @@ Boolean ExpandMemValidate(void);
 void FinderEventLoop(void);
 
 /* Window Manager */
-void WM_UpdateWindowVisibility(WindowPtr window);
 OSErr InitializeWindowManager(void);
 
 /* System */
 long sysconf(int name);
 
 /* Event Handling */
-void HandleKeyDown(EventRecord* event);
 
 /* Alias Manager */
 OSErr ResolveAliasFile(const FSSpec* spec, FSSpec* target, Boolean* wasAliased, Boolean* wasFolder);
@@ -61,7 +59,6 @@ OSErr FSpCatMove(const FSSpec *source, const FSSpec *dest);
 
 /* Parameter Block */
 /* Note: PBHGetVInfoSync, PBGetCatInfoSync declared in FileMgr/file_manager.h */
-OSErr PBSetCatInfoSync(void *paramBlock);
 
 /* File Manager */
 OSErr SetEOF(short refNum, long logEOF);
@@ -76,31 +73,19 @@ OSErr GetEOF(short refNum, long* logEOF);
 // Size GetHandleSize(Handle h);
 
 /* FindFolder */
-OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder, SInt16* foundVRefNum, SInt32* foundDirID);
 OSErr GenerateUniqueTrashName(Str255 baseName, Str255 uniqueName);
 
 /* Geometry/Math */
-SInt16 HiWord(SInt32 x);
-SInt16 LoWord(SInt32 x);
-double atan2(double y, double x);
-double cos(double x);
-double sin(double x);
-double tan(double x);
-double asin(double x);
-double atan(double x);
 long long __divdi3(long long a, long long b);
 
 /* POSIX */
 int sched_yield(void);
 
 /* Runtime stubs */
-void __stack_chk_fail(void);
-void __stack_chk_fail_local(void);
 
 /* QuickDraw */
 typedef void (*DeskHookProc)(RgnHandle invalidRgn);
 void SetDeskHook(DeskHookProc proc);
-extern DeskHookProc g_deskHook;  /* the Finder's desktop painter */
 void WM_Update(void);
 /* Moved to FontManagerCore.c
 void TextSize(short size);
@@ -110,30 +95,18 @@ void TextFace(short face);
 OSErr HandleGetInfo(void);
 
 /* Miscellaneous */
-OSErr ShowFind(void);
-OSErr FindAgain(void);
-OSErr ShowAboutFinder(void);
-OSErr HandleContentClick(WindowPtr window, EventRecord* event);
 OSErr HandleGrowWindow(WindowPtr window, EventRecord* event);
-OSErr CloseFinderWindow(WindowPtr window);
-void DoUpdate(WindowPtr window);
 void DoActivate(WindowPtr window, Boolean becomingActive);
 void DoBackgroundTasks(void);
 /* Note: ShowConfirmDialog declared in Finder/finder.h */
-OSErr CloseAllWindows(void);
-OSErr CleanUpSelection(WindowPtr window);
-OSErr CleanUpBy(WindowPtr window, short sortOrder);
-OSErr CleanUpWindow(WindowPtr window, SInt16 cleanupType);
 OSErr ScanDirectoryForDesktopEntries(SInt16 vRefNum, SInt32 dirID, SInt16 databaseRefNum);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void Delay(UInt32 numTicks, UInt32* finalTicks);
 
 
 /* Shared with other source files (formerly extern copies) */
 extern void InitRegistryIfNeeded(void);
-extern void ReleaseResource(Handle theResource);
 extern char* fgets(char*, int, void*);
 extern size_t fread(void* ptr, size_t size, size_t nmemb, void* stream);
 extern int fseek(void* stream, long offset, int whence);

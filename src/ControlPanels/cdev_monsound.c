@@ -31,6 +31,10 @@
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
 #include "FontManager/FontManager.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/MouseEvents.h"
+#include "PS2Controller.h"
+#include "SystemInternal.h"
 
 
 

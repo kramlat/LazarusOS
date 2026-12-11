@@ -16,7 +16,6 @@
 /* Forward declarations for international utility functions */
 
 /* Forward declaration for Pack6 dispatcher */
-OSErr Pack6_Dispatch(short selector, void* params);
 
 /* Debug logging */
 #define PACK6_DEBUG 0

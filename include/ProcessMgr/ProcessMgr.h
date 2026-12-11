@@ -136,10 +136,8 @@ struct ProcessQueue {
  */
 
 /* Process Lifecycle Management */
-OSErr ProcessManager_Initialize(void);
 OSErr Process_Create(const void* appSpec, Size memorySize, LaunchFlags flags);
 OSErr Process_Cleanup(ProcessSerialNumber* psn);
-OSErr LaunchApplication(LaunchParamBlockRec* launchParams);
 OSErr ExitToShell(void);
 
 /* Cooperative Scheduling */
@@ -164,9 +162,6 @@ Boolean Proc_EventAvail(EventMask mask, EventRecord* evt);
 OSErr Proc_PostEvent(EventMask evtType, unsigned long evtMessage);
 
 /* Event queue management */
-void Event_InitQueue(void);
-UInt16 Event_QueueCount(void);
-void Event_DumpQueue(void);
 
 /* Standard event functions - canonical implementations */
 Boolean GetNextEvent(EventMask mask, EventRecord* evt);

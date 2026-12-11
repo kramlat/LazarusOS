@@ -4,10 +4,8 @@
 
 #include "SystemTypes.h"
 
-extern Boolean MacPaint_IsRunning(void);
 
 
 /* Shared with other source files (formerly extern copies) */
-extern void MacPaint_Launch(void);
 
 #endif /* LAZARUS_MACPAINT_MAIN_H */

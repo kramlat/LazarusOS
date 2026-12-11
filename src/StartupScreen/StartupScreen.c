@@ -31,6 +31,7 @@
 #include "WindowManager/WindowPlatform.h"
 #include "main.h"
 #include "TimeManager/MicrosecondTimer.h"
+#include "QuickDraw/QDRegions.h"
 
 
 

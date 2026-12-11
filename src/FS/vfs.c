@@ -13,6 +13,9 @@
 #include "Finder/finder_alias.h"
 #include "OSUtils/DateTime.h"
 #include "FontManager/OutlineFont.h"
+#include "FileManager.h"
+#include "Finder/finder.h"
+#include "OSUtils/OSUtils.h"
 
 /* Serial debug output */
 

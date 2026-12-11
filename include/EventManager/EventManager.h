@@ -24,8 +24,8 @@
  * All rights reserved.
  */
 
-#ifndef EVENT_MANAGER_H
-#define EVENT_MANAGER_H
+#ifndef LAZARUS_EVENTMANAGER_EVENTMANAGER_H
+#define LAZARUS_EVENTMANAGER_EVENTMANAGER_H
 
 /* Post an event carrying explicit modifier flags. Proc_ is the Process
  * Manager's implementation; the unprefixed name forwards to it. */
@@ -103,7 +103,6 @@ SInt16 InitEvents(SInt16 numEvents);
  * @param theEvent Pointer to event record to fill
  * @return true if event found, false if null event
  */
-Boolean GetNextEvent(EventMask eventMask, EventRecord* theEvent);
 
 /**
  * Wait for next event with idle processing
@@ -122,7 +121,6 @@ Boolean WaitNextEvent(short eventMask, EventRecord* theEvent,
  * @param theEvent Pointer to event record to fill
  * @return true if event found, false if null event
  */
-Boolean EventAvail(EventMask eventMask, EventRecord* theEvent);
 
 /**
  * Post an event to the queue
@@ -130,7 +128,6 @@ Boolean EventAvail(EventMask eventMask, EventRecord* theEvent);
  * @param evtMessage Event message
  * @return Error code (0 = success, 1 = not enabled)
  */
-OSErr PostEvent(EventMask evtType, unsigned long evtMessage);
 
 /**
  * Post an event with queue element return
@@ -162,7 +159,6 @@ Boolean GetOSEvent(SInt16 mask, EventRecord* theEvent);
  * @param whichMask Mask of events to remove
  * @param stopMask Mask of events that stop flushing
  */
-void FlushEvents(EventMask whichMask, EventMask stopMask);
 
 /*---------------------------------------------------------------------------
  * Mouse Event API
@@ -172,25 +168,21 @@ void FlushEvents(EventMask whichMask, EventMask stopMask);
  * Get current mouse position
  * @param mouseLoc Pointer to Point to fill with position
  */
-void GetMouse(Point* mouseLoc);
 
 /**
  * Check if mouse button is currently down
  * @return true if button is down
  */
-Boolean Button(void);
 
 /**
  * Check if mouse button is still down (since last check)
  * @return true if button is still down
  */
-Boolean StillDown(void);
 
 /**
  * Wait for mouse button release
  * @return true if button was released
  */
-Boolean WaitMouseUp(void);
 
 /**
  * Track mouse dragging
@@ -211,7 +203,6 @@ SInt32 DragTheRgn(Point startPt, const struct Rect* limitRect,
  * Get current keyboard state
  * @param theKeys 128-bit keymap to fill
  */
-void GetKeys(KeyMap theKeys);
 
 /**
  * Translate key code using KCHR resource
@@ -220,7 +211,6 @@ void GetKeys(KeyMap theKeys);
  * @param state Pointer to translation state
  * @return Character code or function key code
  */
-SInt32 KeyTranslate(const void* transData, UInt16 keycode, UInt32* state);
 
 /**
  * Compatibility name for KeyTranslate
@@ -231,7 +221,6 @@ SInt32 KeyTranslate(const void* transData, UInt16 keycode, UInt32* state);
  * Check for Command-Period abort
  * @return true if user pressed Cmd-Period
  */
-Boolean CheckAbort(void);
 
 /*---------------------------------------------------------------------------
  * Timing API
@@ -241,7 +230,6 @@ Boolean CheckAbort(void);
  * Get system tick count
  * @return Ticks since system startup
  */
-UInt32 TickCount(void);
 
 /**
  * Get double-click time threshold
@@ -319,14 +307,12 @@ SInt16 InitModernInput(const char* platform);
  * Process modern input events
  * Should be called regularly from main event loop
  */
-void ProcessModernInput(void);
 
 /**
  * EventPumpYield - Pump input in modal loops
  * Call once per iteration in modal tracking (drag, resize, etc.)
  * to ensure button transitions are processed
  */
-void EventPumpYield(void);
 
 /**
  * Shutdown modern input system
@@ -345,4 +331,4 @@ void ConfigureModernInput(Boolean multiTouch, Boolean gestures, Boolean accessib
 }
 #endif
 
-#endif /* EVENT_MANAGER_H */
+#endif /* LAZARUS_EVENTMANAGER_EVENTMANAGER_H */

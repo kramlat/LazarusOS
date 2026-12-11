@@ -43,7 +43,6 @@ void PictureRecordEraseOval(const Rect* r);
 void PictureRecordInvertOval(const Rect* r);
 
 /* Platform coordinate conversion */
-void QD_LocalToPixel(GrafPtr port, Point localPt, SInt16* pixelX, SInt16* pixelY);
 
 /* Window-relative coordinate conversion */
 void GlobalToLocalWindow(WindowPtr window, Point *pt);

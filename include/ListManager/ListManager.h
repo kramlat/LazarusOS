@@ -16,8 +16,8 @@
  * LSetCell, LGetCell, LClick, LUpdate, LDraw, LGetSelect, LSetSelect, etc.
  */
 
-#ifndef LIST_MANAGER_H
-#define LIST_MANAGER_H
+#ifndef LAZARUS_LISTMANAGER_LISTMANAGER_H
+#define LAZARUS_LISTMANAGER_LISTMANAGER_H
 
 #include "SystemTypes.h"
 
@@ -278,4 +278,4 @@ void RunListSmokeTest(void);
 }
 #endif
 
-#endif /* LIST_MANAGER_H */
+#endif /* LAZARUS_LISTMANAGER_LISTMANAGER_H */

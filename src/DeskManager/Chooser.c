@@ -17,6 +17,7 @@
 #include "DeskManager/Chooser.h"
 #include "DeskManager/DeskManager.h"
 #include "OSUtils/DateTime.h"
+#include "OSUtils/OSUtils.h"
 
 static SInt32 Chooser_GetTime(void) {
 

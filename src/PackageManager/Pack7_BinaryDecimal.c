@@ -16,7 +16,6 @@
 /* Forward declarations for conversion functions */
 
 /* Forward declaration for Pack7 dispatcher */
-OSErr Pack7_Dispatch(short selector, void* params);
 
 /* Debug logging */
 #define PACK7_DEBUG 0

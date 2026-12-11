@@ -28,6 +28,8 @@
 #include "QuickDraw/QuickDrawCore.h"
 #include "main.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "ResourceManager.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* Picture recording hooks - from Pictures.c */
 

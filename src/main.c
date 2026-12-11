@@ -104,10 +104,23 @@
 #include "SpeechManager/SpeechManagerCore.h"
 #include "WindowManager/WindowDefProcs.h"
 #include "SoundManager/SoundManager.h"
+#include "stdio.h"
+#include "SpeechManager/SpeechManager.h"
+#include "SoundManager/SoundEffects.h"
+#include "Platform/PS2Input.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "Image/Wallpaper.h"
+#include "Gestalt/GestaltPriv.h"
+#include "Finder/finder.h"
+#include "ExtensionManager/ExtensionManager.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/EventManagerInternal.h"
+#include "DeskManager/DeskManager.h"
+#include "ControlPanels/CdevRegistry.h"
+#include "CodeFragments.h"
 
 /* Forward declarations for static functions in this file */
 static void process_serial_command(void);
-uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
 static void console_putchar(char c);
 static void console_puts(const char* str);
 static void console_clear(void);
@@ -116,7 +129,6 @@ static void parse_multiboot2(uint32_t magic, uint32_t* mb2_info);
 static void init_system71(void);
 static void run_performance_tests(void);
 static void create_system71_windows(void);
-void kernel_main(uint32_t magic, uint32_t* mb2_info);
 
 
 /* Arrow cursor is already defined in Resources/system7_resources.h */
@@ -132,8 +144,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info);
 /* Serial functions are declared in System71StdLib.h */
 
 /* Process serial commands for menu testing */
-static void process_serial_command(void) __attribute__((unused));
-static void process_serial_command(void) {
+[[maybe_unused]] static void process_serial_command(void) {
 #if DEBUG_SERIAL_MENU_COMMANDS
     if (!serial_data_ready()) return;
 
@@ -1436,7 +1447,6 @@ void InvalidateCursor(void) {
 /* CursorLift / CursorDrop - take the pointer off the screen before something draws under it, and put it back after.
  * HideCursor alone only lowers the visibility level; the image is erased by the next UpdateCursorDisplay, so a caller that
  * draws first leaves the saved background stale and the part of the arrow outside the redrawn area stays behind. */
-void UpdateCursorDisplay(void);
 void CursorLift(void) { HideCursor(); UpdateCursorDisplay(); }
 void CursorDrop(void) { ShowCursor(); }
 

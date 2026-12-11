@@ -27,6 +27,7 @@
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "main.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* QuickDraw globals from QuickDrawCore.c */
 

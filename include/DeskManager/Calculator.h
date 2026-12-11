@@ -1,5 +1,5 @@
-#ifndef CALCULATOR_H
-#define CALCULATOR_H
+#ifndef LAZARUS_DESKMANAGER_CALCULATOR_H
+#define LAZARUS_DESKMANAGER_CALCULATOR_H
 
 #include "SystemTypes.h"
 
@@ -386,4 +386,4 @@ DeskAccessory *Calculator_CreateDA(void);
 #define CALC_ERR_INVALID_BASE   -6      /* Invalid number base */
 #define CALC_ERR_MEMORY_EMPTY   -7      /* Memory slot empty */
 
-#endif /* CALCULATOR_H */
+#endif /* LAZARUS_DESKMANAGER_CALCULATOR_H */

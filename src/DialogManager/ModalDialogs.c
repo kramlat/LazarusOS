@@ -28,6 +28,9 @@
 #include "sys71_stubs.h"
 #include "QuickDraw/CursorManager.h"
 #include "main.h"
+#include "DeskManager/DeskManager.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SystemInternal.h"
 
 /* Event constants - matching Mac System 7.1 */
 #define kDialogEvent_Null         0
@@ -88,7 +91,6 @@ static struct {
 } gModalState = {0};
 
 /* Function prototypes */
-Boolean ProcessModalEvent(DialogPtr theDialog, EventRecord* theEvent, SInt16* itemHit);
 static Boolean ProcessStandardModalKeys(DialogPtr theDialog, EventRecord* theEvent, SInt16* itemHit);
 static void FlashButtonInternal(DialogPtr theDialog, SInt16 itemNo);
 

@@ -16,7 +16,6 @@
 /* External globals */
 
 /* Forward declarations */
-Boolean WM_IsFloatingWindow(WindowPtr window);
 
 /* GetWindowManagerState is defined in WindowManagerCore.c */
 

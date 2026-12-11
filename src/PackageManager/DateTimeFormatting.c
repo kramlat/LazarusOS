@@ -11,6 +11,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "stdio.h"
 
 /* Date format enumeration */
 typedef enum {

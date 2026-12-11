@@ -36,6 +36,9 @@
 #define whiteColor 30
 #include "WindowManager/WMLogging.h"
 #include "WindowManager/WindowResizing.h"
+#include "ResourceManager.h"
+#include "stdio.h"
+#include "QuickDraw/QDRegions.h"
 
 /* QuickDraw drawing primitives used by window chrome */
 
@@ -43,8 +46,6 @@
 static short WM_DialogWindowHitTest(WindowPtr window, Point pt);
 
 /* [WM-038] WDEF Procedures from IM:Windows Vol I pp. 2-88 to 2-95 */
-long WM_StandardWindowDefProc(short varCode, WindowPtr theWindow, short message, long param);
-long WM_DialogWindowDefProc(short varCode, WindowPtr theWindow, short message, long param);
 
 /* [WM-054] WDEF constants now in canonical header */
 #include "WindowManager/WindowWDEF.h"

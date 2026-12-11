@@ -13,6 +13,7 @@
 #include "WindowManager/WindowManager.h"
 #include "MenuManager/MenuManager.h"
 #include "QuickDraw/QuickDraw.h"
+#include "MenuManager/MenuManagerCore.h"
 
 
 void Appearance_Refresh(void) {

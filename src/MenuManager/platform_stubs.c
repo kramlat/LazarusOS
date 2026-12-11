@@ -15,6 +15,7 @@
 #include <string.h>
 #include "EventManager/MouseEvents.h"
 #include "main.h"
+#include "Platform/x86_64/ps2.h"
 
 /* Screen bits buffer structure for saving/restoring menu drawing */
 typedef struct ScreenBits {

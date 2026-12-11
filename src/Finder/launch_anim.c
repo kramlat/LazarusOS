@@ -15,6 +15,9 @@
 #include "QuickDraw/CursorManager.h"
 #include "TimeManager/TimeBase.h"
 #include "main.h"
+#include "DeskManager/DeskManager.h"
+#include "MenuManager/MenuManager.h"
+#include "SystemInternal.h"
 
 
 #ifndef LAUNCH_ZOOM_TICKS_PER_FRAME

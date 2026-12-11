@@ -44,6 +44,10 @@
 #include "FontManager/FontManager.h"
 #include "ControlManager/ControlDefProcs.h"
 #include "WindowManager/WindowResizing.h"
+#include "WindowManager/WindowManager.h"
+#include "TimeManager/TimeBase.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "ProcessMgr/ProcessMgr.h"
 
 /* External memory introspection - try to use real APIs if available */
 

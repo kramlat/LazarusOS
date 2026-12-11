@@ -13,6 +13,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "stdio.h"
 
 /* Internal function prototypes */
 void InitAppFileManager(const char* name, SInt16 refNum);

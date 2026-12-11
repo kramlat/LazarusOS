@@ -19,6 +19,8 @@
 #include "DialogManager/DialogEditText.h"
 #include "EventManager/EventTypes.h"
 #include "WindowManager/WindowEvents.h"
+#include "DialogManager/ModalDialogs.h"
+#include "WindowManager/WindowManager.h"
 
 /* External Window Manager dependencies */
 

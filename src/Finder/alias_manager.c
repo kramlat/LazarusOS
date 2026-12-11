@@ -26,6 +26,7 @@
 #include "ResourceManager.h"
 #include "Finder/FinderLogging.h"
 #include "sys71_stubs.h"
+#include "ResourceMgr/ResourceMgr.h"
 /* Note: Aliases.h may not exist yet */
 
 

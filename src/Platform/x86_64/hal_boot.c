@@ -21,6 +21,7 @@
 #include "Display/DisplayManager.h"
 #include "main.h"
 #include "Platform/x86_64/hal_boot.h"
+#include "Platform/PS2Input.h"
 
 
 static volatile uint32_t g_irq0_ticks = 0;

@@ -19,16 +19,12 @@ extern "C" {
 /* These are interim single-font wrappers that use current graphics port */
 
 /* Size Selection */
-short FM_FindNearestStandardSize(short requestedSize);
 short FM_SelectBestSize(short fontID, short requestedSize, Boolean allowScaling);
-Boolean FM_IsSizeAvailable(short fontID, short size);
-short FM_GetAvailableSizes(short fontID, short* sizes, short maxSizes);
 
 /* Character Scaling */
 void FM_SynthesizeSize(short x, short y, unsigned char ch, short targetSize, uint32_t color);
 
 /* Width Calculations */
-short FM_GetScaledCharWidth(SInt16 fontNum, SInt16 fontSize, UInt8 ch);
 short FM_GetScaledStringWidth(ConstStr255Param s, short targetSize);
 
 /* String Drawing */
@@ -40,7 +36,6 @@ void FM_DrawTextAtSize(const void* textBuf, short firstByte, short byteCount,
 void FM_GetScaledMetrics(short targetSize, FMetricRec* metrics);
 
 /* Cache Management */
-void FM_FlushScaleCache(void);
 
 /* Standard Mac font sizes */
 #define FM_SIZE_9PT     9

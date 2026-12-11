@@ -38,15 +38,12 @@
 #include "SoundManager/SoundEffects.h"
 #include "PatternMgr/pattern_manager.h"
 #include "PatternMgr/pattern_resources.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "ResourceManager.h"
 
 /* Declared only in ResourceManager.h, whose other prototypes disagree with
  * ResourceMgr.h; restated here so the ROM table sees them. */
-SInt16 OpenResFile(ConstStr255Param fileName);
-SInt16 OpenResMemory(const unsigned char* data, UInt32 size);
-void   CloseResMemory(SInt16 refNum);
-void   GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
 UInt32 TickCount(void);                 /* the Time Manager owns it; event_manager.h also declares it */
-bool   LoadPATResource(int16_t id, Pattern* outPat);   /* declared only in pattern_resources.h */
 void   Gestalt_SetInitBit(int bit);     /* not in Gestalt.h; callers declare it themselves */
 
 #define TOOLBOX_ROM_MAGIC     0x4D525A4Cu          /* 'LZRM' little-endian */

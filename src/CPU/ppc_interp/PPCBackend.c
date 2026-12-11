@@ -24,6 +24,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "SystemInternal.h"
 
 /* Forward declarations of ICPUBackend methods */
 static OSErr PPC_CreateAddressSpace(void* processHandle, CPUAddressSpace* out);

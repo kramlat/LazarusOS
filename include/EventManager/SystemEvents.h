@@ -86,8 +86,6 @@ void ProcessSystemEvents(void);
  * @param targetWindow Target window (can be NULL)
  * @return Error code
  */
-void GenerateSystemEvent(SInt16 eventType, SInt32 message,
-                         Point where, SInt16 modifiers);
 
 /**
  * Post system event to queue

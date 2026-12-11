@@ -36,8 +36,6 @@ extern "C" {
  *   item      - Returns the item handle
  *   box       - Returns the item bounds rectangle
  */
-void GetDialogItem(DialogPtr theDialog, SInt16 itemNo, SInt16* itemType,
-                   Handle* item, Rect* box);
 
 /*
  * SetDialogItem - Set information about a dialog item
@@ -51,8 +49,6 @@ void GetDialogItem(DialogPtr theDialog, SInt16 itemNo, SInt16* itemType,
  *   item      - The new item handle
  *   box       - The new item bounds rectangle
  */
-void SetDialogItem(DialogPtr theDialog, SInt16 itemNo, SInt16 itemType,
-                   Handle item, const Rect* box);
 
 /*
  * HideDialogItem - Hide a dialog item
@@ -61,7 +57,6 @@ void SetDialogItem(DialogPtr theDialog, SInt16 itemNo, SInt16 itemType,
  *   theDialog - The dialog containing the item
  *   itemNo    - The item number to hide
  */
-void HideDialogItem(DialogPtr theDialog, SInt16 itemNo);
 
 /*
  * ShowDialogItem - Show a hidden dialog item
@@ -70,7 +65,6 @@ void HideDialogItem(DialogPtr theDialog, SInt16 itemNo);
  *   theDialog - The dialog containing the item
  *   itemNo    - The item number to show
  */
-void ShowDialogItem(DialogPtr theDialog, SInt16 itemNo);
 
 /*
  * FindDialogItem - Find dialog item at a point
@@ -84,7 +78,6 @@ void ShowDialogItem(DialogPtr theDialog, SInt16 itemNo);
  * Returns:
  *   The item number (1-based) or 0 if no item found
  */
-SInt16 FindDialogItem(DialogPtr theDialog, Point thePt);
 
 /* Dialog item text management */
 
@@ -97,7 +90,6 @@ SInt16 FindDialogItem(DialogPtr theDialog, Point thePt);
  *   item - Handle to the item (usually a text edit record)
  *   text - Buffer to receive the text (Pascal string)
  */
-void GetDialogItemText(Handle item, unsigned char* text);
 
 /*
  * SetDialogItemText - Set text for a dialog item
@@ -108,7 +100,6 @@ void GetDialogItemText(Handle item, unsigned char* text);
  *   item - Handle to the item
  *   text - The text to set (Pascal string)
  */
-void SetDialogItemText(Handle item, const unsigned char* text);
 
 /*
  * SelectDialogItemText - Select text in a dialog item
@@ -121,7 +112,6 @@ void SetDialogItemText(Handle item, const unsigned char* text);
  *   strtSel   - Start of selection
  *   endSel    - End of selection
  */
-void SelectDialogItemText(DialogPtr theDialog, SInt16 itemNo, SInt16 strtSel, SInt16 endSel);
 
 /* Dialog item state management */
 
@@ -179,7 +169,6 @@ Boolean IsDialogItemVisible(DialogPtr theDialog, SInt16 itemNo);
  *   theHandle - Handle to the DITL resource to append
  *   method    - How to position the new items
  */
-void AppendDITL(DialogPtr theDialog, Handle theHandle, DITLMethod method);
 
 /*
  * CountDITL - Count items in dialog
@@ -190,7 +179,6 @@ void AppendDITL(DialogPtr theDialog, Handle theHandle, DITLMethod method);
  * Returns:
  *   The number of items in the dialog
  */
-SInt16 CountDITL(DialogPtr theDialog);
 
 /*
  * ShortenDITL - Remove items from end of dialog
@@ -201,7 +189,6 @@ SInt16 CountDITL(DialogPtr theDialog);
  *   theDialog     - The dialog to modify
  *   numberItems   - Number of items to remove
  */
-void ShortenDITL(DialogPtr theDialog, SInt16 numberItems);
 
 /* User item procedures */
 

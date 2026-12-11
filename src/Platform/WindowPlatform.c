@@ -22,6 +22,9 @@
 #include "QuickDraw/QuickDrawCore.h"
 #include "TimeManager/TimeBase.h"
 #include "EventManager/EventManager.h"
+#include "EventManager/MouseEvents.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "stdio.h"
 
 /* External framebuffer and QuickDraw globals */
 

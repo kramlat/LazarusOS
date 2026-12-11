@@ -13,6 +13,7 @@
 #include "DialogManager/DialogManager.h"
 #include "SoundManager/SoundManager.h"
 #include "MenuManager/MenuBarServer.h"
+#include "MenuManager/MenuManagerCore.h"
 
 /* Utility macros for packing/unpacking longs */
 #define HiWord(x) ((short)(((unsigned long)(x) >> 16) & 0xFFFF))

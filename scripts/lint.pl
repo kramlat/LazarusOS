@@ -5,6 +5,7 @@ use strict; use warnings;
 use File::Find;
 
 my $strict = grep { $_ eq '--strict' } @ARGV;
+my %guard;
 my @findings;
 sub bad { push @findings, "$_[0]: $_[1]" }
 
@@ -67,6 +68,15 @@ for my $f (@src, @hdr) {
         # non-ASCII in a char constant
         bad("$f:$ln", "non-ASCII char constant") if $s =~ /'[^'\\\n]*[\x80-\xff][^'\n]*'/ && $s !~ /"[^"]*'[^"]*[\x80-\xff]/;
     }
+    # two headers sharing one include guard: the second silently vanishes whenever the first is seen
+    if ($f =~ m{^include/.*\.h$}) {
+        for my $i (0 .. $#l - 1) {
+            if ($l[$i] =~ /^#\s*ifndef\s+(\w+)\s*$/) {
+                my $g = $1;
+                if ($l[$i+1] =~ /^#\s*define\s+\Q$g\E\b/) { push @{ $guard{$g} }, $f; last; }
+            }
+        }
+    }
     # file-scope extern in a .c file (declare it in a header)
     if ($f =~ /\.c$/) {
         for my $i (0 .. $#l) {
@@ -76,6 +86,7 @@ for my $f (@src, @hdr) {
     }
 }
 
+for my $g (sort keys %guard) { bad($guard{$g}[0], "include guard $g is shared with: " . join(" ", @{ $guard{$g} }[1..$#{ $guard{$g} }])) if @{ $guard{$g} } > 1 }
 print "$_\n" for @findings;
 printf "lint: %d finding%s\n", scalar(@findings), @findings == 1 ? '' : 's';
 exit($strict && @findings ? 1 : 0);

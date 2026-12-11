@@ -6,6 +6,7 @@
 #include "Platform/platform_info.h"
 #include "System71StdLib.h"
 #include "main.h"
+#include "stdio.h"
 
 /* Memory detection - expects g_total_memory_kb from multiboot */
 

@@ -13,6 +13,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowEvents.h"
 #include "main.h"
+#include "WindowManager/WindowManager.h"
 
 #ifndef LAZARUS_MONO
 #define LAZARUS_MONO 0          /* build with LAZARUS_MONO=1 to start in monochrome */

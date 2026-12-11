@@ -24,6 +24,7 @@
 #include "LoaderServices.h"
 #include "Platform/x86_64/crash.h"
 #include "Platform/x86_64/rtc.h"
+#include "rom/rom_main.h"
 
 #define CMOS_ADDR 0x70
 #define CMOS_DATA 0x71

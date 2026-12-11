@@ -4,6 +4,5 @@
 
 #include "SystemTypes.h"
 
-extern int Cdev_ScanControlPanels(void);
 
 #endif /* LAZARUS_CDEV_REGISTRY_H */

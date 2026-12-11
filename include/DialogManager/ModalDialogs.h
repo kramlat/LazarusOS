@@ -32,7 +32,6 @@ extern "C" {
  *   filterProc - Optional filter procedure to handle special events
  *   itemHit    - Returns the item number that was clicked
  */
-void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit);
 
 /*
  * IsDialogEvent - Check if an event belongs to a dialog
@@ -97,7 +96,6 @@ void EndModalDialog(DialogPtr theDialog);
  * Returns:
  *   true if the dialog is currently modal
  */
-Boolean IsModalDialog(DialogPtr theDialog);
 
 /*
  * GetFrontModalDialog - Get the front-most modal dialog

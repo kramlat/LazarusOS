@@ -14,8 +14,8 @@
  * - Keyboard navigation and accessibility
  */
 
-#ifndef DIALOG_MANAGER_H
-#define DIALOG_MANAGER_H
+#ifndef LAZARUS_DIALOGMANAGER_DIALOGMANAGER_H
+#define LAZARUS_DIALOGMANAGER_DIALOGMANAGER_H
 
 #include "SystemTypes.h"
 
@@ -103,8 +103,6 @@ void UpdtDialog(DialogPtr theDialog, RgnHandle updateRgn);
 
 /* Modal dialog processing */
 void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit);
-Boolean IsDialogEvent(const EventRecord* theEvent);
-Boolean DialogSelect(const EventRecord* theEvent, DialogPtr* theDialog, SInt16* itemHit);
 
 /* Alert dialogs */
 SInt16 Alert(SInt16 alertID, ModalFilterProcPtr filterProc);
@@ -115,7 +113,6 @@ SInt16 CautionAlert(SInt16 alertID, ModalFilterProcPtr filterProc);
 /* Alert stage management */
 SInt16 GetAlertStage(void);
 void ResetAlertStage(void);
-void ResetAlrtStage(void);
 
 /* Dialog item management */
 void GetDialogItem(DialogPtr theDialog, SInt16 itemNo, SInt16* itemType,
@@ -218,8 +215,6 @@ void DialogManager_GetTheme(DialogTheme* theme);
  */
 Handle GetDialogItemList(DialogPtr theDialog);
 void SetDialogItemList(DialogPtr theDialog, Handle itemList);
-SInt16 GetDialogDefaultItem(DialogPtr theDialog);
-SInt16 GetDialogCancelItem(DialogPtr theDialog);
 Boolean GetDialogTracksCursor(DialogPtr theDialog);
 
 /* Dialog state queries */
@@ -255,4 +250,4 @@ void ToggleFocusRing(ControlHandle control);
 }
 #endif
 
-#endif /* DIALOG_MANAGER_H */
+#endif /* LAZARUS_DIALOGMANAGER_DIALOGMANAGER_H */

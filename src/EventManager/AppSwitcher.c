@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include "TimeManager/TimeBase.h"
 #include "Resources/icons_generated.h"
+#include "QuickDraw/QDRegions.h"
 
 /*---------------------------------------------------------------------------
  * Global State

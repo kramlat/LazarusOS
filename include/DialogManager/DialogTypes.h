@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* Include base types */
-#ifndef DIALOG_MANAGER_H
+#ifndef LAZARUS_DIALOGMANAGER_DIALOGTYPES_H
 /* Rect, Point, Str255, Handle, and OSErr are defined in MacTypes.h */
 /* Handle is defined in MacTypes.h */
 /* Ptr is defined in MacTypes.h */

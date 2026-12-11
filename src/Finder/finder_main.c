@@ -54,6 +54,9 @@
 #include "TimeManager/MicrosecondTimer.h"
 #include "main.h"
 #include "ProcessMgr/ApplicationMenu.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SoundManager/SoundManager.h"
 
 /* External globals */
 
@@ -62,7 +65,6 @@ static Boolean gFinderInitialized = false;
 /* Not const: GetFinderVersion hands out a StringPtr, which is what the
  * Toolbox call returns. Nothing writes through it. */
 static unsigned char gFinderVersion[] = "\x1cMacintosh Finder Version 7.1";
-void Finder_SetFrontApplication(const char* name);
 static MenuHandle gInfoMenu, gArrangeMenu;
 static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpecialMenu, gControlPanelsMenu;
 
@@ -113,7 +115,6 @@ static void Finder_BarHandle(short menuID, short item) { DoMenuCommand(menuID, i
 static const MenuBarOwner kFinderMenuBarOwner = { "Finder", NULL, Finder_AddMenus, Finder_AdjustMenus, Finder_BarHandle };
 
 /* Forward Declarations */
-OSErr InitializeFinder(void);  /* Made public for kernel integration */
 static OSErr SetupMenus(void);
 static OSErr InitializeWindowManager(void);
 /* HandleShutDown, HandleMenuChoice, HandleMouseDown, HandleKeyDown declared in #if 0 block below */

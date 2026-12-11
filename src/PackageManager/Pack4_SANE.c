@@ -15,7 +15,6 @@
 #include "PackageManager/Pack4_SANE.h"
 
 /* Forward declaration for Pack4 dispatcher */
-OSErr Pack4_Dispatch(short selector, void* params);
 
 /* Debug logging */
 #define PACK4_DEBUG 0

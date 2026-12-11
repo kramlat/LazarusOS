@@ -12,6 +12,7 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include "ResourceMgr/StringResources.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Debug logging */
 #define STR_RES_DEBUG 0

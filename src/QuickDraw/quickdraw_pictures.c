@@ -18,6 +18,7 @@
 #include <string.h>
 #include "PictLite.h"
 #include "Finder/Icon/icon_port.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* Global current port - from QuickDrawCore.c */
 #define thePort g_currentPort

@@ -23,6 +23,7 @@
 #include "FileMgr/file_manager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ToolboxCompat.h"
+#include "FileManager.h"
 
 /* External File Manager functions not in file_manager.h */
 

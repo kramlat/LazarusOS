@@ -29,6 +29,14 @@
 #include "WindowManager/WindowEvents.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "main.h"
+#include "EventManager/ModernInput.h"
+#include "TimeManager/TimeBase.h"
+#include "stdio.h"
+#include "QuickDraw/Regions.h"
+#include "EventManager/MouseEvents.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "SystemInternal.h"
+#include "src/Finder/Icon/icon_port.h"
 
 /* External logging function */
 

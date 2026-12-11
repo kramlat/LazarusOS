@@ -19,6 +19,7 @@
 #include "DeskManager/DeskManager.h"
 #include "Resources/ResourceData.h"
 #include <math.h>
+#include "stdio.h"
 
 /* Simple atof implementation for bare-metal kernel */
 static double simple_atof(const char* str) {

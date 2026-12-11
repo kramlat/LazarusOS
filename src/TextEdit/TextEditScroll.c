@@ -9,6 +9,7 @@
 #include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontManager.h"
 #include "WindowManager/WindowEvents.h"
+#include "WindowManager/WindowManager.h"
 
 /* Forward declarations */
 

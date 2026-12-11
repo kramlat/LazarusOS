@@ -47,6 +47,12 @@
 #include "MenuManager/MenuBarServer.h"
 #include "WindowManager/WindowResizing.h"
 #include "main.h"
+#include "ControlPanels/MonitorsSound.h"
+#include "EventManager/MouseEvents.h"
+#include "Finder/finder.h"
+#include "ProcessMgr/ProcessMgr.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManagerInternal.h"
 
 /* External functions */
 

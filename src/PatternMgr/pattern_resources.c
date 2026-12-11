@@ -15,6 +15,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include "System71StdLib.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "stdio.h"
+#include "ResourceManager.h"
 
 /* External functions */
 

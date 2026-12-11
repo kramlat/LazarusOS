@@ -26,6 +26,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "SoundManager/SoundManager.h"
 #include "main.h"
+#include "SystemInternal.h"
+#include "sys71_stubs.h"
+#include "FileManager.h"
 
 /* External QuickDraw globals */
 
@@ -556,7 +559,7 @@ static void Notepad_HandleEdit(NotePadGlobals *notepad, short item) {
 static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
     OSErr err;
     short refNum;
-    long fileSize;
+    UInt32 fileSize;
     NotePadFileHeader header;
     FSSpec fileSpec;
 
@@ -592,7 +595,7 @@ static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
 
     /* Read each page */
     for (short i = 0; i < NOTEPAD_MAX_PAGES; i++) {
-        long pageSize;
+        UInt32 pageSize;
 
         /* Read page size */
         uint8_t sizeBytes[4];
@@ -601,14 +604,14 @@ static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
         if (err != noErr || fileSize != (long)sizeof(sizeBytes)) {
             break;
         }
-        pageSize = (long)be32_read(sizeBytes);
-        if (pageSize < 0 || pageSize > 1024 * 1024) {
+        pageSize = be32_read(sizeBytes);
+        if (pageSize > 1024 * 1024) {
             break;  /* corrupt page length */
         }
 
         /* Allocate and read page data */
         if (pageSize > 0) {
-            long originalSize = pageSize;
+            UInt32 originalSize = pageSize;
             SetHandleSize(notepad->pageData[i], pageSize);
             if (MemError() == noErr) {
                 HLock(notepad->pageData[i]);
@@ -636,7 +639,7 @@ static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
 static OSErr Notepad_SaveFile(NotePadGlobals *notepad) {
     OSErr err;
     short refNum;
-    long count;
+    UInt32 count;
     NotePadFileHeader header;
     FSSpec fileSpec;
 
@@ -679,7 +682,7 @@ static OSErr Notepad_SaveFile(NotePadGlobals *notepad) {
 
     /* Write each page */
     for (short i = 0; i < NOTEPAD_MAX_PAGES; i++) {
-        long pageSize = GetHandleSize(notepad->pageData[i]);
+        UInt32 pageSize = GetHandleSize(notepad->pageData[i]);
 
         /* Write page size */
         uint8_t sizeBytes[4];
