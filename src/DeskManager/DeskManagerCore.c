@@ -105,8 +105,8 @@ SInt16 OpenDeskAcc(const char *name)
     }
 
     /* Set basic properties */
-    strncpy(da->name, name, DA_NAME_LENGTH);
-    da->name[DA_NAME_LENGTH] = '\0';
+    strncpy(da->name, name, sizeof da->name - 1);
+    da->name[sizeof da->name - 1] = '\0';
     da->refNum = DA_AllocateRefNum();
     da->state = DA_STATE_CLOSED;
 

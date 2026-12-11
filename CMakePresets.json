@@ -25,10 +25,10 @@
     {
       "name": "release",
       "displayName": "Release",
-      "description": "No debug symbols, no smoke tests. Stays at -O1: -O2 trips 17 gate diagnostics (strict aliasing in the Control Manager, uninitialized USB setup packets, 255-byte indexes into 32-byte arrays in the Desk Manager) that are real bugs to fix first",
+      "description": "Optimized (-O2), no debug symbols, no smoke tests",
       "inherits": "default",
       "cacheVariables": {
-        "LAZARUS_OPT_LEVEL": "1",
+        "LAZARUS_OPT_LEVEL": "2",
         "LAZARUS_DEBUG_SYMBOLS": "OFF"
       }
     },

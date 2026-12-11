@@ -41,6 +41,7 @@
 #include "System71StdLib.h"
 #include "SystemTypes.h"
 #include "ControlManager/ControlDefProcs.h"
+#include "ControlManager/ControlPoint.h"
 
 /* External QuickDraw functions */
 extern void GetPort(GrafPtr* port);
@@ -235,7 +236,7 @@ SInt32 ButtonCDEF(SInt16 varCode, ControlHandle theControl,
             return 0;
         }
         /* Test if point is in button */
-        pt = *(Point *)&param;
+        pt = ControlParamToPoint(param);
         return TestButtonPart(theControl, pt);
 
     case calcCRgns:
@@ -337,7 +338,7 @@ SInt32 CheckboxCDEF([[maybe_unused]] SInt16 varCode, ControlHandle theControl,
             return 0;
         }
         /* Test if point is in checkbox */
-        pt = *(Point *)&param;
+        pt = ControlParamToPoint(param);
         return TestCheckboxPart(theControl, pt);
 
     case calcCRgns:
@@ -427,7 +428,7 @@ SInt32 RadioButtonCDEF(SInt16 varCode, ControlHandle theControl,
             return 0;
         }
         /* Test if point is in radio button */
-        pt = *(Point *)&param;
+        pt = ControlParamToPoint(param);
         return TestCheckboxPart(theControl, pt);
 
     case calcCRgns:

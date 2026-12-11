@@ -248,8 +248,8 @@ DeskAccessory *DA_CreateInstance(const char *name)
     }
 
     /* Initialize basic properties */
-    strncpy(da->name, name, DA_NAME_LENGTH);
-    da->name[DA_NAME_LENGTH] = '\0';
+    strncpy(da->name, name, sizeof da->name - 1);
+    da->name[sizeof da->name - 1] = '\0';
     da->type = entry->type;
     da->state = DA_STATE_CLOSED;
 
@@ -375,11 +375,11 @@ int DA_Status(DeskAccessory *da, SInt16 statusCode, DAControlPB *params)
 
     switch (statusCode) {
         case DA_STATUS_STATE:
-            *(DAState *)params->csParam = da->state;
+            params->csParam[0] = (SInt32)da->state;
             break;
 
         case DA_STATUS_VERSION:
-            *(UInt16 *)params->csParam = DESK_MGR_VERSION;
+            params->csParam[0] = DESK_MGR_VERSION;
             break;
 
         case DA_STATUS_INFO:

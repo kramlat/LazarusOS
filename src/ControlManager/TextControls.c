@@ -23,6 +23,7 @@
 #include "FontManager/FontManager.h"
 #include "EventManager/EventManager.h"
 #include "SystemTypes.h"
+#include "ControlManager/ControlPoint.h"
 
 
 /* Text control type constants */
@@ -141,7 +142,7 @@ SInt32 EditTextCDEF(SInt16 varCode, ControlHandle theControl,
 
     case testCntl:
         /* Test if point is in edit text */
-        pt = *(Point *)&param;
+        pt = ControlParamToPoint(param);
         if (PtInRect(pt, &(*theControl)->contrlRect)) {
             return inButton; /* Use button part code for text controls */
         }
@@ -161,7 +162,7 @@ SInt32 EditTextCDEF(SInt16 varCode, ControlHandle theControl,
     case autoTrack:
         /* Handle mouse tracking */
         if ((*theControl)->contrlData) {
-            pt = *(Point *)&param;
+            pt = ControlParamToPoint(param);
             HandleEditTextClick(theControl, pt);
         }
         break;

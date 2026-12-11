@@ -23,6 +23,7 @@
 #include "EventManager/EventManager.h"
 #include "ResourceMgr/resource_types.h"
 #include "SystemTypes.h"
+#include "ControlManager/ControlPoint.h"
 
 
 /* Popup control constants */
@@ -135,7 +136,7 @@ SInt32 PopupMenuCDEF(SInt16 varCode, ControlHandle theControl,
 
     case testCntl:
         /* Test which part of popup was hit */
-        pt = *(Point *)&param;
+        pt = ControlParamToPoint(param);
         return CalcPopupPart(theControl, pt);
 
     case calcCRgns:
@@ -155,7 +156,7 @@ SInt32 PopupMenuCDEF(SInt16 varCode, ControlHandle theControl,
     case autoTrack:
         /* Handle popup tracking */
         if ((*theControl)->contrlData) {
-            pt = *(Point *)&param;
+            pt = ControlParamToPoint(param);
             HandlePopupTracking(theControl, pt);
         }
         break;

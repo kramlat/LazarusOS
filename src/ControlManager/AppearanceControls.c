@@ -16,6 +16,7 @@
 #include "ControlManager/AppearanceControls.h"
 #include "QuickDraw/QuickDraw.h"
 #include "EventManager/EventManager.h"
+#include "ControlManager/ControlPoint.h"
 
 extern void GetMouseLocal(Point* mouseLoc);
 
@@ -51,7 +52,7 @@ SInt32 SliderCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
         CTL_DrawSlider(r, (*c)->contrlValue, (*c)->contrlMin, (*c)->contrlMax, Active(c), (*c)->contrlHilite == inThumb);
         break;
     case testCntl: {
-        Point pt = *(Point*)&param;
+        Point pt = ControlParamToPoint(param);
         if (!PtInRect(pt, r)) return 0;
         Rect th; CTL_SliderThumbRect(r, (*c)->contrlValue, (*c)->contrlMin, (*c)->contrlMax, &th);
         if (PtInRect(pt, &th)) return inThumb;
@@ -73,7 +74,7 @@ SInt32 DisclosureCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param)
         CTL_DrawDisclosure(l, t, (*c)->contrlValue != 0, Active(c), (*c)->contrlHilite == 1);
         break;
     }
-    case testCntl: return PtInRect(*(Point*)&param, r) ? 1 : 0;
+    case testCntl: return PtInRect(ControlParamToPoint(param), r) ? 1 : 0;
         default: break;
     }
     return 0;
@@ -102,7 +103,7 @@ SInt32 LittleArrowsCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 para
         CTL_DrawLittleArrows(r->left, r->top, Active(c), (*c)->contrlHilite == inUpButton ? 1 : ((*c)->contrlHilite == inDownButton ? 2 : 0));
         break;
     case testCntl: {
-        Point pt = *(Point*)&param;
+        Point pt = ControlParamToPoint(param);
         if (!PtInRect(pt, r)) return 0;
         return pt.v < (r->top + r->bottom) / 2 ? inUpButton : inDownButton;
     }
@@ -134,7 +135,7 @@ SInt32 TabBarCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
         break;
     case testCntl:
         SplitTabs(c, &t);
-        return (SInt32)(CTL_TabHit(&(*c)->contrlRect, t.p, t.n, *(Point*)&param) + 1);
+        return (SInt32)(CTL_TabHit(&(*c)->contrlRect, t.p, t.n, ControlParamToPoint(param)) + 1);
         default: break;
     }
     return 0;
@@ -157,7 +158,7 @@ SInt32 PlacardCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
         CTL_DrawPlacard(l, t, (*c)->contrlHilite == 1 ? 1 : ((*c)->contrlValue ? 2 : 0), Active(c));
         break;
     }
-    case testCntl: return PtInRect(*(Point*)&param, r) ? 1 : 0;
+    case testCntl: return PtInRect(ControlParamToPoint(param), r) ? 1 : 0;
         default: break;
     }
     return 0;

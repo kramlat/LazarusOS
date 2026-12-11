@@ -672,8 +672,10 @@ static void xhci_ep0_enqueue_setup(uint8_t slot_id, const usb_setup_packet_t *se
     }
     uint8_t slot_index = (uint8_t)(slot_id - 1);
     xhci_trb_t *trb = &g_ep0_ring[slot_index][g_ep0_ring_index[slot_index]++];
-    trb->dword0 = *(const uint32_t *)setup;
-    trb->dword1 = *((const uint32_t *)setup + 1);
+    uint32_t words[2];                      /* the 8-byte setup packet as two little-endian words */
+    __builtin_memcpy(words, setup, sizeof words);
+    trb->dword0 = words[0];
+    trb->dword1 = words[1];
     trb->dword2 = 8;
     trb->dword3 = (XHCI_TRB_TYPE_SETUP_STAGE << XHCI_TRB_TYPE_SHIFT) |
                   (2u << 16) | /* transfer type: IN data stage */

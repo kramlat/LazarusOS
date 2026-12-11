@@ -23,7 +23,7 @@ cmake --build --preset default                 # the bootable UEFI disk image: b
 cmake --build --preset default --target qemu   # boot it in QEMU with OVMF
 ```
 
-The presets are `default` (-O1 with debug symbols), `debug` (-O0, all smoke tests), `release` (no debug symbols; -O2 waits on a few real bugs the strict gate finds there) and `segloader-test`. Options are CMake cache variables, for example `cmake --preset default -DLAZARUS_LOCALES="fr;de;ja"`; `cmake -L` lists them.
+The presets are `default` (-O1 with debug symbols), `debug` (-O0, all smoke tests), `release` (-O2, no debug symbols) and `segloader-test`. Options are CMake cache variables, for example `cmake --preset default -DLAZARUS_LOCALES="fr;de;ja"`; `cmake -L` lists them.
 
 The `qemu` target keeps its UEFI variable store in `build/<preset>/OVMF_VARS.fd`. That file holds PRAM: the saved resolution, sound volume and alert sound. A normal rebuild or the `clean` target leave it alone; **deleting the build directory resets it**. Extra QEMU arguments go in `LAZARUS_QEMU_FLAGS`, for example `-DLAZARUS_QEMU_FLAGS="-display;gtk,grab-on-hover=on"`.
 
