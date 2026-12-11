@@ -3,7 +3,6 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
 
-extern void QD_SetScreenPort(void);
 /*
  * MenuDisplay.c - Menu Drawing and Visual Management
  *
@@ -67,7 +66,6 @@ extern QDGlobals qd;
 /* Forward declarations */
 Handle SaveMenuBits_Display(const Rect* menuRect);
 void RestoreMenuBits_Display(Handle savedBits, const Rect* menuRect);
-extern void Platform_FlashMenuBar(short menuID);
 
 /* Internal function prototypes */
 static void InitializeDrawingContext(MenuDrawContext* context);

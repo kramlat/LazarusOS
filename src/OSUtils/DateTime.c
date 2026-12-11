@@ -20,7 +20,6 @@
 #define DATETIME_DEBUG 0
 
 #if DATETIME_DEBUG
-extern void serial_puts(const char* str);
 #define DT_LOG(...) do { \
     char buf[256]; \
     snprintf(buf, sizeof(buf), "[DateTime] " __VA_ARGS__); \
@@ -35,8 +34,6 @@ extern void serial_puts(const char* str);
 
 /* Forward declarations of helper functions from FileManager */
 extern UInt32 DateTime_Current(void);
-extern UInt32 DateTime_FromUnix(time_t unixTime);
-extern time_t DateTime_ToUnix(UInt32 macTime);
 
 /* Global storage for current date/time (if we need to track set time) */
 static UInt32 gSystemDateTime = 0;

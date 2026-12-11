@@ -32,26 +32,6 @@
 #include <string.h>
 #include <stdio.h>
 
-extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect, ConstStr255Param title, Boolean visible, short procID,
-                           WindowPtr behind, Boolean goAwayFlag, long refCon);
-extern void DisposeWindow(WindowPtr w);
-extern void ShowWindow(WindowPtr w);
-extern void SelectWindow(WindowPtr w);
-extern void BeginUpdate(WindowPtr w);
-extern void EndUpdate(WindowPtr w);
-extern short FindWindow(Point where, WindowPtr* which);
-extern void DragWindow(WindowPtr w, Point start, const Rect* bounds);
-extern Boolean TrackGoAway(WindowPtr w, Point pt);
-extern WindowPtr FrontWindow(void);
-extern void SetPort(GrafPtr p);
-extern void EraseRect(const Rect* r);
-extern void PaintRect(const Rect* r);
-extern void FrameRect(const Rect* r);
-extern void MoveTo(short h, short v);
-extern void LineTo(short h, short v);
-extern void DrawString(ConstStr255Param s);
-extern short StringWidth(ConstStr255Param s);
-extern void serial_puts(const char* s);
 
 const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "NewWindow", "DisposeWindow", "ShowWindow", "SelectWindow", "SetPort",
@@ -403,7 +383,6 @@ void UserToolbox_ProcessExit(UserToolbox* tb) {
 
 /* ---- TextEdit: tokens for the process's text records ---------------------------------------------------------------- */
 #include "TextEdit/TextEdit.h"
-extern OSErr TEToScrap(void); extern OSErr TEFromScrap(void);
 static TEHandle TEOf(UserToolbox* tb, long token) {
     long i = token - UT_TE_BASE;
     return (i >= 0 && i < UT_MAX_TES) ? (TEHandle)tb->te[i] : NULL;
@@ -555,7 +534,6 @@ Boolean UserToolbox_FolderOfWindow(WindowPtr w, VRefNum* vref, DirID* dir) {
 }
 
 /* The standard state of a ring-3 window: the content size its owner reported, plus the window's own chrome, from where it is. */
-extern void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh);
 static Boolean RingStdState(WindowPtr w, const Rect* work, Rect* wanted) {
     (void)work;
     for (int i = 0; i < UT_FOLDER_SLOTS; i++) {

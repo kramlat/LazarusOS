@@ -11,8 +11,6 @@
 #include <stdlib.h>
 
 /* Linked resource data from patterns_rsrc.c */
-extern const unsigned char patterns_rsrc_data[];
-extern const unsigned int patterns_rsrc_size;
 
 /* Memory-based resource fork registration */
 static const void* gMemoryResourceFork = NULL;

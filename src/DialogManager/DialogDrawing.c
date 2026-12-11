@@ -23,19 +23,6 @@
 
 /* External QuickDraw dependencies */
 void Dialog_EraseBackground(const Rect* r);
-extern void SetPort(GrafPtr port);
-extern void GetPort(GrafPtr* port);
-extern void FrameRect(const Rect* r);
-extern void PaintRect(const Rect* r);
-extern void EraseRect(const Rect* r);
-extern void InvertRect(const Rect* r);
-extern void FillRect(const Rect* r, const Pattern* pat);
-extern void FrameRoundRect(const Rect* r, SInt16 ovalWidth, SInt16 ovalHeight);
-extern void PaintRoundRect(const Rect* r, SInt16 ovalWidth, SInt16 ovalHeight);
-extern void MoveTo(SInt16 h, SInt16 v);
-extern void LineTo(SInt16 h, SInt16 v);
-extern void PenSize(SInt16 width, SInt16 height);
-extern void PenNormal(void);
 extern void TextFont(SInt16 font);
 extern void TextSize(SInt16 size);
 extern void TextFace(Style face);
@@ -43,13 +30,11 @@ extern SInt16 StringWidth(const unsigned char* s);
 extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
 
 /* External Window Manager dependencies */
-extern void InvalRect(const Rect* rect);
 
 /* QuickDraw globals */
 extern QDGlobals qd;
 
 /* Dialog Manager state access */
-extern DialogManagerState* GetDialogManagerState(void);
 
 /* Helper: Check if point is in rect (renamed to avoid QuickDraw conflict) */
 static Boolean __attribute__((unused)) DlgPtInRect(Point pt, const Rect* r) {

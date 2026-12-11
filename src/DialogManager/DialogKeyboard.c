@@ -30,10 +30,7 @@ extern void PenMode(SInt16 mode);
 extern void InvertRect(const Rect* r);
 extern void FrameRect(const Rect* r);
 extern void InsetRect(Rect* r, SInt16 dh, SInt16 dv);
-extern void OffsetRect(Rect* r, SInt16 dh, SInt16 dv);
 extern void PenPat(const Pattern* pat);
-extern void MoveTo(SInt16 h, SInt16 v);
-extern void LineTo(SInt16 h, SInt16 v);
 extern void GetPort(GrafPtr* port);
 extern void SetPort(GrafPtr port);
 extern void GetClip(RgnHandle rgn);
@@ -41,7 +38,6 @@ extern void SetClip(RgnHandle rgn);
 extern void ClipRect(const Rect* r);
 extern RgnHandle NewRgn(void);
 extern void DisposeRgn(RgnHandle rgn);
-extern UInt32 TickCount(void);
 extern struct QDGlobals qd;
 
 /* Focus tracking - simple per-window storage */

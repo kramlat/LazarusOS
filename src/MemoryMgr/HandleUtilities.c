@@ -18,7 +18,6 @@
 #define HANDLE_UTIL_DEBUG 0
 
 #if HANDLE_UTIL_DEBUG
-extern void serial_puts(const char* str);
 #define HUTIL_LOG(...) do { \
     char buf[256]; \
     snprintf(buf, sizeof(buf), "[HandleUtil] " __VA_ARGS__); \

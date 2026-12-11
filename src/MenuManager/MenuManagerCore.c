@@ -3,7 +3,6 @@
 #include <string.h>
 #include "MenuManager/menu_private.h"
 
-extern void QD_SetScreenPort(void);
 /*
  * MenuManagerCore.c - Core Menu Manager Implementation
  *
@@ -35,9 +34,6 @@ extern void QD_SetScreenPort(void);
 extern QDGlobals qd;
 
 /* Serial printf for debugging */
-extern void serial_puts(const char* str);
-extern void DrawText(const void* textBuf, short firstByte, short byteCount);
-extern short StringWidth(ConstStr255Param s);
 
 /* ============================================================================
  * Menu Manager Types and Structures
@@ -135,7 +131,6 @@ static void InvalidateMenuBar(void);
 extern void Platform_InitMenuSystem(void);
 extern void Platform_CleanupMenuSystem(void);
 /* Platform_DrawMenuBar declared in menu_private.h */
-extern void Platform_EraseMenuBar(void);
 
 /* ============================================================================
  * Menu Manager Initialization and Cleanup

@@ -7,10 +7,6 @@
 
 #ifdef ALERT_SMOKE_TEST
 
-extern void CenterDialogOnScreen(DialogPtr dlg);
-extern void ShowWindow(WindowPtr w);
-extern void HideWindow(WindowPtr w);
-extern void InvalRect(const Rect* r);
 /* PostEvent declared in EventManager.h */
 
 /* Minimal inline DLOG/DITL fallbacks if resources aren't wired yet */

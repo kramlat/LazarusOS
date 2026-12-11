@@ -102,10 +102,8 @@ static long gLastMenuChoice = 0;
 /* Platform functions declared in menu_private.h */
 
 /* External function from MenuTitleTracking.c */
-extern short FindMenuAtPoint_Internal(Point pt);
 
 /* External function from MenuTrack.c */
-extern long TrackMenu(short menuID, Point *startPt);
 
 /* Internal function prototypes */
 static void InitializeTrackingState(MenuTrackInfo* state);

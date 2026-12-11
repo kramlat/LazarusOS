@@ -67,7 +67,6 @@ OSErr DisposeIconSuite(Handle theIconSuite, Boolean disposeData);
 #define ICON_UTILS_DEBUG 0
 
 #if ICON_UTILS_DEBUG
-extern void serial_puts(const char* str);
 #define ICON_LOG(...) do { \
     char buf[256]; \
     snprintf(buf, sizeof(buf), "[IconUtils] " __VA_ARGS__); \
@@ -94,12 +93,6 @@ extern void serial_puts(const char* str);
 #define kSmallIconHeight 16
 
 /* External QuickDraw functions */
-extern void GetPort(GrafPtr* port);
-extern void SetPort(GrafPtr port);
-extern void PenMode(short mode);
-extern void CopyBits(const BitMap* srcBits, const BitMap* dstBits,
-                     const Rect* srcRect, const Rect* dstRect,
-                     short mode, RgnHandle maskRgn);
 
 /*
  * PlotIcon - Plot an icon at a location

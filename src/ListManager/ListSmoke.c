@@ -66,12 +66,6 @@
 #include "System71StdLib.h"
 
 /* External functions */
-extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
-                           ConstStr255Param title, Boolean visible,
-                           short procID, WindowPtr behind,
-                           Boolean goAwayFlag, long refCon);
-extern void ShowWindow(WindowPtr w);
-extern void InvalRect(const Rect* r);
 
 /* Smoke test flag - define to enable */
 #ifndef LIST_SMOKE_TEST

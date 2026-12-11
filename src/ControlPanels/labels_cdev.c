@@ -15,7 +15,6 @@
 #include "Finder/FinderLabels.h"
 
 extern QDGlobals qd;
-extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 
 #define ROWS        7

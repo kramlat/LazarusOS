@@ -31,7 +31,6 @@
 #include <string.h>
 
 extern QDGlobals qd;
-extern UInt32 TickCount(void);
 extern void TextFont(short font);
 extern void TextSize(short size);
 extern void TextFace(short face);

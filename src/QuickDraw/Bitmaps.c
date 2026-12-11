@@ -29,7 +29,6 @@
 
 /* Current QuickDraw port from QuickDrawCore.c */
 extern GrafPtr g_currentPort;
-extern CGrafPtr g_currentCPort;
 extern QDGlobals qd;
 
 

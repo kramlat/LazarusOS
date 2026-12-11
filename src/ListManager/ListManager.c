@@ -45,8 +45,6 @@
 #include "ListManager/ListLogging.h"
 
 /* External functions */
-extern OSErr MemError(void);
-extern void InvalRect(const Rect* r);
 
 /* Debug logging control */
 #ifndef LIST_DEBUG
@@ -682,9 +680,6 @@ long LGetRefCon(ListHandle lh)
 }
 
 /* Forward declarations for internal functions */
-extern void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col, Boolean selected);
-extern void List_EraseBackground(ListMgrRec* list, const Rect* updateRect);
-extern void List_InvalidateBand(ListMgrRec* list, short dRows);
 
 /* ================================================================
  * DRAWING AND UPDATE

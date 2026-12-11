@@ -32,7 +32,6 @@
 /*
  * Forward declarations from M68KOpcodes.c
  */
-extern void M68K_Fault(M68KAddressSpace* as, const char* reason);
 
 /*
  * Forward declarations for memory access (to avoid implicit declarations)

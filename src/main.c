@@ -33,7 +33,6 @@
 #include "../include/MenuManager/MenuManager.h"
 
 /* Menu command dispatcher */
-extern void DoMenuCommand(short menuID, short item);
 #include "../include/DialogManager/DialogManager.h"
 #include "../include/ControlManager/ControlManager.h"
 #include "../include/ListManager/ListManager.h"
@@ -541,37 +540,15 @@ static void parse_multiboot2(uint32_t magic, uint32_t* mb2_info) {
 
 
 /* External System 7.1 component initialization functions */
-extern void InitMemoryManager(void);
-extern void InitResourceManager(void);
 
 #ifdef ENABLE_RESOURCES
 #include "ResourceMgr/ResourceMgr.h"
 #endif
-extern void InitGraf(void *globalPtr);
-extern void InitFonts(void);
-extern void InitWindows(void);
-extern void InitMenus(void);
-extern void InitDialogs(ResumeProcPtr resumeProc);
-extern void InitListManager(void);
 extern void InitControlManager_Sys7(void);
-extern SInt16 InitEvents(SInt16 numEvents);
 
 /* Window Manager functions */
-extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
-                          ConstStr255Param title, Boolean visible,
-                          short procID, WindowPtr behind, Boolean goAwayFlag,
-                          long refCon);
-extern void SetPort(GrafPtr port);
-extern void ShowWindow(WindowPtr window);
-extern void SelectWindow(WindowPtr window);
-extern void DrawControls(WindowPtr window);
-extern void DrawGrowIcon(WindowPtr window);
 
 /* Menu Manager functions */
-extern MenuHandle NewMenu(short menuID, ConstStr255Param menuTitle);
-extern void AppendMenu(MenuHandle menu, ConstStr255Param data);
-extern void InsertMenu(MenuHandle menu, short beforeID);
-extern void DrawMenuBar(void);
 
 /* Event Manager functions */
 /* GetNextEvent, EventAvail declared in EventManager.h */
@@ -579,8 +556,6 @@ extern void SystemTask(void);
 
 /* Finder functions */
 extern OSErr InitializeFinder(void);
-extern void FinderEventLoop(void);
-extern OSErr CleanUpDesktop(void);
 extern void DrawDesktop(void);
 
 #ifdef TM_SMOKE_TEST
@@ -1411,13 +1386,6 @@ static void create_system71_windows(void) {
 }
 
 /* Mouse state from PS2 controller */
-extern struct {
-    int16_t x;
-    int16_t y;
-    uint8_t buttons;
-    uint8_t packet[3];
-    uint8_t packet_index;
-} g_mouseState;
 
 /* Cursor state variables for direct framebuffer cursor drawing */
 static int16_t cursor_old_x = -1;
@@ -1435,8 +1403,6 @@ void InvalidateCursor(void) {
 /* CursorLift / CursorDrop - take the pointer off the screen before something draws under it, and put it back after.
  * HideCursor alone only lowers the visibility level; the image is erased by the next UpdateCursorDisplay, so a caller that
  * draws first leaves the saved background stale and the part of the arrow outside the redrawn area stays behind. */
-extern void HideCursor(void);
-extern void ShowCursor(void);
 void UpdateCursorDisplay(void);
 void CursorLift(void) { HideCursor(); UpdateCursorDisplay(); }
 void CursorDrop(void) { ShowCursor(); }

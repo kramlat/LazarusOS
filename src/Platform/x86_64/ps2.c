@@ -76,7 +76,6 @@
 
 /* External functions */
 /* GetNextEvent and PostEvent declared in EventManager.h */
-extern UInt32 TickCount(void);
 
 /* External framebuffer dimensions from main.c */
 extern uint32_t desk_width, desk_height;

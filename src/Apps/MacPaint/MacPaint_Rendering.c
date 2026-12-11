@@ -48,9 +48,6 @@ static RenderState gRenderState = {
 };
 
 /* External state from MacPaint modules */
-extern BitMap gPaintBuffer;
-extern WindowPtr gPaintWindow;
-extern int gCurrentTool;
 
 /*
  * UPDATE REGION TRACKING

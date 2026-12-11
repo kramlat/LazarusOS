@@ -133,10 +133,7 @@ static SInt16 g_currentButtonState = 0;
 static SInt16 g_lastButtonState = 0;
 
 /* External references */
-extern void UpdateMouseState(Point newPos, UInt8 buttonState);
 /* PostEvent declared in EventManager.h */
-extern UInt32 TickCount(void);
-extern UInt32 GetDblTime(void);
 
 /*---------------------------------------------------------------------------
  * Private Function Declarations

@@ -46,7 +46,6 @@
 #include "Finder/FinderLogging.h"
 
 /* External globals */
-extern QDGlobals qd;  /* QuickDraw globals from main.c */
 
 /* Global Variables */
 static Boolean gFinderInitialized = false;
@@ -100,15 +99,12 @@ void Finder_AddMenus(void)
 
 /* The Finder as an owner of the menu bar: it is the default one, in charge when nothing else is. The server calls these;
  * the bar's contents, enable states and commands are decided here, not by the kernel. */
-extern void Finder_AdjustMenus(void);
 static void Finder_BarHandle(short menuID, short item) { extern void DoMenuCommand(short, short); DoMenuCommand(menuID, item); }
 static const MenuBarOwner kFinderMenuBarOwner = { "Finder", NULL, Finder_AddMenus, Finder_AdjustMenus, Finder_BarHandle };
 
 /* Forward Declarations */
 OSErr InitializeFinder(void);  /* Made public for kernel integration */
 static OSErr SetupMenus(void);
-extern OSErr InitializeDesktopDB(void);  /* From desktop_manager.c */
-extern OSErr InitializeTrashFolder(void);  /* From trash_manager.c */
 static OSErr InitializeWindowManager(void);
 /* HandleShutDown, HandleMenuChoice, HandleMouseDown, HandleKeyDown declared in #if 0 block below */
 /* DoUpdate, DoActivate, DoBackgroundTasks declared in #if 0 block below */

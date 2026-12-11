@@ -51,9 +51,6 @@ typedef struct {
 static DocumentState gDocState = {{0}, 0, 0, 0};
 
 /* External paint buffer and document state from MacPaint_Core */
-extern BitMap gPaintBuffer;
-extern char gDocName[64];
-extern int gDocDirty;
 
 /*
  * PACKBITS COMPRESSION - RLE algorithm
@@ -483,11 +480,9 @@ void MacPaint_GetDocumentInfo(char *filename, int *isDirty, int *modCount)
  */
 
 /* External references to paint buffers defined in MacPaint_Core.c */
-extern BitMap gPaintBuffer;
 extern unsigned char gPaintBufferData[];
 extern unsigned char gUndoBufferData[];
 extern int gUndoAvailable;
-extern int gDocDirty;
 
 /**
  * MacPaint_CreateBackup - Save current state to backup

@@ -25,15 +25,12 @@
 #include "Appearance/Appearance.h"
 
 extern QDGlobals qd;
-extern void QD_SetScreenPort(void);
 extern void SystemTask(void);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 
 
 extern uint8_t GetMouseButtons(void);
 
-extern uint32_t TickCount(void);
 extern void Screen_RepaintUnder(const Rect* r);
 
 #define TITLE_H   14

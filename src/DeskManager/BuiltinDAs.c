@@ -30,9 +30,6 @@ extern void FrameRect(const Rect* r);
 extern void EraseRect(const Rect* r);
 extern void InvertRect(const Rect* r);
 extern void DrawText(const void* textBuf, SInt16 firstByte, SInt16 byteCount);
-extern void FillRect(const Rect* r, const Pattern* pat);
-extern void GetPort(GrafPtr* port);
-extern void SetPort(GrafPtr port);
 extern void PenSize(short width, short height);
 
 /* Forward declarations for DA interfaces */

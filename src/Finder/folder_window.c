@@ -58,22 +58,10 @@
 #include "Datetime/datetime_cdev.h"
 #include "ProcessMgr/ProcessTypes.h"
 extern OSErr LaunchApplication(LaunchParamBlockRec* launchParams);
-extern void MoveTo(short h, short v);
-extern void LineTo(short h, short v);
-extern void FrameRect(const Rect* r);
-extern void ClipRect(const Rect* r);
-extern void EraseRect(const Rect* r);
-extern void GlobalToLocal(Point* pt);
-extern void GetPort(GrafPtr* port);
-extern void SetPort(GrafPtr port);
-extern UInt32 TickCount(void);
-extern UInt32 GetDblTime(void);
 /* PostEvent declared in EventManager.h */
 extern QDGlobals qd;
 
 extern volatile UInt8 gCurrentButtons;
-extern short FindWindow(Point thePoint, WindowPtr* theWindow);
-extern bool VFS_Delete(VRefNum vref, FileID id);
 
 /* Drag threshold for distinguishing clicks from drags */
 #define kDragThreshold 4
@@ -459,9 +447,6 @@ static void FW_DeselectAll(FolderWindowState* state) {
 #define kFWRightMargin   10
 #define kFWInfoBarHeight 20   /* the "n items, k in disk" line */
 
-extern void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh);
-extern void WM_SetWindowStdStateProc(WindowPtr window,
-                                     Boolean (*proc)(WindowPtr, const Rect*, Rect*));
 
 static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted) {
     FolderWindowState* state = GetFolderState(w);
@@ -1630,11 +1615,6 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
  * item's stored position, which is why nothing else here needed to learn about it.
  * A bar with nothing to scroll is drawn disabled.
  * ============================================================================ */
-extern void ZincScrollBar_Draw(GrafPtr port, const Rect* r, Boolean vertical, long scroll, long maxScroll,
-                               long viewSpan, long contentSpan, short pressedPart);
-extern short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll, long maxScroll,
-                                   long viewSpan, long contentSpan, Point pt);
-extern long ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan);
 
 
 static Boolean FW_HasBars(const FolderWindowState* s) { return s && s->viewMode <= kViewByIcon; }

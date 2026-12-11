@@ -21,13 +21,8 @@
 /* DialogGlobals and DialogManagerState are now defined in DialogManagerInternal.h */
 
 /* External dependencies */
-extern void InvertRect(const Rect* r);
-extern void FrameRect(const Rect* r);
-extern void PenSize(SInt16 width, SInt16 height);
-extern void PenNormal(void);
 extern Boolean StillDown(void);
 
-extern UInt32 TickCount(void);
 
 /* Global to track which edit field has focus */
 static DialogPtr gFocusDialog = NULL;

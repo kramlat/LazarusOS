@@ -37,19 +37,7 @@
 #include "EventManager/EventLogging.h"
 
 /* External functions */
-extern short FindWindow(Point thePoint, WindowPtr* theWindow);
-extern WindowPtr FrontWindow(void);
-extern void SelectWindow(WindowPtr theWindow);
-extern void DragWindow(WindowPtr window, Point startPt, const struct Rect* boundsRect);
-extern Boolean TrackGoAway(WindowPtr window, Point thePt);
-extern void CloseWindow(WindowPtr window);
-extern void BeginUpdate(WindowPtr window);
-extern void EndUpdate(WindowPtr window);
-extern void DrawGrowIcon(WindowPtr window);
 extern void DoMenuCommand(short menuID, short item);
-extern long MenuSelect(Point startPt);
-extern void HiliteMenu(short menuID);
-extern long MenuKey(short ch);
 
 /* Menu tracking functions from MenuTrack.c */
 

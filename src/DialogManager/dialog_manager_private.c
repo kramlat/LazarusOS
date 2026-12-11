@@ -19,7 +19,6 @@
 
 
 /* Private global state access - evidence from DialogMgrGlobals */
-extern DialogMgrGlobals* GetDialogManagerGlobals(void);
 
 /*
  * GetFrontWindowModalClass - Get modal class of front window

@@ -67,8 +67,6 @@ static Boolean g_abortPressed = false;
 
 /* External references */
 /* PostEvent declared in EventManager.h */
-extern UInt32 TickCount(void);
-extern void UpdateKeyboardState(const KeyMap newKeyMap);
 
 /*---------------------------------------------------------------------------
  * Key Translation Tables

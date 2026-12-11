@@ -5,7 +5,6 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "PS2Controller.h"
 
-extern void QD_SetScreenPort(void);
 
 #include "MemoryMgr/MemoryManager.h"
 #include "MacTypes.h"
@@ -21,7 +20,6 @@ extern void QD_SetScreenPort(void);
 extern void* framebuffer;
 extern uint32_t desk_width, fb_pitch;
 extern uint32_t desk_height;
-extern GrafPtr g_currentPort;
 
 /* Initialize windowing system */
 void Platform_InitWindowing(void) {

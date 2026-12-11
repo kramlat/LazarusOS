@@ -21,7 +21,6 @@ extern void DisposeHandle(Handle h);
 extern void HLock(Handle h);
 extern void HUnlock(Handle h);
 
-extern void serial_puts(const char* s);
 
 
 

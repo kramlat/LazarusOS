@@ -9,19 +9,10 @@
 #include "folder32.h"
 
 /* Import existing HD icon data from hd_icon.c */
-extern const uint8_t g_HDIcon[128];
-extern const uint8_t g_HDIconMask[128];
 
 /* Import authentic trash icons from trash_icons.c */
-extern const uint8_t icon_TrashEmpty_mask[128];
-extern const uint8_t icon_TrashEmpty_image[128];
-extern const uint8_t icon_TrashFull_mask[128];
-extern const uint8_t icon_TrashFull_image[128];
 
 /* Import color icon data from color_icons.c */
-extern const uint32_t icon_TrashEmpty_color[1024];
-extern const uint32_t icon_TrashFull_color[1024];
-extern const uint32_t icon_HD_color[1024];
 
 /* Generic folder icon: colour, generated from resources/icons/folder.svg by
  * scripts/gen_folder_icon.sh (32x32 desktop/window, 16x16 list view). */

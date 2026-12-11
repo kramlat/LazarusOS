@@ -138,7 +138,6 @@ static void* g_diskEventUserData = NULL;
 
 /* External references */
 /* PostEvent declared in EventManager.h */
-extern UInt32 TickCount(void);
 
 /*---------------------------------------------------------------------------
  * Private Function Declarations

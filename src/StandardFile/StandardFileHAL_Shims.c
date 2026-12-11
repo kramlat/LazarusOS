@@ -31,7 +31,6 @@
 #include "QuickDrawConstants.h"
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/menu_private.h"
-extern void Icon_Draw16(const IconHandle* h, int x, int y);
 
 /* Debug logging */
 #ifdef SF_HAL_DEBUG
@@ -133,7 +132,6 @@ void StandardFile_ClearPutFormats(void) { gFmtCount = 0; }
 #define INITIAL_FILE_LIST_CAPACITY 100
 
 /* Forward declarations */
-extern void SF_PopulateFileList(void);
 static void StandardFile_HAL_NavigateToFolder(const FSSpec *folderSpec);
 static OSErr StandardFile_HAL_CreateListControl(DialogPtr dialog, ListHandle *outList,
                                                 const Rect *box);

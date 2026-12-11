@@ -35,7 +35,6 @@ typedef struct {
 static ToolState gToolState = {0, 0, 0, 0, 0, 0, 0};
 
 /* External paint buffer from MacPaint_Core */
-extern BitMap gPaintBuffer;
 
 /*
  * DRAWING PRIMITIVES

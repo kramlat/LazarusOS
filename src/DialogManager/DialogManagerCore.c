@@ -41,16 +41,6 @@ static Boolean gDialogManagerInitialized = false;
 
 /* External dependencies that need to be linked */
 /* NewWindow is already declared in WindowManager.h */
-extern void DisposeWindow(WindowPtr window);
-extern void ShowWindow(WindowPtr window);
-extern void HideWindow(WindowPtr window);
-extern void DrawWindow(WindowPtr window);
-extern void InvalRect(const Rect* rect);
-extern void BeginUpdate(WindowPtr window);
-extern void EndUpdate(WindowPtr window);
-extern void EraseRect(const Rect* r);
-extern void GetPort(GrafPtr* port);
-extern void SetPort(GrafPtr port);
 
 /* Private function prototypes */
 static DialogPtr CreateDialogStructure(void* storage, Boolean isColor);

@@ -43,8 +43,6 @@ typedef struct {
 static UndoBuffer gUndoBuffer = {0};
 
 /* External paint buffer and state from MacPaint_Core */
-extern BitMap gPaintBuffer;
-extern int gDocDirty;
 
 /**
  * MacPaint_InitializeUndo - Set up undo system

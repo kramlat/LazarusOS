@@ -18,12 +18,10 @@
 
 extern QDGlobals qd;
 extern void SystemTask(void);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
 
 extern void hal_framebuffer_present(void);
-extern uint32_t TickCount(void);
 
 
 

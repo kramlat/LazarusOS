@@ -27,7 +27,6 @@ static struct {
 UInt32 TickCount(void);
 
 /* External functions */
-extern void serial_puts(const char* s);
 
 #if defined(__x86_64__)
 /* x86 CPUID support for frequency detection */

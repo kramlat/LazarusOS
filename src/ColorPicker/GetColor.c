@@ -19,12 +19,10 @@
 
 extern QDGlobals qd;
 extern void SystemTask(void);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
 extern void hal_framebuffer_present(void);
 extern void DrawTextUTF8(const char* utf8, short byteCount);
-extern uint32_t TickCount(void);
 
 
 #define W 306

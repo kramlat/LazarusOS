@@ -20,7 +20,6 @@
 
 extern QDGlobals qd;
 extern void RGBForeColor(const RGBColor* c);
-extern void EventPumpYield(void);                 /* the platform's input pump: without it the mouse never moves and the button never comes up */
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
 Handle SaveMenuBits(const Rect* menuRect);

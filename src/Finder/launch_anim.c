@@ -10,7 +10,6 @@
 #include "Appearance/Appearance.h"
 
 extern QDGlobals qd;
-extern void QD_SetScreenPort(void);
 extern void MenuBar_PaintBackground(const Rect* r);
 extern void DrawMenuBar(void);
 extern void* framebuffer;
@@ -22,9 +21,6 @@ extern void SystemTask(void);
 #define LAUNCH_ZOOM_TICKS_PER_FRAME 1      /* 60 Hz: 14 frames plus the trail is about a quarter of a second */
 #endif
 extern void hal_framebuffer_present(void);
-extern void HideCursor(void);
-extern void ShowCursor(void);
-extern void InitCursor(void);
 extern void SetWatchCursor(void);
 extern void UpdateCursorDisplay(void);
 

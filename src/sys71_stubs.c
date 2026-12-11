@@ -182,7 +182,6 @@ void InitListManager(void) {
 
 /* GenerateSystemEvent now provided by EventManager/event_manager.c */
 /* Forward declaration for compatibility */
-extern void GenerateSystemEvent(short eventType, int message, Point where, short modifiers);
 
 /* SystemTask provided by DeskManagerCore.c */
 
@@ -357,7 +356,6 @@ Boolean ExpandMemValidate(void) {
 /* Finder InitializeFinder provided by finder_main.c */
 
 /* QuickDraw globals - defined in main.c */
-extern QDGlobals qd;
 
 /* Window manager globals */
 WindowPtr g_firstWindow = NULL;  /* Head of window chain */
@@ -1910,15 +1908,9 @@ long long __divdi3(long long a, long long b) {
  */
 
 /* External globals from main.c */
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
 
 
 /* External QuickDraw globals */
-extern QDGlobals qd;
-extern void* framebuffer;
 
 /* WM_Update, WM_InvalidateDisplay, SetDeskHook, and g_deskHook moved to WindowManager/WindowDisplay.c */
 

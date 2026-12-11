@@ -27,7 +27,6 @@
 
 /* External functions */
 /* PostEvent declared in EventManager.h */
-extern UInt32 TickCount(void);
 
 /* Tracking guard to suppress events during modal drag loops */
 extern volatile Boolean gInMouseTracking;

@@ -54,12 +54,7 @@ typedef TEExtRec *TEExtPtr, **TEExtHandle;
 #define CARET_BLINK     30      /* Ticks between blinks */
 
 /* External functions */
-extern UInt32 TickCount(void);
-extern GrafPtr g_currentPort;
-extern void InvertRect(const Rect *r);
-extern void EraseRect(const Rect *r);
 extern void InvalRect(const Rect *r);
-extern void DrawText(const void *text, SInt16 firstByte, SInt16 byteCount);
 
 /* Style structures - must match TextFormatting.c */
 typedef struct StyleTable {

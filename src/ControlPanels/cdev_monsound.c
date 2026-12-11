@@ -33,10 +33,8 @@ extern void TextFont(short font);
 extern void TextSize(short size);
 extern void TextFace(short face);
 extern short StringWidth(ConstStr255Param s);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 
-extern void WM_InvalidateDisplay_Public(void);
 
 #define kWinW   400
 #define kWinH   250

@@ -64,9 +64,6 @@ typedef struct {
 static EventLoopState gEventState = {1, 0, 0, 0, 0, 0, 0, 0};
 
 /* External state from MacPaint modules */
-extern WindowPtr gPaintWindow;
-extern int gCurrentTool;
-extern int gDocDirty;
 
 /*
  * WINDOW MANAGEMENT FOR EVENT LOOP

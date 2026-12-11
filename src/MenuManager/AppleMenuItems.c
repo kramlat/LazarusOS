@@ -22,8 +22,6 @@ static struct { VRefNum vref; DirID parent; FileID id; uint32_t type, creator; B
 static int g_n;
 
 extern short CountMenuItems(MenuHandle);
-extern void GetItemIcon(MenuHandle, short, short*);
-extern void Icon_Draw16(const IconHandle* h, int x, int y);
 
 
 

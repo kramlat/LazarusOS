@@ -83,9 +83,6 @@ typedef struct {
 static MenuState gMenuState = {0, 0, 0, 0, 0, 0, 0};
 
 /* External state from MacPaint_Core */
-extern char gDocName[64];
-extern int gDocDirty;
-extern int gCurrentTool;
 
 /* Text tool font/style state */
 static short gTextFont = 0;        /* Chicago */

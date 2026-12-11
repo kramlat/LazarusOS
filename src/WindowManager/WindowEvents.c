@@ -28,9 +28,6 @@
 #include "MemoryMgr/MemoryManager.h"
 
 /* External logging function */
-extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char* fmt, ...);
-extern void serial_puts(const char* str);
-extern void serial_putchar(char ch);
 
 static void wm_log_hex_u32(uint32_t value) {
     static const char hex[] = "0123456789ABCDEF";

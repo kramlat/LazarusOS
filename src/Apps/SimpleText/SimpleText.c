@@ -12,7 +12,6 @@
 #include "SoundManager/SoundManager.h"
 
 /* External functions */
-extern UInt32 TickCount(void);
 
 /* Utility macros for packing/unpacking longs */
 #define HiWord(x) ((short)(((unsigned long)(x) >> 16) & 0xFFFF))

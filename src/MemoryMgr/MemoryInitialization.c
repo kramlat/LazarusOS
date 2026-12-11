@@ -26,7 +26,6 @@ Handle GZSaveHnd(void);
 #define MEM_INIT_DEBUG 0
 
 #if MEM_INIT_DEBUG
-extern void serial_puts(const char* str);
 #define MINIT_LOG(...) do { \
     char buf[256]; \
     snprintf(buf, sizeof(buf), "[MemInit] " __VA_ARGS__); \
@@ -40,8 +39,6 @@ extern void serial_puts(const char* str);
 #define kMasterPointerBlockSize  64  /* Number of master pointers to allocate per block */
 
 /* External references to internal Memory Manager functions */
-extern ZoneInfo* GetZone(void);
-extern void SetZone(ZoneInfo* zone);
 
 /* Note: Application and system zones are accessed through GetZone/SetZone */
 

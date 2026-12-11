@@ -27,7 +27,6 @@
 #define CTRL_SMOKE_WARN(fmt, ...) serial_logf(kLogModuleControl, kLogLevelWarn, "[CTRL SMOKE] " fmt, ##__VA_ARGS__)
 
 /* External functions */
-extern void GlobalToLocal(Point* pt);
 
 /* Test window and controls */
 static WindowPtr gTestWindow = NULL;

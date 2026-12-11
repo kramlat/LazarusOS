@@ -19,12 +19,8 @@ static const AppListEntry* g_apps[MAX_APPS];
 static int g_count;
 
 extern short CountMenuItems(MenuHandle);
-extern WindowPtr FrontWindow(void);
 extern Boolean IsFolderWindow(WindowPtr w);
 extern void MenuAppIcon_SetName(const char* name);
-extern void DrawMenuBar(void);
-extern void DisableItem(MenuHandle theMenu, short item);
-extern uint32_t TickCount(void);
 
 void AppList_Register(const AppListEntry* e) { if (e && g_count < MAX_APPS) g_apps[g_count++] = e; }
 
@@ -52,7 +48,6 @@ static void cs_activate(void) { WindowPtr w = ControlStripPanel_GetWindow(); if 
 static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_open, cs_owns, cs_activate, NULL };
 
 /* ---- the applications ---- */
-extern Boolean SimpleText_IsRunning(void);
 
 
 static const AppListEntry kSimpleText = { "SimpleText", 0x4150504Cu /* 'APPL' */, SimpleText_IsRunning, SimpleText_OwnsWindow, SimpleText_BringToFront, NULL };

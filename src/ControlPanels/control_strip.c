@@ -19,19 +19,14 @@
 #include "zinc_menubar.h"
 
 extern QDGlobals qd;
-extern void QD_SetScreenPort(void);
 extern void SystemTask(void);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
 
 extern void hal_framebuffer_present(void);
-extern uint32_t TickCount(void);
-extern void InvalRect(const Rect* r);
 extern Handle SaveMenuBits(const Rect* menuRect);
 extern OSErr RestoreMenuBits(Handle bitsHandle);
 extern OSErr DiscardMenuBits(Handle bitsHandle);
-extern void serial_puts(const char* s);
 
 #define STRIP_H   kControlStripTotalHeight
 #define TILE_W    30

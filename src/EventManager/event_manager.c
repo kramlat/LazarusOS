@@ -38,7 +38,6 @@ static Point g_mousePos = {100, 100};
 extern UInt16 GetPS2Modifiers(void);
 
 /* TickCount is provided by sys71_stubs.c */
-extern UInt32 TickCount(void);
 
 /**
  * GetNextEvent - non-cooperative build only
@@ -297,7 +296,6 @@ SInt16 PostEvent(SInt16 eventNum, SInt32 eventMsg) {
 #endif /* !ENABLE_PROCESS_COOP */
 
 /* InitEvents is provided by sys71_stubs.c - we just use the queue here */
-extern SInt16 InitEvents(SInt16 numEvents);
 
 /**
  * WaitNextEvent - Core of cooperative multitasking
@@ -442,16 +440,12 @@ void FlushEvents(short whichMask, short stopMask) {
 #endif /* !ENABLE_PROCESS_COOP */
 
 /* Button is provided by PS2Controller.c */
-extern Boolean Button(void);
 
 /* StillDown is provided by control_stubs.c */
-extern Boolean StillDown(void);
 
 /* GetKeys is provided by KeyboardEvents.c */
-extern void GetKeys(KeyMap theKeys);
 
 /* UpdateMouseState is provided by ModernInput.c */
-extern void UpdateMouseState(Point newPos, UInt8 buttonState);
 
 /**
  * GenerateSystemEvent - Internal function to generate system events

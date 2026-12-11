@@ -28,21 +28,12 @@
 extern SInt16 CountMenuItems(MenuHandle theMenu);
 
 /* External functions */
-extern void serial_puts(const char* str);
 extern QDGlobals qd;
-extern void QD_SetScreenPort(void);
 extern void DrawDesktop(void);
-extern void DrawText(const void* textBuf, short firstByte, short byteCount);
 extern void DrawVolumeIcon(void);
-extern Boolean Button(void);          /* Check if mouse button is pressed */
 
-extern void MoveTo(short h, short v);
-extern void DrawMenuBar(void);        /* Redraw the menu bar */
 extern Boolean CheckMenuItemSeparator(MenuHandle theMenu, short item);
 extern Boolean CheckMenuItemEnabled(MenuHandle theMenu, short item);
-extern void GetItemCmd(MenuHandle theMenu, short item, short* cmdChar);
-extern void GetItemMark(MenuHandle theMenu, short item, short* markChar);
-extern void GetItemSubmenu(MenuHandle theMenu, short item, short* submenuID);
 
 /* Forward declarations for static functions */
 static void DrawHighlightRect(short left, short top, short right, short bottom, Boolean highlight);
@@ -80,8 +71,6 @@ extern uint32_t fb_height;
 extern uint32_t fb_pitch;
 
 /* Rect helpers */
-extern void SetRect(Rect* rect, short left, short top, short right, short bottom);
-extern void InvalRect(const Rect* rect);
 
 /* Draw filled rectangle */
 /* The zinc look of a pull-down menu (from the supplied mock-up): a light grey face,

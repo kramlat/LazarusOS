@@ -516,7 +516,6 @@ void QDPlatform_DrawLine(GrafPtr port, Point startPt, Point endPt,
 }
 
 /* For Pattern Manager color patterns */
-extern bool PM_GetColorPattern(uint32_t** patternData);
 
 /* Draw a shape using platform capabilities - called from QuickDrawCore */
 void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,

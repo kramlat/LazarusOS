@@ -22,10 +22,6 @@
 extern void* framebuffer;
 extern uint32_t desk_width, desk_height, fb_pitch;
 
-extern void DrawDesktop(void);
-extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
-extern void CalcVis(WindowPtr window);
-extern QDGlobals qd;
 
 
 static struct {

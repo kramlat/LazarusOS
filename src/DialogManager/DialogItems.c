@@ -42,8 +42,6 @@ static struct {
 } gDialogItemState = {0};
 
 /* External dependencies */
-extern DialogManagerState* GetDialogManagerState(void);
-extern OSErr ValidateDialogPtr(DialogPtr dialog);
 extern void InvalRect(const Rect* rect);
 extern UInt32 TickCount(void);
 

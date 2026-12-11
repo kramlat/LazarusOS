@@ -144,8 +144,6 @@ void Appearance_PaintRectRGB(const Rect* r, uint32_t argb) {
 #include <string.h>
 
 extern void TextFont(short font);
-extern void MoveTo(short h, short v);
-extern void LineTo(short h, short v);
 
 static int  gClientCount = 1;                 /* the system's own code is always a client */
 static char gTheme[32] = "Zinc";
@@ -573,12 +571,6 @@ OSStatus GetThemeFont(ThemeFontID id, ScriptCode script, Str255 outName, SInt16*
  * Tier 2: tracks. A track is described by ThemeTrackDrawInfo; scroll bars are drawn and hit-tested by the Zinc scroll bar
  * (ZincScrollBar_*), sliders and progress bars by the control set (CTL_Draw*).
  * ======================================================================================== */
-extern void ZincScrollBar_GetThumb(const Rect* r, Boolean vertical, long scroll, long maxScroll, long viewSpan, long contentSpan, Rect* thumb);
-extern void ZincScrollBar_Draw(GrafPtr port, const Rect* r, Boolean vertical, long scroll, long maxScroll, long viewSpan, long contentSpan, short pressedPart);
-extern short ZincScrollBar_HitTest(const Rect* r, Boolean vertical, long scroll, long maxScroll, long viewSpan, long contentSpan, Point pt);
-extern long ZincScrollBar_DragRatio(const Rect* r, Boolean vertical, long maxScroll, long viewSpan, long contentSpan);
-extern RgnHandle NewRgn(void);
-extern void RectRgn(RgnHandle rgn, const Rect* r);
 
 static Boolean TrackIsScroll(const ThemeTrackDrawInfo* d) { return d->kind == kThemeScrollBarMedium || d->kind == kThemeSmallScrollBar; }
 static Boolean TrackIsSlider(const ThemeTrackDrawInfo* d) { return d->kind == kThemeSliderMedium; }

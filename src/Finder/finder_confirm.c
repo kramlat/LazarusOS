@@ -18,13 +18,10 @@ static Boolean g_confirmStop;                              /* the next dialog sh
 
 extern QDGlobals qd;
 extern void SystemTask(void);
-extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
 
 extern void hal_framebuffer_present(void);
-extern uint32_t TickCount(void);
-extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 #define W 380
 #define H 150

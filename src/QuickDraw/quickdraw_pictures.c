@@ -20,7 +20,6 @@
 #include "Finder/Icon/icon_port.h"
 
 /* Global current port - from QuickDrawCore.c */
-extern GrafPtr g_currentPort;
 #define thePort g_currentPort
 
 typedef struct {

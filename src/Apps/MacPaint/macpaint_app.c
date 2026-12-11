@@ -46,7 +46,6 @@ extern short FindControl(Point pt, void* w, long* ctl);
 extern short TrackControl(long ctl, Point start, void* action);
 extern short GetControlValue(long ctl);
 extern void  SetControlValue(long ctl, short v);
-extern void  SetControlMaximum(long ctl, short v);
 extern void  SetControlPageSize(long ctl, short v);
 extern long  NewMenu(short menuID, ConstStr255Param title);
 extern void  AppendMenu(long menu, ConstStr255Param data);

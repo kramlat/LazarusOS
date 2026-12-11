@@ -18,16 +18,12 @@
 #include "CPU/LowMemGlobals.h"
 #include "multiboot.h"
 
-extern void serial_puts(const char *s);
-extern void serial_putchar(char c);
-extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char *fmt, ...);
 extern uint32_t g_total_memory_kb;
 
 
 
 
 
-extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
 
 
 

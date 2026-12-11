@@ -27,7 +27,6 @@ extern void* framebuffer;
 
 
 
-extern GDHandle  GetMainDevice(void);
 extern void      DrawMenuBar(void);
 
 
@@ -331,7 +330,6 @@ static void present_monitor2(void) {
 
 /* Mirroring leaves only the main screen: bring any window that is (partly) on the extra monitor back onto it. */
 #include "WindowManager/WindowManager.h"
-extern WindowPtr FrontWindow(void);
 static void pull_windows_to_main(void) {
     if (!g_ticked) return;
     for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)w->nextWindow) {

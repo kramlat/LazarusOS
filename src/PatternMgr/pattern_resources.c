@@ -35,7 +35,6 @@ static bool find8(const uint8_t *p, int32_t n, const uint8_t **out) {
 }
 
 /* External function from pattern_data.c */
-extern const uint8_t* GetBuiltInPatternData(int16_t patternID);
 
 bool LoadPATResource(int16_t id, Pattern *outPat) {
     if (!outPat) return false;

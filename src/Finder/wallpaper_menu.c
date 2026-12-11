@@ -24,9 +24,6 @@
 #define kSlots   6
 #define kPpat    0x70706174u      /* 'ppat' */
 
-extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
-extern void EnableItem(MenuHandle theMenu, short item);
-extern void DisableItem(MenuHandle theMenu, short item);
 extern bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH);
 extern Handle PM_LoadPPAT(int16_t id);
 
@@ -36,7 +33,6 @@ extern VRefNum FolderWindow_GetVRef(WindowPtr w);
 extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
 
 extern void InvalRect(const Rect* r);
-extern void SetPort(GrafPtr p);
 
 
 static MenuHandle gWallMenu;

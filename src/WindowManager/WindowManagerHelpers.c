@@ -19,7 +19,6 @@ extern QDGlobals qd;
 Boolean WM_IsFloatingWindow(WindowPtr window);
 
 /* GetWindowManagerState is defined in WindowManagerCore.c */
-extern WindowManagerState* GetWindowManagerState(void);
 
 /* Rectangle helpers */
 Boolean WM_PtInRect(Point pt, const Rect* rect) {
@@ -155,7 +154,6 @@ void WM_ConstrainToRect(Rect* rect, const Rect* bounds) {
 }
 
 /* CopyPascalString is defined in WindowManagerCore.c */
-extern void CopyPascalString(const unsigned char* src, unsigned char* dst);
 
 /* Window visibility calculation */
 void WM_CalculateWindowVisibility(WindowPtr window) {

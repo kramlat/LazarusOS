@@ -23,8 +23,6 @@ int sched_yield(void);
  * ============================================================================ */
 
 /* Global state and hooks are now defined in FileManager.c */
-extern FSGlobals g_FSGlobals;
-extern PlatformHooks g_PlatformHooks;
 
 /* ============================================================================
  * Stub Implementations

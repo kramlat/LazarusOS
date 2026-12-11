@@ -20,10 +20,7 @@ static UInt16 gQueueTail = 0;
 static UInt16 gQueueCount = 0;
 
 /* External functions */
-extern void Proc_UnblockEvent(EventRecord* evt);
-extern UInt32 TickCount(void);
 
-extern Boolean Button(void);
 extern UInt16 GetModifierState(void);  /* From KeyboardEvents.c */
 
 /* String function from System71StdLib */

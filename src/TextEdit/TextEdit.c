@@ -69,7 +69,6 @@ static Boolean g_teInitialized = FALSE;
 extern UInt32 TickCount(void);
 extern GrafPtr g_currentPort;
 
-extern OSErr MemError(void);
 #define FMGetFontMetrics GetFontMetrics  /* Use our FontManager function */
 
 /* Event constants */
@@ -688,7 +687,3 @@ static OSErr TE_GrowTextBuffer(TEHandle hTE, SInt32 newSize) {
 }
 
 /* These functions are implemented in other TextEdit source files */
-extern void TE_RecalcLines(TEHandle hTE);
-extern SInt32 TE_OffsetToLine(TEHandle hTE, SInt32 offset);
-extern void TE_InvalidateSelection(TEHandle hTE);
-extern void TE_UpdateCaret(TEHandle hTE, Boolean forceOn);

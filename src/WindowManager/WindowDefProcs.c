@@ -17,7 +17,6 @@
 #define ZF_ARRAYS 1
 #include "WindowManager/zinc_frame.h"
 
-extern void serial_puts(const char* s);
 
 #define kRecordVersion 1
 

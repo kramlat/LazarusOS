@@ -69,9 +69,6 @@ int gUndoAvailable = 0;  /* Exposed for file I/O module - flag indicating whethe
 /*
  * Forward Declarations for Assembly-converted functions
  */
-extern void MacPaint_PixelRow(Ptr src, Ptr dst, int width, int mode);
-extern void MacPaint_ExpandPattern(Pattern pat, UInt32 *expanded);
-extern void MacPaint_BlitRectangle(BitMap *src, BitMap *dst, Rect *srcRect, Rect *dstRect);
 
 /*
  * INITIALIZATION

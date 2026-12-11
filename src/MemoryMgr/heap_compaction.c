@@ -42,7 +42,6 @@ static OSErr call_grow_zone_procedure(ZonePtr zone, Size bytesNeeded);
 static void update_free_space_accounting(ZonePtr zone, Size deltaBytes);
 
 /* External function that should be defined in memory_manager_core.c */
-extern Ptr compact_heap(ZonePtr zone, Size bytesNeeded, Size* maxFree);
 
 /*
  * Make Block Free (24-bit addressing mode)

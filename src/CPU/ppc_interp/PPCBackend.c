@@ -676,7 +676,6 @@ static OSErr PPC_ReadMemory(CPUAddressSpace as, CPUAddr addr,
 /*
  * Opcode Handler Forward Declarations (from PPCOpcodes.c)
  */
-extern UInt32 PPC_Fetch32(PPCAddressSpace* as);
 
 /*
  * PPC_Step - Fetch and execute one instruction

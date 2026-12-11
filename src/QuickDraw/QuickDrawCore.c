@@ -27,14 +27,6 @@
 #include "QuickDraw/QuickDrawPlatform.h"
 
 /* Picture recording hooks - from Pictures.c */
-extern void PictureRecordFrameRect(const Rect *r);
-extern void PictureRecordPaintRect(const Rect *r);
-extern void PictureRecordEraseRect(const Rect *r);
-extern void PictureRecordInvertRect(const Rect *r);
-extern void PictureRecordFrameOval(const Rect *r);
-extern void PictureRecordPaintOval(const Rect *r);
-extern void PictureRecordEraseOval(const Rect *r);
-extern void PictureRecordInvertOval(const Rect *r);
 
 /* QuickDraw Globals */
 extern QDGlobals qd;  /* Global QD from main.c */
