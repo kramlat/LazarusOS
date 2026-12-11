@@ -1425,8 +1425,52 @@ void UpdateCursorDisplay(void);
 void CursorLift(void) { HideCursor(); UpdateCursorDisplay(); }
 void CursorDrop(void) { ShowCursor(); }
 
+/* ---- the pointer as an overlay ----------------------------------------------------------------------------
+ * When the desktop is a RAM surface shown by DM_PresentMain, the pointer is never drawn into the surface at all: it is
+ * composited onto the display copy each time the surface is presented. Nothing is saved or restored under it, so nothing
+ * can be left behind when the screen under the pointer changes (windows, menus, dialogs all just draw), and menu
+ * tracking and modal loops need no cursor bookkeeping. The save-under path below is only the fallback for a machine
+ * showing the firmware framebuffer directly. */
+extern int DM_SurfaceInUse(void);
+static struct { int visible; int x, y; const Cursor* img; const uint32_t* color; } g_ptr;
+
+void Pointer_Composite(uint32_t* dst, uint32_t pitchDwords, uint32_t w, uint32_t h) {
+    if (!g_ptr.visible || !g_ptr.img) return;
+    for (int row = 0; row < 16; row++) {
+        int py = g_ptr.y + row;
+        if (py < 0 || py >= (int)h) continue;
+        uint16_t bits = g_ptr.img->data[row], mask = g_ptr.img->mask[row];
+        for (int col = 0; col < 16; col++) {
+            int px = g_ptr.x + col;
+            if (px < 0 || px >= (int)w || !(mask & (0x8000 >> col))) continue;
+            dst[(uint32_t)py * pitchDwords + (uint32_t)px] = g_ptr.color ? (g_ptr.color[row * 16 + col] | 0xFF000000u)
+                                                            : ((bits & (0x8000 >> col)) ? 0xFF000000u : 0xFFFFFFFFu);
+        }
+    }
+}
+
+static void update_pointer_overlay(void) {
+    extern int IsCursorVisible(void);
+    extern const Cursor* CursorManager_GetCurrentCursorImage(void);
+    extern const uint32_t* CursorManager_GetCurrentColorImage(void);
+    extern Point CursorManager_GetCursorHotspot(void);
+    extern void CursorManager_HandleMouseMotion(Point newPos);
+    const Cursor* img = CursorManager_GetCurrentCursorImage();
+    if (!img) return;
+    Point m; GetMouse(&m);
+    CursorManager_HandleMouseMotion(m);
+    Point hs = CursorManager_GetCursorHotspot();
+    int vis = IsCursorVisible();
+    int x = m.h - hs.h, y = m.v - hs.v;
+    const uint32_t* col = CursorManager_GetCurrentColorImage();
+    if (vis == g_ptr.visible && x == g_ptr.x && y == g_ptr.y && img == g_ptr.img && col == g_ptr.color) return;
+    g_ptr.visible = vis; g_ptr.x = x; g_ptr.y = y; g_ptr.img = img; g_ptr.color = col;
+    extern void DM_PresentMain(void); DM_PresentMain();
+}
+
 /* UpdateCursorDisplay - Update cursor on screen if mouse has moved */
 void UpdateCursorDisplay(void) {
+    if (DM_SurfaceInUse()) { update_pointer_overlay(); return; }
     extern void* framebuffer;
     extern uint32_t desk_width, desk_height, fb_pitch;
     extern int IsCursorVisible(void);

@@ -271,12 +271,15 @@ void DM_SurfaceSetup(void) {
 
 /* Show the main screen's part of the surface on the main display. The cursor and modal loops ask often, so the
  * copy-and-flush is rate-limited to once a tick; DM_Tick flushes whatever was skipped. */
+int DM_SurfaceInUse(void) { return g_surface; }
+extern void Pointer_Composite(uint32_t* dst, uint32_t pitchDwords, uint32_t w, uint32_t h);
 static void present_main_now(void) {
     for (uint32_t y = 0; y < fb_height; y++) {
         const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
         uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
         for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x] | 0xFF000000u;
     }
+    Pointer_Composite((uint32_t*)g_hw, g_hwPitch / 4, fb_width, fb_height);        /* the pointer goes on the display copy only, never into the surface */
     VirtioGpu_Present(0);
     g_dirty = 0; g_lastPresent = TickCount();
 }
