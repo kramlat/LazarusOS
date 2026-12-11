@@ -29,7 +29,7 @@
 
 ## Translations
 
-- [Translations](TRANSLATIONS.md) and [translations/](translations/): translated READMEs. They describe the project as it was before this rewrite and have not been updated.
+- [Translations](TRANSLATIONS.md) and [translations/](translations/): translated READMEs. They describe the project as it was before this rewrite and carry an "outdated" notice until they are redone from the new README.
 
 ## Layout
 
