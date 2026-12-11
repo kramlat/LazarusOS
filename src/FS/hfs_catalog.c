@@ -4,6 +4,7 @@
 #include "../../include/MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include "FS/FSLogging.h"
+#include "FS/ostype_utils.h"
 
 /* Serial debug output */
 
@@ -75,6 +76,8 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, [[maybe_unu
         entry->size = 0;  /* Folders don't have size */
         entry->type = make_ostype('f', 'l', 'd', 'r');
         entry->creator = make_ostype('M', 'A', 'C', 'S');
+        OSTypeToString(entry->type, entry->type_str, sizeof entry->type_str);
+        OSTypeToString(entry->creator, entry->creator_str, sizeof entry->creator_str);
         {   /* DInfo: frRect (8 bytes: top, left, bottom, right), frFlags, frLocation (v, h), frView */
             const uint8_t* di = folder->finderInfo;
             entry->rectT = (int16_t)be16_read(di);      entry->rectL = (int16_t)be16_read(di + 2);
@@ -103,10 +106,14 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, [[maybe_unu
             file->finderInfo[2] || file->finderInfo[3]) {
             entry->type = be32_read(&file->finderInfo[0]);
             entry->creator = be32_read(&file->finderInfo[4]);
+            OSTypeToString(entry->type, entry->type_str, sizeof entry->type_str);
+            OSTypeToString(entry->creator, entry->creator_str, sizeof entry->creator_str);
         } else {
             /* Default for files without Finder info */
             entry->type = make_ostype('?', '?', '?', '?');
             entry->creator = make_ostype('?', '?', '?', '?');
+            OSTypeToString(entry->type, entry->type_str, sizeof entry->type_str);
+            OSTypeToString(entry->creator, entry->creator_str, sizeof entry->creator_str);
         }
         return true;
     }

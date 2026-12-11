@@ -8,6 +8,7 @@
 #include "../../include/MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include "FS/FSLogging.h"
+#include "FS/ostype_utils.h"
 #include "FS/vfs.h"
 #include "FileManagerStubs.h"
 #include "Finder/finder_alias.h"
@@ -1517,6 +1518,8 @@ bool VFS_CreateFile(VRefNum vref, DirID parent, const char* name,
     oe->entry.kind = kNodeFile;
     oe->entry.type = type;
     oe->entry.creator = creator;
+    OSTypeToString(type, oe->entry.type_str, sizeof oe->entry.type_str);
+    OSTypeToString(creator, oe->entry.creator_str, sizeof oe->entry.creator_str);
     oe->entry.parent = parent;
     oe->entry.id = id;
     oe->entry.createTime = now;
@@ -1690,6 +1693,8 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
     if (oe) {
         oe->entry.type = type;
         oe->entry.creator = creator;
+        OSTypeToString(type, oe->entry.type_str, sizeof oe->entry.type_str);
+        OSTypeToString(creator, oe->entry.creator_str, sizeof oe->entry.creator_str);
         oe->entry.flags = flags;
         return true;
     }
@@ -1705,6 +1710,8 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
     oe->entry = catEntry;
     oe->entry.type = type;
     oe->entry.creator = creator;
+    OSTypeToString(type, oe->entry.type_str, sizeof oe->entry.type_str);
+    OSTypeToString(creator, oe->entry.creator_str, sizeof oe->entry.creator_str);
     oe->entry.flags = flags;
     return true;
 }

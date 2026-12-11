@@ -110,6 +110,7 @@ set(LZ_KERNEL_SOURCES
     src/FS/hfs_volume.c
     src/FS/hfs_btree.c
     src/FS/hfs_catalog.c
+    src/FS/ostype_utils.c
     src/FS/hfs_file.c
     src/FS/vfs.c
     src/FS/trash.c
