@@ -291,7 +291,7 @@ static void draw_about(void) {
 static void do_menu(long r) {
     short m = (short)(r >> 16), i = (short)(r & 0xFFFF); Doc* d = front_doc();
     if (!m || !i) return;
-    if (m == mApple) { if (i == 1) show_about(); }
+    if (m == 128) { if (i == 2) show_about(); }                     /* the Apple menu's leased slot: "About SimpleText" */
     else if (m == mFile) {
         if (i == fNew) new_doc();
         else if (i == fOpen) { unsigned long types[1] = { 'TEXT' }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood) open_file(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }

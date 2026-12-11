@@ -81,7 +81,7 @@ enum { eUndo = 1, eSep1, eInvert, eClear };
 enum { tPencil, tBrush, tEraser, tSpray, tBucket, tLine, tRect, tFRect, tOval, tFOval, NTOOLS };
 
 static unsigned char cv[CH][CRB], undo_cv[CH][CRB], mask_cv[CH][CRB];
-static void* g_win; static long g_vbar, g_hbar;
+static void* g_win; static void* g_about; static long g_vbar, g_hbar;
 static short g_sx, g_sy, g_tool = tPencil, g_pat = 1;
 static int g_color;                 /* the document has colour (not yet: every document is one bit), so the swatches show */
 static int g_dirty, g_hasFile, g_quit, g_canUndo;
@@ -308,8 +308,21 @@ static void build_menus(void) {
 }
 static void adjust_menus(void) { if (g_canUndo) EnableItem(g_menu[1], eUndo); else DisableItem(g_menu[1], eUndo); if (g_dirty || !g_hasFile) EnableItem(g_menu[0], fSave); else DisableItem(g_menu[0], fSave); }
 static void snapshot(void) { copy_cv(undo_cv, cv); g_canUndo = 1; }
+static void show_about(void) {
+    if (g_about) { SelectWindow(g_about); return; }
+    Rect b = { 120, 170, 250, 450 };
+    g_about = NewWindow(0, &b, ps(""), 1, 1, (void*)-1, 0, 0);
+}
+static void draw_about(void) {
+    Rect pr; GetWindowPortBounds(g_about, &pr); SetPort(g_about); EraseRect(&pr);
+    TextFont(0); TextSize(12); MoveTo(20, 34); DrawString(ps("MacPaint"));
+    TextFont(3); MoveTo(20, 60); DrawString(ps("Draw with a one-bit canvas, 576 x 720."));
+    MoveTo(20, 80); DrawString(ps("Runs as a ring-3 application."));
+    MoveTo(20, 112); DrawString(ps("Click to close."));
+}
 static void do_menu(long r) {
     short m = (short)(r >> 16), i = (short)(r & 0xFFFF); if (!m || !i) return;
+    if (m == 128) { if (i == 2) show_about(); return; }                     /* the Apple menu's leased slot: "About MacPaint" */
     if (m == mFile) {
         if (i == fNew) { if (confirm_discard()) new_doc(); }
         else if (i == fOpen) { unsigned long t[1] = { 'PNTG' }; StandardFileReply sf; LZStandardGetFile(t, 1, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
@@ -351,6 +364,7 @@ static void click(EventRecord* e) {
     void* hit = 0; short part = FindWindow(e->where, &hit);
     Rect drag = { 30, 0, 700, 1400 };
     if (part == 1) { adjust_menus(); long r = MenuSelect(e->where); do_menu(r); HiliteMenu(0); return; }
+    if (g_about && hit == g_about) { DisposeWindow(g_about); g_about = 0; return; }
     if (hit != g_win) return;
     if (part == 3) {
         if (FrontWindow() != g_win) { SelectWindow(g_win); return; }
@@ -395,6 +409,7 @@ int user_main(long arg) {
             char ch = (char)(e.message & 0xFF);
             if (e.modifiers & 0x100) { if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32); adjust_menus(); long r = MenuKey(ch); if (r) { do_menu(r); HiliteMenu(0); } }
         }
+        else if (e.what == 6 && g_about && (void*)e.message == g_about) { BeginUpdate(g_about); draw_about(); EndUpdate(g_about); }
         else if (e.what == 6 && (void*)e.message == g_win) {
             Rect pr; BeginUpdate(g_win); SetPort(g_win); GetWindowPortBounds(g_win, &pr); EraseRect(&pr);
             draw_palette(); blit(); DrawControls(g_win); DrawGrowIcon(g_win); EndUpdate(g_win);

@@ -195,6 +195,15 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
  * 0xFD000000 | menuID << 12 | item (a Finder command's first byte is below 0x80). False when no process owns the menu. */
 static int OwnsMenuID(UserToolbox* tb, short id);
 Boolean UserToolbox_PostMenuChoice(short menuID, short item) {
+    {   /* the Apple menu's second item is the front application's own "About <it>": the OS leases that slot, the application answers it */
+        extern UserToolbox* UserToolbox_BarOwner(void);
+        UserToolbox* bo = UserToolbox_BarOwner();
+        if (menuID == 128 && item == 2 && bo && !bo->isFinder) {
+            EventRecord ev; memset(&ev, 0, sizeof ev);
+            ev.what = 15; ev.message = 0xFD000000u | ((unsigned)128 << 12) | 2u;
+            Post(bo, &ev); return true;
+        }
+    }
     for (int p = 1; p <= 16; p++) {
         UserToolbox* tb = UserMode_ToolboxOfPid(p);
         if (!tb || tb->isFinder || !OwnsMenuID(tb, menuID)) continue;
@@ -272,6 +281,7 @@ extern Handle MenuMgr_GetCurrentBar(void);
 extern Handle MenuMgr_SwapMenuBar(Handle newList);
 extern void DisposePtr(Ptr p);
 static UserToolbox* g_barOwner;      /* whose menus the bar shows; NULL = the system's (the Finder's) */
+UserToolbox* UserToolbox_BarOwner(void) { return g_barOwner; }
 static Handle       g_sysBar;        /* the system's menu list while a user process has the bar */
 
 /* The Apple and Application menus name the application in front. */
