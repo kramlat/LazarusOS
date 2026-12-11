@@ -51,6 +51,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
+            cmake \
+            ninja-build \
+            imagemagick \
             gcc-mingw-w64-x86-64 \
             mtools \
             dosfstools \
@@ -61,19 +64,20 @@ jobs:
         run: |
           for lang in en es fr de zh tw; do
             echo "Building $lang..."
-            make clean
+            rm -rf build
             if [[ "$lang" == "en" ]]; then
-              make -j"$(nproc)" build/disk.img
+              cmake --preset release
             else
-              LANG_UPPER=$(echo "$lang" | tr '[:lower:]' '[:upper:]')
-              make -j"$(nproc)" build/disk.img "LOCALE_${LANG_UPPER}=1"
+              cmake --preset release -DLAZARUS_LOCALES="$lang"
             fi
-            cp build/disk.img "lazarusos-${lang}.img"
+            cmake --build --preset release
+            cp build/release/disk.img "lazarusos-${lang}.img"
           done
           echo "Building all-languages..."
-          make clean
-          make -j"$(nproc)" build/disk.img LOCALE_FR=1 LOCALE_DE=1 LOCALE_ES=1 LOCALE_JA=1 LOCALE_ZH=1 LOCALE_KO=1 LOCALE_RU=1 LOCALE_UK=1 LOCALE_PL=1 LOCALE_CS=1 LOCALE_SQ=1 LOCALE_BG=1 LOCALE_HR=1 LOCALE_DA=1 LOCALE_NL=1 LOCALE_ET=1 LOCALE_FI=1 LOCALE_EL=1 LOCALE_HU=1 LOCALE_IS=1 LOCALE_IT=1 LOCALE_LV=1 LOCALE_LT=1 LOCALE_MK=1 LOCALE_ME=1 LOCALE_NO=1 LOCALE_PT=1 LOCALE_RO=1 LOCALE_SK=1 LOCALE_SL=1 LOCALE_SV=1 LOCALE_TR=1 LOCALE_HI=1 LOCALE_TW=1 LOCALE_AR=1 LOCALE_BN=1 LOCALE_UR=1
-          cp build/disk.img lazarusos-all-languages.img
+          rm -rf build
+          cmake --preset release -DLAZARUS_LOCALES="fr;de;es;ja;zh;ko;ru;uk;pl;cs;sq;bg;hr;da;nl;et;fi;el;hu;is;it;lv;lt;mk;me;no;pt;ro;sk;sl;sv;tr;hi;tw;ar;bn;ur"
+          cmake --build --preset release
+          cp build/release/disk.img lazarusos-all-languages.img
 
       - name: Generate version
         id: version

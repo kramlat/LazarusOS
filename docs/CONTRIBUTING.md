@@ -10,7 +10,7 @@ Bug reports, hardware test results, documentation and code are all welcome. For 
 
 ## Building
 
-See [Getting Started](GETTING_STARTED.md). The short form: `make -j8 build/disk.img`, then `make qemu`.
+See [Getting Started](GETTING_STARTED.md). The short form: `cmake --preset default`, `cmake --build --preset default`, then the `qemu` target.
 
 ## Code rules
 
@@ -22,7 +22,7 @@ The full list, with reasons, is in [CLAUDE.md](../CLAUDE.md) under "The Beerus P
 - One project, one folder: an application's kernel and user-mode sources live together under `src/Apps/<Name>/`, with one public header.
 - Do not use `malloc` and friends in application code; see [Memory Management](MEMORY_MANAGEMENT.md).
 - Do not define things nothing uses.
-- Run `make lint`, and boot the result in QEMU before sending a change.
+- Build the `lint` target, and boot the result in QEMU before sending a change.
 
 ## Commits
 

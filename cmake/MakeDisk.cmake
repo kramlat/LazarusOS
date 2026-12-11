@@ -1,0 +1,58 @@
+# Builds disk.img with scripts/mkdisk.pl. Run as: cmake -DSRC= -DGEN= -DBIN= -DKERNEL= -DPERL= -DOUT= -P MakeDisk.cmake
+# (it is a script, not a plain command, because mkdisk takes the argument lists the generator scripts wrote to args.txt files.)
+function(args_of dir outvar)
+    file(READ "${GEN}/${dir}/args.txt" text)
+    string(STRIP "${text}" text)
+    separate_arguments(list UNIX_COMMAND "${text}")
+    set(${outvar} ${list} PARENT_SCOPE)
+endfunction()
+
+function(run)
+    execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${SRC}" RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "failed: ${ARGN}")
+    endif()
+endfunction()
+
+run(${PERL} scripts/mklabels_rsrc.pl "${GEN}")
+run(${PERL} scripts/mkdsat.pl "${GEN}/dsat2.bin")
+run(${PERL} scripts/mkfld.pl "${GEN}")
+run(${PERL} scripts/mkfmn2.pl "${GEN}")
+
+args_of(pats pats)
+args_of(fref fref)
+args_of(menudef menudef)
+args_of(windef windef)
+args_of(cdef cdef)
+args_of(sunvars sunvars)
+
+set(items
+    "r:STR :-20242:Startup caption 1:${GEN}/str_20242.bin"
+    "r:STR :-20241:Startup caption 2:${GEN}/str_20241.bin"
+    "r:STR :-20240:Debugger Installed:${GEN}/str_20240.bin"
+    "r:STR :-20238:Extensions Disabled:${GEN}/str_20238.bin"
+    "r:PICT:128:LazarusOS:${GEN}/about_logo.pict"
+    "x:AppearanceLib:${BIN}/lib/AppearanceLib.pef:${BIN}/lib/AppearanceLib.cfrg"
+    "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
+    "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
+    "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
+    "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
+    "i:Soundblaster 16 Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
+    "r:ppat:128:Marble Purple:${GEN}/marble_purple.ppat"
+    "r:ppat:16:Marble Purple:${GEN}/marble_purple.ppat"
+    "r:PICT:-16506:Smiling Sun:${GEN}/startup_sun.pict"
+    "r:DSAT:2:System Error:${GEN}/dsat2.bin"
+    "r:STR#:-16505:Label names:${GEN}/labels_str.bin"
+    "r:clut:-16505:Label colors:${GEN}/labels_clut.bin"
+    "r:fld#:0:Folder descriptors:${GEN}/fld.bin"
+    "r:nfd#:0:Nested folder descriptors:${GEN}/nfd.bin"
+    "r:ufd#:0:User folder descriptors:${GEN}/ufd.bin"
+    "r:fmn2:129:Finder menu:${GEN}/fmn2_129.bin"
+    "r:fmn2:130:Finder menu:${GEN}/fmn2_130.bin"
+    "r:fmn2:131:Finder menu:${GEN}/fmn2_131.bin"
+    "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
+    "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin")
+
+run(${PERL} scripts/mkdisk.pl "${GEN}/bootx86_64.efi" "${KERNEL}" "${GEN}/toolbox.rom" "${OUT}"
+    "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
+    ${pats} ${fref} ${menudef} ${windef} ${cdef} ${sunvars} ${items})

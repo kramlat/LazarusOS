@@ -3,4 +3,4 @@
 	.globl unifont_data
 	.balign 16
 unifont_data:
-	.incbin "build/unifont.bin"
+	.incbin "gen/unifont.bin"

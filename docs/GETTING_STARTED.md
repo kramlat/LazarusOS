@@ -7,32 +7,33 @@ LazarusOS is a classic-Mac-style operating system for x86_64 UEFI machines. The 
 Debian or Ubuntu:
 
 ```bash
-sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools \
-    qemu-system-x86 ovmf perl
+sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
+    imagemagick perl python3 qemu-system-x86 ovmf
 ```
 
-The kernel is built with the host GCC (C23), the EFI loader with `x86_64-w64-mingw32-gcc`, and the disk image with `mtools`, `dosfstools` and the Perl scripts in `scripts/`. On other distributions install the equivalent packages; `make check-tools` verifies what is found.
+The kernel is built with the host GCC (C23), the EFI loader with `x86_64-w64-mingw32-gcc`, and the disk image with `mtools`, `dosfstools` and the Perl scripts in `scripts/`. ImageMagick makes the startup picture. On other distributions install the equivalent packages; CMake stops at configure time and names whatever it cannot find.
 
 ## 2. Build and run
 
 ```bash
 git clone https://github.com/kramlat/LazarusOS.git
 cd LazarusOS
-make -j8 build/disk.img   # the bootable UEFI disk image
-make qemu                 # build it and boot it in QEMU with OVMF
+cmake --preset default                         # configure into build/default
+cmake --build --preset default                 # the bootable UEFI disk image: build/default/disk.img
+cmake --build --preset default --target qemu   # boot it in QEMU with OVMF
 ```
 
-`make qemu` keeps its UEFI variable store in `build/OVMF_VARS.fd`. That file holds PRAM: the saved resolution, sound volume and alert sound. **`make clean` deletes it**, so a clean build starts with defaults.
+The presets are `default` (-O1 with debug symbols), `debug` (-O0, all smoke tests), `release` (no debug symbols; -O2 waits on a few real bugs the strict gate finds there) and `segloader-test`. Options are CMake cache variables, for example `cmake --preset default -DLAZARUS_LOCALES="fr;de;ja"`; `cmake -L` lists them.
 
-Extra QEMU arguments go in `QEMU_FLAGS`, for example `make qemu QEMU_FLAGS="-display gtk,grab-on-hover=on"`.
+The `qemu` target keeps its UEFI variable store in `build/<preset>/OVMF_VARS.fd`. That file holds PRAM: the saved resolution, sound volume and alert sound. A normal rebuild or the `clean` target leave it alone; **deleting the build directory resets it**. Extra QEMU arguments go in `LAZARUS_QEMU_FLAGS`, for example `-DLAZARUS_QEMU_FLAGS="-display;gtk,grab-on-hover=on"`.
 
 ### Resources
 
-Some artwork and extracted resources are not in the repository (part of `resources/` is gitignored). A fresh clone may not build every part until those are in place; the scripts under `scripts/` generate the rest (icons, patterns, sounds, resource files).
+The icon resources for the bundled applications (`resources/apps/`) are not in the repository. Without them the applications build with empty resource forks, and so no icons. Everything else a build needs is.
 
 ### What a good boot looks like
 
-The kernel logs to the serial console, which `make qemu` sends to your terminal. Six `USER: fault` lines are intentional ring-3 self-tests. The boot ends at the desktop with a menu bar, the volume and Trash icons, and the root folder window.
+The kernel logs to the serial console, which the `qemu` target sends to your terminal. Six `USER: fault` lines are intentional ring-3 self-tests. The boot ends at the desktop with a menu bar, the volume and Trash icons, and the root folder window.
 
 ## 3. Look around
 
@@ -41,17 +42,16 @@ The kernel logs to the serial console, which `make qemu` sends to your terminal.
 - Type the start of a file's name in a folder window to select it; Command-O opens it.
 - Dragging a document onto an application's icon opens it in that application.
 
-## Build variants
+## Other targets
 
 ```bash
-make LOCALE_FR=1                 # add French
-make LOCALE_DE=1 LOCALE_JA=1     # several languages
-make check-exports               # validate the exported symbol surface
-make lint                        # the checks the compiler can't do
-make info                        # build statistics
+cmake --build --preset default --target lint           # the checks the compiler can't do
+cmake --build --preset default --target lint-strict    # the same, failing on any finding
+cmake --build --preset default --target check-exports  # validate the exported symbol surface
+cmake --build --preset default --target test-stdlib    # the C library routines against the host libc
 ```
 
-Every build runs under the strict gate described in [CLAUDE.md](../CLAUDE.md): do not bypass it with `WERROR=`.
+Every build runs under the strict gate described in [CLAUDE.md](../CLAUDE.md); there is no switch to turn the warnings off.
 
 ## Real hardware
 
@@ -72,9 +72,9 @@ docs/       documentation; docs/archive holds the older planning papers
 ## Troubleshooting
 
 - **Build fails on a warning.** The gate is strict on purpose. Fix the cause; do not add `-Wno-*`.
-- **QEMU shows no window.** Check that OVMF is installed and the Makefile's `OVMF_CODE` and `OVMF_VARS` point at it.
+- **QEMU shows no window.** Check that OVMF is installed and that `LAZARUS_OVMF_CODE` and `LAZARUS_OVMF_VARS` point at it (the defaults are the Arch paths; Debian and Ubuntu use `/usr/share/OVMF/OVMF_CODE_4M.fd` and `OVMF_VARS_4M.fd`).
 - **The mouse drifts away from the host pointer.** Use `grab-on-hover=on`, or an absolute pointer: `-device qemu-xhci -device usb-tablet` works with the xHCI driver.
-- **The serial log is empty.** `make qemu` attaches it to your terminal; with your own QEMU command add `-serial stdio`.
-- **Resolution is back to default.** `make clean` removed `build/OVMF_VARS.fd`.
+- **The serial log is empty.** The `qemu` target attaches it to your terminal; with your own QEMU command add `-serial stdio`.
+- **Resolution is back to default.** The build directory (with its `OVMF_VARS.fd`) was deleted.
 
 More: [Contributing](CONTRIBUTING.md), [Documentation Index](INDEX.md).

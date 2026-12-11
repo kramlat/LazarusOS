@@ -4,7 +4,7 @@
     .align 16
     .globl userhello_pef
 userhello_pef:
-    .incbin "build/lib/UserHello.pef"
+    .incbin "lib/UserHello.pef"
     .globl userhello_pef_end
 userhello_pef_end:
     .section .note.GNU-stack,"",@progbits

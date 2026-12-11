@@ -1,0 +1,49 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "Development",
+      "description": "Standard development build (-O1, debug symbols)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "description": "No optimization, debug symbols, all smoke tests enabled",
+      "inherits": "default",
+      "cacheVariables": {
+        "LAZARUS_OPT_LEVEL": "0",
+        "LAZARUS_DEBUG_SYMBOLS": "ON",
+        "LAZARUS_CTRL_SMOKE_TEST": "ON",
+        "LAZARUS_LIST_SMOKE_TEST": "ON",
+        "LAZARUS_ALERT_SMOKE_TEST": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "description": "No debug symbols, no smoke tests. Stays at -O1: -O2 trips 17 gate diagnostics (strict aliasing in the Control Manager, uninitialized USB setup packets, 255-byte indexes into 32-byte arrays in the Desk Manager) that are real bugs to fix first",
+      "inherits": "default",
+      "cacheVariables": {
+        "LAZARUS_OPT_LEVEL": "1",
+        "LAZARUS_DEBUG_SYMBOLS": "OFF"
+      }
+    },
+    {
+      "name": "segloader-test",
+      "displayName": "Segment loader test",
+      "description": "Debug build that boots into the segment loader test harness",
+      "inherits": "debug",
+      "cacheVariables": { "LAZARUS_SEGLOADER_TEST_BOOT": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "default", "configurePreset": "default" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "segloader-test", "configurePreset": "segloader-test" }
+  ]
+}

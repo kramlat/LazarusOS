@@ -3,7 +3,7 @@
     .align 16
     .globl hellowin_pef
 hellowin_pef:
-    .incbin "build/lib/HelloWin.pef"
+    .incbin "lib/HelloWin.pef"
     .globl hellowin_pef_end
 hellowin_pef_end:
     .section .note.GNU-stack,"",@progbits

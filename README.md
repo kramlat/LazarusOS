@@ -11,7 +11,7 @@ It started as a System 7 reimplementation (see [Project Evolution](docs/PROJECT_
 - **Boots through its own UEFI loader** (`efi/`): reads the kernel and the Toolbox ROM from the disk image, and hands over to a higher-half x86_64 kernel. **Secure Boot must be off**, since the loader is unsigned.
 - **A Toolbox in C**: QuickDraw, Window, Menu, Control, Dialog, TextEdit, List, Resource, Scrap, File and Memory Managers, Code Fragment Manager (PEF), Process Manager, Sound Manager, and more under `src/`.
 - **Ring-3 userland.** The Finder and the applications run in user mode and call the Toolbox through a bridge (`src/Platform/x86_64/toolbox_bridge.c`, `include/Platform/UserToolbox.h`).
-- **HFS+ boot volume**, with HFS code underneath, in a UEFI disk image built by `make build/disk.img`.
+- **HFS+ boot volume**, with HFS code underneath, in a UEFI disk image built by CMake (`build/default/disk.img`).
 - **Display** through virtio-gpu with live resolution changes (1440p, 16:10, 4K, 5K and 8K modes), and a second monitor. The chosen resolution is kept in PRAM, emulated in EFI variables.
 - **Input**: PS/2 keyboard and mouse, and USB HID through xHCI (including an absolute-pointer tablet). EHCI and UHCI are stubs, OHCI is absent; see the roadmap.
 - **Applications**, in `src/Apps/`: SimpleText, MacPaint, Scrapbook and Jigsaw Puzzle (the Apple-menu successor to the slide-puzzle desk accessory). Control panels include Appearance, Date & Time, Keyboard, Labels, and Monitors & Sound.
@@ -22,23 +22,23 @@ It started as a System 7 reimplementation (see [Project Evolution](docs/PROJECT_
 On Debian or Ubuntu:
 
 ```bash
-sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools \
-    qemu-system-x86 ovmf perl
+sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
+    imagemagick perl python3 qemu-system-x86 ovmf
 ```
 
 ```bash
-make -j8 build/disk.img   # the bootable UEFI disk image
-make qemu                 # build it and boot it in QEMU with OVMF
-make clean                # remove build/, including the saved PRAM (resolution, volume)
+cmake --preset default                       # configure (build/default)
+cmake --build --preset default               # the bootable UEFI disk image: build/default/disk.img
+cmake --build --preset default --target qemu # build it and boot it in QEMU with OVMF
 ```
 
-The serial console of the kernel goes to the terminal that ran `make qemu`. Six `USER: fault` lines during boot are intentional self-tests. See [Getting Started](docs/GETTING_STARTED.md) for details, other distributions, and extra QEMU flags.
+The serial console of the kernel goes to the terminal that ran the `qemu` target. Six `USER: fault` lines during boot are intentional self-tests. See [Getting Started](docs/GETTING_STARTED.md) for details, other distributions, and extra QEMU flags.
 
-Some artwork and extracted resources are kept out of the repository (`resources/*` is partly gitignored). A fresh clone may need those before every part of the build works; Getting Started lists what is expected.
+A fresh clone builds as it is. The icon resources for the bundled applications (`resources/apps/`) are kept out of the repository; without them the applications build with empty resource forks, and so no icons.
 
 ## The quality gate
 
-LazarusOS builds as C23 under a strict gate: bad practice fails the build the same way an error does, and the gate flags are never bypassed. Four-character codes use `FOURCC(...)`, on-disk data is big-endian, and one project lives in one folder. The rules, with the reasons, are in [CLAUDE.md](CLAUDE.md) under "The Beerus Policy". `make lint` checks the things the compiler can't.
+LazarusOS builds as C23 under a strict gate: bad practice fails the build the same way an error does, and the gate flags are never bypassed. Four-character codes use `FOURCC(...)`, on-disk data is big-endian, and one project lives in one folder. The rules, with the reasons, are in [CLAUDE.md](CLAUDE.md) under "The Beerus Policy". The `lint` target checks the things the compiler can't.
 
 ## Roadmap
 

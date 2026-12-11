@@ -1,0 +1,389 @@
+# LazarusOS build.
+#
+#   cmake --preset default && cmake --build --preset default     # the bootable disk image: build/default/disk.img
+#   cmake --build --preset default --target qemu                  # build it and boot it in QEMU with OVMF
+#
+# The pieces, in build order: the Toolbox ROM (a flat image), the kernel (linked against the ROM's exported symbols), the
+# ring-3 programs (PEF fragments), the UEFI loader (cross-built with mingw), and the HFS+ disk image that holds them all.
+cmake_minimum_required(VERSION 3.20)
+project(LazarusOS LANGUAGES C ASM)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+include(Sources)
+
+# ---- options -------------------------------------------------------------------------------------------------------------
+set(LAZARUS_OPT_LEVEL 1 CACHE STRING "Optimization level (0-3)")
+option(LAZARUS_DEBUG_SYMBOLS "Include debug symbols" ON)
+set(LAZARUS_BEZEL_STYLE "rounded" CACHE STRING "Display bezel: rounded, flat or auto")
+set_property(CACHE LAZARUS_BEZEL_STYLE PROPERTY STRINGS rounded flat auto)
+set(LAZARUS_LOCALES "" CACHE STRING "Extra languages, as a list: fr;de;ja ...")
+option(LAZARUS_CTRL_SMOKE_TEST "Control Manager smoke test" OFF)
+option(LAZARUS_LIST_SMOKE_TEST "List Manager smoke test" OFF)
+option(LAZARUS_ALERT_SMOKE_TEST "Alert dialog smoke test" OFF)
+option(LAZARUS_SPEECH_SMOKE_TEST "Speech Manager smoke test" OFF)
+option(LAZARUS_SEED_HELLO "Seed the HelloWin test application into Applications" OFF)
+option(LAZARUS_SEGLOADER_TEST_BOOT "Boot into the segment loader test harness" OFF)
+set(LAZARUS_OVMF_CODE "/usr/share/edk2/x64/OVMF_CODE.4m.fd" CACHE FILEPATH "OVMF firmware code (for the qemu target)")
+set(LAZARUS_OVMF_VARS "/usr/share/edk2/x64/OVMF_VARS.4m.fd" CACHE FILEPATH "OVMF variable store template (for the qemu target)")
+set(LAZARUS_QEMU_FLAGS "" CACHE STRING "Extra arguments for the qemu target")
+
+set(LAZARUS_ALL_LOCALES en fr de es ja zh ko ru uk pl cs sq bg hr da nl et fi el hu is it lv lt mk me no pt ro sk sl sv tr hi tw ar bn ur)
+
+find_program(PERL perl REQUIRED)
+find_program(PYTHON3 python3 REQUIRED)
+find_program(MAGICK NAMES magick convert REQUIRED)
+find_program(MINGW_GCC x86_64-w64-mingw32-gcc REQUIRED)
+set(CMAKE_SHARED_LIBRARY_LINK_C_FLAGS "")   # no -rdynamic on the kernel
+find_program(NM nm REQUIRED)
+find_program(OBJCOPY objcopy REQUIRED)
+
+set(GEN "${CMAKE_BINARY_DIR}/gen")
+file(MAKE_DIRECTORY "${GEN}" "${CMAKE_BINARY_DIR}/lib")
+
+# ---- compiler flags ------------------------------------------------------------------------------------------------------
+# The build quality gate (the "Beerus Policy" in CLAUDE.md): C23, and bad practice fails the build. Never bypassed.
+set(LZ_WARNINGS
+    -Wall -Wextra -Wformat=2 -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wcast-qual
+    -Wpointer-arith -Wstrict-prototypes -Wold-style-definition -Wwrite-strings -Wcast-function-type
+    -Wunused-parameter -Wpointer-sign -Wsign-compare -Wswitch-default
+    -Wundef -Wvla -Wcast-align -Wlogical-op -Wduplicated-cond -Wduplicated-branches
+    -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 -Wuninitialized
+    -Werror)
+
+set(LZ_COMMON_C_FLAGS
+    -std=c2x -ffreestanding -fno-builtin -fno-stack-protector -nostdlib
+    ${LZ_WARNINGS}
+    -O${LAZARUS_OPT_LEVEL} -fno-inline -fno-optimize-sibling-calls
+    -U_FORTIFY_SOURCE -fno-common -fno-delete-null-pointer-checks -m64 -mno-red-zone)
+if(LAZARUS_DEBUG_SYMBOLS)
+    list(APPEND LZ_COMMON_C_FLAGS -g)
+endif()
+
+set(LZ_DEFINES
+    SYS71_PROVIDE_FINDER_TOOLBOX=1 _FORTIFY_SOURCE=0 X86_64
+    DEFAULT_GESTALT_MACHINE_TYPE=0 EXPANDMEM_FULL_IMPL=1
+    ENABLE_RESOURCES=1 ENABLE_FILEMGR_EXTRA=1 ENABLE_PROCESS_COOP=1 MODERN_INPUT_ONLY=1
+    ENABLE_GESTALT=1 ENABLE_SCRAP=1 SCRAP_SELFTEST=1 DEBUG_DOUBLECLICK=1 ENABLE_LIST=1
+    ENABLE_EXTENSIONS=1 ENABLE_SPEECH=1 ENABLE_NOTIFICATION=1)
+if(LAZARUS_BEZEL_STYLE STREQUAL "rounded")
+    list(APPEND LZ_DEFINES DEFAULT_BEZEL_STYLE=1)
+elseif(LAZARUS_BEZEL_STYLE STREQUAL "flat")
+    list(APPEND LZ_DEFINES DEFAULT_BEZEL_STYLE=2)
+else()
+    list(APPEND LZ_DEFINES DEFAULT_BEZEL_STYLE=0)
+endif()
+foreach(opt CTRL_SMOKE_TEST LIST_SMOKE_TEST ALERT_SMOKE_TEST SPEECH_SMOKE_TEST SEGLOADER_TEST_BOOT)
+    if(LAZARUS_${opt})
+        list(APPEND LZ_DEFINES ${opt}=1)
+    endif()
+endforeach()
+if(LAZARUS_SEED_HELLO)
+    list(APPEND LZ_DEFINES SEED_HELLO=1)
+endif()
+foreach(loc IN LISTS LAZARUS_LOCALES)
+    if(NOT loc IN_LIST LAZARUS_ALL_LOCALES)
+        message(FATAL_ERROR "LAZARUS_LOCALES: unknown language '${loc}'")
+    endif()
+    list(APPEND LZ_DEFINES LOCALE_${loc}=1)
+endforeach()
+
+set(LZ_INCLUDES "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/src")
+set(LZ_KERNEL_C_FLAGS ${LZ_COMMON_C_FLAGS} -fno-pic -fno-pie -mcmodel=kernel)
+
+# Assembly: preprocessed by the compiler driver; .incbin finds generated blobs through the build directory.
+set(CMAKE_ASM_FLAGS "")
+set(LZ_ASM_INCLUDES "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}")
+
+# Compiles <target>'s sources with the kernel's flags. C only: the assembler gets includes but not the warning set.
+function(lz_kernel_flags target)
+    target_include_directories(${target} PRIVATE ${LZ_INCLUDES} ${LZ_ASM_INCLUDES})
+    target_compile_definitions(${target} PRIVATE ${LZ_DEFINES})
+    foreach(flag IN LISTS LZ_KERNEL_C_FLAGS)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:C>:${flag}>")
+    endforeach()
+endfunction()
+
+# ---- generated resources -------------------------------------------------------------------------------------------------
+# Patterns.rsrc and the string tables, embedded as C arrays.
+add_custom_command(OUTPUT "${GEN}/Patterns.rsrc"
+    COMMAND ${PYTHON3} gen_rsrc.py patterns.json resources/patterns_authentic_color.json "${GEN}/Patterns.rsrc"
+    DEPENDS patterns.json resources/patterns_authentic_color.json gen_rsrc.py
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/patterns_rsrc.c"
+    COMMAND ${PERL} scripts/bin2c.pl "${GEN}/Patterns.rsrc" "${GEN}/patterns_rsrc.c" patterns_rsrc
+    DEPENDS "${GEN}/Patterns.rsrc" scripts/bin2c.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+
+set(LZ_STRING_SOURCES)
+set(LZ_STRING_RSRC)
+foreach(loc en ${LAZARUS_LOCALES})
+    add_custom_command(OUTPUT "${GEN}/Strings_${loc}.rsrc"
+        COMMAND ${PYTHON3} gen_rsrc.py resources/strings/${loc}.json "${GEN}/Strings_${loc}.rsrc"
+        DEPENDS resources/strings/${loc}.json gen_rsrc.py
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    add_custom_command(OUTPUT "${GEN}/strings_${loc}_rsrc.c"
+        COMMAND ${PERL} scripts/bin2c.pl "${GEN}/Strings_${loc}.rsrc" "${GEN}/strings_${loc}_rsrc.c" strings_${loc}_rsrc
+        DEPENDS "${GEN}/Strings_${loc}.rsrc" scripts/bin2c.pl
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    list(APPEND LZ_STRING_SOURCES "${GEN}/strings_${loc}_rsrc.c")
+endforeach()
+
+# ---- ring-3 programs -----------------------------------------------------------------------------------------------------
+# Each is a position-independent shared object turned into an LO64 PEF by scripts/elf2pef.pl; its calls into the toolkit are
+# imports from InterfaceLib. lz_pef(<name> <source> [DEPENDS files...]) defines target <name>_pef and ${CMAKE_BINARY_DIR}/lib/<name>.pef.
+set(LZ_RING3_C_FLAGS ${LZ_COMMON_C_FLAGS} -fPIC -fno-plt)
+function(lz_pef name source)
+    cmake_parse_arguments(P "CFRG" "" "DEPENDS" ${ARGN})
+    add_library(${name}_so SHARED "${source}")
+    set_target_properties(${name}_so PROPERTIES OUTPUT_NAME ${name} PREFIX "" NO_SONAME ON
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib" POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${name}_so PRIVATE ${LZ_INCLUDES})
+    target_compile_definitions(${name}_so PRIVATE ${LZ_DEFINES} TOOLBOX_ROM=1)
+    foreach(flag IN LISTS LZ_RING3_C_FLAGS)
+        target_compile_options(${name}_so PRIVATE "$<$<COMPILE_LANGUAGE:C>:${flag}>")
+    endforeach()
+    target_link_options(${name}_so PRIVATE -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now)
+    set(deps)
+    foreach(d IN LISTS P_DEPENDS)
+        list(APPEND deps "${CMAKE_SOURCE_DIR}/${d}")
+    endforeach()
+    set_source_files_properties("${source}" PROPERTIES OBJECT_DEPENDS "${deps}")
+    set(cfrg_args)
+    set(cfrg_out)
+    if(P_CFRG)
+        set(cfrg_args --cfrg "${CMAKE_BINARY_DIR}/lib/${name}.cfrg")
+        set(cfrg_out BYPRODUCTS "${CMAKE_BINARY_DIR}/lib/${name}.cfrg")
+    endif()
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/lib/${name}.pef" ${cfrg_out}
+        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib --name ${name} ${cfrg_args}
+                "$<TARGET_FILE:${name}_so>" "${CMAKE_BINARY_DIR}/lib/${name}.pef"
+        DEPENDS ${name}_so scripts/elf2pef.pl
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    add_custom_target(${name}_pef DEPENDS "${CMAKE_BINARY_DIR}/lib/${name}.pef")
+endfunction()
+
+set(LZ_USER_API include/Platform/UserAPI.h include/Platform/UserResourceManager.h)
+lz_pef(UserHello tests/user/userhello.c)
+lz_pef(SimpleText src/Apps/SimpleText/simpletext_app.c DEPENDS ${LZ_USER_API})
+lz_pef(MacPaint src/Apps/MacPaint/macpaint_app.c DEPENDS ${LZ_USER_API})
+lz_pef(Scrapbook src/Apps/Scrapbook/scrapbook_app.c DEPENDS ${LZ_USER_API})
+lz_pef(Jigsaw src/Apps/JigsawPuzzle/jigsaw_app.c DEPENDS ${LZ_USER_API})
+if(LAZARUS_SEED_HELLO)
+    lz_pef(HelloWin tests/user/hellowin.c)
+endif()
+# The Appearance Manager as a shared library file (System Folder:Extensions), made from the same source the ROM builds.
+lz_pef(AppearanceLib src/Appearance/Appearance.c CFRG DEPENDS include/Appearance/Appearance.h)
+
+# An application's resource fork (icons and bundle): copied from resources/apps/<dir>/<file>, or empty when it is absent.
+function(lz_app_rsrc out dir file)
+    set(src "${CMAKE_SOURCE_DIR}/resources/apps/${dir}/${file}")
+    if(EXISTS "${src}")
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${src}" "${CMAKE_BINARY_DIR}/${out}"
+            DEPENDS "${src}" VERBATIM)
+    else()
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
+            COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_BINARY_DIR}/${out}" VERBATIM)
+    endif()
+endfunction()
+lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc)
+lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc)
+lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc)
+lz_app_rsrc(Jigsaw.rsrc JigsawPuzzle JigsawPuzzle.icons.rsrc)
+file(GLOB LZ_SCRAPBOOK_PNG CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/scrapbook/*.png")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
+    COMMAND ${PERL} scripts/mkscrapbook.pl "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
+    DEPENDS scripts/mkscrapbook.pl scripts/mkpict.pl scripts/mkrsrc.pl ${LZ_SCRAPBOOK_PNG} resources/branding/lazarusos_logo.png
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set(LZ_APPS_BLOB_DEPS
+    "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
+    "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
+    "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
+    "${CMAKE_BINARY_DIR}/lib/Scrapbook.pef" "${CMAKE_BINARY_DIR}/lib/Jigsaw.pef")
+set_source_files_properties(src/Platform/x86_64/apps_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_APPS_BLOB_DEPS}")
+set_source_files_properties(src/Platform/x86_64/userhello_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/UserHello.pef")
+
+# ---- the Toolbox ROM -----------------------------------------------------------------------------------------------------
+# QuickDraw, the Font Manager and the Window Manager are large and share data with the kernel, so the kernel links against the
+# ROM's own symbols (the ROM sits at a fixed address, as a classic ROM did). The rest of the ROM is reached through a table.
+add_custom_command(OUTPUT "${GEN}/unifont.bin"
+    COMMAND ${PERL} scripts/gen_unifont.pl resources/fonts/unifont-18.0.02-bmp.hex "${GEN}/unifont.bin"
+    DEPENDS resources/fonts/unifont-18.0.02-bmp.hex scripts/gen_unifont.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set_source_files_properties(rom/unifont_blob.S PROPERTIES OBJECT_DEPENDS "${GEN}/unifont.bin")
+file(GLOB LZ_TTF CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fonts/ttf/*.ttf")
+set_source_files_properties(rom/fonts_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_TTF}")
+
+add_library(rom_exported OBJECT ${LZ_ROM_EXPORTED_SOURCES})
+add_library(rom_rest OBJECT ${LZ_ROM_SOURCES} "${GEN}/patterns_rsrc.c" rom/unifont_blob.S rom/fonts_blob.S)
+foreach(t rom_exported rom_rest)
+    lz_kernel_flags(${t})
+    target_compile_definitions(${t} PRIVATE TOOLBOX_ROM=1)
+endforeach()
+set_source_files_properties("${GEN}/patterns_rsrc.c" PROPERTIES GENERATED ON)
+
+# Kernel services the ROM calls that are not in the host table: every symbol the ROM objects leave undefined becomes a stub
+# jumping through a slot the kernel fills at boot.
+set(LZ_ROM_OBJECTS $<TARGET_OBJECTS:rom_exported> $<TARGET_OBJECTS:rom_rest>)
+add_custom_command(OUTPUT "${GEN}/rom_imports.S" "${GEN}/rom_imports_kernel.c"
+    COMMAND ${PERL} scripts/rom_imports.pl "${NM}" "${GEN}" ${LZ_ROM_OBJECTS}
+    DEPENDS rom_exported rom_rest scripts/rom_imports.pl scripts/gen_rom_imports.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM COMMAND_EXPAND_LISTS)
+add_library(rom_imports OBJECT "${GEN}/rom_imports.S")
+target_include_directories(rom_imports PRIVATE ${LZ_ASM_INCLUDES})
+
+add_custom_command(OUTPUT "${GEN}/toolbox.rom.elf"
+    COMMAND "${CMAKE_C_COMPILER}" -nostdlib -static -no-pie "-Wl,-T,${CMAKE_SOURCE_DIR}/rom/linker.ld"
+            -o "${GEN}/toolbox.rom.elf" ${LZ_ROM_OBJECTS} $<TARGET_OBJECTS:rom_imports>
+    DEPENDS rom_exported rom_rest rom_imports rom/linker.ld VERBATIM COMMAND_EXPAND_LISTS)
+add_custom_command(OUTPUT "${GEN}/toolbox.rom"
+    COMMAND ${OBJCOPY} -O binary "${GEN}/toolbox.rom.elf" "${GEN}/toolbox.rom"
+    DEPENDS "${GEN}/toolbox.rom.elf" VERBATIM)
+# The symbols the kernel links against: everything global the exported part defines, plus the import table.
+add_custom_command(OUTPUT "${GEN}/rom_exports.elf"
+    COMMAND ${PERL} scripts/rom_exports.pl "${NM}" "${OBJCOPY}" "${GEN}/toolbox.rom.elf" "${GEN}/rom_exports.txt" "${GEN}/rom_exports.elf"
+            $<TARGET_OBJECTS:rom_exported>
+    DEPENDS rom_exported "${GEN}/toolbox.rom.elf" scripts/rom_exports.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM COMMAND_EXPAND_LISTS)
+
+# ---- the kernel ----------------------------------------------------------------------------------------------------------
+set(LZ_KERNEL_ALL_SOURCES ${LZ_KERNEL_ASM_SOURCES} ${LZ_KERNEL_SOURCES}
+    "${GEN}/strings_en_rsrc.c" ${LZ_STRING_SOURCES} "${GEN}/rom_imports_kernel.c" "${GEN}/patterns_rsrc.c")
+list(REMOVE_DUPLICATES LZ_KERNEL_ALL_SOURCES)
+if(LAZARUS_SEED_HELLO)
+    list(APPEND LZ_KERNEL_ALL_SOURCES src/Platform/x86_64/hellowin_blob.S)
+    set_source_files_properties(src/Platform/x86_64/hellowin_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/HelloWin.pef")
+endif()
+set_source_files_properties("${GEN}/strings_en_rsrc.c" "${GEN}/rom_imports_kernel.c" PROPERTIES GENERATED ON)
+add_executable(kernel ${LZ_KERNEL_ALL_SOURCES})
+lz_kernel_flags(kernel)
+set_target_properties(kernel PROPERTIES OUTPUT_NAME kernel SUFFIX .elf LINK_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/Platform/x86_64/linker.ld;${GEN}/rom_exports.elf")
+target_link_options(kernel PRIVATE -nostdlib -no-pie -static
+    "-Wl,-T,${CMAKE_SOURCE_DIR}/src/Platform/x86_64/linker.ld" "-Wl,--just-symbols=${GEN}/rom_exports.elf")
+add_custom_target(rom_exports DEPENDS "${GEN}/rom_exports.elf" "${GEN}/rom_imports.S")
+add_dependencies(kernel rom_exports UserHello_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef)
+if(LAZARUS_SEED_HELLO)
+    add_dependencies(kernel HelloWin_pef)
+endif()
+foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
+          "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc")
+    get_filename_component(n "${f}" NAME_WE)
+    add_custom_target(${n}_rsrc DEPENDS "${f}")
+    add_dependencies(kernel ${n}_rsrc)
+endforeach()
+add_custom_target(toolbox_rom DEPENDS "${GEN}/toolbox.rom")
+
+# ---- the UEFI loader -----------------------------------------------------------------------------------------------------
+# Cross-built as a PE32+ EFI application with mingw: its native ABI is the Microsoft x64 ABI that UEFI mandates, and no gnu-efi
+# install is needed. It lives on the FAT EFI System Partition and reads the kernel and the Toolbox ROM from the blessed System
+# Folder of the HFS+ partition with the shared read-only HFS+ driver (src/FS/hfsplus).
+add_custom_command(OUTPUT "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict"
+    COMMAND ${MAGICK} -size 250x185 xc:white
+            "(" resources/icons/menu_sun.png -background none -trim +repage -resize x172 ")"
+            -gravity center -composite "${GEN}/startup_sun.png"
+    COMMAND ${PERL} scripts/mkpict.pl "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict" 48
+    DEPENDS resources/icons/menu_sun.png scripts/mkpict.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set(LZ_EFI_SOURCES efi/bootx86_64.c efi/pict_blob.S efi/virtio_shim.c src/Platform/x86_64/virtio_pci.c src/Platform/x86_64/virtio_snd.c)
+file(GLOB LZ_EFI_DEPS CONFIGURE_DEPENDS efi/*.c efi/*.S efi/shim/* src/FS/hfsplus/* include/FS/hfsplus.h include/BootCard.h include/PictLite.h include/jollyroger.h src/SoundManager/boot_chime_data.h)
+add_custom_command(OUTPUT "${GEN}/bootx86_64.efi"
+    COMMAND ${MINGW_GCC} -Wall -Wextra -Werror -O2 -ffreestanding -fno-stack-protector -fno-builtin
+            -mno-red-zone -mno-sse -mno-mmx -fshort-wchar -std=gnu2x
+            -Iefi/shim -Isrc/Platform/x86_64 -idirafter include -Isrc/FS/hfsplus
+            "-DPICT_PATH=\"${GEN}/startup_sun.pict\""
+            -nostdlib -Wl,--subsystem,10 -Wl,-e,efi_main -Wl,--image-base,0x400000
+            -o "${GEN}/bootx86_64.efi" ${LZ_EFI_SOURCES}
+    DEPENDS ${LZ_EFI_DEPS} "${GEN}/startup_sun.pict"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_target(efi_loader DEPENDS "${GEN}/bootx86_64.efi")
+
+# ---- the disk image ------------------------------------------------------------------------------------------------------
+# A small FAT EFI partition with just the loader, and the HFS+ Volume partition that holds the OS (blessed System Folder with
+# "Lazarus Kernel" and "Toolbox ROM"). Everything else the System file carries is generated by the scripts named below.
+function(lz_gen_stamp name script)
+    add_custom_command(OUTPUT "${GEN}/${name}/.stamp"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${GEN}/${name}"
+        COMMAND ${PERL} scripts/${script} ${ARGN} "${GEN}/${name}"
+        COMMAND ${CMAKE_COMMAND} -E touch "${GEN}/${name}/.stamp"
+        DEPENDS scripts/${script} scripts/mkppat.pl
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+endfunction()
+lz_gen_stamp(pats gen_patterns.pl)
+lz_gen_stamp(fref mkfref.pl)
+lz_gen_stamp(menudef mkmenudef.pl)
+lz_gen_stamp(windef mkwindef.pl)
+lz_gen_stamp(cdef mkcdef.pl)
+add_custom_command(OUTPUT "${GEN}/sunvars/.stamp"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${GEN}/sunvars"
+    COMMAND ${PERL} scripts/mksunvars.pl "${GEN}/startup_sun.png" "${GEN}/sunvars"
+    COMMAND ${CMAKE_COMMAND} -E touch "${GEN}/sunvars/.stamp"
+    DEPENDS "${GEN}/startup_sun.pict" scripts/mksunvars.pl scripts/mkpict.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+
+add_custom_command(OUTPUT "${GEN}/marble_purple.ppat"
+    COMMAND ${PERL} scripts/mkppat.pl resources/patterns/marble_purple.png "${GEN}/marble_purple.ppat"
+    DEPENDS resources/patterns/marble_purple.png scripts/mkppat.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+foreach(pair "20242|Welcome to LazarusOS" "20241|LazarusOS is starting..." "20240|Debugger Installed" "20238|Extensions Disabled")
+    string(REPLACE "|" ";" p "${pair}")
+    list(GET p 0 id)
+    list(GET p 1 text)
+    add_custom_command(OUTPUT "${GEN}/str_${id}.bin"
+        COMMAND ${PERL} scripts/mkstr.pl "${GEN}/str_${id}.bin" "${text}"
+        DEPENDS scripts/mkstr.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+endforeach()
+add_custom_command(OUTPUT "${GEN}/about_logo.pict"
+    COMMAND ${PERL} scripts/mkpict.pl resources/branding/lazarusos_logo.png "${GEN}/about_logo.pict" 128
+    DEPENDS resources/branding/lazarusos_logo.png scripts/mkpict.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/virtio_audio.rsrc"
+    COMMAND ${PERL} scripts/mkrsrc.pl "${GEN}/virtio_audio.rsrc"
+    DEPENDS scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/virtio_monitors.rsrc"
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/virtio_monitors.rsrc" QEMU INIT resources/icons/init_qemu.png "Virtio Monitors Extension"
+    DEPENDS resources/icons/init_qemu.png scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/LazarusOS_Zinc.rsrc"
+    COMMAND ${PERL} scripts/mktheme.pl "${GEN}/LazarusOS_Zinc.rsrc" "LazarusOS Zinc"
+    DEPENDS scripts/mktheme.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
+    COMMAND ${PERL} scripts/mksoundset.pl "${GEN}/Zinc_Sounds.rsrc" "Zinc Sounds"
+    DEPENDS scripts/mksoundset.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+
+set(LZ_DISK_INPUTS
+    "${GEN}/bootx86_64.efi" "$<TARGET_FILE:kernel>" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
+    "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
+    "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
+    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${CMAKE_BINARY_DIR}/lib/AppearanceLib.pef"
+    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
+            -DKERNEL=$<TARGET_FILE:kernel> -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
+            -P "${CMAKE_SOURCE_DIR}/cmake/MakeDisk.cmake"
+    DEPENDS ${LZ_DISK_INPUTS} kernel scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+            scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
+    VERBATIM)
+add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
+add_dependencies(disk_image AppearanceLib_pef efi_loader toolbox_rom)
+
+# ---- run, check ----------------------------------------------------------------------------------------------------------
+add_custom_target(qemu
+    COMMAND ${CMAKE_COMMAND} -DVARS=${CMAKE_BINARY_DIR}/OVMF_VARS.fd -DTEMPLATE=${LAZARUS_OVMF_VARS} -P "${CMAKE_SOURCE_DIR}/cmake/KeepFile.cmake"
+    COMMAND qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -vga none -serial stdio -name LazarusOS
+            ${LAZARUS_QEMU_FLAGS}
+            -audiodev pipewire,id=spk -machine pcspk-audiodev=spk
+            -device virtio-sound-pci,audiodev=spk -device sb16,audiodev=spk
+            -drive if=pflash,format=raw,readonly=on,file=${LAZARUS_OVMF_CODE}
+            -drive if=pflash,format=raw,file=${CMAKE_BINARY_DIR}/OVMF_VARS.fd
+            -drive format=raw,file=${CMAKE_BINARY_DIR}/disk.img
+    DEPENDS disk_image USES_TERMINAL VERBATIM COMMAND_EXPAND_LISTS)
+add_custom_target(lint COMMAND ${PERL} scripts/lint.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_target(lint-strict COMMAND ${PERL} scripts/lint.pl --strict WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_target(check-exports COMMAND bash tools/check_exports.sh "$<TARGET_FILE:kernel>" "${CMAKE_BINARY_DIR}"
+    DEPENDS kernel WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_target(test-stdlib COMMAND ${PYTHON3} tests/stdlib/extract_and_test.py WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+
+# Regenerates the C icon resources from a directory of PNGs: cmake -DLAZARUS_ICON_DIR=/path/to/pngs ... --target import-icons
+set(LAZARUS_ICON_DIR "" CACHE PATH "PNG directory for the import-icons target")
+add_custom_target(import-icons
+    COMMAND ${CMAKE_COMMAND} -DDIR=${LAZARUS_ICON_DIR} -P "${CMAKE_SOURCE_DIR}/cmake/ImportIcons.cmake"
+    COMMAND ${PYTHON3} tools/gen_icons.py "${LAZARUS_ICON_DIR}" .
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)

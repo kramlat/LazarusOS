@@ -20,6 +20,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
+            cmake \
+            ninja-build \
+            imagemagick \
             gcc-mingw-w64-x86-64 \
             mtools \
             dosfstools \
@@ -28,14 +31,14 @@ jobs:
             qemu-system-x86 \
             ovmf
 
-      - name: Check tools
-        run: make check-tools
+      - name: Configure
+        run: cmake --preset default
 
       - name: Build the disk image
-        run: make -j"$(nproc)" build/disk.img
+        run: cmake --build --preset default
 
       - name: Lint
-        run: make lint
+        run: cmake --build --preset default --target lint
 
       - name: Boot smoke test (OVMF, headless)
         run: |
@@ -46,7 +49,7 @@ jobs:
             -serial file:"$RUNNER_TEMP/serial.txt" \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file="$RUNNER_TEMP/vars.fd" \
-            -drive format=raw,file=build/disk.img &
+            -drive format=raw,file=build/default/disk.img &
           QEMU=$!
           for i in $(seq 1 140); do
             grep -q "virtio-gpu is the main display" "$RUNNER_TEMP/serial.txt" 2>/dev/null && break
@@ -60,4 +63,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lazarusos-disk-image
-          path: build/disk.img
+          path: build/default/disk.img
