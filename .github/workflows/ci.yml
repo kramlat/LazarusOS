@@ -92,12 +92,14 @@ jobs:
           cp "$RUNNER_TEMP/serial.txt" serial.txt 2>/dev/null || true
           grep -q "virtio-gpu is the main display" "$RUNNER_TEMP/serial.txt"
 
-      - name: Upload the serial log
+      - name: Upload the serial log and the kernel
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: serial-log
-          path: serial.txt
+          name: boot-diagnostics
+          path: |
+            serial.txt
+            build/default/kernel.elf
           if-no-files-found: ignore
 
       - name: Upload disk image
