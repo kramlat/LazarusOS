@@ -26,17 +26,11 @@
 #define USE_THREADING
 #endif
 
-/* Platform-specific includes */
-#ifdef PLATFORM_REMOVED_WIN32
-    #include <windows.h>
-#elif defined(__linux__) || defined(__APPLE__)
-    #include <signal.h>
-    #include <unistd.h>
+/* The kernel's own hardware and sound interfaces: this is a bare-metal system, there is no host OS to include. */
 #include "Platform/x86_64/ata.h"
 #include "SoundManager/SoundManagerBareMetal.h"
 #include "SoundManager/SoundManager.h"
 #include "stdio.h"
-#endif
 
 /* Extended System Globals Structure */
 typedef struct SystemGlobalsExt {
@@ -246,20 +240,7 @@ static SystemError DetectHardwareCapabilities(void) {
     caps->cpu_type = 0x0000;   /* Unknown */
 #endif
 
-    /* Detect system RAM */
-#ifdef PLATFORM_REMOVED_WIN32
-    MEMORYSTATUSEX statex;
-    statex.dwLength = sizeof(statex);
-    if (GlobalMemoryStatusEx(&statex)) {
-        caps->ram_size = (UInt32)(statex.ullTotalPhys / (1024 * 1024)) * (1024 * 1024);
-    }
-#elif defined(__linux__)
-    long pages = sysconf(_SC_PHYS_PAGES);
-    long page_size = sysconf(_SC_PAGE_SIZE);
-    if (pages > 0 && page_size > 0) {
-        caps->ram_size = (UInt32)(pages * page_size);
-    }
-#endif
+    /* Detect system RAM: there is no host OS to ask, so the default below applies. */
 
     /* Default to reasonable minimums if detection fails */
     if (caps->ram_size == 0) {

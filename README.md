@@ -26,6 +26,8 @@ sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtoo
     imagemagick perl python3 qemu-system-x86 ovmf
 ```
 
+The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.
+
 ```bash
 cmake --preset default                       # configure (build/default)
 cmake --build --preset default               # the bootable UEFI disk image: build/default/disk.img

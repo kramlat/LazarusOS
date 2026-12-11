@@ -37,10 +37,10 @@ jobs:
             ovmf
 
       - name: Configure
-        run: cmake --preset default
+        run: cmake --preset host
 
       - name: Build the disk image
-        run: cmake --build --preset default
+        run: cmake --build --preset host
 
       # Lint never fails the run: a failure files (or updates) one issue instead.
       - name: Lint (strict)
@@ -80,7 +80,7 @@ jobs:
             -serial file:"$RUNNER_TEMP/serial.txt" \
             -drive if=pflash,format=raw,readonly=on,file="$CODE" \
             -drive if=pflash,format=raw,file="$RUNNER_TEMP/vars.fd" \
-            -drive format=raw,file=build/default/disk.img &
+            -drive format=raw,file=build/host/disk.img &
           QEMU=$!
           for i in $(seq 1 140); do
             grep -q "virtio-gpu is the main display" "$RUNNER_TEMP/serial.txt" 2>/dev/null && break
@@ -99,11 +99,11 @@ jobs:
           name: boot-diagnostics
           path: |
             serial.txt
-            build/default/kernel.elf
+            build/host/kernel.elf
           if-no-files-found: ignore
 
       - name: Upload disk image
         uses: actions/upload-artifact@v4
         with:
           name: lazarusos-disk-image
-          path: build/default/disk.img
+          path: build/host/disk.img

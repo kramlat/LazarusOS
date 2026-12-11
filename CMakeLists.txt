@@ -34,8 +34,9 @@ find_program(PYTHON3 python3 REQUIRED)
 find_program(MAGICK NAMES magick convert REQUIRED)
 find_program(MINGW_GCC x86_64-w64-mingw32-gcc REQUIRED)
 set(CMAKE_SHARED_LIBRARY_LINK_C_FLAGS "")   # no -rdynamic on the kernel
-find_program(NM nm REQUIRED)
-find_program(OBJCOPY objcopy REQUIRED)
+# nm and objcopy come with the compiler: the cross binutils under a toolchain file, the host ones without.
+set(NM "${CMAKE_NM}")
+set(OBJCOPY "${CMAKE_OBJCOPY}")
 
 set(GEN "${CMAKE_BINARY_DIR}/gen")
 file(MAKE_DIRECTORY "${GEN}" "${CMAKE_BINARY_DIR}/lib")
@@ -54,7 +55,8 @@ set(LZ_COMMON_C_FLAGS
     -std=c2x -ffreestanding -fno-builtin -fno-stack-protector -nostdlib
     ${LZ_WARNINGS}
     -O${LAZARUS_OPT_LEVEL} -fno-inline -fno-optimize-sibling-calls
-    -U_FORTIFY_SOURCE -fno-common -fno-delete-null-pointer-checks -m64 -march=x86-64 -mtune=generic -mno-red-zone)
+    -U_FORTIFY_SOURCE -fno-common -fno-delete-null-pointer-checks -m64 -march=x86-64 -mtune=generic -mno-red-zone
+    -Wa,--noexecstack)   # no code runs from the stack; a bare-metal cross gcc does not emit that marker itself
 if(LAZARUS_DEBUG_SYMBOLS)
     list(APPEND LZ_COMMON_C_FLAGS -g)
 endif()
@@ -93,6 +95,12 @@ set(LZ_KERNEL_C_FLAGS ${LZ_COMMON_C_FLAGS} -fno-pic -fno-pie -mcmodel=kernel)
 # Assembly: preprocessed by the compiler driver; .incbin finds generated blobs through the build directory.
 set(CMAKE_ASM_FLAGS "")
 set(LZ_ASM_INCLUDES "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}")
+# .incbin paths are resolved by the assembler itself. The distro gcc forwards -I to it; a plain GNU cross gcc does not, so
+# hand the assembler its search path explicitly.
+foreach(d IN LISTS LZ_ASM_INCLUDES)
+    add_compile_options("$<$<COMPILE_LANGUAGE:ASM>:-Wa,-I,${d}>")
+endforeach()
+add_compile_options("$<$<COMPILE_LANGUAGE:ASM>:-Wa,--noexecstack>")   # as for the C objects: no code runs from the stack
 
 # Compiles <target>'s sources with the kernel's flags. C only: the assembler gets includes but not the warning set.
 function(lz_kernel_flags target)
@@ -142,7 +150,8 @@ function(lz_pef name source)
     foreach(flag IN LISTS LZ_RING3_C_FLAGS)
         target_compile_options(${name}_so PRIVATE "$<$<COMPILE_LANGUAGE:C>:${flag}>")
     endforeach()
-    target_link_options(${name}_so PRIVATE -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now)
+    # -Wl,-shared: a bare-metal cross gcc ignores -shared itself, so tell the linker directly.
+    target_link_options(${name}_so PRIVATE -nostdlib -Wl,-shared -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now)
     set(deps)
     foreach(d IN LISTS P_DEPENDS)
         list(APPEND deps "${CMAKE_SOURCE_DIR}/${d}")

@@ -3,11 +3,23 @@
   "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
   "configurePresets": [
     {
-      "name": "default",
-      "displayName": "Development",
-      "description": "Standard development build (-O1, debug symbols)",
+      "name": "base",
+      "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "default",
+      "displayName": "Development",
+      "description": "Standard development build (-O1, debug symbols) with the x86_64-elf cross toolchain",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/x86_64-elf.cmake" }
+    },
+    {
+      "name": "host",
+      "displayName": "Host compiler",
+      "description": "The same build with the system compiler, for machines without the cross toolchains (CI)",
+      "inherits": "base"
     },
     {
       "name": "debug",
@@ -42,6 +54,7 @@
   ],
   "buildPresets": [
     { "name": "default", "configurePreset": "default" },
+    { "name": "host", "configurePreset": "host" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
     { "name": "segloader-test", "configurePreset": "segloader-test" }
