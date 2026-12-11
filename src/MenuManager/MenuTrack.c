@@ -672,6 +672,8 @@ void UpdateMenuTrackingNew(Point mousePt) {
 
     /* Update highlight if changed */
     if (newHighlight != g_menuTrackState.highlightedItem) {
+        extern void CursorLift(void); extern void CursorDrop(void);
+        CursorLift();                                /* redrawing rows under a drawn pointer leaves afterimages */
         MENU_LOG_TRACE("UpdateMenu: Highlight change from %d to %d\n",
                       g_menuTrackState.highlightedItem, newHighlight);
 
@@ -702,6 +704,7 @@ void UpdateMenuTrackingNew(Point mousePt) {
         }
 
         g_menuTrackState.highlightedItem = newHighlight;
+        CursorDrop();
     }
 }
 
@@ -903,6 +906,7 @@ long TrackMenu(short menuID, Point *startPt) {
     DrawMenuOld(theMenu, left, top, itemCount, menuWidth, lineHeight);
     serial_puts("TrackMenu: DrawMenuOld returned\n");
     serial_puts("TrackMenu: Menu drawn, entering tracking loop\n");
+    CursorDrop();                                    /* menu drawn: the pointer is visible for the whole track (lifted again around each highlight redraw) */
 
     /* Persistent menu tracking - menu stays open until user makes a selection or clicks outside */
     /* ADD SAFETY TIMEOUT: Prevent infinite tracking loop */
@@ -1129,6 +1133,7 @@ long TrackMenu(short menuID, Point *startPt) {
     serial_puts("TrackMenu: Menu tracking complete\n");
 
     /* Restore background */
+    CursorLift();                                    /* off the screen before the saved bits go back */
     if (savedBits) {
         RestoreMenuBits(savedBits);
         DiscardMenuBits(savedBits);

@@ -442,8 +442,13 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
     }
     if (gFmtCount > 0) { extern void DrawControls(WindowPtr); SetPort((GrafPtr)dialog); DrawControls((WindowPtr)dialog); }
 
-    /* Modal event loop */
+    /* Modal event loop: this loop owns the pointer, so it draws it (without this the arrow
+     * smears across the dialog as it moves) */
+    extern void UpdateCursorDisplay(void);
+    extern void CursorManager_ForceVisible(void);
+    CursorManager_ForceVisible();
     while (!done) {
+        UpdateCursorDisplay();
         if (GetNextEvent(everyEvent, &event)) {
             /* Return and Escape reach the default and Cancel buttons.
              *

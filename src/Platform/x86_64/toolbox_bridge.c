@@ -1316,8 +1316,11 @@ short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Canc
     if (!dlg) { DisposeHandle(ditl); return 2; }
     ShowWindow((WindowPtr)dlg);
     short hit = 0;
+    extern void UpdateCursorDisplay(void); extern void CursorManager_ForceVisible(void);
+    CursorManager_ForceVisible();
     while (!hit) {
         EventRecord ev;
+        UpdateCursorDisplay();
         if (GetNextEvent(0xFFFF, &ev)) {
             if (IsDialogEvent(&ev)) {
                 DialogPtr wd; short item;
