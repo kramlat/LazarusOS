@@ -14,6 +14,7 @@
  * Ported from original MacPaint.p and PaintAsm.a
  */
 
+#include "FS/hfs_endian.h"
 #include "SystemTypes.h"
 #include "Apps/MacPaint.h"
 #include "System71StdLib.h"
@@ -273,6 +274,12 @@ OSErr MacPaint_SaveDocument(const char *filename)
 
     /* Write header */
     uint32_t written = 0;
+    be32_write(&header.magic, header.magic);
+    be16_write(&header.version, header.version);
+    be16_write(&header.width, header.width);
+    be16_write(&header.height, header.height);
+    be16_write(&header.reserved, header.reserved);
+    be32_write(&header.compressedSize, header.compressedSize);
     bool ok = VFS_WriteFile(file, &header, sizeof(header), &written);
     if (ok) {
         /* Write compressed bitmap data */
@@ -343,6 +350,12 @@ OSErr MacPaint_OpenDocument(const char *filename)
     }
 
     /* Validate header */
+    header.magic = be32_read(&header.magic);
+    header.version = be16_read(&header.version);
+    header.width = be16_read(&header.width);
+    header.height = be16_read(&header.height);
+    header.reserved = be16_read(&header.reserved);
+    header.compressedSize = be32_read(&header.compressedSize);
     if (header.magic != MACPAINT_MAGIC || header.version != MACPAINT_FILE_VERSION) {
         VFS_CloseFile(file);
         return paramErr;

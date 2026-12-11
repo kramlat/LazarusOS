@@ -24,6 +24,7 @@
  * Copyright (c) 2025 - System 7.1 Portable Project
  */
 
+#include "FS/hfs_endian.h"
 #include <string.h>
 
 #include "SystemTypes.h"
@@ -84,6 +85,14 @@ Boolean Finder_CreateAliasFileTo(VRefNum vref, DirID parentDir, const char* alia
         return false;
     }
 
+    /* On disk everything multi-byte is big-endian. */
+    be32_write(&payload.magic, payload.magic);
+    be16_write(&payload.version, payload.version);
+    be16_write(&payload.targetIsFolder, payload.targetIsFolder);
+    be32_write(&payload.targetVRef, payload.targetVRef);
+    be32_write(&payload.targetID, payload.targetID);
+    be32_write(&payload.targetParent, payload.targetParent);
+
     uint32_t written = 0;
     Boolean ok = VFS_WriteFile(file, &payload, sizeof(payload), &written) &&
                  written == sizeof(payload);
@@ -141,6 +150,12 @@ Boolean Finder_ResolveAlias(VRefNum vref, FileID aliasID, CatEntry* outTarget)
         FINDER_LOG_DEBUG("Alias: %d has no readable record\n", (int)aliasID);
         return false;
     }
+    payload.magic = be32_read(&payload.magic);
+    payload.version = be16_read(&payload.version);
+    payload.targetIsFolder = be16_read(&payload.targetIsFolder);
+    payload.targetVRef = be32_read(&payload.targetVRef);
+    payload.targetID = be32_read(&payload.targetID);
+    payload.targetParent = be32_read(&payload.targetParent);
     if (payload.magic != kAliasMagic || payload.version != kAliasVersion) {
         FINDER_LOG_DEBUG("Alias: %d has a record this build does not know\n", (int)aliasID);
         return false;

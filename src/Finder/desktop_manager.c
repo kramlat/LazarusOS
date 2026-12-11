@@ -1,3 +1,4 @@
+#include "FS/hfs_endian.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
 #include "Platform/x86_64/toolbox_bridge.h"
@@ -1808,6 +1809,54 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     FINDER_LOG_DEBUG("TrackIconDragSync: EXIT\n");
 }
 
+/* ---- Desktop database on-disk format (all big-endian, fixed size) ----
+ *   count(2) then count records of 86 bytes:
+ *   type(4) iconID(4) v(2) h(2) name(64) movable(1) pad(1) word0(4) word1(4)
+ * word0/word1 hold the union: volume vRefNum | file type,creator | folder dirID | alias targetID.
+ * Never dump the in-memory structs: they hold 64-bit longs and padding. */
+#define kDesktopDiskRecordSize 86
+
+static void DesktopItem_Pack(const DesktopItem* it, uint8_t out[kDesktopDiskRecordSize])
+{
+    memset(out, 0, kDesktopDiskRecordSize);
+    be32_write(&out[0], (uint32_t)it->type);
+    be32_write(&out[4], it->iconID);
+    be16_write(&out[8], (uint16_t)it->position.v);
+    be16_write(&out[10], (uint16_t)it->position.h);
+    memcpy(&out[12], it->name, 64);
+    out[76] = it->movable ? 1 : 0;
+    uint32_t w0 = 0, w1 = 0;
+    switch (it->type) {
+        case kDesktopItemVolume: w0 = (uint32_t)(int32_t)it->data.volume.vRefNum; break;
+        case kDesktopItemFile:   w0 = it->data.file.fileType; w1 = it->data.file.creator; break;
+        case kDesktopItemFolder: w0 = (uint32_t)(int32_t)it->data.folder.dirID; break;
+        case kDesktopItemAlias:  w0 = (uint32_t)(int32_t)it->data.alias.targetID; break;
+        default: break;
+    }
+    be32_write(&out[78], w0);
+    be32_write(&out[82], w1);
+}
+
+static void DesktopItem_Unpack(DesktopItem* it, const uint8_t in[kDesktopDiskRecordSize])
+{
+    memset(it, 0, sizeof(*it));
+    it->type = (DesktopItemType)be32_read(&in[0]);
+    it->iconID = be32_read(&in[4]);
+    it->position.v = (short)be16_read(&in[8]);
+    it->position.h = (short)be16_read(&in[10]);
+    memcpy(it->name, &in[12], 64);
+    it->name[63] = '\0';
+    it->movable = in[76] ? true : false;
+    uint32_t w0 = be32_read(&in[78]), w1 = be32_read(&in[82]);
+    switch (it->type) {
+        case kDesktopItemVolume: it->data.volume.vRefNum = (VRefNum)(int32_t)w0; break;
+        case kDesktopItemFile:   it->data.file.fileType = w0; it->data.file.creator = w1; break;
+        case kDesktopItemFolder: it->data.folder.dirID = (int32_t)w0; break;
+        case kDesktopItemAlias:  it->data.alias.targetID = (int32_t)w0; break;
+        default: break;
+    }
+}
+
 /*
  * LoadDesktopDatabase - Load desktop positions from database file
 
@@ -1832,26 +1881,34 @@ static OSErr LoadDesktopDatabase(short vRefNum)
     }
 
     /* Read icon count */
-    dataSize = sizeof(short);
-    err = FSRead(databaseRefNum, &dataSize, &gDesktopIconCount);
+    uint8_t countBytes[2];
+    dataSize = sizeof(countBytes);
+    err = FSRead(databaseRefNum, &dataSize, countBytes);
+    gDesktopIconCount = (short)be16_read(countBytes);
+    if (err == noErr && dataSize != (long)sizeof(countBytes)) err = ioErr;
     if (err != noErr) {
         FSClose(databaseRefNum);
         return err;
     }
 
     /* Validate icon count */
-    if (gDesktopIconCount > kMaxDesktopIcons) {
+    if (gDesktopIconCount < 0 || gDesktopIconCount > kMaxDesktopIcons) {
         gDesktopIconCount = kMaxDesktopIcons;
     }
 
     /* Read desktop items */
     if (gDesktopIconCount > 0) {
-        dataSize = sizeof(DesktopItem) * gDesktopIconCount;
-        err = FSRead(databaseRefNum, &dataSize, gDesktopIcons);
-        /* If read failed or didn't read all data, reset to defaults */
-        if (err != noErr || dataSize != (long)(sizeof(DesktopItem) * gDesktopIconCount)) {
-            gDesktopIconCount = 0;  /* Force fallback to create trash icon */
-            err = noErr;  /* Handled gracefully by fallback */
+        uint8_t rec[kDesktopDiskRecordSize];
+        for (short n = 0; n < gDesktopIconCount; n++) {
+            dataSize = kDesktopDiskRecordSize;
+            err = FSRead(databaseRefNum, &dataSize, rec);
+            /* If read failed or didn't read all data, reset to defaults */
+            if (err != noErr || dataSize != kDesktopDiskRecordSize) {
+                gDesktopIconCount = 0;  /* Force fallback to create trash icon */
+                err = noErr;  /* Handled gracefully by fallback */
+                break;
+            }
+            DesktopItem_Unpack(&gDesktopIcons[n], rec);
         }
     }
 
@@ -1903,8 +1960,10 @@ static OSErr SaveDesktopDatabase(short vRefNum)
     }
 
     /* Write icon count */
-    dataSize = sizeof(short);
-    err = FSWrite(databaseRefNum, &dataSize, &gDesktopIconCount);
+    uint8_t countBytes[2];
+    be16_write(countBytes, (uint16_t)gDesktopIconCount);
+    dataSize = sizeof(countBytes);
+    err = FSWrite(databaseRefNum, &dataSize, countBytes);
     if (err != noErr) {
         FSClose(databaseRefNum);
         return err;
@@ -1912,8 +1971,12 @@ static OSErr SaveDesktopDatabase(short vRefNum)
 
     /* Write desktop items */
     if (gDesktopIconCount > 0) {
-        dataSize = sizeof(DesktopItem) * gDesktopIconCount;
-        err = FSWrite(databaseRefNum, &dataSize, gDesktopIcons);
+        uint8_t rec[kDesktopDiskRecordSize];
+        for (short n = 0; n < gDesktopIconCount && err == noErr; n++) {
+            DesktopItem_Pack(&gDesktopIcons[n], rec);
+            dataSize = kDesktopDiskRecordSize;
+            err = FSWrite(databaseRefNum, &dataSize, rec);
+        }
     }
 
     FSClose(databaseRefNum);
@@ -1951,8 +2014,14 @@ static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short dat
             record.iconType = 0;
 
             /* Write record to database */
-            dataSize = sizeof(DesktopRecord);
-            err = FSWrite(databaseRefNum, &dataSize, &record);
+            uint8_t rb[14];   /* recordType(2) fileType(4) creator(4) iconLocalID(2) iconType(2), big-endian */
+            be16_write(&rb[0], (uint16_t)record.recordType);
+            be32_write(&rb[2], record.fileType);
+            be32_write(&rb[6], record.creator);
+            be16_write(&rb[10], (uint16_t)record.iconLocalID);
+            be16_write(&rb[12], (uint16_t)record.iconType);
+            dataSize = sizeof(rb);
+            err = FSWrite(databaseRefNum, &dataSize, rb);
             if (err != noErr) {
                 break;
             }

@@ -1,4 +1,5 @@
-/* #include "SystemTypes.h" */
+#include "SystemTypes.h"
+#include "FS/hfs_endian.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -576,9 +577,15 @@ static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
     }
 
     /* Read header */
-    fileSize = sizeof(NotePadFileHeader);
-    err = FSRead(refNum, &fileSize, &header);
-    if (err != noErr || header.signature != NOTEPAD_SIGNATURE) {
+    /* On disk: signature(4) version(2) pageCount(2) currentPage(2), all big-endian. */
+    uint8_t hdrBytes[10];
+    fileSize = sizeof(hdrBytes);
+    err = FSRead(refNum, &fileSize, hdrBytes);
+    header.signature = be32_read(&hdrBytes[0]);
+    header.version = be16_read(&hdrBytes[4]);
+    header.pageCount = be16_read(&hdrBytes[6]);
+    header.currentPage = be16_read(&hdrBytes[8]);
+    if (err != noErr || fileSize != (long)sizeof(hdrBytes) || header.signature != NOTEPAD_SIGNATURE) {
         FSClose(refNum);
         return err != noErr ? err : -1;
     }
@@ -588,10 +595,15 @@ static OSErr Notepad_LoadFile(NotePadGlobals *notepad) {
         long pageSize;
 
         /* Read page size */
-        fileSize = sizeof(long);
-        err = FSRead(refNum, &fileSize, &pageSize);
-        if (err != noErr) {
+        uint8_t sizeBytes[4];
+        fileSize = sizeof(sizeBytes);
+        err = FSRead(refNum, &fileSize, sizeBytes);
+        if (err != noErr || fileSize != (long)sizeof(sizeBytes)) {
             break;
+        }
+        pageSize = (long)be32_read(sizeBytes);
+        if (pageSize < 0 || pageSize > 1024 * 1024) {
+            break;  /* corrupt page length */
         }
 
         /* Allocate and read page data */
@@ -657,16 +669,23 @@ static OSErr Notepad_SaveFile(NotePadGlobals *notepad) {
     header.pageCount = NOTEPAD_MAX_PAGES;
     header.currentPage = notepad->currentPage;
 
-    count = sizeof(NotePadFileHeader);
-    err = FSWrite(refNum, &count, &header);
+    uint8_t hdrBytes[10];
+    be32_write(&hdrBytes[0], header.signature);
+    be16_write(&hdrBytes[4], header.version);
+    be16_write(&hdrBytes[6], header.pageCount);
+    be16_write(&hdrBytes[8], header.currentPage);
+    count = sizeof(hdrBytes);
+    err = FSWrite(refNum, &count, hdrBytes);
 
     /* Write each page */
     for (short i = 0; i < NOTEPAD_MAX_PAGES; i++) {
         long pageSize = GetHandleSize(notepad->pageData[i]);
 
         /* Write page size */
-        count = sizeof(long);
-        err = FSWrite(refNum, &count, &pageSize);
+        uint8_t sizeBytes[4];
+        be32_write(sizeBytes, (uint32_t)pageSize);
+        count = sizeof(sizeBytes);
+        err = FSWrite(refNum, &count, sizeBytes);
 
         /* Write page data */
         if (pageSize > 0) {
