@@ -1334,6 +1334,7 @@ short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Canc
         SystemTask();
     }
     DisposeDialog(dlg);
+    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }
     return hit == 2 ? 1 : hit == 3 ? 2 : 3;
 }
 

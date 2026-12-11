@@ -632,6 +632,7 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
         SystemTask();
     }
 
+    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }   /* whatever hid the pointer during the dialog must not outlive it */
     SF_HAL_LOG_DEBUG("StandardFile HAL: RunDialog exiting with item %d\n", *itemHit);
 }
 
