@@ -55,7 +55,7 @@ Everything is indexed in [docs/INDEX.md](docs/INDEX.md). Useful starting points:
 
 ## Legal
 
-LazarusOS is a clean-room reimplementation built from public documentation and black-box observation. No Apple source code was used. "Macintosh", "System 7", "QuickDraw" and related names are trademarks of Apple Inc.; this project is not affiliated with, endorsed by or sponsored by Apple. Licensed under the terms in [LICENSE](LICENSE).
+LazarusOS is a clean-room reimplementation built from public documentation and black-box observation. No Apple source code was used. "Macintosh", "System 7", "QuickDraw" and related names are trademarks of Apple Inc.; this project is not affiliated with, endorsed by or sponsored by Apple. Licensed under the GNU General Public License, version 3 or any later version ([LICENSE](LICENSE)); third-party parts and the project's MIT-licensed origins are listed in [NOTICE.md](NOTICE.md).
 
 ## Acknowledgments
 

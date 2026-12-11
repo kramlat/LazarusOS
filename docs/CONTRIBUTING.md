@@ -34,4 +34,4 @@ Fix what is wrong, and mark what you are unsure of. Older papers live in [archiv
 
 ## License
 
-By contributing you agree that your work is under the project's license ([LICENSE](../LICENSE)).
+LazarusOS is licensed under `GPL-3.0-or-later` ([LICENSE](../LICENSE), [NOTICE](../NOTICE.md)). By contributing you agree that your work is under that license.
