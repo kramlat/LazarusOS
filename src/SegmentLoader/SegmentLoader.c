@@ -13,6 +13,7 @@
 #include "CPU/M68KInterp.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "sys71_stubs.h"
 
 /* Resource fetching - use standard Resource Manager */
 
@@ -574,8 +575,6 @@ OSErr InstallLoadSegTrap(SegmentLoaderContext* ctx)
     }
 
     /* Fallback: Use trap dispatcher for platforms without CPU backend trap support */
-    extern int TrapDispatcher_SetTrapAddress(UInt16 trap_number, UInt16 trap_word,
-                                              void* handler);
 
     /* 0xA9F0 is toolbox trap 0x1F0 (bit 11 set = toolbox, bits 0-9 = trap number) */
     int result = TrapDispatcher_SetTrapAddress(0x1F0, 0xA9F0, (void*)LoadSeg_TrapHandler);

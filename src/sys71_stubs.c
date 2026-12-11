@@ -369,8 +369,6 @@ void FinderEventLoop(void) {
     /* Main Finder event processing loop */
     /* This processes events and dispatches to appropriate handlers */
 
-    extern Boolean WaitNextEvent(SInt16 eventMask, EventRecord* theEvent,
-                                 UInt32 sleep, RgnHandle mouseRgn);
 
 
     EventRecord event;
@@ -519,8 +517,6 @@ OSErr FSpCreate(const FSSpec* spec, OSType creator, OSType fileType, SInt16 scri
     (void)scriptTag;
 
     /* Route through FSCreate which creates a file in the File Manager */
-    extern OSErr FSCreate(const unsigned char* fileName, SInt16 vRefNum,
-                          UInt32 creator, UInt32 fileType);
     return FSCreate(spec->name, spec->vRefNum, creator, fileType);
 }
 
@@ -574,8 +570,6 @@ OSErr FSpDelete(const FSSpec* spec) {
 
 OSErr FSpGetFInfo(const FSSpec* spec, FInfo* fndrInfo) {
     if (!spec || !fndrInfo) return paramErr;
-    extern OSErr HGetFInfo(short vRefNum, long dirID,
-                           const unsigned char* fileName, FInfo* fndrInfo);
     return HGetFInfo(spec->vRefNum, spec->parID, spec->name, fndrInfo);
 }
 
@@ -584,8 +578,6 @@ OSErr FSpSetFInfo(const FSSpec* spec, const FInfo* fndrInfo) {
 
     /* Look up the file in VFS to update its type/creator in the overlay */
 
-    extern bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
-                                     uint32_t type, uint32_t creator, uint16_t flags);
 
     char cName[32];
     unsigned char len = spec->name[0];

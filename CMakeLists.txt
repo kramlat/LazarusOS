@@ -47,7 +47,7 @@ set(LZ_WARNINGS
     -Wpointer-arith -Wstrict-prototypes -Wold-style-definition -Wwrite-strings -Wcast-function-type
     -Wunused-parameter -Wpointer-sign -Wsign-compare -Wswitch-default
     -Wundef -Wvla -Wcast-align -Wlogical-op -Wduplicated-cond -Wduplicated-branches
-    -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 -Wuninitialized
+    -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 -Wuninitialized -Wnested-externs
     -Werror)
 
 set(LZ_COMMON_C_FLAGS

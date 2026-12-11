@@ -563,8 +563,6 @@ void* GetFolderState(WindowPtr w) {
  */
 static DirID FW_ControlPanelsDir(void)
 {
-    extern OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder,
-                            SInt16* foundVRefNum, SInt32* foundDirID);
     SInt16 vref = 0;
     SInt32 dir = 0;
 
@@ -965,8 +963,6 @@ WindowPtr FolderWindow_FindTrash(void) {
 Boolean FolderWindow_IsTrashOpen(void) { return FolderWindow_FindTrash() != NULL; }
 
 WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title) {
-        extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
-                               WindowPtr, Boolean, long);
 
 
 
@@ -2884,8 +2880,6 @@ void FolderWindow_RenameItem(WindowPtr w, short itemIndex) {
     FolderWindowState* state = GetFolderState(w);
     if (!state || !state->items || itemIndex < 0 || itemIndex >= state->itemCount) return;
 
-    extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
-                               WindowPtr, Boolean, SInt32, Handle);
 
 
 
@@ -3288,8 +3282,6 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
     }
 
     if (isFolder) {
-        extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID,
-                                                 ConstStr255Param title);
         Str255 pTitle;
         size_t len = strlen(itemName);
         if (len > 255) len = 255;
@@ -3784,8 +3776,6 @@ void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex) {
             /* Persist label to VFS overlay via Finder flags bits 1-3 */
             {
 
-                extern bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
-                                                 uint32_t type, uint32_t creator, uint16_t flags);
                 CatEntry ce;
                 if (VFS_GetByID(state->vref, state->items[i].fileID, &ce)) {
                     uint16_t newFlags = (ce.flags & ~0x000E) | ((FinderLabel_ToFlagsBits(labelIndex) & 0x07) << 1);

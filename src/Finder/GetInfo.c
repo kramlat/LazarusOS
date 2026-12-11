@@ -312,8 +312,6 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
         y += 20;
     } else if (sCurrentEntry.kind == kNodeDir) {
         /* For folders, show item count */
-        extern bool VFS_Enumerate(VRefNum vref, DirID dirID,
-                                  CatEntry* entries, int maxEntries, int* count);
 
         CatEntry countEntries[128];
         int folderItemCount = 0;

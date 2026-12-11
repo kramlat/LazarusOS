@@ -36,7 +36,6 @@ static void rebuild(void) {
 }
 
 /* Put the Application menu in the bar (only onto a bar that lacks it). Called by the menu bar server whenever it builds or rebuilds the bar. */
-void ProcessMgr_SetFrontApplication(const char*);
 void ProcessMgr_InstallApplicationMenu(void) {
     if (!g_appMenu) {
         g_appMenu = NewMenu(kApplicationMenuID, (ConstStr255Param)"\000");

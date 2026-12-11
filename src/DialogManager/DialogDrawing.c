@@ -24,6 +24,7 @@
 #include "main.h"
 #include "FontManager/FontManager.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "ControlManager/StandardControls.h"
 
 /* External QuickDraw dependencies */
 void Dialog_EraseBackground(const Rect* r);
@@ -57,9 +58,6 @@ void DrawDialogButton(DialogPtr theDialog, const Rect* bounds, const unsigned ch
      * through the same code, so a dialog's buttons and a NewControl button
      * cannot look different from each other. */
     {
-        extern void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
-                                       Boolean isDefault, Boolean isEnabled,
-                                       Boolean isPressed);
         CTL_DrawPushButton(&btnRect, title, isDefault, isEnabled, isPressed);
     }
 

@@ -424,8 +424,6 @@ bool SetHandleSize(Handle h, u32 newSize)
     }
 
     /* Get current block and size */
-    extern u32 align_up(u32 n);
-    extern bool SetHandleSize_MemMgr(Handle h, u32 newSize);
 
     /* Delegate to the real implementation in MemoryManager.c */
     return SetHandleSize_MemMgr(h, newSize);

@@ -139,4 +139,5 @@ extern size_t fread(void* ptr, size_t size, size_t nmemb, void* stream);
 extern int fseek(void* stream, long offset, int whence);
 extern long ftell(void* stream);
 
+int TrapDispatcher_SetTrapAddress(UInt16 trap_number, UInt16 trap_word, void* handler);
 #endif /* SYS71_STUBS_H */

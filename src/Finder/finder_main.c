@@ -53,6 +53,7 @@
 #include "SoundManager/SoundManagerBareMetal.h"
 #include "TimeManager/MicrosecondTimer.h"
 #include "main.h"
+#include "ProcessMgr/ApplicationMenu.h"
 
 /* External globals */
 
@@ -108,7 +109,7 @@ void Finder_AddMenus(void)
 
 /* The Finder as an owner of the menu bar: it is the default one, in charge when nothing else is. The server calls these;
  * the bar's contents, enable states and commands are decided here, not by the kernel. */
-static void Finder_BarHandle(short menuID, short item) { extern void DoMenuCommand(short, short); DoMenuCommand(menuID, item); }
+static void Finder_BarHandle(short menuID, short item) { DoMenuCommand(menuID, item); }
 static const MenuBarOwner kFinderMenuBarOwner = { "Finder", NULL, Finder_AddMenus, Finder_AdjustMenus, Finder_BarHandle };
 
 /* Forward Declarations */
@@ -351,8 +352,6 @@ static OSErr SetupMenus(void)
  */
 WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
 {
-    extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
-                               WindowPtr, Boolean, long);
 
 
 
@@ -487,7 +486,7 @@ StringPtr GetFinderVersion(void)
  */
 /* The application in front names itself in two system menus: "About <it>" under "About This Computer" in the Apple menu,
  * and "Hide <it>" at the top of the Application menu. NULL (or "Finder") means the Finder is in front. */
-void Finder_SetFrontApplication(const char* name) { extern void ProcessMgr_SetFrontApplication(const char*); ProcessMgr_SetFrontApplication(name); }   /* the Process Manager's */
+void Finder_SetFrontApplication(const char* name) { ProcessMgr_SetFrontApplication(name); }   /* the Process Manager's */
 
 /* FindFolder is the Folder Manager's now: src/FolderManager/FolderManager.c, driven by the System file's 'fld#' and 'nfd#'. */
 
@@ -564,8 +563,6 @@ void HandleKeyDown(EventRecord* event) {
                     /* Cmd+Up = Navigate to parent folder */
 
 
-                    extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID,
-                                                              ConstStr255Param title);
 
 
                     VRefNum vref = FolderWindow_GetVRef(front);

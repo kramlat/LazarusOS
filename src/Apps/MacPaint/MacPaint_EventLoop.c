@@ -76,8 +76,6 @@ static EventLoopState gEventState = {1, 0, 0, 0, 0, 0, 0, 0};
 OSErr MacPaint_CreateMainWindow(void)
 {
     Rect bounds;
-    extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
-                              WindowPtr, Boolean, long);
 
 
     /* Create window bounds - centered on screen with reasonable size */

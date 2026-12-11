@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 void ProcessMgr_InstallApplicationMenu(void);
+void ProcessMgr_SetFrontApplication(const char* name);
 
 #ifdef __cplusplus
 }

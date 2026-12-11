@@ -160,6 +160,7 @@ OSErr ConvertCStringToPascal(const char* c_str, UInt8* pascal_str, size_t max_le
  */
 OSErr FSMakeFSSpec(short vRefNum, long dirID, const unsigned char *fileName, FSSpec *spec);
 OSErr FSpCreate(const FSSpec *spec, OSType creator, OSType fileType, short scriptTag);
+OSErr FSCreate(ConstStr255Param fileName, short vRefNum, UInt32 creator, UInt32 fileType);
 OSErr FSpOpenDF(const FSSpec *spec, short permission, short *refNum);
 OSErr FSClose(short refNum);
 OSErr FSRead(short refNum, long *count, void *buffPtr);

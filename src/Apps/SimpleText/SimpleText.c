@@ -620,8 +620,6 @@ void ST_Beep(void) {
  * Returns true if close should proceed, false if cancelled.
  */
 Boolean ST_ConfirmClose(STDocument* doc) {
-    extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
-                               WindowPtr, Boolean, SInt32, Handle);
 
 
 
@@ -729,8 +727,6 @@ Boolean ST_ConfirmClose(STDocument* doc) {
  * ST_ShowAbout - Show About dialog
  */
 void ST_ShowAbout(void) {
-    extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
-                               WindowPtr, Boolean, SInt32, Handle);
 
 
 
@@ -790,8 +786,6 @@ void ST_ErrorAlert(const char* message) {
     ST_Beep();
 
     /* Show a NoteAlert with the error message */
-    extern void ParamText(const unsigned char*, const unsigned char*,
-                          const unsigned char*, const unsigned char*);
 
 
     /* Convert C string to Pascal string for ParamText */

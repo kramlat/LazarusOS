@@ -368,8 +368,6 @@ void Finder_AdjustMenus(void) {
     /* Adjust Edit menu */
     MenuHandle editMenu = GetMenuHandle(kEditMenuID);
     if (editMenu) {
-        extern void SetMenuItemText(MenuHandle theMenu, short item,
-                                     ConstStr255Param itemString);
 
         /* Dynamic Undo text based on undo state.
          * g_finderUndo is defined later in this file — use extern-like access
@@ -471,8 +469,6 @@ void Finder_AdjustMenus(void) {
          * System 7 shows "Close Window" for Finder windows, "Close" for others. */
         if (front) {
             EnableItem(fileMenu, kCloseItem);
-            extern void SetMenuItemText(MenuHandle theMenu, short item,
-                                         ConstStr255Param itemString);
             Str255 closeStr;
             GetLocalizedString(closeStr, kSTRListFinderFileMenu,
                                hasFolderWindow ? kStrCloseWindow : kStrClosePlain);
@@ -512,8 +508,6 @@ void Finder_AdjustMenus(void) {
          * function, so every localised build flipped the item back to English
          * the moment a window came forward. They come from the Special menu's
          * own STR# now, like every other item in the menu. */
-        extern void SetMenuItemText(MenuHandle theMenu, short item,
-                                     ConstStr255Param itemString);
         Str255 cleanUpStr;
         SInt16 whichCleanUp = kStrCleanUpDesktop;
         if (hasFolderWindow) {
@@ -1312,8 +1306,6 @@ void PutAwaySelectedItems(WindowPtr w) {
 
 
 
-    extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id,
-                         DirID toDir, const char* newName);
 
 
 
@@ -1416,8 +1408,6 @@ void Finder_Undo(void) {
     if (g_finderUndo.type == kFinderUndoTrash) {
         /* Undo Move to Trash: move items back from Trash to original location */
 
-        extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id,
-                             DirID toDir, const char* newName);
 
 
         DirID trashDir = 0;

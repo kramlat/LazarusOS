@@ -157,8 +157,6 @@ OSErr MacPaint_PromptSave(void)
     }
 
     /* Show "Save changes?" alert using CautionAlert */
-    extern void ParamText(const unsigned char*, const unsigned char*,
-                          const unsigned char*, const unsigned char*);
 
 
     unsigned char msg[] = "\x30Save changes to the current document before closing?";
