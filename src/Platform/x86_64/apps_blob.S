@@ -1,5 +1,5 @@
 /* apps_blob.S - the applications the system seeds into Applications (SimpleText, MacPaint, Scrapbook) and the Scrapbook File: SimpleText's application (the LO64 fragment, its data fork) and resource fork (its icons, BNDL and FREFs), embedded until the volume comes from the HFS+
- * partition. Empty when resources/apps/SimpleText/SimpleText.icons.rsrc is not on this machine (it is not in the repository). */
+ * partition. Empty when src/Apps/SimpleText/resources/SimpleText.icons.rsrc is missing. */
     .section .rodata
     .align 16
     .globl simpletext_rsrc

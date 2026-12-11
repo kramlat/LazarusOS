@@ -29,7 +29,7 @@ The `qemu` target keeps its UEFI variable store in `build/<preset>/OVMF_VARS.fd`
 
 ### Resources
 
-The icon resources for the bundled applications (`resources/apps/`) are not in the repository. Without them the applications build with empty resource forks, and so no icons. Everything else a build needs is.
+Everything a build needs is in the repository. Each bundled application keeps its icons and bundle resources next to its source, in `src/Apps/<Name>/resources/`; if one is missing the application builds with an empty resource fork and shows no icon.
 
 ### What a good boot looks like
 

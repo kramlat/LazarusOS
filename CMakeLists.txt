@@ -174,9 +174,9 @@ endif()
 # The Appearance Manager as a shared library file (System Folder:Extensions), made from the same source the ROM builds.
 lz_pef(AppearanceLib src/Appearance/Appearance.c CFRG DEPENDS include/Appearance/Appearance.h)
 
-# An application's resource fork (icons and bundle): copied from resources/apps/<dir>/<file>, or empty when it is absent.
+# An application's resource fork (icons and bundle): copied from src/Apps/<dir>/resources/<file>, or empty when it is absent.
 function(lz_app_rsrc out dir file)
-    set(src "${CMAKE_SOURCE_DIR}/resources/apps/${dir}/${file}")
+    set(src "${CMAKE_SOURCE_DIR}/src/Apps/${dir}/resources/${file}")
     if(EXISTS "${src}")
         add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${src}" "${CMAKE_BINARY_DIR}/${out}"

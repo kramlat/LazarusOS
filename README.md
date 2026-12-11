@@ -34,7 +34,7 @@ cmake --build --preset default --target qemu # build it and boot it in QEMU with
 
 The serial console of the kernel goes to the terminal that ran the `qemu` target. Six `USER: fault` lines during boot are intentional self-tests. See [Getting Started](docs/GETTING_STARTED.md) for details, other distributions, and extra QEMU flags.
 
-A fresh clone builds as it is. The icon resources for the bundled applications (`resources/apps/`) are kept out of the repository; without them the applications build with empty resource forks, and so no icons.
+A fresh clone builds as it is. Each bundled application keeps its icons and bundle resources next to its source, in `src/Apps/<Name>/resources/`.
 
 ## The quality gate
 
