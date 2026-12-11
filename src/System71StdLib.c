@@ -187,7 +187,7 @@ int atexit(void (*func)(void)) {
     return 0;
 }
 
-void exit(int status) {
+void exit([[maybe_unused]] int status) {
     /* Call all registered exit handlers in reverse order */
     for (int i = atexit_count - 1; i >= 0; i--) {
         if (atexit_handlers[i]) {

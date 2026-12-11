@@ -661,7 +661,7 @@ void MacPaint_HandleMenuCommand(int menuID, int menuItem)
  * x, y: mouse coordinates in local window coords
  * modifiers: keyboard modifiers (shift, option, command, etc)
  */
-void MacPaint_HandleMouseDown(int x, int y, int modifiers)
+void MacPaint_HandleMouseDown(int x, int y, [[maybe_unused]] int modifiers)
 {
     /* Get current tool and dispatch to tool handler */
     if (gCurrentTool <= TOOL_RECT) {

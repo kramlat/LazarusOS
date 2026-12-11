@@ -482,7 +482,7 @@ static void DA_FreeRegistryEntry(DARegistryEntry *entry)
 /*
  * Load resource data (platform-specific)
  */
-static int DA_LoadResourceData(SInt16 resourceID, UInt32 resourceType,
+static int DA_LoadResourceData([[maybe_unused]] SInt16 resourceID, UInt32 resourceType,
                                void **data, size_t *size)
 {
     /* For now, return default templates based on resource type */

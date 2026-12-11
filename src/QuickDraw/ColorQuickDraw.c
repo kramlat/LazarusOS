@@ -829,22 +829,22 @@ void FillCPoly(PolyHandle poly, PixPatHandle pp) {
     FillPoly(poly, &(*pp)->pat1Data);
 }
 
-void SeedCFill(const BitMap *srcBits, const BitMap *dstBits,
-               const Rect *srcRect, const Rect *dstRect,
-               SInt16 seedH, SInt16 seedV,
-               ColorSearchProcPtr matchProc, SInt32 matchData) {
+void SeedCFill([[maybe_unused]] const BitMap *srcBits, [[maybe_unused]] const BitMap *dstBits,
+               [[maybe_unused]] const Rect *srcRect, [[maybe_unused]] const Rect *dstRect,
+               [[maybe_unused]] SInt16 seedH, [[maybe_unused]] SInt16 seedV,
+               [[maybe_unused]] ColorSearchProcPtr matchProc, [[maybe_unused]] SInt32 matchData) {
     /* Placeholder for color-based seed fill */
     /* Would need to implement color matching logic */
 }
 
-void CalcCMask(const BitMap *srcBits, const BitMap *dstBits,
-               const Rect *srcRect, const Rect *dstRect,
-               const RGBColor *seedRGB, ColorSearchProcPtr matchProc,
-               SInt32 matchData) {
+void CalcCMask([[maybe_unused]] const BitMap *srcBits, [[maybe_unused]] const BitMap *dstBits,
+               [[maybe_unused]] const Rect *srcRect, [[maybe_unused]] const Rect *dstRect,
+               [[maybe_unused]] const RGBColor *seedRGB, [[maybe_unused]] ColorSearchProcPtr matchProc,
+               [[maybe_unused]] SInt32 matchData) {
     /* Placeholder for color mask calculation */
 }
 
-PicHandle OpenCPicture(const OpenCPicParams *newHeader) {
+PicHandle OpenCPicture([[maybe_unused]] const OpenCPicParams *newHeader) {
     /* Create a new picture handle */
     PicHandle pic = (PicHandle)NewPtr(sizeof(Handle));
     if (!pic) {
@@ -883,12 +883,12 @@ void HiliteColor(const RGBColor *color) {
 
 /* Resource management and cursor operations (stubs) */
 
-CCrsrHandle GetCCursor(SInt16 crsrID) {
+CCrsrHandle GetCCursor([[maybe_unused]] SInt16 crsrID) {
     /* Placeholder for loading color cursor from resources */
     return NULL;
 }
 
-void SetCCursor(CCrsrHandle cCrsr) {
+void SetCCursor([[maybe_unused]] CCrsrHandle cCrsr) {
     /* Placeholder for setting color cursor */
 }
 
@@ -967,36 +967,36 @@ void SetStdCProcs(CQDProcs *procs) {
     memset(procs, 0, sizeof(CQDProcs));
 }
 
-GDHandle GetMaxDevice(const Rect *globalRect) {
+GDHandle GetMaxDevice([[maybe_unused]] const Rect *globalRect) {
     /* Return main device for now */
     return g_mainDevice;
 }
 
-void AddSearch(ColorSearchProcPtr searchProc) {
+void AddSearch([[maybe_unused]] ColorSearchProcPtr searchProc) {
     /* Placeholder for adding search procedure */
 }
 
-void AddComp(ColorComplementProcPtr compProc) {
+void AddComp([[maybe_unused]] ColorComplementProcPtr compProc) {
     /* Placeholder for adding complement procedure */
 }
 
-void DelSearch(ColorSearchProcPtr searchProc) {
+void DelSearch([[maybe_unused]] ColorSearchProcPtr searchProc) {
     /* Placeholder for deleting search procedure */
 }
 
-void DelComp(ColorComplementProcPtr compProc) {
+void DelComp([[maybe_unused]] ColorComplementProcPtr compProc) {
     /* Placeholder for deleting complement procedure */
 }
 
-void SetClientID(SInt16 id) {
+void SetClientID([[maybe_unused]] SInt16 id) {
     /* Placeholder for setting client ID */
 }
 
-void ProtectEntry(SInt16 index, Boolean protect) {
+void ProtectEntry([[maybe_unused]] SInt16 index, [[maybe_unused]] Boolean protect) {
     /* Placeholder for protecting color table entry */
 }
 
-void ReserveEntry(SInt16 index, Boolean reserve) {
+void ReserveEntry([[maybe_unused]] SInt16 index, [[maybe_unused]] Boolean reserve) {
     /* Placeholder for reserving color table entry */
 }
 
@@ -1007,18 +1007,18 @@ void SetEntries(SInt16 start, SInt16 count, const ColorSpec *aTable) {
     /* Placeholder for setting color table entries */
 }
 
-void SaveEntries(CTabHandle srcTable, CTabHandle resultTable,
-                 ReqListRec *selection) {
+void SaveEntries([[maybe_unused]] CTabHandle srcTable, [[maybe_unused]] CTabHandle resultTable,
+                 [[maybe_unused]] ReqListRec *selection) {
     /* Placeholder for saving color table entries */
 }
 
-void RestoreEntries(CTabHandle srcTable, CTabHandle dstTable,
-                    ReqListRec *selection) {
+void RestoreEntries([[maybe_unused]] CTabHandle srcTable, [[maybe_unused]] CTabHandle dstTable,
+                    [[maybe_unused]] ReqListRec *selection) {
     /* Placeholder for restoring color table entries */
 }
 
-void DeviceLoop(RgnHandle drawingRgn, DeviceLoopDrawingProcPtr drawingProc,
-                SInt32 userData, SInt32 flags) {
+void DeviceLoop([[maybe_unused]] RgnHandle drawingRgn, [[maybe_unused]] DeviceLoopDrawingProcPtr drawingProc,
+                [[maybe_unused]] SInt32 userData, [[maybe_unused]] SInt32 flags) {
     /* Placeholder for device loop iteration */
 }
 
@@ -1027,10 +1027,10 @@ Ptr GetMaskTable(void) {
     return NULL;
 }
 
-void GetSubTable(CTabHandle myColors, SInt16 iTabRes, CTabHandle targetTbl) {
+void GetSubTable([[maybe_unused]] CTabHandle myColors, [[maybe_unused]] SInt16 iTabRes, [[maybe_unused]] CTabHandle targetTbl) {
     /* Placeholder for getting color table subtable */
 }
 
-void MakeITable(CTabHandle cTabH, ITabHandle iTabH, SInt16 res) {
+void MakeITable([[maybe_unused]] CTabHandle cTabH, [[maybe_unused]] ITabHandle iTabH, [[maybe_unused]] SInt16 res) {
     /* Placeholder for making inverse table */
 }

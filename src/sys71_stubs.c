@@ -522,7 +522,7 @@ OSErr FSpCreate(const FSSpec* spec, OSType creator, OSType fileType, SInt16 scri
     return FSCreate(spec->name, spec->vRefNum, creator, fileType);
 }
 
-OSErr FSpOpenDF(const FSSpec* spec, SInt16 permission, SInt16* refNum) {
+OSErr FSpOpenDF(const FSSpec* spec, [[maybe_unused]] SInt16 permission, SInt16* refNum) {
     if (!spec || !refNum) {
         return paramErr;
     }
@@ -1637,37 +1637,37 @@ double floor(double x) {
 /* Bare-metal stubs for missing system functions */
 
 /* File I/O stubs */
-void* fopen(const char *filename, const char *mode) {
+void* fopen([[maybe_unused]] const char *filename, [[maybe_unused]] const char *mode) {
     /* Stub: File operations not supported in bare-metal */
     return NULL;
 }
 
-int fclose(void *stream) {
+int fclose([[maybe_unused]] void *stream) {
     /* Stub: File operations not supported */
     return -1;
 }
 
-int fseek(void *stream, long offset, int whence) {
+int fseek([[maybe_unused]] void *stream, [[maybe_unused]] long offset, [[maybe_unused]] int whence) {
     /* Stub: File operations not supported */
     return -1;
 }
 
-long ftell(void *stream) {
+long ftell([[maybe_unused]] void *stream) {
     /* Stub: File operations not supported */
     return -1;
 }
 
-size_t fread(void *ptr, size_t size, size_t nmemb, void *stream) {
+size_t fread([[maybe_unused]] void *ptr, [[maybe_unused]] size_t size, [[maybe_unused]] size_t nmemb, [[maybe_unused]] void *stream) {
     /* Stub: File operations not supported */
     return 0;
 }
 
-int fprintf(void *stream, const char *format, ...) {
+int fprintf([[maybe_unused]] void *stream, [[maybe_unused]] const char *format, ...) {
     /* Stub: File operations not supported */
     return -1;
 }
 
-char* fgets(char *s, int size, void *stream) {
+char* fgets([[maybe_unused]] char *s, [[maybe_unused]] int size, [[maybe_unused]] void *stream) {
     /* Stub: File operations not supported */
     return NULL;
 }
@@ -1677,24 +1677,24 @@ char* fgets(char *s, int size, void *stream) {
 #pragma GCC diagnostic ignored "-Wmissing-prototypes"
 
 /* Memory handle stubs */
-UInt8 HGetState(Handle h) {
+UInt8 HGetState([[maybe_unused]] Handle h) {
     /* Stub: Return default state (unlocked, unpurgeable) */
     return 0;
 }
 
-void HSetState(Handle h, UInt8 state) {
+void HSetState([[maybe_unused]] Handle h, [[maybe_unused]] UInt8 state) {
     /* Stub: Ignore handle state changes */
     return;
 }
 
 /* HFS B-tree stubs */
-OSErr HFS_BT_FindRecord(void *btree, const void *key, void *record, UInt32 *recLen) {
+OSErr HFS_BT_FindRecord([[maybe_unused]] void *btree, [[maybe_unused]] const void *key, [[maybe_unused]] void *record, [[maybe_unused]] UInt32 *recLen) {
     /* Stub: HFS B-tree operations not available */
     return -1;
 }
 
 /* Trap dispatcher stub */
-int TrapDispatcher_SetTrapAddress(UInt16 trap_number, UInt16 trap_word, void *handler) {
+int TrapDispatcher_SetTrapAddress([[maybe_unused]] UInt16 trap_number, [[maybe_unused]] UInt16 trap_word, [[maybe_unused]] void *handler) {
     /* Stub: Trap patching not available in bare-metal */
     return -1;
 }
@@ -1704,27 +1704,27 @@ int InitDialogResources(void) {
     return 0;
 }
 
-void* LoadDialogTemplate(int dialogID) {
+void* LoadDialogTemplate([[maybe_unused]] int dialogID) {
     return NULL;
 }
 
-void* LoadDialogItemList(void *template) {
+void* LoadDialogItemList([[maybe_unused]] void *template) {
     return NULL;
 }
 
-void DisposeDialogTemplate(void *template) {
+void DisposeDialogTemplate([[maybe_unused]] void *template) {
     return;
 }
 
-void DisposeDialogItemList(void *items) {
+void DisposeDialogItemList([[maybe_unused]] void *items) {
     return;
 }
 
-void* LoadAlertTemplate(int alertID) {
+void* LoadAlertTemplate([[maybe_unused]] int alertID) {
     return NULL;
 }
 
-void DisposeAlertTemplate(void *template) {
+void DisposeAlertTemplate([[maybe_unused]] void *template) {
     return;
 }
 
@@ -2061,7 +2061,7 @@ OSErr ShowGetInfo(FSSpec *items, short count) {
  *
  * This is a minimal stub for bare-metal environment.
  */
-SInt16 InitEvents(SInt16 numEvents) {
+SInt16 InitEvents([[maybe_unused]] SInt16 numEvents) {
     /* Minimal implementation - event system is initialized elsewhere */
     return 0;
 }

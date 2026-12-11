@@ -690,7 +690,7 @@ extern void List_InvalidateBand(ListMgrRec* list, short dRows);
  * DRAWING AND UPDATE
  * ================================================================ */
 
-void LUpdate(ListHandle lh, RgnHandle updateRgn)
+void LUpdate(ListHandle lh, [[maybe_unused]] RgnHandle updateRgn)
 {
     ListMgrRec* list;
     short row, col;

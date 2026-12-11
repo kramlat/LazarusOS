@@ -27,7 +27,7 @@
 #define NOTEPAD_FILE_TYPE       'TEXT'
 #define NOTEPAD_CREATOR         'npad'
 #define NOTEPAD_SIGNATURE       'NPAD'
-#define NOTEPAD_FILE_NAME       "Note Pad File"
+#define NOTEPAD_FILE_NAME       ((ConstStr255Param)"\015Note Pad File")   /* a Pascal string: 13 characters */
 
 /* Menu Item IDs */
 #define MENU_UNDO               1

@@ -1053,7 +1053,7 @@ static int Calculator_DAEvent(DeskAccessory *da, const EventRecord *event)
     return DESK_ERR_NONE;
 }
 
-static int Calculator_DAMenu(DeskAccessory *da, short menuID, short itemID)
+static int Calculator_DAMenu(DeskAccessory *da, [[maybe_unused]] short menuID, [[maybe_unused]] short itemID)
 {
     if (!da) return DESK_ERR_INVALID_PARAM;
 
@@ -1068,7 +1068,7 @@ static void Calculator_DAIdle(DeskAccessory *da)
     /* Periodic processing */
 }
 
-static void Calculator_DAActivate(DeskAccessory *da, Boolean active)
+static void Calculator_DAActivate(DeskAccessory *da, [[maybe_unused]] Boolean active)
 {
     if (!da) return;
 

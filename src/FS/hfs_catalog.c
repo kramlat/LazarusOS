@@ -35,7 +35,7 @@ void HFS_MacRomanToASCII(char* dst, const uint8_t* src, uint8_t len, size_t maxD
     dst[i] = '\0';
 }
 
-bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, uint16_t dataLen,
+bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, [[maybe_unused]] uint16_t dataLen,
                            CatEntry* entry) {
     if (!key || !data || !entry) return false;
 
@@ -131,7 +131,7 @@ typedef struct {
 } EnumContext;
 
 /* Enumeration callback */
-static bool enum_callback(void* keyPtr, uint16_t keyLen,
+static bool enum_callback(void* keyPtr, [[maybe_unused]] uint16_t keyLen,
                          void* dataPtr, uint16_t dataLen,
                          void* context) {
     EnumContext* ctx = (EnumContext*)context;
@@ -289,7 +289,7 @@ typedef struct {
 } GetByIDContext;
 
 /* Get by ID callback */
-static bool getbyid_callback(void* keyPtr, uint16_t keyLen,
+static bool getbyid_callback(void* keyPtr, [[maybe_unused]] uint16_t keyLen,
                             void* dataPtr, uint16_t dataLen,
                             void* context) {
     GetByIDContext* ctx = (GetByIDContext*)context;

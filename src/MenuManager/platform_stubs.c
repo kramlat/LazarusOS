@@ -138,7 +138,7 @@ void Platform_DisposeScreenBits(Handle bits)
  * Platform_DrawMenuBar
  * Draws the menu bar (delegated to MenuDisplay implementation)
  */
-void Platform_DrawMenuBar(const void* drawInfo)
+void Platform_DrawMenuBar([[maybe_unused]] const void* drawInfo)
 {
     /* MenuDisplay module handles actual rendering */
     /* This is just a platform abstraction point */
@@ -148,7 +148,7 @@ void Platform_DrawMenuBar(const void* drawInfo)
  * Platform_DrawMenu
  * Draws a menu when it's opened (delegated to MenuDisplay)
  */
-void Platform_DrawMenu(const void* drawInfo)
+void Platform_DrawMenu([[maybe_unused]] const void* drawInfo)
 {
     /* MenuDisplay module handles actual rendering */
 }
@@ -157,7 +157,7 @@ void Platform_DrawMenu(const void* drawInfo)
  * Platform_DrawMenuItem
  * Draws a single menu item (delegated to MenuDisplay)
  */
-void Platform_DrawMenuItem(const void* drawInfo)
+void Platform_DrawMenuItem([[maybe_unused]] const void* drawInfo)
 {
     /* MenuDisplay module handles actual rendering */
 }
@@ -203,7 +203,7 @@ Boolean Platform_GetKeyModifiers(unsigned long* modifiers)
  * Platform_SetMenuCursor
  * Changes cursor appearance during menu tracking
  */
-void Platform_SetMenuCursor(short cursorType)
+void Platform_SetMenuCursor([[maybe_unused]] short cursorType)
 {
     /* Cursor management delegated to platform layer */
     /* cursorType: 0=arrow, 1=pointer, 2=watch, etc. */
@@ -224,7 +224,7 @@ Boolean Platform_IsMenuVisible(void* theMenu)
  * Platform_MenuFeedback
  * Provides visual feedback during menu interaction
  */
-void Platform_MenuFeedback(short feedbackType, short menuID, short item)
+void Platform_MenuFeedback([[maybe_unused]] short feedbackType, [[maybe_unused]] short menuID, [[maybe_unused]] short item)
 {
     /* feedbackType: 0=hilite, 1=unhilite, 2=flash, etc. */
     /* Could flash menu bar or provide other visual feedback */
@@ -234,7 +234,7 @@ void Platform_MenuFeedback(short feedbackType, short menuID, short item)
  * Platform_HiliteMenuItem
  * Highlights or unhighlights a menu item visually
  */
-void Platform_HiliteMenuItem(void* theMenu, short item, Boolean hilite)
+void Platform_HiliteMenuItem([[maybe_unused]] void* theMenu, [[maybe_unused]] short item, [[maybe_unused]] Boolean hilite)
 {
     /* MenuItem highlighting delegated to MenuDisplay */
     /* hilite=true: draw item highlighted */

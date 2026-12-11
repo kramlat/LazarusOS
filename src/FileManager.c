@@ -313,7 +313,7 @@ OSErr FSRename(ConstStr255Param oldName, ConstStr255Param newName, VolumeRefNum 
     memset(&pb, 0, sizeof(pb));
     pb.ioNamePtr = CONST_CAST_STRINGPTR(oldName);
     pb.ioVRefNum = vRefNum;
-    pb.u.ioParam.ioMisc = CONST_CAST_STRINGPTR(newName);
+    pb.u.ioParam.ioMisc = (Ptr)CONST_CAST_STRINGPTR(newName);
     /* pb.u.fileParam.ioDirID = 0; -- FileParam doesn't have ioDirID */
 
     return PBHRenameSync(&pb);
@@ -685,7 +685,7 @@ OSErr FSCreateDir(ConstStr255Param dirName, VolumeRefNum vRefNum, DirID* created
 }
 
 /* DirCreate - High-level wrapper for creating directory by parent dirID */
-OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID)
+OSErr DirCreate(short vRefNum, [[maybe_unused]] long parentDirID, ConstStr255Param directoryName, long *createdDirID)
 {
     /* For now, delegate to FSCreateDir
      * In a full implementation, this would handle the parentDirID parameter
@@ -817,7 +817,7 @@ OSErr FSCloseWD(WDRefNum wdRefNum)
  * Volume Operations
  * ============================================================================ */
 
-OSErr FSMount(UInt16 drvNum, void* buffer)
+OSErr FSMount(UInt16 drvNum, [[maybe_unused]] void* buffer)
 {
     VCB* vcb;
     OSErr err;
@@ -1690,7 +1690,7 @@ const char* Error_String(OSErr err)
  * Debug Support
  * ============================================================================ */
 
-void FM_GetStatistics(void* stats)
+void FM_GetStatistics([[maybe_unused]] void* stats)
 {
     /* Copy statistics structure */
     /* Implementation would fill in a statistics structure */

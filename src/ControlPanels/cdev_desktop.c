@@ -287,7 +287,7 @@ static void draw_bar(void) {
 
 /* ---- the tabs ----------------------------------------------------------------------- */
 
-static void tab_label(const Rect* b, ThemeTabStyle style, ThemeTabDirection dir, SInt16 depth, Boolean color, UInt32 user) {
+static void tab_label(const Rect* b, [[maybe_unused]] ThemeTabStyle style, ThemeTabDirection dir, SInt16 depth, Boolean color, UInt32 user) {
     (void)dir; (void)depth; (void)color;
     const char* s = kTabNames[user];
     text_at((short)((b->left + b->right - text_w(s)) / 2), (short)(b->top + 15), s, 0);

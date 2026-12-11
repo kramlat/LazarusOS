@@ -181,7 +181,7 @@ Boolean DialogSelect(const EventRecord* evt, DialogPtr* which, SInt16* itemHit)
 /*
  * HandleDialogActivate - Handle activate event for dialog
  */
-void HandleDialogActivate(DialogPtr theDialog, const EventRecord* theEvent, Boolean activating)
+void HandleDialogActivate(DialogPtr theDialog, [[maybe_unused]] const EventRecord* theEvent, [[maybe_unused]] Boolean activating)
 {
     if (!theDialog) {
         return;
@@ -206,7 +206,7 @@ void ProcessDialogIdle(DialogPtr theDialog)
 /*
  * AdvanceDialogFocus - Advance focus to next/previous item
  */
-SInt16 AdvanceDialogFocus(DialogPtr theDialog, Boolean backward)
+SInt16 AdvanceDialogFocus(DialogPtr theDialog, [[maybe_unused]] Boolean backward)
 {
     if (!theDialog) {
         return 0;

@@ -209,7 +209,7 @@ short WM_GetWindowLayer(WindowPtr window) {
     return 0;  /* Normal window */
 }
 
-void WM_SetWindowLayer(WindowPtr window, short layer) {
+void WM_SetWindowLayer(WindowPtr window, [[maybe_unused]] short layer) {
     if (!window) return;
     /* Would store layer information in window */
 }
@@ -308,11 +308,11 @@ Boolean WM_ValidateStateChecksum(WindowPtr window) {
 }
 
 /* Drag/resize feedback */
-void WM_StartDragFeedback(WindowPtr window, Point startPt) {
+void WM_StartDragFeedback([[maybe_unused]] WindowPtr window, [[maybe_unused]] Point startPt) {
     /* Initialize drag feedback */
 }
 
-void WM_UpdateDragFeedback(Point currentPt) {
+void WM_UpdateDragFeedback([[maybe_unused]] Point currentPt) {
     /* Update drag feedback */
 }
 
@@ -332,11 +332,11 @@ void WM_CleanupDragState(void) {
     wmState->isDragging = false;
 }
 
-void WM_StartResizeFeedback(WindowPtr window, Point startPt) {
+void WM_StartResizeFeedback([[maybe_unused]] WindowPtr window, [[maybe_unused]] Point startPt) {
     /* Initialize resize feedback */
 }
 
-void WM_UpdateResizeFeedback(Point currentPt) {
+void WM_UpdateResizeFeedback([[maybe_unused]] Point currentPt) {
     /* Update resize feedback */
 }
 
@@ -344,7 +344,7 @@ void WM_EndResizeFeedback(void) {
     /* Clean up resize feedback */
 }
 
-void WM_InitializeResizeState(WindowPtr window, Point startPt) {
+void WM_InitializeResizeState([[maybe_unused]] WindowPtr window, [[maybe_unused]] Point startPt) {
     WindowManagerState* wmState = GetWindowManagerState();
     wmState->isGrowing = true;
 }
@@ -354,7 +354,7 @@ void WM_CleanupResizeState(void) {
     wmState->isGrowing = false;
 }
 
-void WM_GenerateResizeUpdateEvents(WindowPtr window, const Rect* oldBounds, const Rect* newBounds) {
+void WM_GenerateResizeUpdateEvents(WindowPtr window, [[maybe_unused]] const Rect* oldBounds, [[maybe_unused]] const Rect* newBounds) {
     if (!window) return;
 
     /* Generate update events for resized window */
@@ -371,7 +371,7 @@ void WM_GenerateResizeUpdateEvents(WindowPtr window, const Rect* oldBounds, cons
 }
 
 /* Zoom animation */
-void WM_AnimateZoom(WindowPtr window, const Rect* fromRect, const Rect* toRect) {
+void WM_AnimateZoom([[maybe_unused]] WindowPtr window, [[maybe_unused]] const Rect* fromRect, [[maybe_unused]] const Rect* toRect) {
     /* Would animate zoom transition */
 }
 
@@ -390,15 +390,15 @@ void WM_InitializeSnapSizes(void) {
     /* Initialize snap size list */
 }
 
-void WM_AddSnapSize(short width, short height) {
+void WM_AddSnapSize([[maybe_unused]] short width, [[maybe_unused]] short height) {
     /* Add a snap size */
 }
 
-void WM_ApplySnapToEdges(Rect* rect) {
+void WM_ApplySnapToEdges([[maybe_unused]] Rect* rect) {
     /* Snap window to screen edges */
 }
 
-void WM_ApplySnapToSize(Rect* rect) {
+void WM_ApplySnapToSize([[maybe_unused]] Rect* rect) {
     /* Snap window to predefined size */
 }
 
@@ -423,7 +423,7 @@ Rect WM_CalculateNewSize(WindowPtr window, Point currentPt, const Rect* limits) 
 }
 
 /* Window position calculation */
-Point WM_CalculateConstrainedWindowPosition(WindowPtr window, Point proposedPos) {
+Point WM_CalculateConstrainedWindowPosition([[maybe_unused]] WindowPtr window, Point proposedPos) {
     Point result = proposedPos;
 
     /* Constrain to screen */
@@ -436,7 +436,7 @@ Point WM_CalculateConstrainedWindowPosition(WindowPtr window, Point proposedPos)
     return result;
 }
 
-Point WM_CalculateFinalWindowPosition(WindowPtr window, Point startPt, Point currentPt) {
+Point WM_CalculateFinalWindowPosition(WindowPtr window, [[maybe_unused]] Point startPt, Point currentPt) {
     WindowManagerState* wmState = GetWindowManagerState();
     Point result;
 
@@ -456,7 +456,7 @@ long WM_CalculateRegionArea(RgnHandle rgn) {
 }
 
 /* Window visibility statistics */
-void WM_UpdateWindowVisibilityStats(WindowPtr window) {
+void WM_UpdateWindowVisibilityStats([[maybe_unused]] WindowPtr window) {
     /* Track visibility statistics if needed */
 }
 

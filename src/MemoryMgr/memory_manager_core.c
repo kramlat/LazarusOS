@@ -303,7 +303,7 @@ OSErr set_handle_size_32bit(Handle h, Size newSize) {
     return resize_handle_internal(h, newSize, true);
 }
 
-static OSErr resize_handle_internal(Handle h, Size newSize, Boolean is32Bit) {
+static OSErr resize_handle_internal(Handle h, Size newSize, [[maybe_unused]] Boolean is32Bit) {
     ZonePtr zone;
     OSErr err = memory_manager_handle_prologue(h, &zone);
     if (err != noErr) {

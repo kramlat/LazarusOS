@@ -102,7 +102,7 @@ static void ExpandPattern(ConstPatternParam srcPattern, Pattern *dstPattern,
  * PATTERN OPERATIONS
  * ================================================================ */
 
-void GetIndPattern(Pattern *thePat, SInt16 patternListID, SInt16 index) {
+void GetIndPattern(Pattern *thePat, [[maybe_unused]] SInt16 patternListID, SInt16 index) {
     assert(thePat != NULL);
 
     /* For now, ignore patternListID and use standard patterns */

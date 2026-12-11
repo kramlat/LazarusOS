@@ -245,7 +245,7 @@ OSStatus DrawThemeSeparator(const Rect* r, ThemeDrawState st) {
     else { l.right = l.left + 1; Appearance_PaintRectRGB(&l, dark); l.left++; l.right++; Appearance_PaintRectRGB(&l, 0xFFFFFFFFu); }
     return 0;
 }
-OSStatus DrawThemePlacard(const Rect* r, ThemeDrawState st) {
+OSStatus DrawThemePlacard(const Rect* r, [[maybe_unused]] ThemeDrawState st) {
     if (!r) return -50;
     CTL_DrawWindowHeader(r);                   /* a placard is the table header button's cell */
     return 0;

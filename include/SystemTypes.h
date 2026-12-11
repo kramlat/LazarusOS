@@ -73,9 +73,9 @@ typedef struct PixPat **PixPatHandle;
 
 // Pointer aliases
 typedef void* VoidPtr;
-typedef char* StringPtr;
+typedef unsigned char* StringPtr;
 typedef unsigned char* UCharPtr;
-typedef const char* ConstStr255Param;
+typedef const unsigned char* ConstStr255Param;
 typedef unsigned char** StringHandle;
 
 // Point and Rect

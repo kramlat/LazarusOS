@@ -874,7 +874,7 @@ static void Local_CleanupResizeState(void) {
     WM_DEBUG("Local_CleanupResizeState: Cleanup complete");
 }
 
-static void Local_InitializeSnapSizes(WindowPtr window) {
+static void Local_InitializeSnapSizes([[maybe_unused]] WindowPtr window) {
     g_resizeState.snapCount = 0;
 
     /* Add common snap sizes */
@@ -1100,7 +1100,7 @@ static long Local_CalculateStateChecksum(WindowStateData* stateData) {
  * Zoom Animation
  * ============================================================================ */
 
-static void Local_AnimateZoom(WindowPtr window, const Rect* fromBounds, const Rect* toBounds) {
+static void Local_AnimateZoom([[maybe_unused]] WindowPtr window, const Rect* fromBounds, const Rect* toBounds) {
     if (!Platform_IsZoomAnimationEnabled()) return;
 
     WM_DEBUG("WM_AnimateZoom: Animating zoom transition");

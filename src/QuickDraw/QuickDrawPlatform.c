@@ -207,12 +207,12 @@ PlatformFramebuffer* QDPlatform_GetFramebuffer(void) {
 }
 
 /* Lock framebuffer */
-void QDPlatform_LockFramebuffer(PlatformFramebuffer* fb) {
+void QDPlatform_LockFramebuffer([[maybe_unused]] PlatformFramebuffer* fb) {
     /* No locking needed in our simple implementation */
 }
 
 /* Unlock framebuffer */
-void QDPlatform_UnlockFramebuffer(PlatformFramebuffer* fb) {
+void QDPlatform_UnlockFramebuffer([[maybe_unused]] PlatformFramebuffer* fb) {
     /* No locking needed in our simple implementation */
 }
 
@@ -227,7 +227,7 @@ void QDPlatform_UnlockFramebuffer(PlatformFramebuffer* fb) {
 
 /* Wait for VGA vertical retrace (vsync) to ensure screen update */
 /* Update screen region */
-void QDPlatform_UpdateScreen(SInt32 left, SInt32 top, SInt32 right, SInt32 bottom) {
+void QDPlatform_UpdateScreen([[maybe_unused]] SInt32 left, [[maybe_unused]] SInt32 top, [[maybe_unused]] SInt32 right, [[maybe_unused]] SInt32 bottom) {
     /* Minimal delay to allow QEMU display refresh - faster than full vsync */
     volatile int delay;
     for (delay = 0; delay < 50; delay++) {
@@ -396,7 +396,7 @@ UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
 }
 
 /* Draw line accelerated - return false to use software implementation */
-Boolean QDPlatform_DrawLineAccelerated(SInt32 x1, SInt32 y1, SInt32 x2, SInt32 y2, UInt32 color) {
+Boolean QDPlatform_DrawLineAccelerated([[maybe_unused]] SInt32 x1, [[maybe_unused]] SInt32 y1, [[maybe_unused]] SInt32 x2, [[maybe_unused]] SInt32 y2, [[maybe_unused]] UInt32 color) {
     return false;  /* Use software implementation */
 }
 
@@ -421,9 +421,9 @@ Boolean QDPlatform_FillRectAccelerated(SInt32 left, SInt32 top, SInt32 right, SI
 }
 
 /* Blit accelerated - return false to use software implementation */
-Boolean QDPlatform_BlitAccelerated(void* src, SInt32 srcX, SInt32 srcY,
-                                void* dst, SInt32 dstX, SInt32 dstY,
-                                SInt32 width, SInt32 height) {
+Boolean QDPlatform_BlitAccelerated([[maybe_unused]] void* src, [[maybe_unused]] SInt32 srcX, [[maybe_unused]] SInt32 srcY,
+                                [[maybe_unused]] void* dst, [[maybe_unused]] SInt32 dstX, [[maybe_unused]] SInt32 dstY,
+                                [[maybe_unused]] SInt32 width, [[maybe_unused]] SInt32 height) {
     return false;  /* Use software implementation */
 }
 
@@ -1338,7 +1338,7 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
 void QDPlatform_DrawGlyphBitmap(GrafPtr port, Point pen,
                          const uint8_t *bitmap,
                          SInt16 width, SInt16 height,
-                         const Pattern *pattern, SInt16 mode) {
+                         [[maybe_unused]] const Pattern *pattern, SInt16 mode) {
     static int call_count = 0;
 
     if (!port || !bitmap || width <= 0 || height <= 0) {

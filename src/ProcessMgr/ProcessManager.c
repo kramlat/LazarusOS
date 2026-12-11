@@ -116,7 +116,7 @@ OSErr ProcessManager_Initialize(void)
 
  * Three-argument function for creating process control blocks
  */
-OSErr Process_Create(const void* appSpec, Size memorySize, LaunchFlags flags)
+OSErr Process_Create([[maybe_unused]] const void* appSpec, Size memorySize, [[maybe_unused]] LaunchFlags flags)
 {
     ProcessControlBlock* newProcess = NULL;
     int freeSlot = -1;

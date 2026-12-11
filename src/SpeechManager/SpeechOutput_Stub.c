@@ -136,7 +136,7 @@ OSErr GetAudioOutputDeviceInfo(const char *deviceID, AudioOutputDevice *device) 
  * CreateAudioOutputStream
  * Creates an audio output stream
  */
-OSErr CreateAudioOutputStream(const AudioOutputConfig *config, AudioOutputStream **stream) {
+OSErr CreateAudioOutputStream([[maybe_unused]] const AudioOutputConfig *config, AudioOutputStream **stream) {
     if (!stream) {
         return paramErr;
     }
@@ -342,11 +342,11 @@ OSErr GetAudioOutputDeviceCapabilities(const char *deviceID, AudioOutputFormat *
     return noErr;
 }
 
-Boolean IsAudioOutputDeviceAvailable(const char *deviceID) {
+Boolean IsAudioOutputDeviceAvailable([[maybe_unused]] const char *deviceID) {
     return true;
 }
 
-OSErr GetAudioOutputDeviceStatus(const char *deviceID, Boolean *isActive, long *currentSampleRate,
+OSErr GetAudioOutputDeviceStatus([[maybe_unused]] const char *deviceID, Boolean *isActive, long *currentSampleRate,
                                  short *currentChannels) {
     if (isActive) *isActive = true;
     if (currentSampleRate) *currentSampleRate = 22050;
@@ -360,38 +360,38 @@ OSErr CreateAudioOutputConfig(AudioOutputConfig **config) {
     return noErr;
 }
 
-OSErr DisposeAudioOutputConfig(AudioOutputConfig *config) {
+OSErr DisposeAudioOutputConfig([[maybe_unused]] AudioOutputConfig *config) {
     return noErr;
 }
 
-OSErr SetAudioOutputConfig(const AudioOutputConfig *config) {
+OSErr SetAudioOutputConfig([[maybe_unused]] const AudioOutputConfig *config) {
     return noErr;
 }
 
-OSErr GetAudioOutputConfig(AudioOutputConfig *config) {
+OSErr GetAudioOutputConfig([[maybe_unused]] AudioOutputConfig *config) {
     return noErr;
 }
 
-OSErr ValidateAudioOutputConfig(const AudioOutputConfig *config, Boolean *isValid,
-                                char **errorMessage) {
+OSErr ValidateAudioOutputConfig([[maybe_unused]] const AudioOutputConfig *config, Boolean *isValid,
+                                [[maybe_unused]] char **errorMessage) {
     if (isValid) *isValid = true;
     return noErr;
 }
 
-OSErr SetAudioOutputFormat(const AudioOutputFormat *format) {
+OSErr SetAudioOutputFormat([[maybe_unused]] const AudioOutputFormat *format) {
     return noErr;
 }
 
-OSErr GetAudioOutputFormat(AudioOutputFormat *format) {
+OSErr GetAudioOutputFormat([[maybe_unused]] AudioOutputFormat *format) {
     return noErr;
 }
 
-OSErr GetBestAudioOutputFormat(const char *deviceID, AudioOutputQuality quality,
-                               AudioOutputFormat *format) {
+OSErr GetBestAudioOutputFormat([[maybe_unused]] const char *deviceID, [[maybe_unused]] AudioOutputQuality quality,
+                               [[maybe_unused]] AudioOutputFormat *format) {
     return noErr;
 }
 
-OSErr SetAudioOutputBalance(Fixed balance) {
+OSErr SetAudioOutputBalance([[maybe_unused]] Fixed balance) {
     return noErr;
 }
 
@@ -400,17 +400,17 @@ OSErr GetAudioOutputBalance(Fixed *balance) {
     return noErr;
 }
 
-OSErr SetChannelVolume(short channel, Fixed volume) {
+OSErr SetChannelVolume([[maybe_unused]] short channel, [[maybe_unused]] Fixed volume) {
     return noErr;
 }
 
-OSErr GetChannelVolume(short channel, Fixed *volume) {
+OSErr GetChannelVolume([[maybe_unused]] short channel, Fixed *volume) {
     if (volume) *volume = gAudioOutput.masterVolume;
     return noErr;
 }
 
-OSErr SetAudioStreamProperty(AudioOutputStream *stream, OSType property, const void *value,
-                             long valueSize) {
+OSErr SetAudioStreamProperty([[maybe_unused]] AudioOutputStream *stream, [[maybe_unused]] OSType property, [[maybe_unused]] const void *value,
+                             [[maybe_unused]] long valueSize) {
     return noErr;
 }
 
@@ -421,49 +421,49 @@ OSErr GetAudioStreamProperty(AudioOutputStream *stream, OSType property, void *v
     return noErr;
 }
 
-OSErr CreateAudioProcessor(AudioOutputFlags processingFlags, AudioProcessor **processor) {
+OSErr CreateAudioProcessor([[maybe_unused]] AudioOutputFlags processingFlags, AudioProcessor **processor) {
     if (!processor) return paramErr;
     *processor = 0;
     return noErr;
 }
 
-OSErr DisposeAudioProcessor(AudioProcessor *processor) {
+OSErr DisposeAudioProcessor([[maybe_unused]] AudioProcessor *processor) {
     return noErr;
 }
 
-OSErr ProcessAudioData(AudioProcessor *processor, void *audioData, long dataSize) {
+OSErr ProcessAudioData([[maybe_unused]] AudioProcessor *processor, [[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize) {
     return noErr;
 }
 
-OSErr ApplyVolumeControl(void *audioData, long dataSize, const AudioOutputFormat *format,
-                         Fixed volume) {
+OSErr ApplyVolumeControl([[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize, [[maybe_unused]] const AudioOutputFormat *format,
+                         [[maybe_unused]] Fixed volume) {
     return noErr;
 }
 
-OSErr ApplyNormalization(void *audioData, long dataSize, const AudioOutputFormat *format) {
+OSErr ApplyNormalization([[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize, [[maybe_unused]] const AudioOutputFormat *format) {
     return noErr;
 }
 
-OSErr ApplyCompression(void *audioData, long dataSize, const AudioOutputFormat *format,
-                       Fixed threshold, Fixed ratio) {
+OSErr ApplyCompression([[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize, [[maybe_unused]] const AudioOutputFormat *format,
+                       [[maybe_unused]] Fixed threshold, [[maybe_unused]] Fixed ratio) {
     return noErr;
 }
 
-OSErr ApplyEqualization(void *audioData, long dataSize, const AudioOutputFormat *format,
-                        Fixed *bandGains, short bandCount) {
+OSErr ApplyEqualization([[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize, [[maybe_unused]] const AudioOutputFormat *format,
+                        [[maybe_unused]] Fixed *bandGains, [[maybe_unused]] short bandCount) {
     return noErr;
 }
 
-OSErr RegisterAudioEffect(OSType effectType, AudioEffectProc effectProc, void *userData) {
+OSErr RegisterAudioEffect([[maybe_unused]] OSType effectType, [[maybe_unused]] AudioEffectProc effectProc, [[maybe_unused]] void *userData) {
     return noErr;
 }
 
-OSErr ApplyCustomEffect(OSType effectType, void *audioData, long dataSize,
-                        const AudioOutputFormat *format, void *effectData) {
+OSErr ApplyCustomEffect([[maybe_unused]] OSType effectType, [[maybe_unused]] void *audioData, [[maybe_unused]] long dataSize,
+                        [[maybe_unused]] const AudioOutputFormat *format, [[maybe_unused]] void *effectData) {
     return noErr;
 }
 
-OSErr SetAudioRoutingMode(AudioRoutingMode mode) {
+OSErr SetAudioRoutingMode([[maybe_unused]] AudioRoutingMode mode) {
     return noErr;
 }
 
@@ -472,7 +472,7 @@ OSErr GetAudioRoutingMode(AudioRoutingMode *mode) {
     return noErr;
 }
 
-OSErr RouteAudioToDevice(const char *deviceID) {
+OSErr RouteAudioToDevice([[maybe_unused]] const char *deviceID) {
     return noErr;
 }
 
@@ -484,36 +484,36 @@ OSErr GetCurrentAudioRoute(char *deviceID, long deviceIDSize) {
     return noErr;
 }
 
-OSErr EnableMultiDeviceOutput(Boolean enable) {
+OSErr EnableMultiDeviceOutput([[maybe_unused]] Boolean enable) {
     return noErr;
 }
 
-OSErr AddOutputDevice(const char *deviceID, Fixed volume) {
+OSErr AddOutputDevice([[maybe_unused]] const char *deviceID, [[maybe_unused]] Fixed volume) {
     return noErr;
 }
 
-OSErr RemoveOutputDevice(const char *deviceID) {
+OSErr RemoveOutputDevice([[maybe_unused]] const char *deviceID) {
     return noErr;
 }
 
-OSErr GetActiveOutputDevices(char ***deviceIDs, short *deviceCount) {
+OSErr GetActiveOutputDevices([[maybe_unused]] char ***deviceIDs, short *deviceCount) {
     if (deviceCount) *deviceCount = 0;
     return noErr;
 }
 
-OSErr SetAudioInterruptionPolicy(Boolean allowInterruptions) {
+OSErr SetAudioInterruptionPolicy([[maybe_unused]] Boolean allowInterruptions) {
     return noErr;
 }
 
-OSErr SetAudioDuckingEnabled(Boolean enable) {
+OSErr SetAudioDuckingEnabled([[maybe_unused]] Boolean enable) {
     return noErr;
 }
 
-OSErr SetAudioPriorityLevel(short priority) {
+OSErr SetAudioPriorityLevel([[maybe_unused]] short priority) {
     return noErr;
 }
 
-OSErr EnableAudioLevelMonitoring(Boolean enable) {
+OSErr EnableAudioLevelMonitoring([[maybe_unused]] Boolean enable) {
     return noErr;
 }
 
@@ -533,19 +533,19 @@ OSErr ResetPeakLevels(void) {
     return noErr;
 }
 
-OSErr EnableSpectrumAnalysis(Boolean enable) {
+OSErr EnableSpectrumAnalysis([[maybe_unused]] Boolean enable) {
     return noErr;
 }
 
-OSErr GetAudioSpectrum(Fixed *spectrum, short bandCount) {
+OSErr GetAudioSpectrum([[maybe_unused]] Fixed *spectrum, [[maybe_unused]] short bandCount) {
     return noErr;
 }
 
-OSErr SetSpectrumAnalysisParameters(short fftSize, short overlap) {
+OSErr SetSpectrumAnalysisParameters([[maybe_unused]] short fftSize, [[maybe_unused]] short overlap) {
     return noErr;
 }
 
-OSErr GetAudioOutputStats(AudioOutputStats *stats) {
+OSErr GetAudioOutputStats([[maybe_unused]] AudioOutputStats *stats) {
     return noErr;
 }
 

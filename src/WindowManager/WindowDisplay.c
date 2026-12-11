@@ -605,7 +605,7 @@ void CalcVis(WindowPtr window) {
     }
 }
 
-void CalcVisBehind(WindowPtr startWindow, RgnHandle clobberedRgn) {
+void CalcVisBehind(WindowPtr startWindow, [[maybe_unused]] RgnHandle clobberedRgn) {
     WindowManagerState* wmState = GetWindowManagerState();
     if (!wmState) return;
 

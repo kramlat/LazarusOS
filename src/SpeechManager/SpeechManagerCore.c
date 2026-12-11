@@ -209,7 +209,7 @@ short SpeechBusySystemWide(void) {
  * SetSpeechRate
  * Sets the speaking rate for a speech channel
  */
-OSErr SetSpeechRate(SpeechChannel chan, Fixed rate) {
+OSErr SetSpeechRate(SpeechChannel chan, [[maybe_unused]] Fixed rate) {
     if (!chan) {
         return paramErr;
     }
@@ -248,7 +248,7 @@ OSErr GetSpeechRate(SpeechChannel chan, Fixed *rate) {
  * SetSpeechPitch
  * Sets the speaking pitch for a speech channel
  */
-OSErr SetSpeechPitch(SpeechChannel chan, Fixed pitch) {
+OSErr SetSpeechPitch(SpeechChannel chan, [[maybe_unused]] Fixed pitch) {
     if (!chan) {
         return paramErr;
     }
@@ -287,7 +287,7 @@ OSErr GetSpeechPitch(SpeechChannel chan, Fixed *pitch) {
  * SetSpeechInfo
  * Sets various speech parameters using selector codes
  */
-OSErr SetSpeechInfo(SpeechChannel chan, OSType selector, void *speechInfo) {
+OSErr SetSpeechInfo(SpeechChannel chan, [[maybe_unused]] OSType selector, void *speechInfo) {
     if (!chan || !speechInfo) {
         return paramErr;
     }
@@ -306,7 +306,7 @@ OSErr SetSpeechInfo(SpeechChannel chan, OSType selector, void *speechInfo) {
  * GetSpeechInfo
  * Gets various speech parameters using selector codes
  */
-OSErr GetSpeechInfo(SpeechChannel chan, OSType selector, void *speechInfo) {
+OSErr GetSpeechInfo(SpeechChannel chan, [[maybe_unused]] OSType selector, void *speechInfo) {
     if (!chan || !speechInfo) {
         return paramErr;
     }
@@ -325,7 +325,7 @@ OSErr GetSpeechInfo(SpeechChannel chan, OSType selector, void *speechInfo) {
  * UseDictionary
  * Associates a pronunciation dictionary with a speech channel
  */
-OSErr UseDictionary(SpeechChannel chan, void *dictionary) {
+OSErr UseDictionary(SpeechChannel chan, [[maybe_unused]] void *dictionary) {
     if (!chan) {
         return paramErr;
     }

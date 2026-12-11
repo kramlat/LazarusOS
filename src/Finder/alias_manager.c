@@ -462,7 +462,7 @@ OSErr ResolveAliasFile(const FSSpec* spec, FSSpec* target, Boolean* wasAliased, 
  * NewAlias - Create new alias handle
  * Basic stub implementation - allocates empty alias record
  */
-OSErr NewAlias(const FSSpec* fromFile, const FSSpec* target, AliasHandle* alias) {
+OSErr NewAlias([[maybe_unused]] const FSSpec* fromFile, [[maybe_unused]] const FSSpec* target, AliasHandle* alias) {
     if (alias) *alias = (AliasHandle)NewHandle(sizeof(AliasRecord));
     return noErr;
 }

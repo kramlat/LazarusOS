@@ -105,10 +105,10 @@ static SInt16 __attribute__((unused)) SF_ItemFromControl(ControlHandle c)
 /*
  * Classic SFPutFile - Save file dialog
  */
-void SFPutFile(Point where,
+void SFPutFile([[maybe_unused]] Point where,
                ConstStr255Param prompt,
                ConstStr255Param origName,
-               DlgHookProcPtr dlgHook,
+               [[maybe_unused]] DlgHookProcPtr dlgHook,
                SFReply *reply) {
 
     StandardFileReply sfReply;
@@ -133,8 +133,8 @@ void SFPPutFile(Point where,
                 ConstStr255Param origName,
                 DlgHookProcPtr dlgHook,
                 SFReply *reply,
-                short dlgID,
-                ModalFilterProcPtr filterProc) {
+                [[maybe_unused]] short dlgID,
+                [[maybe_unused]] ModalFilterProcPtr filterProc) {
 
     /* For now, just use standard dialog */
     SFPutFile(where, prompt, origName, dlgHook, reply);
@@ -143,12 +143,12 @@ void SFPPutFile(Point where,
 /*
  * Classic SFGetFile - Open file dialog
  */
-void SFGetFile(Point where,
-               ConstStr255Param prompt,
+void SFGetFile([[maybe_unused]] Point where,
+               [[maybe_unused]] ConstStr255Param prompt,
                FileFilterProcPtr fileFilter,
                short numTypes,
                SFTypeList typeList,
-               DlgHookProcPtr dlgHook,
+               [[maybe_unused]] DlgHookProcPtr dlgHook,
                SFReply *reply) {
 
     StandardFileReply sfReply;
@@ -175,8 +175,8 @@ void SFPGetFile(Point where,
                 SFTypeList typeList,
                 DlgHookProcPtr dlgHook,
                 SFReply *reply,
-                short dlgID,
-                ModalFilterProcPtr filterProc) {
+                [[maybe_unused]] short dlgID,
+                [[maybe_unused]] ModalFilterProcPtr filterProc) {
 
     /* For now, just use standard dialog */
     SFGetFile(where, prompt, fileFilter, numTypes, typeList, dlgHook, reply);
@@ -211,11 +211,11 @@ void StandardGetFile(FileFilterProcPtr fileFilter,
 void CustomPutFile(ConstStr255Param prompt,
                   ConstStr255Param defaultName,
                   StandardFileReply *reply,
-                  short dlgID,
-                  Point where,
+                  [[maybe_unused]] short dlgID,
+                  [[maybe_unused]] Point where,
                   DlgHookYDProcPtr dlgHook,
                   ModalFilterYDProcPtr modalFilter,
-                  ActivateYDProcPtr activeList,
+                  [[maybe_unused]] ActivateYDProcPtr activeList,
                   void *yourDataPtr) {
 
     OSErr err;
@@ -383,11 +383,11 @@ void CustomGetFile(FileFilterYDProcPtr fileFilter,
                   short numTypes,
                   ConstSFTypeListPtr typeList,
                   StandardFileReply *reply,
-                  short dlgID,
-                  Point where,
+                  [[maybe_unused]] short dlgID,
+                  [[maybe_unused]] Point where,
                   DlgHookYDProcPtr dlgHook,
                   ModalFilterYDProcPtr modalFilter,
-                  ActivateYDProcPtr activeList,
+                  [[maybe_unused]] ActivateYDProcPtr activeList,
                   void *yourDataPtr,
                   ConstStr255Param prompt) {
 

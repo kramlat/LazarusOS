@@ -12,19 +12,19 @@
 #include <time.h>
 
 /* pthread inline functions for single-threaded kernel */
-static inline int pthread_mutex_init(pthread_mutex_t *mutex, const void *attr) {
+static inline int pthread_mutex_init([[maybe_unused]] pthread_mutex_t *mutex, [[maybe_unused]] const void *attr) {
     return 0;
 }
 
-static inline int pthread_mutex_destroy(pthread_mutex_t *mutex) {
+static inline int pthread_mutex_destroy([[maybe_unused]] pthread_mutex_t *mutex) {
     return 0;
 }
 
-static inline int pthread_mutex_lock(pthread_mutex_t *mutex) {
+static inline int pthread_mutex_lock([[maybe_unused]] pthread_mutex_t *mutex) {
     return 0;
 }
 
-static inline int pthread_mutex_unlock(pthread_mutex_t *mutex) {
+static inline int pthread_mutex_unlock([[maybe_unused]] pthread_mutex_t *mutex) {
     return 0;
 }
 

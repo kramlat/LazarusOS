@@ -796,7 +796,7 @@ static void InitializePlatformSettings(void) {
  * Validate control parameters
  */
 static OSErr ValidateControlParameters(WindowPtr theWindow, const Rect *boundsRect,
-                                      SInt16 value, SInt16 min, SInt16 max) {
+                                      [[maybe_unused]] SInt16 value, SInt16 min, SInt16 max) {
     if (!theWindow) {
         return paramErr;
     }
@@ -873,7 +873,7 @@ static void UnlinkControl(ControlHandle control) {
 /**
  * Notify of control change
  */
-static void NotifyControlChange(ControlHandle control, SInt16 changeType) {
+static void NotifyControlChange([[maybe_unused]] ControlHandle control, [[maybe_unused]] SInt16 changeType) {
     /* Platform-specific notification could go here */
     /* For accessibility, native control updates, etc. */
 }

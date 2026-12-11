@@ -855,7 +855,7 @@ void CalcMenuSize(MenuHandle theMenu) {
  *  afterItem - Insert items after this item (0 = at end)
  *  scriptFilter - Script filter (0 = all scripts, currently unused)
  */
-void InsertFontResMenu(MenuHandle theMenu, short afterItem, short scriptFilter) {
+void InsertFontResMenu(MenuHandle theMenu, short afterItem, [[maybe_unused]] short scriptFilter) {
     extern Handle GetIndResource(ResType theType, SInt16 index);
     extern SInt16 CountResources(ResType theType);
     extern void GetResInfo(Handle theResource, ResID *theID, ResType *theType, char* name);

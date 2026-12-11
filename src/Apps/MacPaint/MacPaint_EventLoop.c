@@ -185,7 +185,7 @@ void MacPaint_HandleWindowResize(WindowPtr window)
 /**
  * MacPaint_HandleMouseDownEvent - Process mouse button press (event dispatcher)
  */
-void MacPaint_HandleMouseDownEvent(int x, int y, int modifiers)
+void MacPaint_HandleMouseDownEvent(int x, int y, [[maybe_unused]] int modifiers)
 {
     Rect paintRect;
     int canvasX;
@@ -452,7 +452,7 @@ static int MacPaint_GetToolboxToolID(int localX, int localY)
 /**
  * MacPaint_HandleToolboxClick - Process click in toolbox area
  */
-static void MacPaint_HandleToolboxClick(int localX, int localY, int modifiers)
+static void MacPaint_HandleToolboxClick(int localX, int localY, [[maybe_unused]] int modifiers)
 {
     int toolID = MacPaint_GetToolboxToolID(localX, localY);
 
@@ -466,7 +466,7 @@ static void MacPaint_HandleToolboxClick(int localX, int localY, int modifiers)
  * MacPaint_HandleCanvasClick - Process click in canvas area
  * Route to current tool for drawing
  */
-static void MacPaint_HandleCanvasClick(int localX, int localY, int modifiers)
+static void MacPaint_HandleCanvasClick(int localX, int localY, [[maybe_unused]] int modifiers)
 {
     Rect paintRect;
     int canvasX;

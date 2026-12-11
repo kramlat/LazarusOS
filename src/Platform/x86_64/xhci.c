@@ -1730,7 +1730,7 @@ static void xhci_msc_log_sense(xhci_msc_dev_t *dev, const char *prefix) {
                   prefix, dev->last_sense_key, dev->last_asc, dev->last_ascq);
 }
 
-static bool xhci_msc_retry_not_ready(xhci_msc_dev_t *dev, bool uasp, uint8_t lun) {
+static bool xhci_msc_retry_not_ready(xhci_msc_dev_t *dev, [[maybe_unused]] bool uasp, uint8_t lun) {
     if (dev->last_sense_key != 0x02) {
         return false;
     }

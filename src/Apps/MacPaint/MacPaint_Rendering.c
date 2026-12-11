@@ -746,7 +746,7 @@ void MacPaint_SetToolCursor(void)
 /**
  * MacPaint_UpdateCursorPosition - Update cursor on mouse move
  */
-void MacPaint_UpdateCursorPosition(int x, int y)
+void MacPaint_UpdateCursorPosition([[maybe_unused]] int x, [[maybe_unused]] int y)
 {
     /* Update cursor appearance based on mouse position and context
      *

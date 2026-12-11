@@ -22,7 +22,7 @@ static void SoundBackendHDA_Shutdown(void)
     (void)g_hdaInitialized;
 }
 
-static OSErr SoundBackendHDA_PlayPCM(const uint8_t* data,
+static OSErr SoundBackendHDA_PlayPCM([[maybe_unused]] const uint8_t* data,
                                      uint32_t sizeBytes,
                                      uint32_t sampleRate,
                                      uint8_t channels,

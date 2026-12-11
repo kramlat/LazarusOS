@@ -292,7 +292,7 @@ SInt16 GenerateSystemEventEx(SInt16 eventType, SInt16 eventSubtype,
 /**
  * Post system event to queue
  */
-SInt16 PostSystemEvent(SInt16 eventType, SInt32 message, SInt16 priority)
+SInt16 PostSystemEvent(SInt16 eventType, SInt32 message, [[maybe_unused]] SInt16 priority)
 {
     /* Priority is informational for now */
     return PostEvent(eventType, message);
@@ -513,7 +513,7 @@ SInt16 ProcessWindowActivation(WindowPtr window, Boolean isActivating)
 /**
  * Generate activate event
  */
-EventRecord GenerateActivateEvent(WindowPtr window, Boolean isActivating, SInt16 activationType)
+EventRecord GenerateActivateEvent(WindowPtr window, Boolean isActivating, [[maybe_unused]] SInt16 activationType)
 {
     EventRecord event = {0};
 
@@ -695,7 +695,7 @@ SInt16 ProcessDiskInsertion(SInt16 driveNumber, const char* volumeName)
     diskInfo.eventTime = TickCount();
 
     if (volumeName) {
-        strncpy(diskInfo.volumeName, volumeName, sizeof(diskInfo.volumeName) - 1);
+        strncpy((char *)diskInfo.volumeName, volumeName, sizeof(diskInfo.volumeName) - 1);
         diskInfo.volumeName[sizeof(diskInfo.volumeName) - 1] = '\0';
     }
 
@@ -737,7 +737,7 @@ SInt16 ProcessDiskEjection(SInt16 driveNumber)
 /**
  * Generate disk event
  */
-EventRecord GenerateDiskEvent(SInt16 eventType, SInt16 driveNumber, SInt16 refNum)
+EventRecord GenerateDiskEvent(SInt16 eventType, SInt16 driveNumber, [[maybe_unused]] SInt16 refNum)
 {
     EventRecord event = {0};
 
@@ -796,7 +796,7 @@ EventRecord GenerateOSEvent(SInt16 eventSubtype, SInt32 message)
 /**
  * Process MultiFinder event
  */
-SInt16 ProcessMultiFinderEvent(void* eventData)
+SInt16 ProcessMultiFinderEvent([[maybe_unused]] void* eventData)
 {
     /* Generate MultiFinder OS event */
     EventRecord event = GenerateOSEvent(kOSEventMultiFinder, 0);
@@ -861,7 +861,7 @@ void UnregisterSystemEventCallback(void* handle)
 /**
  * Notify event callbacks
  */
-static void NotifyCallbacks(SInt16 eventType, SystemEventContext* context)
+static void NotifyCallbacks(SInt16 eventType, [[maybe_unused]] SystemEventContext* context)
 {
     EventCallback* callback = g_eventCallbacks;
     while (callback) {

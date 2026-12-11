@@ -128,7 +128,7 @@ Boolean DialogItemIsEditText(DialogPtr theDialog, SInt16 itemNo) {
 }
 
 /* Track button press with visual feedback */
-void DialogTrackButton(DialogPtr theDialog, SInt16 itemNo, Point startPt,
+void DialogTrackButton(DialogPtr theDialog, SInt16 itemNo, [[maybe_unused]] Point startPt,
                       Boolean autoHilite) {
     Rect itemBounds;
     SInt16 itemType;
@@ -179,7 +179,7 @@ void DialogTrackButton(DialogPtr theDialog, SInt16 itemNo, Point startPt,
 }
 
 /* Toggle checkbox state */
-void ToggleDialogCheckbox(DialogPtr theDialog, SInt16 itemNo) {
+void ToggleDialogCheckbox([[maybe_unused]] DialogPtr theDialog, [[maybe_unused]] SInt16 itemNo) {
     /* Get current item to access refCon */
     extern DialogItemEx* GetDialogItemEx(DialogPtr theDialog, SInt16 itemNo);
     /* For now, use a simple approach via the cache */
@@ -253,7 +253,7 @@ SInt16 GetEditFocusItem(DialogPtr theDialog) {
 }
 
 /* Handle key in edit field (simple implementation) */
-Boolean DialogEditKey(DialogPtr theDialog, char ch) {
+Boolean DialogEditKey(DialogPtr theDialog, [[maybe_unused]] char ch) {
     if (!HasEditFocus(theDialog)) {
         return false;
     }

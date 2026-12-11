@@ -614,7 +614,7 @@ Boolean IsModifierDown(UInt16 modifier)
 /**
  * Key translation using KCHR resource
  */
-SInt32 KeyTranslate(const void* transData, UInt16 keyCode, UInt32* state)
+SInt32 KeyTranslate([[maybe_unused]] const void* transData, UInt16 keyCode, UInt32* state)
 {
     if (!state) {
         return 0;

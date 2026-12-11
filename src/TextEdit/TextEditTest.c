@@ -86,7 +86,7 @@ static void CreateTestWindow(void) {
     Rect destRect, viewRect;
     static Str255 title;
     c2pstrcpy(title, "TextEdit Test");
-    char *sampleText = "Welcome to TextEdit!\r\rType here to test text editing.\r"
+    const char *sampleText = "Welcome to TextEdit!\r\rType here to test text editing.\r"
                        "Try selecting text with the mouse.\r"
                        "Use arrow keys to navigate.\r"
                        "Cut, copy, and paste with Cmd-X, Cmd-C, Cmd-V.";

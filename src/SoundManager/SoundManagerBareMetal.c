@@ -218,7 +218,7 @@ void StartupChime(void) {
  * Allocates and initializes a new sound channel for audio playback.
  * The bare-metal implementation uses a simple linked list of channels.
  */
-OSErr SndNewChannel(SndChannelPtr* chan, SInt16 synth, SInt32 init, SndCallBackProcPtr userRoutine) {
+OSErr SndNewChannel(SndChannelPtr* chan, [[maybe_unused]] SInt16 synth, [[maybe_unused]] SInt32 init, SndCallBackProcPtr userRoutine) {
     SndChannelPtr newChan;
 
     if (chan == NULL) {
@@ -459,7 +459,7 @@ static void SndProcessCommand(SndChannelPtr chan, const SndCommand* cmd) {
  * Queues commands to a sound channel. In a bare-metal environment without
  * threading support, commands are executed immediately.
  */
-OSErr SndDoCommand(SndChannelPtr chan, const SndCommand* cmd, Boolean noWait) {
+OSErr SndDoCommand(SndChannelPtr chan, const SndCommand* cmd, [[maybe_unused]] Boolean noWait) {
     if (chan == NULL || cmd == NULL) {
         return paramErr;
     }
@@ -1260,7 +1260,7 @@ OSErr SndManagerStatus(SInt16 theLength, SMStatus *theStatus) {
 }
 
 /* Legacy Sound Manager 1.0 stubs */
-void StartSound(const void* soundPtr, SInt32 numBytes, SoundCompletionUPP completionRtn) {
+void StartSound([[maybe_unused]] const void* soundPtr, [[maybe_unused]] SInt32 numBytes, [[maybe_unused]] SoundCompletionUPP completionRtn) {
     /* No-op */
 }
 
@@ -1286,7 +1286,7 @@ void GetDefaultOutputVolume(SInt32* level) {
     if (level) *level = 255;  /* Maximum volume */
 }
 
-OSErr SetDefaultOutputVolume(SInt32 level) {
+OSErr SetDefaultOutputVolume([[maybe_unused]] SInt32 level) {
     /* No-op */
     return noErr;
 }

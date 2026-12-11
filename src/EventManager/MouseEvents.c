@@ -575,7 +575,7 @@ Boolean StartMouseTracking(Point startPoint, SInt16 dragType, void* dragData)
 /**
  * Update mouse tracking
  */
-Boolean UpdateMouseTracking(Point currentPoint, SInt16 modifiers)
+Boolean UpdateMouseTracking(Point currentPoint, [[maybe_unused]] SInt16 modifiers)
 {
     if (!g_mouseTracking.isDragging) {
         return false;
@@ -597,7 +597,7 @@ Boolean UpdateMouseTracking(Point currentPoint, SInt16 modifiers)
 /**
  * End mouse tracking
  */
-SInt16 EndMouseTracking(Point endPoint)
+SInt16 EndMouseTracking([[maybe_unused]] Point endPoint)
 {
     SInt16 result = g_mouseTracking.dragType;
 
@@ -744,7 +744,7 @@ MouseRegion* GetMouseRegionAtPoint(Point point)
  * Process scroll wheel event
  */
 Boolean ProcessScrollWheelEvent(SInt16 deltaX, SInt16 deltaY,
-                            SInt16 modifiers, UInt32 timestamp)
+                            [[maybe_unused]] SInt16 modifiers, [[maybe_unused]] UInt32 timestamp)
 {
     /* Generate custom scroll wheel event */
     /* This could be handled as a special OS event */
@@ -838,7 +838,7 @@ EventRecord GenerateMouseDownEvent(Point position, SInt16 buttonID,
 /**
  * Generate mouse up event
  */
-EventRecord GenerateMouseUpEvent(Point position, SInt16 buttonID, SInt16 modifiers)
+EventRecord GenerateMouseUpEvent(Point position, [[maybe_unused]] SInt16 buttonID, SInt16 modifiers)
 {
     EventRecord event = {0};
 

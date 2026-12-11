@@ -310,7 +310,7 @@ static FontFamily g_chicagoFamily = {
 static FontFamily g_outlineFamilies[FM_MAX_OUTLINE_FAMILIES];
 
 /* Helper to compare pascal strings */
-static Boolean EqualString(const unsigned char *s1, const unsigned char *s2, Boolean caseSensitive, Boolean diacSensitive) {
+static Boolean EqualString(const unsigned char *s1, const unsigned char *s2, Boolean caseSensitive, [[maybe_unused]] Boolean diacSensitive) {
     short len1 = s1[0];
     short len2 = s2[0];
     if (len1 != len2) return FALSE;
@@ -1205,7 +1205,7 @@ OSErr GetLastFontError(void) {
     return g_lastFontError;
 }
 
-void SetFontErrorCallback(void (*callback)(OSErr error, const char *message)) {
+void SetFontErrorCallback([[maybe_unused]] void (*callback)(OSErr error, const char *message)) {
     /* Store callback for error notifications */
 }
 
@@ -1301,14 +1301,14 @@ void FMSetFontSize(SInt16 size) {
  * Stub Implementations (for linking)
  * ============================================================================ */
 
-Boolean IsOutline(Point numer, Point denom) {
+Boolean IsOutline([[maybe_unused]] Point numer, [[maybe_unused]] Point denom) {
     /* No outline fonts yet */
     return FALSE;
 }
 
-OSErr OutlineMetrics(short byteCount, const void *textPtr, Point numer,
-                     Point denom, short *yMax, short *yMin, Fixed* awArray,
-                     Fixed* lsbArray, Rect* boundsArray) {
+OSErr OutlineMetrics([[maybe_unused]] short byteCount, [[maybe_unused]] const void *textPtr, [[maybe_unused]] Point numer,
+                     [[maybe_unused]] Point denom, [[maybe_unused]] short *yMax, [[maybe_unused]] short *yMin, [[maybe_unused]] Fixed* awArray,
+                     [[maybe_unused]] Fixed* lsbArray, [[maybe_unused]] Rect* boundsArray) {
     /* Not implemented for bitmap fonts */
     return -1;  /* fontNotFoundErr */
 }

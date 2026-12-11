@@ -464,7 +464,7 @@ void PlotIconHandle(const Rect* theRect, IconAlignmentType align, IconTransformT
  *
  * Based on Inside Macintosh: Macintosh Toolbox Essentials, Chapter 7-27
  */
-OSErr GetIconSuite(Handle* theIconSuite, short theResID, IconSelectorValue selector) {
+OSErr GetIconSuite(Handle* theIconSuite, [[maybe_unused]] short theResID, [[maybe_unused]] IconSelectorValue selector) {
     if (theIconSuite == NULL) {
         ICON_LOG("GetIconSuite: NULL output parameter\n");
         return paramErr;
@@ -513,7 +513,7 @@ OSErr GetIconSuite(Handle* theIconSuite, short theResID, IconSelectorValue selec
  *
  * Based on Inside Macintosh: Macintosh Toolbox Essentials, Chapter 7-29
  */
-OSErr PlotIconSuite(const Rect* theRect, IconAlignmentType align, IconTransformType transform, Handle theIconSuite) {
+OSErr PlotIconSuite(const Rect* theRect, [[maybe_unused]] IconAlignmentType align, [[maybe_unused]] IconTransformType transform, Handle theIconSuite) {
     if (theRect == NULL || theIconSuite == NULL) {
         ICON_LOG("PlotIconSuite: NULL parameter\n");
         return paramErr;

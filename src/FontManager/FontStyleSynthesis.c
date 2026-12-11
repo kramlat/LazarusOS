@@ -120,7 +120,7 @@ short FM_GetItalicWidth(short normalWidth, short height) {
  * FM_DrawUnderline - Draw underline for text run
  * Position: baseline + descent/2 (per System 7.1)
  */
-static void FM_DrawUnderline(short x, short y, short width, uint32_t color) {
+static void FM_DrawUnderline(short x, short y, short width, [[maybe_unused]] uint32_t color) {
     short underlineY = y + UNDERLINE_OFFSET;
 
     FSS_LOG("DrawUnderline: from (%d,%d) width=%d\n", x, underlineY, width);

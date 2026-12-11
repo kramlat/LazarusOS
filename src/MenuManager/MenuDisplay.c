@@ -389,7 +389,7 @@ short CalcMenuBarLayout(Handle menuList, const Rect* menuBarRect,
 /*
  * ShowMenu - Display a pull-down menu
  */
-void ShowMenu(MenuHandle theMenu, Point location, const MenuDrawInfo* drawInfo)
+void ShowMenu(MenuHandle theMenu, Point location, [[maybe_unused]] const MenuDrawInfo* drawInfo)
 {
     Rect menuRect;
 
@@ -1104,7 +1104,7 @@ void DisposeMenuBits(Handle savedBits)
 /*
  * GetMenuColors - Get colors for menu components
  */
-void GetMenuColors(short menuID, short itemID, short componentID,
+void GetMenuColors(short menuID, short itemID, [[maybe_unused]] short componentID,
                   RGBColor* foreColor, RGBColor* backColor)
 {
     /* Default colors */
@@ -1137,7 +1137,7 @@ void GetMenuColors(short menuID, short itemID, short componentID,
 /*
  * SetMenuDrawingMode - Set drawing mode
  */
-void SetMenuDrawingMode(Boolean useColor, Boolean antiAlias, Boolean usePatterns)
+void SetMenuDrawingMode(Boolean useColor, Boolean antiAlias, [[maybe_unused]] Boolean usePatterns)
 {
     gColorMode = useColor;
     gAntiAlias = antiAlias;
@@ -1222,7 +1222,7 @@ static void DrawMenuBackgroundInternal(const Rect* menuRect, short menuID)
  */
 static void DrawMenuItemTextInternal(const Rect* itemRect, ConstStr255Param itemText,
                                    short textStyle, Boolean enabled, Boolean selected,
-                                   Boolean isMenuTitle)
+                                   [[maybe_unused]] Boolean isMenuTitle)
 {
     /* MENU_LOG_TRACE("Drawing item text: %.*s (enabled=%s, selected=%s)\n",
            itemText[0], &itemText[1], enabled ? "Yes" : "No", selected ? "Yes" : "No"); */

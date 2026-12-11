@@ -1096,7 +1096,7 @@ Handle GetNamedResource(ResType theType, ConstStr255Param name) {
  * Returns NULL with resNotFound if no match (name-based lookup requires
  * resource files with name entries in the map — in-memory resources
  * registered via OpenResMemory typically don't have names). */
-Handle Get1NamedResource(ResType theType, ConstStr255Param name) {
+Handle Get1NamedResource([[maybe_unused]] ResType theType, ConstStr255Param name) {
     if (!name || name[0] == 0) {
         gResMgr.resError = resNotFound;
         return NULL;

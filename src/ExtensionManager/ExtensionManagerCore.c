@@ -114,7 +114,7 @@ Boolean ExtensionManager_IsInitialized(void)
 /**
  * Scan System Folder for extensions
  */
-SInt16 ExtensionManager_ScanForExtensions(Boolean rescan)
+SInt16 ExtensionManager_ScanForExtensions([[maybe_unused]] Boolean rescan)
 {
     if (!g_extensionMgrInitialized) {
         return 0;

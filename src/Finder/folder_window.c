@@ -1963,7 +1963,7 @@ static bool FolderWindow_EnsureIconSystemInitialized(void) {
  * Format a file size in bytes into a human-readable string (K or MB).
  * System 7 Finder shows: folders as "--", small files as "xK", large as "x.x MB"
  */
-static void FormatFileSize(uint32_t size, char* buf, int bufLen) {
+static void FormatFileSize(uint32_t size, char* buf, [[maybe_unused]] int bufLen) {
     if (size == 0) {
         /* Folders or empty files */
         buf[0] = '-'; buf[1] = '-'; buf[2] = '\0';

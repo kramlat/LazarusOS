@@ -268,7 +268,7 @@ SInt32 ButtonCDEF(SInt16 varCode, ControlHandle theControl,
 /**
  * Checkbox control definition procedure
  */
-SInt32 CheckboxCDEF(SInt16 varCode, ControlHandle theControl,
+SInt32 CheckboxCDEF([[maybe_unused]] SInt16 varCode, ControlHandle theControl,
                      SInt16 message, SInt32 param) {
     CheckboxData *checkData;
     Rect bounds;
@@ -769,7 +769,7 @@ Boolean IsCancelButton(ControlHandle button) {
 /**
  * Draw text in rectangle (simple left-aligned version for checkboxes/radios)
  */
-static void DrawTextInRect(ConstStr255Param text, const Rect *rect, SInt16 alignment) {
+static void DrawTextInRect(ConstStr255Param text, const Rect *rect, [[maybe_unused]] SInt16 alignment) {
     FontInfo fontInfo;
     SInt16 textHeight;
     SInt16 v;

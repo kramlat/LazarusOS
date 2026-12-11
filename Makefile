@@ -55,22 +55,20 @@ ifeq ($(DEBUG_SYMBOLS),1)
 endif
 
 WERROR ?= -Werror
-# The EFI/QEMU goals build with warnings non-fatal (current gcc rejects older code
-# under -Werror). Decided at parse time so the CFLAGS stamp stays stable.
-ifneq ($(filter qemu run-efi esp,$(MAKECMDGOALS)),)
-  WERROR :=
-endif
+# No goal builds with warnings non-fatal: the gate is the same everywhere. (Override WERROR only to
+# collect a list of warnings for analysis, never to produce an image you intend to keep.)
 
 COMMON_CFLAGS = -DSYS71_PROVIDE_FINDER_TOOLBOX=1 \
          -ffreestanding -fno-builtin -fno-stack-protector -nostdlib \
          -fno-pic -fno-pie \
          -Wall -Wextra -Wformat=2 -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wcast-qual \
-         -Wpointer-arith -Wstrict-prototypes -Wno-unused-parameter \
+         -Wpointer-arith -Wstrict-prototypes -Wold-style-definition -Wwrite-strings -Wcast-function-type \
+         -Wunused-parameter -Wpointer-sign \
          -Wundef -Wvla -Wcast-align -Wlogical-op -Wduplicated-cond -Wduplicated-branches \
          -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 \
          $(OPT_FLAGS) -fno-inline -fno-optimize-sibling-calls -I./include -I./src -std=c2x \
          -Wuninitialized -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
-         -Wno-multichar -Wno-pointer-sign -Wno-sign-compare \
+         -Wno-multichar -Wno-sign-compare \
          $(WERROR) \
          -fno-common -fno-delete-null-pointer-checks \
          -MMD -MP

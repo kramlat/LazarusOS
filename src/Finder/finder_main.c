@@ -368,7 +368,7 @@ static OSErr SetupMenus(void)
         c2pstrcpy(helpTitle, "Help");
         gHelpMenu = NewMenu((short)0xBF96, (ConstStr255Param)helpTitle);
         if (gHelpMenu) {
-            AppendMenu(gHelpMenu, "\023About Balloon Help\311");   /* length byte: 18 characters plus the ellipsis */
+            AppendMenu(gHelpMenu, (ConstStr255Param)"\023About Balloon Help\311");   /* length byte: 18 characters plus the ellipsis */
             AppendMenu(gHelpMenu, PSTR("Show Balloons"));
         }
     }
@@ -798,7 +798,7 @@ static OSErr HandleShutDown(void)
  * ShowErrorDialog - Display error message to user
 
  */
-OSErr ShowErrorDialog(ConstStr255Param message, OSErr errorCode)
+OSErr ShowErrorDialog(ConstStr255Param message, [[maybe_unused]] OSErr errorCode)
 {
     Str255 errorText;
 
@@ -806,7 +806,7 @@ OSErr ShowErrorDialog(ConstStr255Param message, OSErr errorCode)
     BlockMove(message, errorText, message[0] + 1);
 
     /* Show alert dialog */
-    ParamText(errorText, "\000", "\000", "\000");
+    ParamText(errorText, PSTR(""), PSTR(""), PSTR(""));
     Alert(128, nil);  /* Error alert dialog */
 
     return noErr;

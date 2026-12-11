@@ -444,7 +444,7 @@ bool VFS_MountATA(int ata_device_index, const char* volName, VRefNum* vref) {
 }
 
 /* Format an SDHCI SD card with HFS filesystem - REQUIRES EXPLICIT CALL */
-bool VFS_FormatSDHCI(int drive_index, const char* volName) {
+bool VFS_FormatSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const char* volName) {
     extern bool HFS_FormatVolume(HFS_BlockDev* bd, const char* volName);
 
     if (!g_vfs.initialized) {
@@ -480,7 +480,7 @@ bool VFS_FormatSDHCI(int drive_index, const char* volName) {
     #endif
 }
 
-bool VFS_MountSDHCI(int drive_index, const char* volName, VRefNum* vref) {
+bool VFS_MountSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const char* volName, [[maybe_unused]] VRefNum* vref) {
     if (!g_vfs.initialized) {
         FS_LOG_DEBUG("VFS: Not initialized\n");
         return false;

@@ -628,25 +628,25 @@ static void FlashButtonInternal(DialogPtr theDialog, SInt16 itemNo)
  * Advanced modal dialog features
  */
 
-void SetModalDialogTimeout(DialogPtr theDialog, UInt32 timeoutTicks, SInt16 defaultItem)
+void SetModalDialogTimeout([[maybe_unused]] DialogPtr theDialog, [[maybe_unused]] UInt32 timeoutTicks, [[maybe_unused]] SInt16 defaultItem)
 {
     /* This would be implemented with a timer system */
     // DIALOG_LOG_DEBUG("Set modal dialog timeout: %u ticks, default item %d\n", timeoutTicks, defaultItem);
 }
 
-void ClearModalDialogTimeout(DialogPtr theDialog)
+void ClearModalDialogTimeout([[maybe_unused]] DialogPtr theDialog)
 {
     // DIALOG_LOG_DEBUG("Cleared modal dialog timeout\n");
 }
 
-void SetModalDialogDismissButton(DialogPtr theDialog, SInt16 itemNo)
+void SetModalDialogDismissButton([[maybe_unused]] DialogPtr theDialog, [[maybe_unused]] SInt16 itemNo)
 {
     /* This would configure which button dismisses the dialog */
     // DIALOG_LOG_DEBUG("Set dismiss button to item %d\n", itemNo);
 }
 
-SInt16 ShowNativeModal(const char* message, const char* title,
-                       const char* buttons, SInt16 iconType)
+SInt16 ShowNativeModal([[maybe_unused]] const char* message, [[maybe_unused]] const char* title,
+                       [[maybe_unused]] const char* buttons, [[maybe_unused]] SInt16 iconType)
 {
     /* Platform-specific native modal dialog */
     // DIALOG_LOG_DEBUG("Native modal: %s - %s (buttons: %s, icon: %d)\n", title, message, buttons, iconType);

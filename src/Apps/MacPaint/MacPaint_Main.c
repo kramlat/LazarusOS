@@ -283,7 +283,8 @@ static char gMacPaintOpenFilePath[256] = {0};
 void MacPaint_Launch(void)
 {
     int argc = 1;
-    char *argv[2] = { "MacPaint", NULL };
+    static char appName[] = "MacPaint";           /* argv entries are writable by convention */
+    char *argv[2] = { appName, NULL };
 
     serial_logf(kLogModuleGeneral, kLogLevelInfo, "[MACPAINT] MacPaint_Launch: ENTRY\n");
     gMacPaintIsRunning = 1;
@@ -349,7 +350,7 @@ void MacPaint_OpenFile(const char* path)
             /* MacPaint will open this file when launched */
             int argc = 2;
             /* Use already-copied buffer for MacPaintMain argv compatibility */
-            char *argv[3] = { (char*)"MacPaint", gMacPaintOpenFilePath, NULL };
+            static char appName[] = "MacPaint"; char *argv[3] = { appName, gMacPaintOpenFilePath, NULL };
             gMacPaintIsRunning = 1;
             MacPaintMain(argc, argv);
             gMacPaintIsRunning = 0;

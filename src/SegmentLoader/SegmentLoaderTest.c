@@ -264,7 +264,7 @@ OSErr SegmentLoader_RunSmokeChecks(SegmentLoaderContext* ctx)
  * - Segment ID is pushed on stack before trap
  * - Handler pops it, loads segment, patches JT, returns
  */
-OSErr LoadSeg_TrapHandler(void* context, CPUAddr* pc, CPUAddr* registers)
+OSErr LoadSeg_TrapHandler(void* context, CPUAddr* pc, [[maybe_unused]] CPUAddr* registers)
 {
     SegmentLoaderContext* ctx = (SegmentLoaderContext*)context;
     M68KAddressSpace* mas;

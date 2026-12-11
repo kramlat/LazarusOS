@@ -201,7 +201,7 @@ SInt16 FindControl(Point thePoint, WindowPtr theWindow,
  * Drag a control
  */
 void DragControl(ControlHandle theControl, Point startPt,
-                 const Rect *limitRect, const Rect *slopRect, SInt16 axis) {
+                 const Rect *limitRect, [[maybe_unused]] const Rect *slopRect, SInt16 axis) {
     Point currentPt, lastPt;
     Rect bounds, limit;
     SInt16 dh, dv;

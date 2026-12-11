@@ -352,7 +352,7 @@ int DeskManager_RegisterBuiltinDAs(void)
 
 /* Calculator Interface Implementation */
 
-static int Calculator_DAInitialize(DeskAccessory *da, const DADriverHeader *header)
+static int Calculator_DAInitialize(DeskAccessory *da, [[maybe_unused]] const DADriverHeader *header)
 {
     if (!da) {
         return DESK_ERR_INVALID_PARAM;
@@ -509,7 +509,7 @@ static int Calculator_DAIdle(DeskAccessory *da)
 
 /* Key Caps Interface Implementation */
 
-static int KeyCaps_DAInitialize(DeskAccessory *da, const DADriverHeader *header)
+static int KeyCaps_DAInitialize(DeskAccessory *da, [[maybe_unused]] const DADriverHeader *header)
 {
     if (!da) {
         return DESK_ERR_INVALID_PARAM;
@@ -596,7 +596,7 @@ static int KeyCaps_DAProcessEvent(DeskAccessory *da, const DAEventInfo *event)
 
 /* Alarm Clock Interface Implementation */
 
-static int AlarmClock_DAInitialize(DeskAccessory *da, const DADriverHeader *header)
+static int AlarmClock_DAInitialize(DeskAccessory *da, [[maybe_unused]] const DADriverHeader *header)
 {
     if (!da) {
         return DESK_ERR_INVALID_PARAM;
@@ -701,7 +701,7 @@ static int AlarmClock_DAIdle(DeskAccessory *da)
 
 /* Chooser Interface Implementation */
 
-static int Chooser_DAInitialize(DeskAccessory *da, const DADriverHeader *header)
+static int Chooser_DAInitialize(DeskAccessory *da, [[maybe_unused]] const DADriverHeader *header)
 {
     if (!da) {
         return DESK_ERR_INVALID_PARAM;

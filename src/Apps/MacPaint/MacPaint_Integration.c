@@ -13,6 +13,7 @@
  */
 
 #include "SystemTypes.h"
+#include "System71StdLib.h"
 #include "Apps/MacPaint.h"
 #include "MenuManager/MenuManager.h"
 #include "WindowManager/WindowManager.h"
@@ -208,76 +209,76 @@ OSErr MacPaint_InitializeMenuBar(void)
     { static unsigned char appleTitle[] = {1, 0x14};
     menu = NewMenu(128, appleTitle); }  /* Apple menu */
     if (menu) {
-        AppendMenu(menu, "About MacPaint");
+        AppendMenu(menu, PSTR("About MacPaint"));
         gMenuBar.fileMenu = menu;  /* Reuse for now */
         InsertMenu(menu, 0);
     }
 
     /* Create File menu (129) */
-    menu = NewMenu(129, "File");
+    menu = NewMenu(129, PSTR("File"));
     if (menu) {
-        AppendMenu(menu, "New");
-        AppendMenu(menu, "Open");
-        AppendMenu(menu, "Close");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Save");
-        AppendMenu(menu, "Save As...");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Print");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Quit");
+        AppendMenu(menu, PSTR("New"));
+        AppendMenu(menu, PSTR("Open"));
+        AppendMenu(menu, PSTR("Close"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Save"));
+        AppendMenu(menu, PSTR("Save As..."));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Print"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Quit"));
         gMenuBar.fileMenu = menu;
         InsertMenu(menu, 0);
     }
 
     /* Create Edit menu (130) */
-    menu = NewMenu(130, "Edit");
+    menu = NewMenu(130, PSTR("Edit"));
     if (menu) {
-        AppendMenu(menu, "Undo");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Cut");
-        AppendMenu(menu, "Copy");
-        AppendMenu(menu, "Paste");
-        AppendMenu(menu, "Clear");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Select All");
-        AppendMenu(menu, "Invert");
+        AppendMenu(menu, PSTR("Undo"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Cut"));
+        AppendMenu(menu, PSTR("Copy"));
+        AppendMenu(menu, PSTR("Paste"));
+        AppendMenu(menu, PSTR("Clear"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Select All"));
+        AppendMenu(menu, PSTR("Invert"));
         gMenuBar.editMenu = menu;
         InsertMenu(menu, 0);
     }
 
     /* Create Font menu (131) */
-    menu = NewMenu(131, "Font");
+    menu = NewMenu(131, PSTR("Font"));
     if (menu) {
-        AppendMenu(menu, "Chicago");
-        AppendMenu(menu, "Geneva");
-        AppendMenu(menu, "New York");
+        AppendMenu(menu, PSTR("Chicago"));
+        AppendMenu(menu, PSTR("Geneva"));
+        AppendMenu(menu, PSTR("New York"));
         gMenuBar.fontMenu = menu;
         InsertMenu(menu, 0);
     }
 
     /* Create Style menu (132) */
-    menu = NewMenu(132, "Style");
+    menu = NewMenu(132, PSTR("Style"));
     if (menu) {
-        AppendMenu(menu, "Bold");
-        AppendMenu(menu, "Italic");
-        AppendMenu(menu, "Underline");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Plain");
+        AppendMenu(menu, PSTR("Bold"));
+        AppendMenu(menu, PSTR("Italic"));
+        AppendMenu(menu, PSTR("Underline"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Plain"));
         gMenuBar.styleMenu = menu;
         InsertMenu(menu, 0);
     }
 
     /* Create Aids menu (133) - Tools and options */
-    menu = NewMenu(133, "Aids");
+    menu = NewMenu(133, PSTR("Aids"));
     if (menu) {
-        AppendMenu(menu, "Grid");
-        AppendMenu(menu, "Fat Bits");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "Pattern Editor");
-        AppendMenu(menu, "Brush Editor");
-        AppendMenu(menu, "-");
-        AppendMenu(menu, "About");
+        AppendMenu(menu, PSTR("Grid"));
+        AppendMenu(menu, PSTR("Fat Bits"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("Pattern Editor"));
+        AppendMenu(menu, PSTR("Brush Editor"));
+        AppendMenu(menu, PSTR("-"));
+        AppendMenu(menu, PSTR("About"));
         gMenuBar.aidsMenu = menu;
         InsertMenu(menu, 0);
     }
@@ -674,7 +675,7 @@ int MacPaint_CanAcceptDraggedFile(const char *filename)
 /**
  * MacPaint_HandleDroppedFile - Process dropped file
  */
-OSErr MacPaint_HandleDroppedFile(const char *filename)
+OSErr MacPaint_HandleDroppedFile([[maybe_unused]] const char *filename)
 {
     /* TODO: Open dropped file
      * Check if current document needs saving

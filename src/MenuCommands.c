@@ -279,9 +279,9 @@ void DoMenuCommand(short menuID, short item)
             if (menuID == kHelpMenuIDLocal) {
                 /* Help menu: item 1 = About Balloon Help, item 2 = Show Balloons */
                 if (item == 1) {
-                    ParamText("\030About Balloon Help\311",
+                    ParamText((ConstStr255Param)"\030About Balloon Help\311",
                               PSTR("Point at items on the screen to\rsee help balloons."),
-                              "\000", "\000");
+                              PSTR(""), PSTR(""));
                     NoteAlert(128, NULL);
                 }
                 /* item 2 (Show Balloons) is a toggle — balloon help not implemented */
@@ -1109,7 +1109,7 @@ static void HandleSpecialMenu(short item)
             MENU_LOG_INFO("Special > Shut Down\n");
 
             /* Confirmation dialog — real System 7 asks before shutting down */
-            ParamText("\000", "\000", "\000", "\000");
+            ParamText(PSTR(""), PSTR(""), PSTR(""), PSTR(""));
             { short hit = CautionAlert(9010, NULL);          /* Shut Down, Cancel, Restart, Sleep */
               if (hit == 3) { restart_now(); break; }
               /* Sleep (hit 4) waits for LAPIC + ACPI; until then it behaves as Cancel. */

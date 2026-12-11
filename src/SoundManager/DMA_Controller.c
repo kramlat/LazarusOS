@@ -161,7 +161,7 @@ static int DMA_Setup16Bit(const void* buffer, uint32_t size) {
  * Play audio via DMA (called from SB16 driver)
  */
 int SB16_PlayDMA(const uint8_t* data, uint32_t size,
-                 uint32_t sample_rate, uint8_t channels, uint8_t bits_per_sample) {
+                 [[maybe_unused]] uint32_t sample_rate, uint8_t channels, uint8_t bits_per_sample) {
 
     /* DSP commands (single-cycle) */
     #define DSP_CMD_DMA16_MONO_SINGLE      0xB0

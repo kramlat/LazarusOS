@@ -1435,7 +1435,7 @@ u32 CompactMem(u32 cbNeeded) {
 
                 /* Update master pointer */
                 if (d->masterPtr && *(d->masterPtr)) {
-                    *(d->masterPtr) = (u8*)d + BLKHDR_SZ;
+                    *(d->masterPtr) = (Ptr)((u8*)d + BLKHDR_SZ);
                 }
 
                 /* Update prevSize of following block */
@@ -1762,7 +1762,7 @@ void DumpHeap(ZoneInfo* zone) {
     while (scan < zone->limit) {
         BlockHeader* b = (BlockHeader*)scan;
 
-        char* type = "????";
+        const char* type = "\?\?\?\?";
         if (b->flags & BF_FREE) type = "FREE";
         else if (b->flags & BF_PTR) type = "PTR ";
         else if (b->flags & BF_HANDLE) {

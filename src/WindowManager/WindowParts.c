@@ -200,7 +200,7 @@ long WM_DialogWindowDefProc(short varCode, WindowPtr theWindow, short message, l
  * Window Frame Drawing
  * ============================================================================ */
 
-void WM_DrawStandardWindowFrame(WindowPtr window, short varCode) {
+void WM_DrawStandardWindowFrame(WindowPtr window, [[maybe_unused]] short varCode) {
     if (window == NULL) return;
 
     WM_DEBUG("WM_DrawStandardWindowFrame: Drawing standard window frame");
@@ -561,7 +561,7 @@ void WM_DrawGrowImage(WindowPtr window) {
  * Window Region Calculation
  * ============================================================================ */
 
-void WM_CalculateStandardWindowRegions(WindowPtr window, short varCode) {
+void WM_CalculateStandardWindowRegions(WindowPtr window, [[maybe_unused]] short varCode) {
     extern void serial_puts(const char *str);
     
     serial_puts("[CALCSTD] enter\n");
@@ -679,7 +679,7 @@ void WM_CalculateDialogWindowRegions(WindowPtr window, short varCode) {
  * Window Part Initialization and Cleanup
  * ============================================================================ */
 
-void WM_InitializeWindowParts(WindowPtr window, short varCode) {
+void WM_InitializeWindowParts(WindowPtr window, [[maybe_unused]] short varCode) {
     if (window == NULL) return;
 
     WM_DEBUG("WM_InitializeWindowParts: Initializing window parts");
@@ -693,7 +693,7 @@ void WM_InitializeWindowParts(WindowPtr window, short varCode) {
     WM_DEBUG("WM_InitializeWindowParts: Window parts initialized");
 }
 
-void WM_InitializeDialogParts(WindowPtr window, short varCode) {
+void WM_InitializeDialogParts(WindowPtr window, [[maybe_unused]] short varCode) {
     if (window == NULL) return;
 
     WM_DEBUG("WM_InitializeDialogParts: Initializing dialog parts");

@@ -54,10 +54,10 @@ Handle GetResource(ResType theType, ResID theID);
 Handle Get1Resource(ResType theType, ResID theID);
 
 /* Get a resource by name */
-Handle GetNamedResource(ResType theType, const char* name);
+Handle GetNamedResource(ResType theType, ConstStr255Param name);
 
 /* Get a resource from current file by name */
-Handle Get1NamedResource(ResType theType, const char* name);
+Handle Get1NamedResource(ResType theType, ConstStr255Param name);
 
 /* Load a resource into memory */
 void LoadResource(Handle theResource);
@@ -80,7 +80,7 @@ SInt32 GetMaxResourceSize(Handle theResource);
 void GetResInfo(Handle theResource, ResID* theID, ResType* theType, char* name);
 
 /* Set resource information */
-void SetResInfo(Handle theResource, ResID theID, const char* name);
+void SetResInfo(Handle theResource, ResID theID, ConstStr255Param name);
 
 /* Get resource attributes */
 ResAttributes GetResAttrs(Handle theResource);
@@ -139,7 +139,7 @@ UInt16 GetResFileAttrs(RefNum refNum);
 /* ---- Resource Creation and Modification Functions ------------------------------- */
 
 /* Add a resource to current file */
-void AddResource(Handle theData, ResType theType, ResID theID, const char* name);
+void AddResource(Handle theData, ResType theType, ResID theID, ConstStr255Param name);
 
 /* Remove a resource */
 void RemoveResource(Handle theResource);

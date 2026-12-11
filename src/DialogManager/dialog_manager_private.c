@@ -158,7 +158,7 @@ void DMgrPopMenuState(void) {
 /*
  * DMgrCitationsCH - Citations character handling
  */
-void DMgrCitationsCH(SInt16 param1, SInt16 param2, SInt32 param3) {
+void DMgrCitationsCH([[maybe_unused]] SInt16 param1, [[maybe_unused]] SInt16 param2, [[maybe_unused]] SInt32 param3) {
     /* Evidence suggests this is System 7 text services integration */
     /* Real implementation would handle citation character processing */
     /* For reverse engineering, provide stub implementation */
@@ -167,7 +167,7 @@ void DMgrCitationsCH(SInt16 param1, SInt16 param2, SInt32 param3) {
 /*
  * DMgrCitationsSH - Citations string handling
  */
-void DMgrCitationsSH(SInt16 param1, SInt32 param2, SInt32 param3, SInt16 param4) {
+void DMgrCitationsSH([[maybe_unused]] SInt16 param1, [[maybe_unused]] SInt32 param2, [[maybe_unused]] SInt32 param3, [[maybe_unused]] SInt16 param4) {
     /* Evidence suggests this is System 7 text services integration */
     /* Real implementation would handle citation string processing */
     /* For reverse engineering, provide stub implementation */
@@ -176,7 +176,7 @@ void DMgrCitationsSH(SInt16 param1, SInt32 param2, SInt32 param3, SInt16 param4)
 /*
  * DMgrCite4 - Four-parameter citation function
  */
-void DMgrCite4(SInt16 param1, SInt32 param2, SInt32 param3, SInt32 param4, SInt16 param5) {
+void DMgrCite4([[maybe_unused]] SInt16 param1, [[maybe_unused]] SInt32 param2, [[maybe_unused]] SInt32 param3, [[maybe_unused]] SInt32 param4, [[maybe_unused]] SInt16 param5) {
     /* Evidence suggests this is advanced System 7 text services */
     /* Real implementation would handle complex citation processing */
     /* For reverse engineering, provide stub implementation */

@@ -445,7 +445,7 @@ void AlarmClock_FlashMenuBar(int duration)
 /*
  * Draw alarm clock window
  */
-void AlarmClock_Draw(AlarmClock *clock, const Rect *updateRect)
+void AlarmClock_Draw(AlarmClock *clock, [[maybe_unused]] const Rect *updateRect)
 {
     extern void MoveTo(short h, short v);
     extern void LineTo(short h, short v);

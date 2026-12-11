@@ -310,7 +310,7 @@ void SetDialogItemText(Handle item, const unsigned char* text)
 /*
  * SelectDialogItemText - Select text in a dialog item
  */
-void SelectDialogItemText(DialogPtr theDialog, SInt16 itemNo, SInt16 strtSel, SInt16 endSel)
+void SelectDialogItemText(DialogPtr theDialog, SInt16 itemNo, [[maybe_unused]] SInt16 strtSel, [[maybe_unused]] SInt16 endSel)
 {
     DialogItemEx* itemEx;
 

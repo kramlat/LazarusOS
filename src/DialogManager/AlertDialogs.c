@@ -397,7 +397,7 @@ static OSErr BuildFallbackDLOG(const BuiltInAlertSpec* spec, DialogTemplate** ou
     return noErr;
 }
 
-static OSErr BuildFallbackDITL(SInt16 pseudoId, SInt16 iconKind, Handle* outDITL)
+static OSErr BuildFallbackDITL(SInt16 pseudoId, [[maybe_unused]] SInt16 iconKind, Handle* outDITL)
 {
     SInt16 n;
     Handle h;
@@ -460,7 +460,7 @@ static OSErr BuildFallbackDITL(SInt16 pseudoId, SInt16 iconKind, Handle* outDITL
     return noErr;
 }
 
-static Boolean LoadAlertWithFallback(SInt16 alertID, SInt16 alertType,
+static Boolean LoadAlertWithFallback(SInt16 alertID, [[maybe_unused]] SInt16 alertType,
                                      DialogTemplate** outDLOG, Handle* outDITL,
                                      SInt16* outDefItem, SInt16* outCancelItem,
                                      SInt16* outIconKind)
@@ -909,50 +909,50 @@ static void __attribute__((unused)) DrawAlertIcon(DialogPtr alertDialog, SInt16 
 
 /* Stub implementations for additional alert functions */
 
-void SetAlertAccessibility(Boolean enabled)
+void SetAlertAccessibility([[maybe_unused]] Boolean enabled)
 {
     // printf("SetAlertAccessibility: %d\n", enabled);
 }
 
-void AnnounceAlert(const char* title, const char* message)
+void AnnounceAlert([[maybe_unused]] const char* title, [[maybe_unused]] const char* message)
 {
     // printf("AnnounceAlert: %s - %s\n", title ? title : "", message ? message : "");
 }
 
-SInt16 ShowNativeAlert(const char* title, const char* message,
-                       SInt16 buttons, SInt16 alertType)
+SInt16 ShowNativeAlert([[maybe_unused]] const char* title, [[maybe_unused]] const char* message,
+                       [[maybe_unused]] SInt16 buttons, [[maybe_unused]] SInt16 alertType)
 {
     // printf("ShowNativeAlert: %s - %s (buttons: %d, type: %d)\n", title ? title : "", message ? message : "", buttons, alertType);
     return 1; /* OK button */
 }
 
-void SetAlertTheme(const DialogTheme* theme)
+void SetAlertTheme([[maybe_unused]] const DialogTheme* theme)
 {
     // printf("SetAlertTheme\n");
 }
 
-void GetAlertTheme(DialogTheme* theme)
+void GetAlertTheme([[maybe_unused]] DialogTheme* theme)
 {
     // printf("GetAlertTheme\n");
 }
 
-SInt16 ShowAlert(const char* title, const char* message,
-                 SInt16 buttons, SInt16 alertType)
+SInt16 ShowAlert([[maybe_unused]] const char* title, [[maybe_unused]] const char* message,
+                 [[maybe_unused]] SInt16 buttons, [[maybe_unused]] SInt16 alertType)
 {
     // printf("ShowAlert: %s - %s (buttons: %d, type: %d)\n", title ? title : "", message ? message : "", buttons, alertType);
     return 1; /* OK button */
 }
 
-SInt16 ShowAlertWithParams(const char* title, const char* message,
-                           SInt16 buttons, SInt16 alertType,
-                           const char* param0, const char* param1,
-                           const char* param2, const char* param3)
+SInt16 ShowAlertWithParams([[maybe_unused]] const char* title, [[maybe_unused]] const char* message,
+                           [[maybe_unused]] SInt16 buttons, [[maybe_unused]] SInt16 alertType,
+                           [[maybe_unused]] const char* param0, [[maybe_unused]] const char* param1,
+                           [[maybe_unused]] const char* param2, [[maybe_unused]] const char* param3)
 {
     // printf("ShowAlertWithParams: %s - %s\n", title ? title : "", message ? message : "");
     return 1; /* OK button */
 }
 
-void ProcessAlertStages(SInt16 alertType, SInt16 stage)
+void ProcessAlertStages([[maybe_unused]] SInt16 alertType, [[maybe_unused]] SInt16 stage)
 {
     // printf("ProcessAlertStages: type=%d, stage=%d\n", alertType, stage);
 }

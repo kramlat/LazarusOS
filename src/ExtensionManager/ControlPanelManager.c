@@ -98,7 +98,7 @@ Boolean ControlPanelManager_IsInitialized(void)
 /**
  * Scan System file for CDEV resources
  */
-SInt16 ControlPanelManager_ScanForControlPanels(Boolean rescan)
+SInt16 ControlPanelManager_ScanForControlPanels([[maybe_unused]] Boolean rescan)
 {
     if (!g_controlPanelMgrInitialized) {
         return 0;

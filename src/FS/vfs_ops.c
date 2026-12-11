@@ -252,17 +252,17 @@ bool VFS_GetDirItemCount(VRefNum vref, DirID dir, uint32_t* outCount, bool recur
     return true;
 }
 
-bool VFS_IsOpenByAnyProcess(FileID id) {
+bool VFS_IsOpenByAnyProcess([[maybe_unused]] FileID id) {
     /* No process tracking yet */
     return false;
 }
 
-bool VFS_IsLocked(FileID id) {
+bool VFS_IsLocked([[maybe_unused]] FileID id) {
     /* Check Finder info locked flag - no lock tracking yet */
     return false;
 }
 
-bool VFS_SetFinderFlags(FileID id, uint16_t setMask, uint16_t clearMask) {
+bool VFS_SetFinderFlags([[maybe_unused]] FileID id, [[maybe_unused]] uint16_t setMask, [[maybe_unused]] uint16_t clearMask) {
     /* Update Finder info flags - no metadata tracking yet */
     return true;
 }
@@ -310,7 +310,7 @@ bool VFS_Exists(VRefNum vref, DirID dir, const char* name) {
     return VFS_Lookup(vref, dir, name, &entry);
 }
 
-const char* VFS_GetNameByID(VRefNum vref, DirID parent, FileID id) {
+const char* VFS_GetNameByID(VRefNum vref, [[maybe_unused]] DirID parent, FileID id) {
     static char nameBuf[32];
     CatEntry entry;
     if (VFS_GetByID(vref, id, &entry)) {
@@ -322,7 +322,7 @@ const char* VFS_GetNameByID(VRefNum vref, DirID parent, FileID id) {
     return nameBuf;
 }
 
-VRefNum VFS_GetVRefByID(FileID id) {
+VRefNum VFS_GetVRefByID([[maybe_unused]] FileID id) {
     extern VRefNum VFS_GetBootVRef(void);
     return VFS_GetBootVRef();
 }

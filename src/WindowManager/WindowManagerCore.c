@@ -353,7 +353,7 @@ WindowPtr NewCWindow(void* wStorage, const Rect* boundsRect,
     return (WindowPtr)window;
 }
 
-WindowPtr GetNewWindow(short windowID, void* wStorage, WindowPtr behind) {
+WindowPtr GetNewWindow([[maybe_unused]] short windowID, void* wStorage, WindowPtr behind) {
     /* In a full implementation, this would load a WIND resource */
     /* For now, create a default window with reasonable parameters */
 
@@ -375,7 +375,7 @@ WindowPtr GetNewWindow(short windowID, void* wStorage, WindowPtr behind) {
                     documentProc, behind, true, 0);
 }
 
-WindowPtr GetNewCWindow(short windowID, void* wStorage, WindowPtr behind) {
+WindowPtr GetNewCWindow([[maybe_unused]] short windowID, void* wStorage, WindowPtr behind) {
     /* In a full implementation, this would load a WIND resource */
     /* For now, create a default color window */
 
@@ -754,7 +754,7 @@ static void DeallocateWindowRecord(WindowPtr window) {
 
 static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
                                  ConstStr255Param title, short procID,
-                                 Boolean visible, Boolean goAwayFlag) {
+                                 [[maybe_unused]] Boolean visible, Boolean goAwayFlag) {
     if (window == NULL || bounds == NULL) return;
 
     /* Initialize embedded GrafPort so pattern/color state matches classic defaults */
@@ -1139,7 +1139,7 @@ void SetWTitle(WindowPtr window, ConstStr255Param title) {
         if (window->titleHandle) {
             /* Lock handle for copying */
             HLock((Handle)window->titleHandle);
-            Ptr titleStr = *window->titleHandle;
+            StringPtr titleStr = *window->titleHandle;
 
             /* Copy Pascal string */
             titleStr[0] = len;

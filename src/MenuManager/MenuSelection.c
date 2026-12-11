@@ -495,7 +495,7 @@ short TrackMenuBar(Point startPt, MenuTrackInfo* trackInfo)
  * TrackPullDownMenu - Track pull-down menu selection
  */
 short TrackPullDownMenu(MenuHandle theMenu, const Rect* menuRect,
-                       Point startPt, MenuTrackInfo* trackInfo)
+                       [[maybe_unused]] Point startPt, MenuTrackInfo* trackInfo)
 {
     Point currentPt;
     Boolean buttonDown = false;
@@ -555,7 +555,7 @@ short TrackPullDownMenu(MenuHandle theMenu, const Rect* menuRect,
 /*
  * FindMenuCommand - Find menu item with command key
  */
-Boolean FindMenuCommand(short cmdChar, unsigned long modifiers, MenuCmdSearch* search)
+Boolean FindMenuCommand(short cmdChar, [[maybe_unused]] unsigned long modifiers, MenuCmdSearch* search)
 {
     MenuBarList* menuBar;
     int m, i;
@@ -937,7 +937,7 @@ static void CleanupTrackingState(MenuTrackInfo* state)
 /*
  * HandleMenuBarTracking - Handle tracking in menu bar
  */
-static Boolean HandleMenuBarTracking(Point mousePt, MenuTrackInfo* state)
+static Boolean HandleMenuBarTracking([[maybe_unused]] Point mousePt, MenuTrackInfo* state)
 {
     if (state == NULL) {
         return false;
@@ -952,7 +952,7 @@ static Boolean HandleMenuBarTracking(Point mousePt, MenuTrackInfo* state)
 /*
  * HandlePullDownTracking - Handle tracking in pull-down menu
  */
-static Boolean HandlePullDownTracking(Point mousePt, MenuTrackInfo* state)
+static Boolean HandlePullDownTracking([[maybe_unused]] Point mousePt, MenuTrackInfo* state)
 {
     if (state == NULL) {
         return false;

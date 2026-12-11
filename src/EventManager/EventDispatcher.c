@@ -253,7 +253,7 @@ Boolean DispatchEvent(EventRecord* event)
 /**
  * Handle null events (idle processing)
  */
-Boolean HandleNullEvent(EventRecord* event)
+Boolean HandleNullEvent([[maybe_unused]] EventRecord* event)
 {
     /* Null events are used for idle processing */
     /* Could be used for cursor animation, background tasks, etc. */
@@ -657,7 +657,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
 /**
  * Handle key up events
  */
-Boolean HandleKeyUp(EventRecord* event)
+Boolean HandleKeyUp([[maybe_unused]] EventRecord* event)
 {
     /* Key up events are usually ignored unless tracking key state */
     return true;

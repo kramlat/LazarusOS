@@ -234,7 +234,7 @@ void* M68K_GetPage(M68KAddressSpace* as, UInt32 addr, Boolean allocate)
  * MapExecutable - Map code into address space
  */
 static OSErr M68K_MapExecutable(CPUAddressSpace as, const void* image, Size len,
-                                CPUMapFlags flags, CPUCodeHandle* outHandle,
+                                [[maybe_unused]] CPUMapFlags flags, CPUCodeHandle* outHandle,
                                 CPUAddr* outBase)
 {
     M68KAddressSpace* mas = (M68KAddressSpace*)as;

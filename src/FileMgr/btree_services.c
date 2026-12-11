@@ -198,7 +198,7 @@ OSErr BTSearch(void* btcb_ptr, void* key, BTNode** node, UInt16* record_index) {
 
  * Original process: search for insertion point -> insert record -> handle node splits
  */
-OSErr BTInsert(void* btcb_ptr, void* key, void* data, UInt16 data_len) {
+OSErr BTInsert(void* btcb_ptr, void* key, void* data, [[maybe_unused]] UInt16 data_len) {
     BTCB* btcb = (BTCB*)btcb_ptr;
     BTNode* node = NULL;
     UInt16 record_index;

@@ -748,7 +748,7 @@ void CopyMask(const BitMap *srcBits, const BitMap *maskBits,
 void CopyDeepMask(const BitMap *srcBits, const BitMap *maskBits,
                   const BitMap *dstBits, const Rect *srcRect,
                   const Rect *maskRect, const Rect *dstRect,
-                  SInt16 mode, RgnHandle maskRgn) {
+                  SInt16 mode, [[maybe_unused]] RgnHandle maskRgn) {
     assert(srcBits != NULL);
     assert(maskBits != NULL);
     assert(dstBits != NULL);

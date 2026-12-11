@@ -387,7 +387,7 @@ void DrawDialog(DialogPtr theDialog)
 /*
  * UpdateDialog - Update dialog in response to update event
  */
-void UpdateDialog(DialogPtr theDialog, RgnHandle updateRgn)
+void UpdateDialog(DialogPtr theDialog, [[maybe_unused]] RgnHandle updateRgn)
 {
     GrafPtr savePort;
     SInt16 itemCount, i;
@@ -551,7 +551,7 @@ float DialogManager_GetScaleFactor(void)
  * Internal utility functions
  */
 
-static DialogPtr CreateDialogStructure(void* storage, Boolean isColor)
+static DialogPtr CreateDialogStructure(void* storage, [[maybe_unused]] Boolean isColor)
 {
     DialogPtr dialog;
 
@@ -572,10 +572,10 @@ static DialogPtr CreateDialogStructure(void* storage, Boolean isColor)
     return dialog;
 }
 
-static void InitializeDialogRecord(DialogPtr dialog, const Rect* bounds,
-                                   const unsigned char* title, Boolean visible,
-                                   SInt16 procID, WindowPtr behind, Boolean goAway,
-                                   SInt32 refCon, Handle itemList)
+static void InitializeDialogRecord(DialogPtr dialog, [[maybe_unused]] const Rect* bounds,
+                                   [[maybe_unused]] const unsigned char* title, [[maybe_unused]] Boolean visible,
+                                   [[maybe_unused]] SInt16 procID, [[maybe_unused]] WindowPtr behind, [[maybe_unused]] Boolean goAway,
+                                   [[maybe_unused]] SInt32 refCon, Handle itemList)
 {
     /* This function would initialize the dialog record with the given parameters */
     /* For now, we'll just set the basic fields that we've defined */

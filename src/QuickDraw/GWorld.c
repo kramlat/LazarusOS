@@ -38,8 +38,8 @@ extern GrafPtr g_currentPort;
  * Returns: noErr on success, error code otherwise
  */
 OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
-                const Rect *boundsRect, CTabHandle cTable,
-                GDHandle aGDevice, GWorldFlags flags) {
+                const Rect *boundsRect, [[maybe_unused]] CTabHandle cTable,
+                [[maybe_unused]] GDHandle aGDevice, [[maybe_unused]] GWorldFlags flags) {
     extern void serial_puts(const char*);
     serial_puts("[GWORLD] enter\n");
 

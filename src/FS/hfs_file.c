@@ -16,8 +16,8 @@ typedef struct {
 } FindContext;
 
 /* Callback for B-tree iteration during file lookup */
-static bool find_file_callback(void* keyPtr, uint16_t keyLen,
-                               void* dataPtr, uint16_t dataLen,
+static bool find_file_callback([[maybe_unused]] void* keyPtr, [[maybe_unused]] uint16_t keyLen,
+                               void* dataPtr, [[maybe_unused]] uint16_t dataLen,
                                void* context) {
     FindContext* findCtx = (FindContext*)context;
     uint16_t recordType = be16_read(dataPtr);

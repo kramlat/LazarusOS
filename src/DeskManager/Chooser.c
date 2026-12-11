@@ -408,7 +408,7 @@ DeviceInfo *Chooser_GetDefaultPrinter(Chooser *chooser)
 /*
  * Draw chooser window
  */
-void Chooser_Draw(Chooser *chooser, const Rect *updateRect)
+void Chooser_Draw(Chooser *chooser, [[maybe_unused]] const Rect *updateRect)
 {
     if (!chooser) {
         return;
@@ -467,7 +467,7 @@ void Chooser_DrawDeviceInfo(Chooser *chooser)
 /*
  * Handle mouse click in chooser window
  */
-int Chooser_HandleClick(Chooser *chooser, Point point, UInt16 modifiers)
+int Chooser_HandleClick(Chooser *chooser, Point point, [[maybe_unused]] UInt16 modifiers)
 {
     if (!chooser) {
         return CHOOSER_ERR_INVALID_DEVICE;
@@ -527,7 +527,7 @@ int Chooser_HandleClick(Chooser *chooser, Point point, UInt16 modifiers)
 /*
  * Handle key press
  */
-int Chooser_HandleKeyPress(Chooser *chooser, char key, UInt16 modifiers)
+int Chooser_HandleKeyPress(Chooser *chooser, char key, [[maybe_unused]] UInt16 modifiers)
 {
     if (!chooser) {
         return CHOOSER_ERR_INVALID_DEVICE;

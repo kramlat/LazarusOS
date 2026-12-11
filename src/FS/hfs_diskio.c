@@ -156,7 +156,7 @@ bool HFS_BD_InitATA(HFS_BlockDev* bd, int device_index, bool readonly) {
 #endif
 }
 
-bool HFS_BD_InitSDHCI(HFS_BlockDev* bd, int drive_index, bool readonly) {
+bool HFS_BD_InitSDHCI([[maybe_unused]] HFS_BlockDev* bd, [[maybe_unused]] int drive_index, [[maybe_unused]] bool readonly) {
     /* Initialize block device for SDHCI SD card (ARM/Raspberry Pi)
      * Uses HAL storage interface for cross-platform compatibility
      */

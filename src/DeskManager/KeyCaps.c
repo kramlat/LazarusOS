@@ -193,7 +193,7 @@ Boolean KeyCaps_IsModifierActive(KeyCaps *keyCaps, ModifierMask modifier)
 /*
  * Draw keyboard layout
  */
-void KeyCaps_DrawKeyboard(KeyCaps *keyCaps, const Rect *updateRect)
+void KeyCaps_DrawKeyboard(KeyCaps *keyCaps, [[maybe_unused]] const Rect *updateRect)
 {
     if (!keyCaps || !keyCaps->currentLayout) {
         return;
@@ -206,7 +206,7 @@ void KeyCaps_DrawKeyboard(KeyCaps *keyCaps, const Rect *updateRect)
 /*
  * Handle mouse click in Key Caps window
  */
-int KeyCaps_HandleClick(KeyCaps *keyCaps, Point point, ModifierMask modifiers)
+int KeyCaps_HandleClick(KeyCaps *keyCaps, Point point, [[maybe_unused]] ModifierMask modifiers)
 {
     if (!keyCaps || !keyCaps->currentLayout) {
         return KEYCAPS_ERR_NO_LAYOUT;
@@ -258,7 +258,7 @@ int KeyCaps_HandleKeyPress(KeyCaps *keyCaps, UInt8 scanCode,
 /*
  * Insert character into target window
  */
-int KeyCaps_InsertChar(KeyCaps *keyCaps, UInt16 charCode)
+int KeyCaps_InsertChar(KeyCaps *keyCaps, [[maybe_unused]] UInt16 charCode)
 {
     if (!keyCaps) {
         return KEYCAPS_ERR_INVALID_CHAR;

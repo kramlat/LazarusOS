@@ -578,7 +578,7 @@ int MacPaint_ValidateFile(const unsigned char *data, int dataLen)
  * MacPaint_ExportAsPICT - Export bitmap as PICT resource
  * (For compatibility with other Mac applications)
  */
-OSErr MacPaint_ExportAsPICT(const char *filename)
+OSErr MacPaint_ExportAsPICT([[maybe_unused]] const char *filename)
 {
     /* TODO: Implement PICT export
      * Create PICT format file with bitmap data
@@ -589,7 +589,7 @@ OSErr MacPaint_ExportAsPICT(const char *filename)
 /**
  * MacPaint_ImportFromPICT - Import PICT resource as bitmap
  */
-OSErr MacPaint_ImportFromPICT(const char *filename)
+OSErr MacPaint_ImportFromPICT([[maybe_unused]] const char *filename)
 {
     /* TODO: Implement PICT import
      * Load PICT and render to bitmap

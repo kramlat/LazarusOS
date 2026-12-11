@@ -20,7 +20,7 @@ void serial_putchar(char c)            { if (g_host) g_host->serial_putchar(c); 
 
 /* The kernel's serial_logf is variadic and SysV like us, so forward the call
  * through the host's function pointer with a va_list-free tail call shim. */
-__attribute__((naked)) void serial_logf(SystemLogModule m, SystemLogLevel l, const char *fmt, ...)
+__attribute__((naked)) void serial_logf([[maybe_unused]] SystemLogModule m, [[maybe_unused]] SystemLogLevel l, [[maybe_unused]] const char *fmt, ...)
 {
     /* g_host->serial_logf lives at a fixed offset; jump with the original args untouched. */
     __asm__ volatile(

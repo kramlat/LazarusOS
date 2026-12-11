@@ -86,7 +86,7 @@ void Platform_CalculateWindowRegions(WindowPtr window) {
 }
 
 /* Create native window (no-op for our framebuffer implementation) */
-void Platform_CreateNativeWindow(WindowPtr window) {
+void Platform_CreateNativeWindow([[maybe_unused]] WindowPtr window) {
     /* No native window system - we draw directly to framebuffer */
 }
 
@@ -106,7 +106,7 @@ void Platform_CleanupWindowPort(WindowPtr window) {
 }
 
 /* Destroy native window */
-void Platform_DestroyNativeWindow(WindowPtr window) {
+void Platform_DestroyNativeWindow([[maybe_unused]] WindowPtr window) {
     /* No native window system */
 }
 
@@ -138,7 +138,7 @@ void Platform_DisposeCTable(CTabHandle ctab) {
 }
 
 /* Update window colors */
-void Platform_UpdateWindowColors(WindowPtr window) {
+void Platform_UpdateWindowColors([[maybe_unused]] WindowPtr window) {
     /* Colors not implemented yet */
 }
 
@@ -288,7 +288,7 @@ Handle Platform_GetWindowDefProc(short procID) {
 /* CopyPascalString is defined in WindowManagerCore.c */
 
 /* Window drawing functions */
-void Platform_SetNativeWindowTitle(WindowPtr window, ConstStr255Param title) {
+void Platform_SetNativeWindowTitle([[maybe_unused]] WindowPtr window, [[maybe_unused]] ConstStr255Param title) {
     /* No native window system - titles drawn manually */
 }
 
@@ -299,7 +299,7 @@ void Platform_BeginWindowDraw(WindowPtr window) {
     }
 }
 
-void Platform_EndWindowDraw(WindowPtr window) {
+void Platform_EndWindowDraw([[maybe_unused]] WindowPtr window) {
     /* Nothing to do in our implementation */
 }
 
@@ -320,7 +320,7 @@ void Platform_InvalidateWindowFrame(WindowPtr window) {
 }
 
 /* More platform stubs */
-void Platform_SendNativeWindowBehind(WindowPtr window, WindowPtr behindWindow) {
+void Platform_SendNativeWindowBehind([[maybe_unused]] WindowPtr window, [[maybe_unused]] WindowPtr behindWindow) {
     /* No native window ordering */
 }
 
@@ -339,7 +339,7 @@ void Platform_GetWindowGrowBoxRect(WindowPtr window, Rect* rect) {
     rect->top = rect->bottom - ZF_BR_H;
 }
 
-void Platform_IntersectRgn(RgnHandle src1, RgnHandle src2, RgnHandle dst) {
+void Platform_IntersectRgn(RgnHandle src1, [[maybe_unused]] RgnHandle src2, RgnHandle dst) {
     /* Simple implementation - just copy src1 for now */
     if (dst && src1 && *src1) {
         CopyRgn(src1, dst);
@@ -358,13 +358,13 @@ Boolean Platform_PtInRgn(Point pt, RgnHandle rgn) {
             pt.v >= (*rgn)->rgnBBox.top && pt.v < (*rgn)->rgnBBox.bottom);
 }
 
-void Platform_ShowNativeWindow(WindowPtr window, Boolean show) {
+void Platform_ShowNativeWindow([[maybe_unused]] WindowPtr window, [[maybe_unused]] Boolean show) {
     /* No native window system - visibility handled by Window Manager */
 }
 
 /* [WM-051] WM_InvalidateWindowsBelow moved to WindowLayering.c - no WM_ symbols in Platform */
 
-void Platform_BringNativeWindowToFront(WindowPtr window) {
+void Platform_BringNativeWindowToFront([[maybe_unused]] WindowPtr window) {
     /* No native window system - ordering handled by Window Manager */
 }
 
@@ -544,7 +544,7 @@ void Platform_GetWindowFrameRect(WindowPtr window, Rect* rect) {
 }
 
 /* Window highlighting */
-void Platform_HighlightWindowPart(WindowPtr window, short partCode, Boolean highlight) {
+void Platform_HighlightWindowPart(WindowPtr window, short partCode, [[maybe_unused]] Boolean highlight) {
     /* Draw highlight feedback for window parts */
     if (!window) return;
 
@@ -707,7 +707,7 @@ void Platform_UnionRgn(RgnHandle src1, RgnHandle src2, RgnHandle dst) {
     }
 }
 
-void Platform_DiffRgn(RgnHandle src1, RgnHandle src2, RgnHandle dst) {
+void Platform_DiffRgn(RgnHandle src1, [[maybe_unused]] RgnHandle src2, RgnHandle dst) {
     /* Simple difference - just copy src1 for now */
     if (dst && src1) {
         Platform_CopyRgn(src1, dst);
@@ -741,7 +741,7 @@ void Platform_GetRegionBounds(RgnHandle rgn, Rect* bounds) {
 }
 
 /* Window movement and sizing */
-void Platform_MoveNativeWindow(WindowPtr window, short h, short v) {
+void Platform_MoveNativeWindow(WindowPtr window, [[maybe_unused]] short h, [[maybe_unused]] short v) {
     if (window) {
         /* NOTE: We use Global Framebuffer approach where portBits.bounds stores the window's
          * GLOBAL screen position. WindowDragging.c updates portBits.bounds after moving the window.

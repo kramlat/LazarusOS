@@ -53,27 +53,27 @@ VCB* VCB_Find(VolumeRefNum vRefNum) {
     return NULL;
 }
 
-VCB* VCB_FindByName(const UInt8* name) {
+VCB* VCB_FindByName([[maybe_unused]] const UInt8* name) {
     FS_LOG_DEBUG("VCB_FindByName stub\n");
     return NULL;
 }
 
-OSErr VCB_Mount(UInt16 drvNum, VCB** newVCB) {
+OSErr VCB_Mount(UInt16 drvNum, [[maybe_unused]] VCB** newVCB) {
     FS_LOG_DEBUG("VCB_Mount stub: drvNum=%d\n", drvNum);
     return nsvErr;
 }
 
-OSErr VCB_Unmount(VCB* vcb) {
+OSErr VCB_Unmount([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("VCB_Unmount stub\n");
     return noErr;
 }
 
-OSErr VCB_Flush(VCB* vcb) {
+OSErr VCB_Flush([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("VCB_Flush stub\n");
     return noErr;
 }
 
-OSErr VCB_Update(VCB* vcb) {
+OSErr VCB_Update([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("VCB_Update stub\n");
     return noErr;
 }
@@ -108,22 +108,22 @@ FCB* FCB_Find(FileRefNum refNum) {
     return NULL;
 }
 
-FCB* FCB_FindByID(VCB* vcb, UInt32 fileID) {
+FCB* FCB_FindByID([[maybe_unused]] VCB* vcb, UInt32 fileID) {
     FS_LOG_DEBUG("FCB_FindByID stub: fileID=%d\n", fileID);
     return NULL;
 }
 
-OSErr FCB_Open(VCB* vcb, UInt32 dirID, const UInt8* name, UInt8 permission, FCB** newFCB) {
+OSErr FCB_Open([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] const UInt8* name, [[maybe_unused]] UInt8 permission, [[maybe_unused]] FCB** newFCB) {
     FS_LOG_DEBUG("FCB_Open stub\n");
     return fnfErr;
 }
 
-OSErr FCB_Close(FCB* fcb) {
+OSErr FCB_Close([[maybe_unused]] FCB* fcb) {
     FS_LOG_DEBUG("FCB_Close stub\n");
     return noErr;
 }
 
-OSErr FCB_Flush(FCB* fcb) {
+OSErr FCB_Flush([[maybe_unused]] FCB* fcb) {
     FS_LOG_DEBUG("FCB_Flush stub\n");
     return noErr;
 }
@@ -144,84 +144,84 @@ WDCB* WDCB_Find(WDRefNum wdRefNum) {
     return NULL;
 }
 
-OSErr WDCB_Create(VCB* vcb, UInt32 dirID, UInt32 procID, WDCB** newWDCB) {
+OSErr WDCB_Create([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] UInt32 procID, [[maybe_unused]] WDCB** newWDCB) {
     FS_LOG_DEBUG("WDCB_Create stub\n");
     return tmwdoErr;
 }
 
 /* B-tree Operations */
-OSErr BTree_Open(VCB* vcb, UInt32 fileID, BTCB** btcb) {
+OSErr BTree_Open([[maybe_unused]] VCB* vcb, UInt32 fileID, [[maybe_unused]] BTCB** btcb) {
     FS_LOG_DEBUG("BTree_Open stub: fileID=%d\n", fileID);
     return btNoErr;
 }
 
-OSErr BTree_Close(BTCB* btcb) {
+OSErr BTree_Close([[maybe_unused]] BTCB* btcb) {
     FS_LOG_DEBUG("BTree_Close stub\n");
     return btNoErr;
 }
 
-OSErr BTree_Search(BTCB* btcb, const void* key, void* record, UInt16* recordSize, UInt32* hint) {
+OSErr BTree_Search([[maybe_unused]] BTCB* btcb, [[maybe_unused]] const void* key, [[maybe_unused]] void* record, [[maybe_unused]] UInt16* recordSize, [[maybe_unused]] UInt32* hint) {
     FS_LOG_DEBUG("BTree_Search stub\n");
     return btRecNotFnd;
 }
 
-OSErr BTree_Insert(BTCB* btcb, const void* key, const void* record, UInt16 recordSize) {
+OSErr BTree_Insert([[maybe_unused]] BTCB* btcb, [[maybe_unused]] const void* key, [[maybe_unused]] const void* record, [[maybe_unused]] UInt16 recordSize) {
     FS_LOG_DEBUG("BTree_Insert stub\n");
     return btNoErr;
 }
 
-OSErr BTree_Delete(BTCB* btcb, const void* key) {
+OSErr BTree_Delete([[maybe_unused]] BTCB* btcb, [[maybe_unused]] const void* key) {
     FS_LOG_DEBUG("BTree_Delete stub\n");
     return btNoErr;
 }
 
-OSErr BTree_GetNode(BTCB* btcb, UInt32 nodeNum, void** nodePtr) {
+OSErr BTree_GetNode([[maybe_unused]] BTCB* btcb, UInt32 nodeNum, [[maybe_unused]] void** nodePtr) {
     FS_LOG_DEBUG("BTree_GetNode stub: nodeNum=%d\n", nodeNum);
     return btNoErr;
 }
 
-OSErr BTree_ReleaseNode(BTCB* btcb, UInt32 nodeNum) {
+OSErr BTree_ReleaseNode([[maybe_unused]] BTCB* btcb, UInt32 nodeNum) {
     FS_LOG_DEBUG("BTree_ReleaseNode stub: nodeNum=%d\n", nodeNum);
     return btNoErr;
 }
 
-OSErr BTree_FlushNode(BTCB* btcb, UInt32 nodeNum) {
+OSErr BTree_FlushNode([[maybe_unused]] BTCB* btcb, UInt32 nodeNum) {
     FS_LOG_DEBUG("BTree_FlushNode stub: nodeNum=%d\n", nodeNum);
     return btNoErr;
 }
 
 /* Catalog Operations */
-OSErr Cat_Open(VCB* vcb) {
+OSErr Cat_Open([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Cat_Open stub\n");
     return noErr;
 }
 
-OSErr Cat_Close(VCB* vcb) {
+OSErr Cat_Close([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Cat_Close stub\n");
     return noErr;
 }
 
-OSErr Cat_Lookup(VCB* vcb, UInt32 dirID, const UInt8* name, void* catData, UInt32* hint) {
+OSErr Cat_Lookup([[maybe_unused]] VCB* vcb, UInt32 dirID, [[maybe_unused]] const UInt8* name, [[maybe_unused]] void* catData, [[maybe_unused]] UInt32* hint) {
     FS_LOG_DEBUG("Cat_Lookup stub: dirID=%d\n", dirID);
     return fnfErr;
 }
 
-OSErr Cat_Create(VCB* vcb, UInt32 dirID, const UInt8* name, UInt8 type, void* catData) {
+OSErr Cat_Create([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] const UInt8* name, [[maybe_unused]] UInt8 type, [[maybe_unused]] void* catData) {
     FS_LOG_DEBUG("Cat_Create stub\n");
     return noErr;
 }
 
-OSErr Cat_Delete(VCB* vcb, UInt32 dirID, const UInt8* name) {
+OSErr Cat_Delete([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] const UInt8* name) {
     FS_LOG_DEBUG("Cat_Delete stub\n");
     return noErr;
 }
 
-OSErr Cat_Rename(VCB* vcb, UInt32 dirID, const UInt8* oldName, const UInt8* newName) {
+OSErr Cat_Rename([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] const UInt8* oldName, [[maybe_unused]] const UInt8* newName) {
     FS_LOG_DEBUG("Cat_Rename stub\n");
     return noErr;
 }
 
-OSErr Cat_Move(VCB* vcb, UInt32 srcDirID, const UInt8* name, UInt32 dstDirID) {
+OSErr Cat_Move([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 srcDirID, [[maybe_unused]] const UInt8* name, [[maybe_unused]] UInt32 dstDirID) {
     FS_LOG_DEBUG("Cat_Move stub\n");
     return noErr;
 }
@@ -390,34 +390,34 @@ OSErr Cat_GetInfo(VCB* vcb, UInt32 dirID, const UInt8* name, CInfoPBRec* pb)
     return noErr;
 }
 
-OSErr Cat_SetInfo(VCB* vcb, UInt32 dirID, const UInt8* name, const CInfoPBRec* pb) {
+OSErr Cat_SetInfo([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 dirID, [[maybe_unused]] const UInt8* name, [[maybe_unused]] const CInfoPBRec* pb) {
     FS_LOG_DEBUG("Cat_SetInfo stub\n");
     return noErr;
 }
 
-CNodeID Cat_GetNextID(VCB* vcb) {
+CNodeID Cat_GetNextID([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Cat_GetNextID stub\n");
     static CNodeID nextID = 100;
     return nextID++;
 }
 
 /* Extent Management */
-OSErr Ext_Open(VCB* vcb) {
+OSErr Ext_Open([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Ext_Open stub\n");
     return noErr;
 }
 
-OSErr Ext_Close(VCB* vcb) {
+OSErr Ext_Close([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Ext_Close stub\n");
     return noErr;
 }
 
-OSErr Ext_Allocate(VCB* vcb, UInt32 fileID, UInt8 forkType, UInt32 blocks, ExtDataRec extents) {
+OSErr Ext_Allocate([[maybe_unused]] VCB* vcb, UInt32 fileID, [[maybe_unused]] UInt8 forkType, UInt32 blocks, [[maybe_unused]] ExtDataRec extents) {
     FS_LOG_DEBUG("Ext_Allocate stub: fileID=%d, blocks=%d\n", fileID, blocks);
     return noErr;
 }
 
-OSErr Ext_Deallocate(VCB* vcb, UInt32 fileID, UInt8 forkType, UInt32 startBlock) {
+OSErr Ext_Deallocate([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 fileID, [[maybe_unused]] UInt8 forkType, [[maybe_unused]] UInt32 startBlock) {
     FS_LOG_DEBUG("Ext_Deallocate stub\n");
     return noErr;
 }
@@ -1203,12 +1203,12 @@ OSErr Alloc_Free(VCB* vcb, UInt32 startBlock, UInt32 blockCount) {
     return noErr;
 }
 
-UInt32 Alloc_CountFree(VCB* vcb) {
+UInt32 Alloc_CountFree([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Alloc_CountFree stub\n");
     return 0;
 }
 
-Boolean Alloc_Check(VCB* vcb, UInt32 startBlock, UInt32 blockCount) {
+Boolean Alloc_Check([[maybe_unused]] VCB* vcb, [[maybe_unused]] UInt32 startBlock, [[maybe_unused]] UInt32 blockCount) {
     FS_LOG_DEBUG("Alloc_Check stub\n");
     return false;
 }
@@ -1223,12 +1223,12 @@ void Cache_Shutdown(void) {
     FS_LOG_DEBUG("Cache_Shutdown stub\n");
 }
 
-OSErr Cache_GetBlock(VCB* vcb, UInt32 blockNum, CacheBuffer** buffer) {
+OSErr Cache_GetBlock([[maybe_unused]] VCB* vcb, UInt32 blockNum, [[maybe_unused]] CacheBuffer** buffer) {
     FS_LOG_DEBUG("Cache_GetBlock stub: blockNum=%d\n", blockNum);
     return ioErr;
 }
 
-OSErr Cache_ReleaseBlock(CacheBuffer* buffer, Boolean dirty) {
+OSErr Cache_ReleaseBlock([[maybe_unused]] CacheBuffer* buffer, [[maybe_unused]] Boolean dirty) {
     FS_LOG_DEBUG("Cache_ReleaseBlock stub\n");
     return noErr;
 }
@@ -1248,17 +1248,17 @@ OSErr Cache_FlushAll(void) {
     return noErr;
 }
 
-void Cache_Invalidate(VCB* vcb) {
+void Cache_Invalidate([[maybe_unused]] VCB* vcb) {
     FS_LOG_DEBUG("Cache_Invalidate stub\n");
 }
 
 /* I/O Operations */
-OSErr IO_ReadBlocks(VCB* vcb, UInt32 startBlock, UInt32 blockCount, void* buffer) {
+OSErr IO_ReadBlocks([[maybe_unused]] VCB* vcb, UInt32 startBlock, UInt32 blockCount, [[maybe_unused]] void* buffer) {
     FS_LOG_DEBUG("IO_ReadBlocks stub: start=%d, count=%d\n", startBlock, blockCount);
     return ioErr;
 }
 
-OSErr IO_WriteBlocks(VCB* vcb, UInt32 startBlock, UInt32 blockCount, const void* buffer) {
+OSErr IO_WriteBlocks([[maybe_unused]] VCB* vcb, UInt32 startBlock, UInt32 blockCount, [[maybe_unused]] const void* buffer) {
     FS_LOG_DEBUG("IO_WriteBlocks stub: start=%d, count=%d\n", startBlock, blockCount);
     return ioErr;
 }

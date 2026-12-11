@@ -1161,7 +1161,7 @@ MenuHandle GetMenuHandle(short menuID)
 /*
  * FlashMenuBar - Flash menu bar for feedback
  */
-void FlashMenuBar(short menuID)
+void FlashMenuBar([[maybe_unused]] short menuID)
 {
     if (!gMenuMgrInitialized) {
         return;

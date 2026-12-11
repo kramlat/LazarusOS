@@ -344,7 +344,7 @@ static void ScrollbarHilite(ControlHandle c, short part)
  * Returns part code and sets *outDelta to value change
  * Note: Use this instead of TrackControl for scrollbars when you need delta values
  */
-short TrackScrollbar(ControlHandle c, Point startLocal, short startPart,
+short TrackScrollbar(ControlHandle c, [[maybe_unused]] Point startLocal, short startPart,
                      short modifiers, short* outDelta)
 {
     ScrollBarData* data;
