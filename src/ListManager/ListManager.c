@@ -712,15 +712,9 @@ void LUpdate(ListHandle lh, RgnHandle updateRgn)
         endRow = list->rowCount;
     }
 
-    /* Narrow erase: only erase area containing actual content rows */
+    /* The whole visible area is erased, so rows below the last item show the list's white, not what is behind it. */
     {
         Rect eraseRect = list->contentRect;
-        short contentRows = endRow - startRow;
-        if (contentRows > 0) {
-            eraseRect.bottom = eraseRect.top + (contentRows * list->cellHeight);
-        } else {
-            eraseRect.bottom = eraseRect.top;  /* No rows to display */
-        }
         List_EraseBackground(list, &eraseRect);
     }
 

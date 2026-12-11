@@ -24,6 +24,9 @@
 #include "DeskManager/DeskManager.h"
 #include "ListManager/ListManager.h"
 #include "ToolboxCompat.h"
+#include "Finder/Icon/icon_types.h"
+#include "Finder/Icon/icon_system.h"
+extern void Icon_Draw16(const IconHandle* h, int x, int y);
 
 /* Debug logging */
 #ifdef SF_HAL_DEBUG
@@ -126,6 +129,22 @@ static void StandardFile_HAL_NavigateToFolder(const FSSpec *folderSpec);
 static OSErr StandardFile_HAL_CreateListControl(DialogPtr dialog, ListHandle *outList,
                                                 const Rect *box);
 
+/* ---- the file and folder icons in front of each row ---- */
+extern short (*gListRowIconHook)(short row, const Rect* cell);
+static short SF_RowIcon(short row, const Rect* cell) {
+    if (row < 0 || row >= gFileListCount) return 0;
+    const FileListEntry* e = &gFileListArray[row];
+    char nm[64]; size_t n = e->spec.name[0]; if (n > 63) n = 63; memcpy(nm, e->spec.name + 1, n); nm[n] = 0;
+    CatEntry ce; FileKind fk; memset(&fk, 0, sizeof fk);
+    fk.isFolder = e->isFolder; fk.type = e->fileType; fk.vref = (int16_t)e->spec.vRefNum;
+    if (VFS_Lookup(e->spec.vRefNum, e->spec.parID, nm, &ce)) { fk.type = ce.type; fk.creator = ce.creator; fk.fileID = (uint32_t)ce.id; }
+    Icon_Init();
+    IconHandle ih; memset(&ih, 0, sizeof ih);
+    if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = e->isFolder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
+    Icon_Draw16(&ih, cell->left + 2, cell->top);
+    return 20;
+}
+
 /*
  * StandardFile_HAL_CreateListControl - Create list control in dialog
  */
@@ -190,6 +209,16 @@ OSErr StandardFile_HAL_Init(void) {
     return noErr;
 }
 
+/* The name shown at the right of the dialog: the volume whose files are listed. */
+static const char* SF_VolumeName(void) {
+    static char name[40];
+    VolumeControlBlock vcb;
+    VRefNum v = VFS_GetBootVRef();
+    if (VFS_GetVolumeInfo(v, &vcb) && vcb.name[0]) { strncpy(name, vcb.name, sizeof name - 1); name[sizeof name - 1] = 0; }
+    else strcpy(name, "Disk");
+    return name;
+}
+
 /*
  * BuildOpenDITL - Build a binary DITL (Dialog Item List) for the Open dialog.
  *
@@ -220,7 +249,7 @@ static Handle BuildOpenDITL(ConstStr255Param prompt) {
     DITL_AddButton(&b, 146, 300, 166, 380, "Open");
     DITL_AddButton(&b, 118, 300, 138, 380, "Cancel");
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
-    DITL_AddText(&b, 44, 290, 60, 395, "Disk");                                    /* 4 volume name */
+    DITL_AddText(&b, 44, 290, 60, 395, SF_VolumeName());                                    /* 4 volume name */
     DITL_AddButton(&b, 68, 300, 88, 380, "Eject");                                 /* 5 */
     DITL_AddButton(&b, 94, 300, 114, 380, "Desktop");                              /* 6 */
     DITL_AddItem(&b, userItem, &kOpenListBox, NULL);                               /* 7 file list */
@@ -304,7 +333,7 @@ static Handle BuildSaveDITL(ConstStr255Param prompt, ConstStr255Param defaultNam
     DITL_AddButton(&b, 146, 325, 166, 405, "Save");
     DITL_AddButton(&b, 174, 325, 194, 405, "Cancel");
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
-    DITL_AddText(&b, 44, 322, 60, 435, "Disk");                                    /* 4 volume name */
+    DITL_AddText(&b, 44, 322, 60, 435, SF_VolumeName());                                    /* 4 volume name */
     DITL_AddButton(&b, 68, 322, 88, 405, "Eject");                                 /* 5 */
     DITL_AddButton(&b, 94, 322, 114, 405, "Desktop");                              /* 6 */
     DITL_AddItem(&b, userItem, &kSaveListBox, NULL);                               /* 7 file list */
@@ -444,6 +473,7 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
     extern void UpdateCursorDisplay(void);
     extern void CursorManager_ForceVisible(void);
     CursorManager_ForceVisible();
+    gListRowIconHook = SF_RowIcon;
     while (!done) {
         UpdateCursorDisplay();
         if (GetNextEvent(everyEvent, &event)) {
@@ -632,6 +662,7 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
         SystemTask();
     }
 
+    gListRowIconHook = NULL;
     { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }   /* whatever hid the pointer during the dialog must not outlive it */
     SF_HAL_LOG_DEBUG("StandardFile HAL: RunDialog exiting with item %d\n", *itemHit);
 }
@@ -714,18 +745,7 @@ void StandardFile_HAL_AddFileToList(DialogPtr dialog, const FSSpec *spec, OSType
 
         /* Build display string: "[folder] Name" or "Name (TYPE)" */
         Str255 displayStr;
-        if (isFolder) {
-            /* Check for overflow: folder marker + name must fit in Str255 */
-            UInt8 nameLen = spec->name[0];
-            if (nameLen > 254) {
-                nameLen = 254;  /* Truncate to fit with folder marker */
-            }
-            displayStr[0] = nameLen + 1;  /* +1 for folder indicator */
-            displayStr[1] = '*';  /* Folder marker */
-            BlockMove(&spec->name[1], &displayStr[2], nameLen);
-        } else {
-            BlockMove(spec->name, displayStr, spec->name[0] + 1);
-        }
+        BlockMove(spec->name, displayStr, spec->name[0] + 1);        /* the row's icon says what it is */
 
         /* Set cell content */
         Cell cell = {0, gFileListCount};

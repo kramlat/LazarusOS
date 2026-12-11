@@ -6,6 +6,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include "SystemTypes.h"
 #include "ListManager/ListManager.h"
 #include "ListManager/ListManagerInternal.h"
@@ -14,6 +15,7 @@
 #include "ControlManager/ControlManager.h"
 #include "System71StdLib.h"
 #include "ListManager/ListLogging.h"
+#include "Appearance/Appearance.h"
 
 /* External functions */
 extern void SetPort(GrafPtr port);
@@ -118,7 +120,6 @@ void List_EraseBackground(ListMgrRec* list, const Rect* updateRect)
     RgnHandle saveClip;
 
     if (!list || !updateRect) return;
-
     GetPort(&savePort);
     SetPort((GrafPtr)list->window);
 
@@ -130,7 +131,7 @@ void List_EraseBackground(ListMgrRec* list, const Rect* updateRect)
     }
 
     /* Erase to white */
-    EraseRect(updateRect);
+    Appearance_PaintRectRGB(updateRect, Appearance_BrushRGB(kThemeBrushListViewBackground));   /* the theme's list background, whatever the window behind it is */
 
     /* Restore clip and port */
     if (saveClip) {
@@ -139,6 +140,8 @@ void List_EraseBackground(ListMgrRec* list, const Rect* updateRect)
     }
     SetPort(savePort);
 }
+
+short (*gListRowIconHook)(short row, const Rect* cell) = NULL;
 
 void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col, Boolean selected)
 {
@@ -151,7 +154,6 @@ void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col,
     short textLen;
     short textH, textV;
     /* List View striping: every other row gets a faint dotted band, under the text. */
-    static const Pattern kStripe = {{0x88,0x00,0x22,0x00,0x88,0x00,0x22,0x00}};
     Boolean stripe = (row & 1) != 0;
 
     if (!list || !cellRect) return;
@@ -176,17 +178,13 @@ void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col,
         ClipRect(&list->viewRect);
     }
 
-    if (stripe && !selected) FillRect(cellRect, &kStripe);
+    if (stripe && !selected) Appearance_PaintRectRGB(cellRect, Appearance_BrushRGB(kThemeBrushListViewSortColumnBackground));   /* the theme's striping tint */
 
     /* Draw selection background */
     if (selected) {
-        if (list->active) {
-            /* Active window: fill with gray */
-            FillRect(cellRect, &qd.gray);
-        } else {
-            /* Inactive window: lighter gray */
-            FillRect(cellRect, &qd.ltGray);
-        }
+        /* the theme's highlight colour (lighter when the window is not active) */
+        Appearance_PaintRectRGB(cellRect, list->active ? Appearance_GetHighlightColor()
+                                                       : Appearance_BrushRGB(kThemeBrushSecondaryHighlightColor));
     }
 
     /* Draw cell text */
@@ -199,8 +197,9 @@ void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col,
         memcpy(&textBuf[1], cellData->data, textLen);
     }
 
-    /* Text position: left margin + baseline */
+    /* Text position: left margin + baseline; a row-icon hook (Standard File's file and folder icons) draws first and says how much room it took */
     textH = cellRect->left + 2;
+    if (gListRowIconHook) textH += gListRowIconHook(row, cellRect);
     textV = cellRect->top + 12;  /* Baseline for 16px cell height */
 
     MoveTo(textH, textV);
