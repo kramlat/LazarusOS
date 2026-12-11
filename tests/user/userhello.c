@@ -1283,6 +1283,13 @@ static int finder_app(void) {
             {   /* over another Finder window, or a folder icon in this one: a Drag Manager drop moves the items there (Option copies) */
                 Point g = cur; LocalToGlobal(&g); void* hit = 0; short hp = FindWindow(g, &hit); FnWin* tw = (hp == 3 || hp == 4 || hp == 5 || hp == 7) ? fn_find(hit) : 0;
                 int copy = (dragMods & 0x0800) != 0;
+                if (tw && tw->view != 1) {                                                                 /* onto an application's icon: it opens the document (it is started if it is not running) */
+                    Point tl = g; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl);
+                    if (ti >= 0 && !tw->it[ti].isDir && tw->it[ti].type == 0x4150504C && !(tw == dragWin && tw->it[ti].selected)) {
+                        for (int k = 0; k < dragWin->n; k++) { FnItem* it = &dragWin->it[k];
+                            if (it->selected && !it->isDir && it->type != 0x4150504C) { LZFileOp(LZGetBootVRef(), dragWin->dir, (ConstStr255Param)it->name, 17 | ((long)tw->it[ti].id << 8)); break; } }
+                        dragWin = 0; continue; }
+                }
                 if (tw && tw != dragWin) { Point tl = g; SetPort(tw->w); GlobalToLocal(&tl); int ti = fn_hit(tw, tl); long dd = (ti >= 0 && tw->it[ti].isDir) ? tw->it[ti].id : tw->dir;
                     fn_drop(dragWin, tw, dd, copy); dragWin = 0; continue; }
                 if (hp == 0 && LZDeskHit(g.h, g.v) == 0 && g.v > 20) {   /* bare desktop: the items move into the Desktop Folder, at the drop point */

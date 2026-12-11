@@ -1,0 +1,693 @@
+/*
+ * Jigsaw Puzzle as a ring-3 application: an LO64 PEF fragment, the data fork of "Apple Menu Items/Jigsaw Puzzle" ('APPL' 'jigz').
+ * Original code written against the Toolbox as the kernel exports it to user processes (include/Platform/UserAPI.h); it is the
+ * successor of the sliding-tile puzzle desk accessory, and like a desk accessory it lives in the Apple menu.
+ *
+ * A picture is cut into jigsaw pieces: Start New Puzzle asks for a piece size, breaks the picture up and scatters the pieces
+ * around the board. Dragging a piece moves it with every piece it is joined to; let go close to its place on the board and
+ * it is fastened there, let go close to a neighbour that belongs next to it and the two are joined.
+ * The picture comes from the application's own resources, from the Clipboard (Paste), from a PICT file (File > Open, or a
+ * picture file dropped on the application's icon in the Finder), and Clear brings the first one back.
+ *
+ * Pieces are cut once into pixel buffers (a piece with its tabs, the blanks of its neighbours' tabs cut out) and drawn
+ * through one call that takes pixels, in horizontal bands put together in memory first, so a piece moves without flicker.
+ */
+#include "SystemTypes.h"
+#include "UserMain.h"
+#include "Platform/UserAPI.h"
+#include "Platform/UserResourceManager.h"
+
+#define kPICT     FOURCC('P','I','C','T')
+#define kCLUT     FOURCC('c','l','u','t')
+#define WINW      604                              /* the window's content, from the original's layout */
+#define WINH      408
+#define IMGW      360                              /* the largest picture (a bigger one is shrunk to fit) */
+#define IMGH      240
+#define BOARDX    16                               /* where the picture goes together */
+#define BOARDY    16
+#define MAXC      12
+#define MAXR      9
+#define MAXP      100
+#define POOLMAX   360000                           /* pixels of all the cut pieces */
+#define BANDH     48
+#define SNAP      8                                /* how close is close enough to fasten or join, in pixels */
+#define PICTMAX   (256 * 1024)
+#define NCOLORS   36
+
+enum { mFile = 300, mEdit, mOptions };
+enum { fOpen = 1, fClose = 3, fQuit };
+enum { eUndo = 1, eCut = 3, eCopy, ePaste, eClear };
+enum { oStart = 1, oColor, oShow = 4, oSolve };
+enum { uNone, uMove, uPaste, uOpen, uClear };
+
+typedef struct Piece {
+    short x, y;                                    /* the piece's cell origin, in the window */
+    short group;                                   /* pieces with the same group move together */
+    short bx, by, bw, bh;                          /* its pixel buffer, relative to the cell origin */
+    int   off;                                     /* where the buffer starts in the pool */
+    unsigned char col, row, locked;
+} Piece;
+
+typedef struct Puzzle {
+    int broken;                                    /* the picture is in pieces */
+    int iw, ih;                                    /* the picture's size */
+    int size;                                      /* 0 small, 1 medium, 2 large */
+    int cols, rows, n;
+    unsigned seed;                                 /* the shapes of the tabs */
+    short order[MAXP];                             /* back to front */
+    Piece p[MAXP];
+} Puzzle;
+
+static Puzzle   g_pz, g_undo;
+static int      g_undoKind, g_undoIsRedo;
+static unsigned g_img[IMGW * IMGH], g_undoImg[IMGW * IMGH];
+static unsigned g_pool[POOLMAX];
+static unsigned g_band[WINW * BANDH];
+static unsigned char g_mask[32768];
+static signed char g_sv[MAXR][MAXC], g_sh[MAXR][MAXC];    /* the tab (+1: from the left / upper piece, -1: from the right / lower) of each inner edge */
+static int      g_u, g_hr, g_hc, g_nw;             /* the tab's measures, from the piece size */
+static unsigned g_bg = 0xFF779477;                 /* the background colour */
+static unsigned g_colors[NCOLORS];
+static unsigned char g_clip[PICTMAX + 1024];       /* the Clipboard's picture, or a file's bytes */
+static short    g_appRef;                          /* the application's own resource file, 0 if it did not open */
+static void*    g_win; static void* g_about; static void* g_show;
+static long     g_menu[3];
+static int      g_quit;
+static unsigned g_rng = 2463534242u, g_when;
+
+typedef struct ScrapCall { long ref, item, type, size, index; unsigned long long data; long flags; } ScrapCall;
+typedef struct PictArgs { const void* pict; long len; long w, h; unsigned long long out; } PictArgs;
+typedef struct PixArgs { unsigned long long px; long w, h, x, y; unsigned long solid; Rect clip; } PixArgs;
+
+static unsigned char g_ps[4][256]; static int g_psi;
+static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
+static int imin(int a, int b) { return a < b ? a : b; }
+static int imax(int a, int b) { return a > b ? a : b; }
+static int iabs(int a) { return a < 0 ? -a : a; }
+static unsigned rnd(void) { g_rng ^= g_rng << 13; g_rng ^= g_rng >> 17; g_rng ^= g_rng << 5; return g_rng; }
+static unsigned be16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[1]; }
+
+static void fix_menus(void);
+
+static void puzzle_copy(Puzzle* to, const Puzzle* from) {            /* by hand: a program here has no memcpy of its own */
+    unsigned char* d = (unsigned char*)to; const unsigned char* c = (const unsigned char*)from;
+    for (unsigned long i = 0; i < sizeof(Puzzle); i++) d[i] = c[i];
+}
+
+/* ---- the shapes ---------------------------------------------------------------------------------------------------------- */
+static int cell_x(int c) { return c * g_pz.iw / g_pz.cols; }       /* the cell grid, in picture coordinates */
+static int cell_y(int r) { return r * g_pz.ih / g_pz.rows; }
+
+static void make_signs(void) {                                      /* the same tabs for the same seed: an Undo can cut the pieces again */
+    unsigned save = g_rng; g_rng = g_pz.seed | 1;
+    for (int r = 0; r < MAXR; r++) for (int c = 0; c < MAXC; c++) { g_sv[r][c] = (rnd() & 0x100) ? 1 : -1; g_sh[r][c] = (rnd() & 0x100) ? 1 : -1; }
+    g_rng = save;
+    int m = imin(cell_x(1), cell_y(1)); g_u = imax(3, m / 8);
+    g_hr = g_u * 13 / 10; g_hc = g_u * 16 / 10; g_nw = imax(1, g_u * 6 / 10);
+}
+static int edge_right(int c, int r)  { return c < g_pz.cols - 1 ? g_sv[r][c] : 0; }
+static int edge_left(int c, int r)   { return c > 0 ? -g_sv[r][c - 1] : 0; }
+static int edge_bottom(int c, int r) { return r < g_pz.rows - 1 ? g_sh[r][c] : 0; }
+static int edge_top(int c, int r)    { return r > 0 ? -g_sh[r - 1][c] : 0; }
+
+static int in_knob(int sgn, int t, int d) {                          /* is (t along the edge, d out from it) inside the tab (sgn > 0) or the blank (sgn < 0)? */
+    int dd;
+    if (sgn > 0) { if (d < 0) return 0; dd = d; } else { if (d >= 0) return 0; dd = -d - 1; }
+    if (t >= -g_nw && t <= g_nw && dd <= g_hc) return 1;
+    int dy = dd - g_hc;
+    return t * t + dy * dy <= g_hr * g_hr;
+}
+static int in_shape(int c, int r, int ix, int iy) {                  /* does this picture pixel belong to piece (c, r)? */
+    int x0 = cell_x(c), x1 = cell_x(c + 1), y0 = cell_y(r), y1 = cell_y(r + 1);
+    int xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    int in = ix >= x0 && ix < x1 && iy >= y0 && iy < y1;
+    int s;
+    s = edge_right(c, r);  if (s && in_knob(s, iy - ym, ix - x1))      in = s > 0;
+    s = edge_left(c, r);   if (s && in_knob(s, iy - ym, x0 - 1 - ix))  in = s > 0;
+    s = edge_bottom(c, r); if (s && in_knob(s, ix - xm, iy - y1))      in = s > 0;
+    s = edge_top(c, r);    if (s && in_knob(s, ix - xm, y0 - 1 - iy))  in = s > 0;
+    return in;
+}
+static unsigned shade(unsigned c) {                                  /* an edge pixel: darker */
+    return 0xFF000000u | ((((c >> 16) & 0xFF) * 5 / 8) << 16) | ((((c >> 8) & 0xFF) * 5 / 8) << 8) | ((c & 0xFF) * 5 / 8);
+}
+static int cut_piece(Piece* p, int* used) {                          /* its pixels into the pool; 0 when there is no room */
+    int c = p->col, r = p->row, pad = g_hc + 2 * g_hr + 2;
+    int x0 = cell_x(c), y0 = cell_y(r);
+    int ax = imax(0, x0 - pad), ay = imax(0, y0 - pad);
+    int bx = imin(g_pz.iw, cell_x(c + 1) + pad), by = imin(g_pz.ih, cell_y(r + 1) + pad);
+    int w = bx - ax, h = by - ay;
+    if (w * h > (int)sizeof g_mask || *used + w * h > POOLMAX) return 0;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g_mask[y * w + x] = (unsigned char)in_shape(c, r, ax + x, ay + y);
+    p->bx = (short)(ax - x0); p->by = (short)(ay - y0); p->bw = (short)w; p->bh = (short)h; p->off = *used;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        unsigned px = 0;
+        if (g_mask[y * w + x]) {
+            px = g_img[(ay + y) * g_pz.iw + ax + x];
+            int edge = (x == 0 || !g_mask[y * w + x - 1]) || (x == w - 1 || !g_mask[y * w + x + 1]) || (y == 0 || !g_mask[(y - 1) * w + x]) || (y == h - 1 || !g_mask[(y + 1) * w + x]);
+            if (edge && !(x == 0 && ax == 0) && !(y == 0 && ay == 0)) px = shade(px);
+        }
+        g_pool[*used + y * w + x] = px;
+    }
+    *used += w * h;
+    return 1;
+}
+static int cut_all(void) {                                           /* every piece's pixels; 0 when the pool is too small */
+    int used = 0;
+    make_signs();
+    for (int i = 0; i < g_pz.n; i++) if (!cut_piece(&g_pz.p[i], &used)) return 0;
+    return 1;
+}
+
+/* ---- the picture ----------------------------------------------------------------------------------------------------------- */
+static int load_pict(const unsigned char* d, long len) {             /* a picture from these bytes into g_img, fitted to the board's largest size; 0 if it is not one we can read */
+    if (len < 40 || len > PICTMAX) return 0;
+    int pw = (int)be16(d + 8) - (int)be16(d + 4), ph = (int)be16(d + 6) - (int)be16(d + 2);
+    if (pw < 8 || ph < 8) return 0;
+    int dw = pw, dh = ph;
+    if (dw > IMGW || dh > IMGH) {
+        if ((long)IMGW * ph <= (long)IMGH * pw) { dw = IMGW; dh = (int)((long)ph * IMGW / pw); } else { dh = IMGH; dw = (int)((long)pw * IMGH / ph); }
+    }
+    if (dw < 8 || dh < 8) return 0;
+    PictArgs a = { d, len, dw, dh, (unsigned long long)(unsigned long)g_img };
+    if (LZPictPixels(&a) < 0) return 0;
+    g_pz.iw = dw; g_pz.ih = dh;
+    return 1;
+}
+static void make_default(void) {                                     /* no picture in the resources: a sky and a hill */
+    g_pz.iw = 360; g_pz.ih = 200;
+    for (int y = 0; y < g_pz.ih; y++) for (int x = 0; x < g_pz.iw; x++) {
+        int hill = g_pz.ih * 3 / 5 + (int)((x - 180) * (x - 180) / 400);
+        unsigned r, g, b;
+        if (y > hill) { r = 40; g = (unsigned)(110 + (y - hill)); b = 50; }
+        else { r = (unsigned)(90 + y / 2); g = (unsigned)(140 + y / 2); b = 230; }
+        g_img[y * g_pz.iw + x] = 0xFF000000u | (imin((int)r, 255) << 16) | (imin((int)g, 255) << 8) | (unsigned)imin((int)b, 255);
+    }
+}
+static void default_picture(void) {                                  /* the picture of the application's own resources, or a plain one */
+    g_pz.broken = 0; g_pz.n = 0;
+    if (g_appRef) {
+        UseResFile(g_appRef);
+        char** h = Get1Resource(kPICT, 128);
+        if (h) {
+            long len = GetHandleSize(h);
+            if (len > 0 && len <= PICTMAX) { for (long i = 0; i < len; i++) g_clip[i] = (unsigned char)(*h)[i]; if (load_pict(g_clip, len)) { ReleaseResource(h); return; } }
+            ReleaseResource(h);
+        }
+    }
+    make_default();
+}
+static void load_colors(void) {                                      /* the background choices: the colour table of the resources, or a few greys */
+    for (int i = 0; i < NCOLORS; i++) { unsigned v = (unsigned)(40 + i * 6); g_colors[i] = 0xFF000000u | (v << 16) | (v << 8) | v; }
+    if (!g_appRef) return;
+    UseResFile(g_appRef);
+    char** h = Get1Resource(kCLUT, 128);
+    if (!h) return;
+    long len = GetHandleSize(h);
+    for (int i = 0; i < NCOLORS && 8 + 8 * (i + 1) <= len; i++) {
+        const unsigned char* e = (const unsigned char*)*h + 8 + 8 * i;
+        g_colors[i] = 0xFF000000u | ((unsigned)e[2] << 16) | ((unsigned)e[4] << 8) | e[6];
+    }
+    ReleaseResource(h);
+    g_bg = g_colors[2];
+}
+
+/* ---- drawing ----------------------------------------------------------------------------------------------------------------- */
+static void piece_rect(const Piece* p, Rect* r) {
+    r->left = (short)(p->x + p->bx); r->top = (short)(p->y + p->by); r->right = (short)(r->left + p->bw); r->bottom = (short)(r->top + p->bh);
+}
+static void paint_band(int left, int top, int width, int rows) {     /* the window's pixels of this band, put together in memory */
+    unsigned bg = g_bg, light = 0xFF000000u | ((((bg >> 16) & 0xFF) + 255) / 2 << 16) | ((((bg >> 8) & 0xFF) + 255) / 2 << 8) | (((bg & 0xFF) + 255) / 2), dark = shade(bg);
+    for (int i = 0; i < width * rows; i++) g_band[i] = bg;
+    int bl = BOARDX, bt = BOARDY, br = BOARDX + g_pz.iw, bb = BOARDY + g_pz.ih;
+    for (int y = 0; y < rows; y++) {
+        int wy = top + y;
+        if (wy < bt - 1 || wy > bb) continue;
+        for (int x = 0; x < width; x++) {
+            int wx = left + x;
+            if (wx < bl - 1 || wx > br) continue;
+            if (wx == bl - 1 || wx == br || wy == bt - 1 || wy == bb) g_band[y * width + x] = dark;
+            else g_band[y * width + x] = g_pz.broken ? light : g_img[(wy - bt) * g_pz.iw + (wx - bl)];
+        }
+    }
+    if (!g_pz.broken) return;
+    for (int k = 0; k < g_pz.n; k++) {
+        const Piece* p = &g_pz.p[g_pz.order[k]]; Rect pr; piece_rect(p, &pr);
+        int x0 = imax(pr.left, left), x1 = imin(pr.right, left + width), y0 = imax(pr.top, top), y1 = imin(pr.bottom, top + rows);
+        for (int wy = y0; wy < y1; wy++) {
+            const unsigned* src = &g_pool[p->off + (wy - pr.top) * p->bw - pr.left];
+            for (int wx = x0; wx < x1; wx++) if (src[wx] >> 24) g_band[(wy - top) * width + (wx - left)] = src[wx];
+        }
+    }
+}
+static void paint_rect(int left, int top, int right, int bottom) {  /* the window's content in this rectangle (window coordinates), through the band buffer */
+    left = imax(left, 0); top = imax(top, 0); right = imin(right, WINW); bottom = imin(bottom, WINH);
+    if (right <= left || bottom <= top || !g_win) return;
+    SetPort(g_win);
+    for (int y = top; y < bottom; y += BANDH) {
+        int rows = imin(BANDH, bottom - y);
+        paint_band(left, y, right - left, rows);
+        PixArgs a = { (unsigned long long)(unsigned long)g_band, right - left, rows, left, y, 0, { 0, 0, 0, 0 } };
+        LZDrawPixels(&a);
+    }
+}
+static void paint_all(void) { paint_rect(0, 0, WINW, WINH); }
+
+/* ---- the pieces ----------------------------------------------------------------------------------------------------------- */
+static int home_x(const Piece* p) { return BOARDX + cell_x(p->col); }
+static int home_y(const Piece* p) { return BOARDY + cell_y(p->row); }
+
+static void to_front(int group) {                                    /* the pieces of this group, in their order, on top */
+    short tmp[MAXP]; int n = 0;
+    for (int k = 0; k < g_pz.n; k++) if (g_pz.p[g_pz.order[k]].group != group) tmp[n++] = g_pz.order[k];
+    for (int k = 0; k < g_pz.n; k++) if (g_pz.p[g_pz.order[k]].group == group) tmp[n++] = g_pz.order[k];
+    for (int k = 0; k < g_pz.n; k++) g_pz.order[k] = tmp[k];
+}
+static void fasten_to_back(void) {                                   /* pieces fastened to the board lie under the loose ones */
+    short tmp[MAXP]; int n = 0;
+    for (int k = 0; k < g_pz.n; k++) if (g_pz.p[g_pz.order[k]].locked) tmp[n++] = g_pz.order[k];
+    for (int k = 0; k < g_pz.n; k++) if (!g_pz.p[g_pz.order[k]].locked) tmp[n++] = g_pz.order[k];
+    for (int k = 0; k < g_pz.n; k++) g_pz.order[k] = tmp[k];
+}
+static void group_bounds(int group, Rect* u) {
+    u->left = u->top = 32000; u->right = u->bottom = -32000;
+    for (int i = 0; i < g_pz.n; i++) if (g_pz.p[i].group == group) {
+        Rect r; piece_rect(&g_pz.p[i], &r);
+        u->left = (short)imin(u->left, r.left); u->top = (short)imin(u->top, r.top);
+        u->right = (short)imax(u->right, r.right); u->bottom = (short)imax(u->bottom, r.bottom);
+    }
+}
+static void move_group(int group, int dx, int dy) { for (int i = 0; i < g_pz.n; i++) if (g_pz.p[i].group == group) { g_pz.p[i].x = (short)(g_pz.p[i].x + dx); g_pz.p[i].y = (short)(g_pz.p[i].y + dy); } }
+static void join(int from, int into) { for (int i = 0; i < g_pz.n; i++) if (g_pz.p[i].group == from) g_pz.p[i].group = (short)into; }
+static void fasten(int group) { for (int i = 0; i < g_pz.n; i++) if (g_pz.p[i].group == group) g_pz.p[i].locked = 1; }
+static int solved(void) { if (!g_pz.broken) return 0; for (int i = 0; i < g_pz.n; i++) if (!g_pz.p[i].locked) return 0; return 1; }
+
+static void settle(int group) {                                      /* a group was let go: fasten it to the board, or join it to what belongs next to it */
+    int first = -1;
+    for (int i = 0; i < g_pz.n; i++) if (g_pz.p[i].group == group) { first = i; break; }
+    if (first < 0) return;
+    const Piece* f = &g_pz.p[first];
+    int dx = home_x(f) - f->x, dy = home_y(f) - f->y;
+    if (iabs(dx) <= SNAP && iabs(dy) <= SNAP) { move_group(group, dx, dy); fasten(group); fasten_to_back(); return; }
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < g_pz.n && !again; i++) {
+            if (g_pz.p[i].group != group) continue;
+            Piece* a = &g_pz.p[i];
+            for (int k = 0; k < 4 && !again; k++) {
+                int nc = a->col + (k == 0) - (k == 1), nr = a->row + (k == 2) - (k == 3);
+                if (nc < 0 || nr < 0 || nc >= g_pz.cols || nr >= g_pz.rows) continue;
+                Piece* b = &g_pz.p[nr * g_pz.cols + nc];
+                if (b->group == group) continue;
+                int ex = b->x - (home_x(b) - home_x(a)), ey = b->y - (home_y(b) - home_y(a));    /* where a belongs, going by b */
+                if (iabs(ex - a->x) > SNAP || iabs(ey - a->y) > SNAP) continue;
+                move_group(group, ex - a->x, ey - a->y);
+                if (b->locked) fasten(group);
+                int into = b->group; join(group, into); group = into; again = 1;
+            }
+        }
+    }
+    fasten_to_back();
+}
+
+/* ---- undo ------------------------------------------------------------------------------------------------------------------ */
+static void save_undo(int kind) {                                    /* what is about to change, to come back to */
+    puzzle_copy(&g_undo, &g_pz); g_undoKind = kind; g_undoIsRedo = 0;
+    if (kind != uMove) for (int i = 0; i < g_pz.iw * g_pz.ih; i++) g_undoImg[i] = g_img[i];
+}
+static void do_undo(void) {
+    if (!g_undoKind) return;
+    static Puzzle t; puzzle_copy(&t, &g_pz); puzzle_copy(&g_pz, &g_undo); puzzle_copy(&g_undo, &t);
+    if (g_undoKind != uMove) { int n = IMGW * IMGH; for (int i = 0; i < n; i++) { unsigned v = g_img[i]; g_img[i] = g_undoImg[i]; g_undoImg[i] = v; } }
+    g_undoIsRedo = !g_undoIsRedo;
+    if (g_pz.broken && !cut_all()) g_pz.broken = 0;
+    paint_all();
+}
+
+/* ---- the Clipboard, files, new pictures ------------------------------------------------------------------------------------- */
+static int picture_in(const unsigned char* d, long len) {            /* use this picture; 0 (and the old one stays) when it cannot be read */
+    int oldw = g_pz.iw, oldh = g_pz.ih;
+    if (!load_pict(d, len)) { g_pz.iw = oldw; g_pz.ih = oldh; return 0; }
+    g_pz.broken = 0; g_pz.n = 0;
+    return 1;
+}
+static void new_picture(int kind, const unsigned char* d, long len) {
+    save_undo(kind);                                                  /* (the new picture is read over the old; if it cannot be, the old comes back) */
+    if (kind == uClear) { default_picture(); paint_all(); fix_menus(); return; }
+    if (!picture_in(d, len)) { puzzle_copy(&g_pz, &g_undo); for (int i = 0; i < g_pz.iw * g_pz.ih; i++) g_img[i] = g_undoImg[i]; g_undoKind = uNone; SysBeep(1); LZConfirm(ps("The picture could not be used for a puzzle."), ps("OK"), ps("")); return; }
+    paint_all(); fix_menus();
+}
+static long scrap_get(void) {                                         /* the Clipboard's picture into g_clip; its length, or <= 0 */
+    ScrapCall c = { 0, 0, (long)kPICT, 128 * 1024, 0, (unsigned long long)(unsigned long)g_clip, 0 };
+    return LZScrap(3, &c);
+}
+static void do_paste(void) {
+    long n = scrap_get();
+    if (n <= 0) { SysBeep(1); return; }
+    new_picture(uPaste, g_clip, n);
+}
+static int read_file(short vref, long dir, const unsigned char* name, long* len) {   /* the file's data fork into g_clip */
+    short ref; long eof = 0;
+    if (HOpenDF(vref, dir, name, 1, &ref) != 0) return 0;
+    if (GetEOF(ref, &eof) != 0 || eof < 40 || eof > PICTMAX) { FSClose(ref); return 0; }
+    long n = eof; int ok = FSRead(ref, &n, g_clip) == 0 || n == eof;
+    FSClose(ref);
+    *len = n;
+    return ok && n == eof;
+}
+static void open_picture_file(short vref, long dir, const unsigned char* name) {   /* a PICT file: 512 bytes of header, then the picture */
+    long len = 0;
+    if (!read_file(vref, dir, name, &len)) { LZConfirm(ps("The file could not be used for a puzzle."), ps("OK"), ps("")); return; }
+    const unsigned char* d = g_clip; long n = len;
+    if (len > 512 + 40 && be16(g_clip + 512 + 8) > be16(g_clip + 512 + 4) && be16(g_clip + 512 + 6) > be16(g_clip + 512 + 2)) { d = g_clip + 512; n = len - 512; }
+    new_picture(uOpen, d, n);
+}
+
+/* ---- the puzzle --------------------------------------------------------------------------------------------------------------- */
+static int piece_target(int size) { return size == 0 ? 32 : size == 1 ? 48 : 64; }
+static void count_pieces(int size, int* cols, int* rows) {
+    int t = piece_target(size);
+    *cols = imax(2, imin(MAXC, (g_pz.iw + t / 2) / t)); *rows = imax(2, imin(MAXR, (g_pz.ih + t / 2) / t));
+    while (*cols * *rows > MAXP) { if (*cols > *rows) (*cols)--; else (*rows)--; }
+}
+static void start_puzzle(int size) {
+    save_undo(uPaste); g_undoKind = uNone;                           /* a new puzzle cannot be undone */
+    g_pz.size = size; count_pieces(size, &g_pz.cols, &g_pz.rows); g_pz.n = g_pz.cols * g_pz.rows;
+    g_pz.seed = rnd(); g_pz.broken = 1;
+    make_signs();
+    int cw = imax(1, g_pz.iw / g_pz.cols), ch = imax(1, g_pz.ih / g_pz.rows);
+    for (int r = 0; r < g_pz.rows; r++) for (int c = 0; c < g_pz.cols; c++) {
+        int i = r * g_pz.cols + c; Piece* p = &g_pz.p[i];
+        p->col = (unsigned char)c; p->row = (unsigned char)r; p->group = (short)(i + 1); p->locked = 0; g_pz.order[i] = (short)i;
+        int right = BOARDX + g_pz.iw + 8, bottom = BOARDY + g_pz.ih + 8, minx = 6, maxx = WINW - cw - 6, miny = 6, maxy = WINH - ch - 6, x, y;
+        int zone = (int)(rnd() % 3);
+        if (zone == 0 && WINW - right > cw + 12) { minx = right; maxx = WINW - cw - 6; }
+        else if (zone == 1 && WINH - bottom > ch + 12) { miny = bottom; maxy = WINH - ch - 6; }
+        else if (WINW - right > cw + 12) { minx = right; maxx = WINW - cw - 6; }
+        x = minx + (int)(rnd() % (unsigned)imax(1, maxx - minx + 1)); y = miny + (int)(rnd() % (unsigned)imax(1, maxy - miny + 1));
+        p->x = (short)x; p->y = (short)y;
+    }
+    for (int k = g_pz.n - 1; k > 0; k--) { int j = (int)(rnd() % (unsigned)(k + 1)); short t = g_pz.order[k]; g_pz.order[k] = g_pz.order[j]; g_pz.order[j] = t; }
+    if (!cut_all()) { g_pz.broken = 0; g_pz.n = 0; SysBeep(1); }
+    paint_all(); fix_menus();
+}
+static int hit_piece(Point lp) {                                      /* the loose piece on top at this point, or -1 */
+    for (int k = g_pz.n - 1; k >= 0; k--) {
+        const Piece* p = &g_pz.p[g_pz.order[k]]; Rect r; piece_rect(p, &r);
+        if (p->locked || lp.h < r.left || lp.h >= r.right || lp.v < r.top || lp.v >= r.bottom) continue;
+        if (g_pool[p->off + (lp.v - r.top) * p->bw + (lp.h - r.left)] >> 24) return g_pz.order[k];
+    }
+    return -1;
+}
+static void pump_updates(void) {                                      /* a mouse-tracking loop gives the other windows their updates */
+    EventRecord e;
+    while (WaitNextEvent(0x0040, &e, 0, 0)) {
+        if (e.what == 6 && (void*)e.message == g_win) { BeginUpdate(g_win); paint_all(); EndUpdate(g_win); }
+        else if (e.what == 6) { BeginUpdate((void*)e.message); EndUpdate((void*)e.message); }
+    }
+}
+static void drag_piece(int idx, Point start) {
+    int group = g_pz.p[idx].group;
+    save_undo(uMove);
+    to_front(group);
+    Point last = start; int moved = 0;
+    while (StillDown()) {
+        Point m; GetMouse(&m);
+        if (m.h == last.h && m.v == last.v) { pump_updates(); continue; }
+        Rect before, after; group_bounds(group, &before);
+        int dx = m.h - last.h, dy = m.v - last.v;
+        dx = imax(dx, -before.left); dy = imax(dy, -before.top);
+        dx = imin(dx, WINW - before.right); dy = imin(dy, WINH - before.bottom);
+        move_group(group, dx, dy); group_bounds(group, &after); moved = 1;
+        paint_rect(imin(before.left, after.left), imin(before.top, after.top), imax(before.right, after.right), imax(before.bottom, after.bottom));
+        last = m;
+    }
+    if (!moved) { g_undoKind = uNone; return; }
+    settle(group);
+    paint_all();
+    fix_menus();
+}
+
+static void solve_puzzle(void) {                                      /* the pieces move to their places, a click stops it */
+    if (!g_pz.broken || solved()) return;
+    if (!LZConfirm(ps("Are you sure you wish to give up and let the puzzle be solved for you? If so, remember you can click the mouse at any time during the animation to stop it."), ps("OK"), ps("Cancel"))) return;
+    g_undoKind = uNone;
+    short sx[MAXP], sy[MAXP];
+    for (int i = 0; i < g_pz.n; i++) { sx[i] = g_pz.p[i].x; sy[i] = g_pz.p[i].y; }
+    for (int step = 1; step <= 20; step++) {
+        if (Button()) break;
+        for (int i = 0; i < g_pz.n; i++) if (!g_pz.p[i].locked) {
+            g_pz.p[i].x = (short)(sx[i] + (home_x(&g_pz.p[i]) - sx[i]) * step / 20); g_pz.p[i].y = (short)(sy[i] + (home_y(&g_pz.p[i]) - sy[i]) * step / 20);
+        }
+        paint_all();
+    }
+    for (int i = 0; i < g_pz.n; i++) { g_pz.p[i].x = (short)home_x(&g_pz.p[i]); g_pz.p[i].y = (short)home_y(&g_pz.p[i]); g_pz.p[i].locked = 1; g_pz.p[i].group = 1; }
+    fasten_to_back(); paint_all(); fix_menus();
+}
+
+/* ---- dialogs: each is a small window run by its own event loop, until OK or Cancel ------------------------------------------ */
+typedef int (*DialogClick)(Point lp);                                 /* the click in the dialog's window; 1 OK, 2 Cancel, 0 go on */
+typedef void (*DialogDraw)(void* w);
+
+static int run_dialog(void* w, DialogClick click, DialogDraw draw) {
+    int result = 0;
+    SelectWindow(w);
+    while (!result) {
+        EventRecord e;
+        if (!WaitNextEvent(0xFFFF, &e, 4, 0) || !e.what) continue;
+        g_when = (unsigned)e.when;
+        if (e.what == 6) {
+            void* uw = (void*)e.message;
+            if (uw == w) { BeginUpdate(w); draw(w); EndUpdate(w); }
+            else if (uw == g_win) { BeginUpdate(g_win); paint_all(); EndUpdate(g_win); }
+            else { BeginUpdate(uw); EndUpdate(uw); }
+        } else if (e.what == 1) {
+            void* hit = 0; short part = FindWindow(e.where, &hit);
+            if (hit != w) { SysBeep(1); continue; }
+            if (part == 4) { Rect drag = { 30, 0, 700, 1400 }; DragWindow(w, e.where, &drag); }
+            else if (part == 3) { Point lp = e.where; SetPort(w); GlobalToLocal(&lp); result = click(lp); }
+        } else if (e.what == 3 || e.what == 5) {
+            char ch = (char)(e.message & 0xFF);
+            if (ch == '\r' || ch == 3) result = 1;
+            else if (ch == 0x1B || ((e.modifiers & 0x100) && ch == '.')) result = 2;
+        }
+    }
+    return result;
+}
+static void button_frame(const Rect* r, const char* title, int hilite) {
+    Rect b = *r; EraseRect(&b); FrameRect(&b);
+    if (hilite) { Rect i = { (short)(b.top + 3), (short)(b.left + 3), (short)(b.bottom - 3), (short)(b.right - 3) }; FrameRect(&i); }
+    TextFont(0); TextSize(12); TextFace(0);
+    MoveTo((short)(b.left + ((b.right - b.left) - StringWidth(ps(title))) / 2), (short)(b.bottom - 7)); DrawString(ps(title));
+}
+
+/* Set Piece Size */
+static int g_dlgSize;
+static const Rect kSizeRadio[3] = { { 28, 20, 44, 170 }, { 52, 20, 68, 170 }, { 76, 20, 92, 170 } };
+static const Rect kDlgOK = { 108, 108, 128, 172 }, kDlgCancel = { 108, 14, 128, 78 };
+static void size_draw(void* w) {
+    Rect pr; SetPort(w); GetWindowPortBounds(w, &pr); EraseRect(&pr);
+    TextFont(0); TextSize(12); TextFace(1); MoveTo(20, 20); DrawString(ps("Piece size:"));
+    TextFace(0);
+    static const char* names[3] = { "Small pieces", "Medium pieces", "Large pieces" };
+    for (int i = 0; i < 3; i++) {
+        int c, r; count_pieces(i, &c, &r);
+        Rect box = { (short)(kSizeRadio[i].top + 2), kSizeRadio[i].left, (short)(kSizeRadio[i].top + 14), (short)(kSizeRadio[i].left + 12) };
+        FrameRect(&box);
+        if (g_dlgSize == i) { Rect dot = { (short)(box.top + 3), (short)(box.left + 3), (short)(box.bottom - 3), (short)(box.right - 3) }; InvertRect(&dot); }
+        unsigned char t[40]; int n = 0; for (const char* q = names[i]; *q; q++) t[1 + n++] = (unsigned char)*q;
+        t[1 + n++] = ' '; t[1 + n++] = '(';
+        { char dg[8]; int k = 0, v = c * r; do { dg[k++] = (char)('0' + v % 10); v /= 10; } while (v > 0); while (k) t[1 + n++] = (unsigned char)dg[--k]; }
+        t[1 + n++] = ')'; t[0] = (unsigned char)n;
+        MoveTo((short)(kSizeRadio[i].left + 20), (short)(kSizeRadio[i].top + 12)); DrawString(t);
+    }
+    button_frame(&kDlgOK, "OK", 1); button_frame(&kDlgCancel, "Cancel", 0);
+}
+static int in_rect(Point p, const Rect* r) { return p.h >= r->left && p.h < r->right && p.v >= r->top && p.v < r->bottom; }
+static int size_click(Point lp) {
+    for (int i = 0; i < 3; i++) if (in_rect(lp, &kSizeRadio[i])) { g_dlgSize = i; size_draw(FrontWindow()); }
+    if (in_rect(lp, &kDlgOK)) return 1;
+    if (in_rect(lp, &kDlgCancel)) return 2;
+    return 0;
+}
+static void ask_new_puzzle(void) {
+    if (g_pz.broken && !solved() && !LZConfirm(ps("Are you sure you wish to start a new puzzle?  Doing so will cause you to lose the puzzle in progress and you will not be able to undo this action."), ps("OK"), ps("Cancel"))) return;
+    Rect b = { 140, 300, 140 + 160, 300 + 192 };
+    void* w = NewWindow(0, &b, ps("Set Piece Size"), 1, 1, (void*)-1, 0, 0);
+    if (!w) return;
+    g_dlgSize = g_pz.size;
+    int r = run_dialog(w, size_click, size_draw);
+    DisposeWindow(w);
+    if (r == 1) start_puzzle(g_dlgSize);
+    else paint_all();
+}
+
+/* Background Colors */
+static int g_dlgColor;
+static const Rect kColorBox = { 10, 14, 10 + 6 * 22, 14 + 6 * 22 };
+static Rect color_cell(int i) { Rect r = { (short)(kColorBox.top + (i / 6) * 22), (short)(kColorBox.left + (i % 6) * 22), 0, 0 }; r.bottom = (short)(r.top + 20); r.right = (short)(r.left + 20); return r; }
+static const Rect kColOK = { 154, 130, 174, 194 }, kColCancel = { 154, 14, 174, 78 };
+static void color_draw(void* w) {
+    Rect pr; SetPort(w); GetWindowPortBounds(w, &pr); EraseRect(&pr);
+    for (int i = 0; i < NCOLORS; i++) {
+        Rect r = color_cell(i);
+        PixArgs a = { 0, r.right - r.left, r.bottom - r.top, r.left, r.top, g_colors[i] & 0xFFFFFF, { 0, 0, 0, 0 } };
+        LZDrawPixels(&a); FrameRect(&r);
+        if (i == g_dlgColor) { Rect o = { (short)(r.top - 2), (short)(r.left - 2), (short)(r.bottom + 2), (short)(r.right + 2) }; FrameRect(&o); }
+    }
+    button_frame(&kColOK, "OK", 1); button_frame(&kColCancel, "Cancel", 0);
+}
+static int color_click(Point lp) {
+    for (int i = 0; i < NCOLORS; i++) { Rect r = color_cell(i); if (in_rect(lp, &r)) { g_dlgColor = i; color_draw(FrontWindow()); } }
+    if (in_rect(lp, &kColOK)) return 1;
+    if (in_rect(lp, &kColCancel)) return 2;
+    return 0;
+}
+static void ask_color(void) {
+    Rect b = { 120, 300, 120 + 205, 300 + 224 };
+    void* w = NewWindow(0, &b, ps("Background Colors"), 1, 1, (void*)-1, 0, 0);
+    if (!w) return;
+    g_dlgColor = 0; for (int i = 0; i < NCOLORS; i++) if (g_colors[i] == g_bg) g_dlgColor = i;
+    int r = run_dialog(w, color_click, color_draw);
+    DisposeWindow(w);
+    if (r == 1) g_bg = g_colors[g_dlgColor];
+    paint_all();
+}
+
+/* Show Picture: the picture as it is on the box top, until a click */
+static void draw_show(void) {
+    Rect pr; SetPort(g_show); GetWindowPortBounds(g_show, &pr); EraseRect(&pr);
+    PixArgs a = { (unsigned long long)(unsigned long)g_img, g_pz.iw, g_pz.ih, 0, 0, 0, { 0, 0, 0, 0 } };
+    LZDrawPixels(&a);
+}
+static void show_picture(void) {
+    if (g_show) { SelectWindow(g_show); return; }
+    Rect b = { 100, 120, (short)(100 + g_pz.ih + 25), (short)(120 + g_pz.iw + 12) };
+    g_show = NewWindow(0, &b, ps("Picture"), 1, 1, (void*)-1, 0, 0);
+}
+
+/* ---- menus ---------------------------------------------------------------------------------------------------------------- */
+static void build_menus(void) {                                       /* the Apple menu is the system's */
+    g_menu[0] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[0], ps("Open\xC9/O;(-;Close/W;Quit/Q"));
+    g_menu[1] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[1], ps("Undo/Z;(-;Cut/X;Copy/C;Paste/V;Clear"));
+    g_menu[2] = NewMenu(mOptions, ps("Options")); AppendMenu(g_menu[2], ps("Start New Puzzle\xC9/N;Set Background Color\xC9/B;(-;Show Picture;Solve Puzzle"));
+    for (int i = 0; i < 3; i++) InsertMenu(g_menu[i], 0);
+    DrawMenuBar();
+}
+static void fix_menus(void) {
+    long em = g_menu[1], om = g_menu[2];
+    if (g_undoKind) {
+        static const char* names[] = { "", " Move Piece", " Paste", " Open", " Clear" };
+        unsigned char t[40]; int n = 0; const char* v = g_undoIsRedo ? "Redo" : "Undo";
+        while (*v) t[1 + n++] = (unsigned char)*v++;
+        for (const char* s = names[g_undoKind]; *s; s++) t[1 + n++] = (unsigned char)*s;
+        t[0] = (unsigned char)n; SetMenuItemText(em, eUndo, t); EnableItem(em, eUndo);
+    } else { SetMenuItemText(em, eUndo, ps("Undo")); DisableItem(em, eUndo); }
+    DisableItem(em, eCut); DisableItem(em, eCopy); EnableItem(em, ePaste); EnableItem(em, eClear);
+    if (g_pz.broken && !solved()) { EnableItem(om, oShow); EnableItem(om, oSolve); } else { DisableItem(om, oSolve); if (g_pz.broken) EnableItem(om, oShow); else DisableItem(om, oShow); }
+}
+static void show_about(void) {
+    if (g_about) { SelectWindow(g_about); return; }
+    Rect b = { 110, 150, 270, 520 };
+    g_about = NewWindow(0, &b, ps(""), 1, 1, (void*)-1, 0, 0);
+}
+static void draw_about(void) {
+    Rect pr; GetWindowPortBounds(g_about, &pr); SetPort(g_about); EraseRect(&pr);
+    TextFont(0); TextSize(12); TextFace(1); MoveTo(20, 30); DrawString(ps("Jigsaw Puzzle"));
+    TextFont(3); TextSize(10); TextFace(0);
+    MoveTo(20, 54); DrawString(ps("Cut a picture into pieces and put it back together."));
+    MoveTo(20, 76); DrawString(ps("After the original Jigsaw Puzzle by Margie Benedict"));
+    MoveTo(20, 89); DrawString(ps("Kaptanoglu and Sinan Kaptanoglu, (c) 1992-1994"));
+    MoveTo(20, 102); DrawString(ps("Captain's Software."));
+    MoveTo(20, 136); DrawString(ps("Click to close."));
+}
+static void do_menu(long r) {
+    short m = (short)(r >> 16), i = (short)(r & 0xFFFF);
+    if (!m || !i) return;
+    if (m == 128) { if (i == 2) show_about(); }
+    else if (m == mFile) {
+        if (i == fOpen) { unsigned long types[1] = { kPICT }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood) open_picture_file(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fClose || i == fQuit) g_quit = 1;
+    }
+    else if (m == mEdit) {
+        if (i == eUndo) do_undo();
+        else if (i == ePaste) do_paste();
+        else if (i == eClear) new_picture(uClear, 0, 0);
+    }
+    else if (m == mOptions) {
+        if (i == oStart) ask_new_puzzle();
+        else if (i == oColor) ask_color();
+        else if (i == oShow) show_picture();
+        else if (i == oSolve) solve_puzzle();
+    }
+    fix_menus();
+}
+
+/* ---- the event loop -------------------------------------------------------------------------------------------------- */
+static void handle_mouse(EventRecord* e) {
+    void* hit = 0; short part = FindWindow(e->where, &hit);
+    Rect drag = { 30, 0, 700, 1400 };
+    if (part == 1) { fix_menus(); long r = MenuSelect(e->where); do_menu(r); HiliteMenu(0); return; }
+    if (g_about && hit == g_about) { DisposeWindow(g_about); g_about = 0; return; }
+    if (g_show && hit == g_show) { DisposeWindow(g_show); g_show = 0; return; }
+    if (hit != g_win) return;
+    if (part == 3) {
+        if (FrontWindow() != g_win) { SelectWindow(g_win); return; }
+        Point lp = e->where; SetPort(g_win); GlobalToLocal(&lp);
+        if (!g_pz.broken) return;
+        int i = hit_piece(lp);
+        if (i >= 0) drag_piece(i, lp);
+    }
+    else if (part == 6) { if (TrackGoAway(g_win, e->where)) g_quit = 1; }
+    else if (part == 4) { if (FrontWindow() != g_win) SelectWindow(g_win); DragWindow(g_win, e->where, &drag); }
+}
+static void handle_key(EventRecord* e) {
+    char ch = (char)(e->message & 0xFF);
+    if (e->modifiers & 0x100) {                                                     /* the Command key: a menu shortcut */
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
+        fix_menus(); long r = MenuKey(ch); if (r) { do_menu(r); HiliteMenu(0); }
+        return;
+    }
+    if (g_about && FrontWindow() == g_about) { DisposeWindow(g_about); g_about = 0; }
+    else if (g_show && FrontWindow() == g_show) { DisposeWindow(g_show); g_show = 0; }
+}
+static void open_handed_over(void) {                                                /* a picture file the Finder gave us: started with it, or dropped on the icon while running */
+    long od[2]; unsigned char on[34];
+    if (LZGetOpenDoc(od, on) > 0) { open_picture_file((short)od[0], od[1], on); if (g_win) SelectWindow(g_win); }
+}
+
+int user_main(long arg) {
+    (void)arg;
+    { long ao[2]; unsigned char an[34]; if (LZGetAppFile(ao, an) > 0) g_appRef = HOpenResFile((short)ao[0], ao[1], an, 1); if (g_appRef < 0) g_appRef = 0; }
+    load_colors();
+    default_picture();
+    build_menus();
+    Rect b = { 36, 140, 36 + WINH + 25, 140 + WINW + 12 };
+    g_win = NewWindow(0, &b, ps("Jigsaw Puzzle"), 1, 4, (void*)-1, 1, 0);
+    if (!g_win) return 1;
+    SetPort(g_win);
+    fix_menus();
+    paint_all();                                                                    /* the window first, so an alert about a file has something behind it */
+    open_handed_over();
+    for (;;) {
+        EventRecord e;
+        open_handed_over();
+        if (g_quit) break;
+        if (!WaitNextEvent(0xFFFF, &e, 4, 0) || !e.what) continue;
+        g_when = (unsigned)e.when; g_rng ^= g_when;
+        if (e.what == 15 && (e.message >> 24) == 0xFD) { fix_menus(); do_menu((long)((((e.message >> 12) & 0xFFF) << 16) | (e.message & 0xFFF))); HiliteMenu(0); }   /* a choice from the system's menu bar */
+        else if (e.what == 1) handle_mouse(&e);
+        else if (e.what == 3 || e.what == 5) handle_key(&e);
+        else if (e.what == 6) {
+            void* w = (void*)e.message;
+            if (g_about && w == g_about) { BeginUpdate(w); draw_about(); EndUpdate(w); }
+            else if (g_show && w == g_show) { BeginUpdate(w); draw_show(); EndUpdate(w); }
+            else if (w == g_win) { BeginUpdate(w); paint_all(); EndUpdate(w); }
+        }
+    }
+    if (g_about) DisposeWindow(g_about);
+    if (g_show) DisposeWindow(g_show);
+    if (g_win) DisposeWindow(g_win);
+    if (g_appRef) CloseResFile(g_appRef);
+    return 0;
+}

@@ -49,18 +49,25 @@ static Boolean LaunchFragment(VRefNum vref, DirID dir, const char* name, VRefNum
 
 Boolean Finder_LaunchFragment(VRefNum vref, DirID dir, const char* name) { return LaunchFragment(vref, dir, name, 0, 0, NULL); }
 
-/* A document for the application that owns it (here: a 'TEXT' for SimpleText): if the application is already running as a
- * process it is handed the document, otherwise it is started with it. False when the application is not a fragment on disk. */
-Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, const char* doc) {
+/* A document for an application, given as the application's file: if it is already running as a process it is handed the
+ * document, otherwise it is started with it. False when the file is not an application that is a fragment on disk. */
+Boolean Finder_OpenDocWithApp(VRefNum av, DirID adir, const char* appName, VRefNum dv, DirID dd, const char* doc) {
     CatEntry app;
-    int16_t av = 0; uint32_t af = 0;
-    if (!doc || !DT_FindApplication((uint32_t)creator, &av, &af) || !af || !VFS_GetByID((VRefNum)av, (FileID)af, &app)) return false;
+    if (!doc || !appName || !VFS_Lookup(av, adir, appName, &app) || app.kind != kNodeFile) return false;
     for (int i = 1; i < 64; i++) {
         UserToolbox* tb = UserMode_ToolboxOfPid(i);
-        if (tb && tb->appCreator == creator && tb->appFileID == (long)app.id) {
+        if (tb && tb->appCreator == app.creator && tb->appFileID == (long)app.id) {
             tb->openVRef = dv; tb->openDir = (long)dd; strncpy(tb->openName, doc, sizeof tb->openName - 1); tb->openName[sizeof tb->openName - 1] = 0;
             return true;
         }
     }
-    return LaunchFragment((VRefNum)av, app.parent, app.name, dv, dd, doc);
+    return LaunchFragment(av, adir, appName, dv, dd, doc);
+}
+
+/* A document for the application that owns it: the creator's application, as the desktop database knows it. */
+Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, const char* doc) {
+    CatEntry app;
+    int16_t av = 0; uint32_t af = 0;
+    if (!doc || !DT_FindApplication((uint32_t)creator, &av, &af) || !af || !VFS_GetByID((VRefNum)av, (FileID)af, &app)) return false;
+    return Finder_OpenDocWithApp((VRefNum)av, app.parent, app.name, dv, dd, doc);
 }

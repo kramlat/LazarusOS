@@ -1154,6 +1154,9 @@ ifdef SEED_HELLO
 $(OBJ_DIR)/hellowin_blob.o: $(BUILD_DIR)/lib/HelloWin.pef
 endif
 
+# the ring-3 applications are built against these headers: change one and they are all built again
+$(BUILD_DIR)/lib/SimpleTextApp.o $(BUILD_DIR)/lib/MacPaintApp.o $(BUILD_DIR)/lib/ScrapbookApp.o $(BUILD_DIR)/lib/JigsawApp.o: include/Platform/UserAPI.h include/Platform/UserResourceManager.h
+
 # SimpleText: the ring-3 application (src/Apps/SimpleText), its fragment is the data fork of Applications/SimpleText
 $(BUILD_DIR)/lib/SimpleTextApp.o: src/Apps/SimpleText/simpletext_app.c $(CFLAGS_STAMP)
 	@mkdir -p $(BUILD_DIR)/lib
@@ -1195,7 +1198,18 @@ $(BUILD_DIR)/Scrapbook.rsrc: FORCE
 $(BUILD_DIR)/ScrapbookFile.rsrc: scripts/mkscrapbook.pl scripts/mkpict.pl scripts/mkrsrc.pl $(wildcard resources/scrapbook/*.png) resources/branding/lazarusos_logo.png
 	@mkdir -p $(BUILD_DIR)
 	@perl scripts/mkscrapbook.pl $@ >/dev/null
-$(OBJ_DIR)/apps_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc $(BUILD_DIR)/lib/MacPaint.pef $(BUILD_DIR)/Scrapbook.rsrc $(BUILD_DIR)/lib/Scrapbook.pef $(BUILD_DIR)/ScrapbookFile.rsrc
+# Jigsaw Puzzle: the ring-3 application (src/Apps/JigsawPuzzle), a desk accessory's successor that lives in Apple Menu Items
+$(BUILD_DIR)/lib/JigsawApp.o: src/Apps/JigsawPuzzle/jigsaw_app.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/JigsawApp.so: $(BUILD_DIR)/lib/JigsawApp.o
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/Jigsaw.pef: $(BUILD_DIR)/lib/JigsawApp.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name Jigsaw $< $@
+$(BUILD_DIR)/Jigsaw.rsrc: FORCE
+	@mkdir -p $(BUILD_DIR)
+	@if [ -f resources/apps/JigsawPuzzle/JigsawPuzzle.icons.rsrc ]; then cmp -s resources/apps/JigsawPuzzle/JigsawPuzzle.icons.rsrc $@ || cp resources/apps/JigsawPuzzle/JigsawPuzzle.icons.rsrc $@; else : > $@; fi
+$(OBJ_DIR)/apps_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc $(BUILD_DIR)/lib/MacPaint.pef $(BUILD_DIR)/Scrapbook.rsrc $(BUILD_DIR)/lib/Scrapbook.pef $(BUILD_DIR)/ScrapbookFile.rsrc $(BUILD_DIR)/Jigsaw.rsrc $(BUILD_DIR)/lib/Jigsaw.pef
 
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl

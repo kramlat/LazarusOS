@@ -77,6 +77,9 @@ extern short LZStandardGetFile(const unsigned long* types, short n, StandardFile
 extern short LZStandardPutFile(ConstStr255Param prompt, ConstStr255Param name, StandardFileReply* reply);
 extern short LZConfirm3(ConstStr255Param msg);
 extern long  LZGetOpenDoc(long* out, unsigned char* name);
+extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
+extern short SetFPos(short ref, short mode, long offset);
+extern short LZGetBootVRef(void);
 extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
 extern short FSRead(short ref, long* count, void* buf);
@@ -90,5 +93,14 @@ extern long  LZScrap(long op, void* args);
 extern short StringWidth(ConstStr255Param s);
 extern void  FrameRect(const Rect* r);
 extern short LZGetSystemFolder(short* vRefNum, long* dirID);
+extern void  GetMouse(Point* p);
+extern Boolean Button(void);
+extern void  InvertRect(const Rect* r);
+extern Boolean StillDown(void);
+extern void  SetMenuItemText(long menu, short item, ConstStr255Param text);
+extern short LZConfirm(ConstStr255Param message, ConstStr255Param ok, ConstStr255Param cancel);
+extern long  LZGetAppFile(long* out, unsigned char* name);
+extern long  LZPictPixels(const void* args);
+extern short LZDrawPixels(const void* args);
 
 #endif /* PLATFORM_USERAPI_H */

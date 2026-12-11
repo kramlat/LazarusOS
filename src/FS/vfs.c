@@ -875,6 +875,9 @@ bool VFS_PopulateSystemFolder(void) {
     if (appleItemsID) {
         extern const unsigned char scrapbook_rsrc[], scrapbook_rsrc_end[], scrapbook_pef[], scrapbook_pef_end[];
         SeedApplication(vref, appleItemsID, "Scrapbook", FOURCC('s','b','k','t'), scrapbook_pef, scrapbook_pef_end, scrapbook_rsrc, scrapbook_rsrc_end);
+        /* The Jigsaw Puzzle is the sliding-tile puzzle desk accessory's successor, so it lives here as well. */
+        extern const unsigned char jigsaw_rsrc[], jigsaw_rsrc_end[], jigsaw_pef[], jigsaw_pef_end[];
+        SeedApplication(vref, appleItemsID, "Jigsaw Puzzle", FOURCC('j','i','g','z'), jigsaw_pef, jigsaw_pef_end, jigsaw_rsrc, jigsaw_rsrc_end);
     }
 
     /* ... and aliases to the applications, so they are one Apple-menu choice away. */

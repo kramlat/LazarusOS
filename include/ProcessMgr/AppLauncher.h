@@ -15,6 +15,7 @@ extern "C" {
 #endif
 
 Boolean Finder_LaunchFragment(VRefNum vref, DirID dir, const char* name);
+Boolean Finder_OpenDocWithApp(VRefNum av, DirID adir, const char* appName, VRefNum dv, DirID dd, const char* doc);   /* a document dropped on (or opened with) this application file */
 Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, const char* doc);
 
 #ifdef __cplusplus

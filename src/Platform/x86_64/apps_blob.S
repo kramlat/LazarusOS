@@ -43,4 +43,16 @@ scrapbook_file:
     .incbin "build/ScrapbookFile.rsrc"
     .globl scrapbook_file_end
 scrapbook_file_end:
+    .align 16
+    .globl jigsaw_rsrc
+jigsaw_rsrc:
+    .incbin "build/Jigsaw.rsrc"
+    .globl jigsaw_rsrc_end
+jigsaw_rsrc_end:
+    .align 16
+    .globl jigsaw_pef
+jigsaw_pef:
+    .incbin "build/lib/Jigsaw.pef"
+    .globl jigsaw_pef_end
+jigsaw_pef_end:
     .section .note.GNU-stack,"",@progbits

@@ -26,6 +26,9 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_label.h"
 #include "DragManager/DragManager.h"
+#include "PictLite.h"
+#include "main.h"
+#include "Finder/Icon/icon_port.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -67,7 +70,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -325,6 +328,9 @@ void UserToolbox_QueueOpen(long dir, const char* name, long id, unsigned type) {
     g_openReq.dir = dir; g_openReq.id = id; g_openReq.type = type; g_openReq.have = 1;
 }
 
+/* A document dropped on an application's icon in the ring-3 Finder: only queued here, as the application may be started. */
+static struct { volatile int have; VRefNum vref; long appID, docDir; char docName[64]; } g_dropReq;
+
 static volatile int g_wheelPending;
 void UserToolbox_Wheel(int delta) { g_wheelPending += delta; }
 
@@ -356,6 +362,13 @@ void UserToolbox_SyncMenuBar(void) {
         long dir = g_openReq.dir, id = g_openReq.id; uint32_t type = g_openReq.type;
         g_openReq.have = 0;
         FolderWindow_OpenFileAt(VFS_GetBootVRef(), (DirID)dir, nm, type, (FileID)id);
+    }
+    if (g_dropReq.have) {                                   /* a document dropped on an application */
+        extern Boolean Finder_OpenDocWithApp(VRefNum, DirID, const char*, VRefNum, DirID, const char*);
+        CatEntry app; VRefNum dv = g_dropReq.vref; long appID = g_dropReq.appID, docDir = g_dropReq.docDir;
+        char doc[64]; memcpy(doc, g_dropReq.docName, sizeof doc);
+        g_dropReq.have = 0;
+        if (VFS_GetByID(dv, (FileID)appID, &app)) Finder_OpenDocWithApp(dv, app.parent, app.name, dv, (DirID)docDir, doc);
     }
     UserToolbox* owner = OwnerOf(front, NULL);
     {   /* the Application menu names whichever ring-3 application is in front (the Finder, or another process, with or without menus of its own) */
@@ -759,7 +772,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             DeleteMenu(kCtxID); DisposeMenu(m);
             return kind == 1 ? (long)item : 0;
         }
-        case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash */
+        case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash, 17 a document dropped on an application */
             VRefNum v; DirID d; CatEntry e;
             {   /* ops that name no item: 8 the Trash's folder, 11 a mark in the Trash's history, 12 put back everything trashed since the mark in a1 */
                 extern uint32_t Trash_Sequence(void); extern int Trash_PutBackSince(VRefNum, uint32_t); extern bool Trash_GetDir(VRefNum, DirID*);
@@ -777,6 +790,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 return Desktop_CopyDiskInto((VRefNum)a0, c, (VRefNum)(a3 >> 8), (DirID)a1);
             }
             long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            if ((a3 & 0xFF) == 17) {                       /* (vRefNum, dirID, name, 17 | application's file ID << 8): the document is dropped on that application, which opens it */
+                if (g_dropReq.have) return -1;
+                strncpy(g_dropReq.docName, e.name, sizeof g_dropReq.docName - 1); g_dropReq.docName[sizeof g_dropReq.docName - 1] = 0;
+                g_dropReq.vref = v; g_dropReq.appID = (long)(a3 >> 8); g_dropReq.docDir = (long)d; g_dropReq.have = 1;
+                return 0;
+            }
             {   /* 5, 6: an alias's target (its folder, its ID); 7: put one item in the Trash back where it came from */
                 extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*); extern bool Trash_PutBack(VRefNum, FileID);
                 if (a3 == 5 || a3 == 6) { CatEntry t; if (!Finder_ResolveAlias(v, e.id, &t)) return -43; return a3 == 5 ? (long)t.parent : (long)t.id; }
@@ -990,6 +1009,24 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             unsigned char m[256]; if (!a0 || !CopyInPString(m, (uint64_t)a0)) m[0] = 0;
             return LZ_ConfirmSaveAlert(m);
         }
+        case UT_CONFIRM: {                                 /* (message, OK label, Cancel label: Pascal strings): the Finder's two-button alert; 1 for OK, 0 for Cancel */
+            extern Boolean Finder_Confirm(const char* message, const char* okLabel, const char* cancelLabel);
+            unsigned char m[256], o[256], c[256];
+            if (!a0 || !CopyInPString(m, (uint64_t)a0)) m[0] = 0;
+            if (!a1 || !CopyInPString(o, (uint64_t)a1)) o[0] = 0;
+            if (!a2 || !CopyInPString(c, (uint64_t)a2)) c[0] = 0;
+            char ms[256], os[256], cs[256];
+            memcpy(ms, m + 1, m[0]); ms[m[0]] = 0; memcpy(os, o + 1, o[0]); os[o[0]] = 0; memcpy(cs, c + 1, c[0]); cs[c[0]] = 0;
+            return Finder_Confirm(ms, os, c[0] ? cs : (const char*)0) ? 1 : 0;      /* no Cancel label: an alert with just OK */
+        }
+        case UT_APPFILE: {                                 /* (out long[2]: vRefNum, dirID, name*): the application file this process was started from, to find its own resources; 1 if known */
+            CatEntry ae; long o[2];
+            if (!tb->appFileID || !VFS_GetByID((VRefNum)tb->appVRef, (FileID)tb->appFileID, &ae)) return 0;
+            o[0] = tb->appVRef; o[1] = (long)ae.parent;
+            unsigned char pn[64]; size_t n = strlen(ae.name); if (n > 31) n = 31; pn[0] = (unsigned char)n; memcpy(pn + 1, ae.name, n);
+            if (!CopyOut((uint64_t)a0, o, sizeof o) || !CopyOut((uint64_t)a1, pn, n + 1)) return -1;
+            return 1;
+        }
         case UT_GETOPENDOC: {                              /* (out long[2]: vRefNum, dirID, name*): the document the Finder asked this process to open; 1 if there was one (taken once) */
             long o[2]; if (!tb->openName[0]) return 0;
             o[0] = tb->openVRef; o[1] = tb->openDir;
@@ -1032,6 +1069,43 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             SetPort((GrafPtr)tb->port); PenNormal();
             DrawPicture((PicHandle)ph, &da.dst);
             DisposeHandle(ph);
+            return 0;
+        }
+        case UT_PICTPIXELS: {                              /* (&args): a PICT in the process's memory decoded to w by h pixels (0xFFRRGGBB), scaled to fit, into its buffer */
+            struct { const void* pict; long len; long w, h; uint64_t out; } pa;
+            static unsigned char pbuf2[256 * 1024]; static uint8_t idx[256 * 1024]; static PictLiteImage img; static uint32_t row[2048];
+            if (!CopyIn(&pa, (uint64_t)a0, sizeof pa) || pa.len < 40 || pa.len > (long)sizeof pbuf2 || pa.w < 1 || pa.w > 2048 || pa.h < 1 || pa.h > 2048) return -1;
+            if (!CopyIn(pbuf2, (uint64_t)pa.pict, (size_t)pa.len)) return -1;
+            img.idx = idx;
+            if (!PictLite_Decode(pbuf2, (uint32_t)pa.len, &img, sizeof idx)) return -2;      /* not a picture this reader can do */
+            for (long y = 0; y < pa.h; y++) {
+                const uint8_t* src = idx + (size_t)((int64_t)y * img.h / pa.h) * img.w;
+                for (long x = 0; x < pa.w; x++) { const uint8_t* c = img.pal[src[(int64_t)x * img.w / pa.w]]; row[x] = 0xFF000000u | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2]; }
+                if (!CopyOut(pa.out + (uint64_t)y * (uint64_t)pa.w * 4, row, (size_t)pa.w * 4)) return -1;
+            }
+            return (long)img.w << 16 | img.h;                                                /* the picture's own size */
+        }
+        case UT_DRAWPIXELS: {                              /* (&args): w by h pixels (0xAARRGGBB; alpha 0 leaves the window as it is) drawn at (x, y) of the window, inside its visible part; no pixels: a solid fill */
+            struct { uint64_t px; long w, h, x, y; unsigned long solid; Rect clip; } da;   /* clip: where it may draw, in window coordinates (empty: anywhere) */
+            static uint32_t row[2048];
+            if (!tb->port || !CopyIn(&da, (uint64_t)a0, sizeof da) || da.w < 1 || da.w > 2048 || da.h < 1 || da.h > 2048) return -1;
+            GrafPtr g = (GrafPtr)tb->port; SetPort(g);
+            CursorLift();                                  /* the pointer is drawn in software: off the screen while pixels go in under it */
+            Rect vis = g->portRect;
+            if (da.clip.right > da.clip.left && da.clip.bottom > da.clip.top) { if (da.clip.left > vis.left) vis.left = da.clip.left; if (da.clip.top > vis.top) vis.top = da.clip.top; if (da.clip.right < vis.right) vis.right = da.clip.right; if (da.clip.bottom < vis.bottom) vis.bottom = da.clip.bottom; }
+            for (long y = 0; y < da.h; y++) {
+                if (da.y + y < vis.top || da.y + y >= vis.bottom) continue;
+                if (da.px) { if (!CopyIn(row, da.px + (uint64_t)y * (uint64_t)da.w * 4, (size_t)da.w * 4)) { CursorDrop(); return -1; } }
+                for (long x = 0; x < da.w; x++) {
+                    uint32_t c = da.px ? row[x] : (uint32_t)da.solid | 0xFF000000u;
+                    if (!(c >> 24) || da.x + x < vis.left || da.x + x >= vis.right) continue;
+                    Point gp; gp.h = (short)(g->portBits.bounds.left + (da.x + x - g->portRect.left)); gp.v = (short)(g->portBits.bounds.top + (da.y + y - g->portRect.top));
+                    Point lp; lp.h = (short)(da.x + x); lp.v = (short)(da.y + y);                        /* the clip region is in global coordinates, the visible region in the window's own */
+                    if ((g->clipRgn && !PtInRgn(gp, g->clipRgn)) || (g->visRgn && !PtInRgn(lp, g->visRgn))) continue;
+                    IconPort_WritePixel((int)(da.x + x), (int)(da.y + y), c | 0xFF000000u);
+                }
+            }
+            CursorDrop();
             return 0;
         }
         case UT_SYSFOLDER: {                               /* (&vRefNum, &dirID): where the System Folder is, as FindFolder(kSystemFolderType) tells it */
