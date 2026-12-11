@@ -191,6 +191,21 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
     return true;
 }
 
+/* A choice from the kernel's menu bar in a menu a ring-3 process made: the process gets it as an app4 event whose message is
+ * 0xFD000000 | menuID << 12 | item (a Finder command's first byte is below 0x80). False when no process owns the menu. */
+static int OwnsMenuID(UserToolbox* tb, short id);
+Boolean UserToolbox_PostMenuChoice(short menuID, short item) {
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || tb->isFinder || !OwnsMenuID(tb, menuID)) continue;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        ev.what = 15; ev.message = 0xFD000000u | ((unsigned)(menuID & 0xFFF) << 12) | (unsigned)(item & 0xFFF);
+        Post(tb, &ev);
+        return true;
+    }
+    return false;
+}
+
 /* A command for the ring-3 Finder whichever window is in front (the desktop's icons open its windows). False when none runs. */
 Boolean UserToolbox_PostToFinder(unsigned cmd) {
     for (int p = 1; p <= 16; p++) {

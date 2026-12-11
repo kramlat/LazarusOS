@@ -212,6 +212,10 @@ void DoMenuCommand(short menuID, short item)
 {
     extern void serial_printf(const char* fmt, ...);
     serial_printf("*** DoMenuCommand: CALLED with menu=%d, item=%d\n", menuID, item);
+    {   /* a menu a ring-3 application made: the application carries the choice out */
+        extern Boolean UserToolbox_PostMenuChoice(short menuID, short item);
+        if (UserToolbox_PostMenuChoice(menuID, item)) return;
+    }
     MENU_LOG_DEBUG("DoMenuCommand: menu=%d, item=%d\n", menuID, item);
 
     {   /* Put Away and Eject on a selected disk icon on the desktop: unmount it, safe to remove (the boot volume has none of this) */
