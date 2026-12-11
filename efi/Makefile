@@ -13,7 +13,7 @@ LDFLAGS := -nostdlib -Wl,--subsystem,10 -Wl,-e,efi_main -Wl,--image-base,0x40000
 all: $(OUT)
 PICT ?= ../build/startup_sun.pict
 VIRTIO_SRC = virtio_shim.c ../src/Platform/x86_64/virtio_pci.c ../src/Platform/x86_64/virtio_snd.c
-$(OUT): bootx86_64.c pict_blob.S $(VIRTIO_SRC) sadsun.c syserror.c ../include/jollyroger.h $(PICT) ../src/FS/hfsplus/hfsplus.c ../src/FS/hfsplus/hp_casefold.inc ../include/FS/hfsplus.h ../include/BootCard.h ../include/PictLite.h
+$(OUT): bootx86_64.c ../src/SoundManager/boot_chime_data.h pict_blob.S $(VIRTIO_SRC) sadsun.c syserror.c ../include/jollyroger.h $(PICT) ../src/FS/hfsplus/hfsplus.c ../src/FS/hfsplus/hp_casefold.inc ../include/FS/hfsplus.h ../include/BootCard.h ../include/PictLite.h
 	$(CC) $(CFLAGS) -DPICT_PATH='"$(PICT)"' $(LDFLAGS) -o $@ bootx86_64.c pict_blob.S $(VIRTIO_SRC)
 clean:
 	rm -f $(OUT)
