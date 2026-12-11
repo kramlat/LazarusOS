@@ -6,6 +6,7 @@
  */
 
 #include "ATA_Driver.h"
+#include "Platform/x86_64/ata.h"
 #include "Platform/include/storage.h"
 #include "Platform/include/io.h"
 #include "FileManagerTypes.h"
@@ -14,9 +15,9 @@
 #include "Platform/PlatformLogging.h"
 
 /* External functions */
-extern void* memset(void* s, int c, size_t n);
-extern void* memcpy(void* dest, const void* src, size_t n);
-extern size_t strlen(const char* s);
+
+
+
 
 #define ATAPI_SECTOR_SIZE 2048
 #define ATAPI_CMD_READ_10 0x28

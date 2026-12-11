@@ -7,6 +7,7 @@
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
 #include <stdio.h>
+#include "rom/rom_main.h"
 #include <string.h>
 
 /* Define _FILE_DEFINED to prevent SystemTypes.h from redefining FILE */
@@ -67,7 +68,7 @@ static Boolean g_teInitialized = FALSE;
 /* External functions */
 extern UInt32 TickCount(void);
 extern GrafPtr g_currentPort;
-extern void BlockMove(const void *src, void *dest, Size size);
+
 extern OSErr MemError(void);
 #define FMGetFontMetrics GetFontMetrics  /* Use our FontManager function */
 

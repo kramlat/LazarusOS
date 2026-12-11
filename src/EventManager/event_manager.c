@@ -1,5 +1,4 @@
 /**
-#include "EventManager/EventManagerInternal.h"
  * @file event_manager.c
  * @brief Canonical Event Manager Implementation for System 7.1
  *
@@ -33,7 +32,7 @@ static struct {
 static Point g_mousePos = {100, 100};
 
 /* GetMouse is provided by PS2Controller.c */
-extern void GetMouse(Point* mouseLoc);
+
 
 /* GetPS2Modifiers is provided by PS2Controller.c */
 extern UInt16 GetPS2Modifiers(void);

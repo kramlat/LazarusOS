@@ -1,5 +1,16 @@
 /* System 7.1 Kernel Main Entry Point */
 #include "multiboot.h"
+#include "Finder/app_palette.h"
+#include "Toolbox/rom_client.h"
+#include "rom/rom_main.h"
+#include "Display/DisplayManager.h"
+#include "main.h"
+#include "Platform/x86_64/usermode.h"
+#include "Platform/x86_64/virtio_snd.h"
+#include "Platform/x86_64/virtio_gpu.h"
+#include "CodeFragmentManager/CFMDisk.h"
+#include "StartupScreen/BootKeys.h"
+#include "StartupScreen/BootScreen.h"
 #include "Platform/PRAM.h"
 /* No external font header needed - we'll define inline */
 
@@ -587,12 +598,12 @@ static void init_system71(void) {
 
     /* Memory Manager - foundation of everything */
     InitMemoryManager();
-    serial_puts("  Memory Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(10); }
+    serial_puts("  Memory Manager initialized\n"); { BootScreen_Progress(10); }
 
     /* Time Manager - low-level timing services */
     OSErr tmErr = InitTimeManager();
     if (tmErr == noErr) {
-        serial_puts("  Time Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(16); }
+        serial_puts("  Time Manager initialized\n"); { BootScreen_Progress(16); }
 
 #ifdef ENABLE_PROCESS_COOP
         /* Process Manager cooperative scheduling */
@@ -634,7 +645,7 @@ static void init_system71(void) {
 
         OSErr err = Gestalt_Init();
         if (err == noErr) {
-            serial_puts("  Gestalt Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(22); }
+            serial_puts("  Gestalt Manager initialized\n"); { BootScreen_Progress(22); }
 
             /* Mark Memory Manager as initialized */
             Gestalt_SetInitBit(0);  /* kGestaltInitBit_MemoryMgr */
@@ -656,7 +667,7 @@ static void init_system71(void) {
         extern void SysError_SetDSAT(const void* data, uint32_t size);
         Handle dsat = GetResource('DSAT', 2);
         if (dsat) { SysError_SetDSAT(*dsat, (uint32_t)GetHandleSize(dsat)); serial_puts("  DSAT 2 (System Error alert) loaded\n"); }
-    } { extern void BootScreen_Progress(int); BootScreen_Progress(30); }
+    } { BootScreen_Progress(30); }
 
     /* Locale Manager - internationalization support */
     {
@@ -676,14 +687,14 @@ static void init_system71(void) {
 #endif
 
     /* Shift held through stage 2 = Extensions Off (the emergency boot): none of the extension types below load */
-    { extern void BootKeys_LatchExtensions(void); extern bool BootKeys_ExtensionsOff(void); extern void BootScreen_ExtensionsOff(void);
+    { 
       BootKeys_LatchExtensions();
       if (BootKeys_ExtensionsOff()) { BootScreen_ExtensionsOff(); serial_puts("  Shift held: Extensions Off\n"); } }
 
     /* Extension Manager - loads INIT resources and system extensions */
 #ifdef ENABLE_EXTENSIONS
     {
-        extern bool BootKeys_ExtensionsOff(void);
+        
         const bool extsOff = BootKeys_ExtensionsOff();
         extern OSErr ExtensionManager_Initialize(void);
         extern SInt16 ExtensionManager_ScanForExtensions(Boolean rescan);
@@ -870,19 +881,19 @@ static void init_system71(void) {
 
     /* QuickDraw - graphics foundation */
     InitGraf(&qd.thePort);
-    serial_puts("  QuickDraw initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(45); }
+    serial_puts("  QuickDraw initialized\n"); { BootScreen_Progress(45); }
 
     /* Font Manager */
     InitFonts();
-    serial_puts("  Font Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(52); }
+    serial_puts("  Font Manager initialized\n"); { BootScreen_Progress(52); }
 
     /* Window Manager */
     InitWindows();
-    serial_puts("  Window Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(58); }
+    serial_puts("  Window Manager initialized\n"); { BootScreen_Progress(58); }
 
     /* Menu Manager */
     InitMenus();
-    serial_puts("  Menu Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(64); }
+    serial_puts("  Menu Manager initialized\n"); { BootScreen_Progress(64); }
 
     /* Menu Bits Pool - prevents heap fragmentation from menu operations */
     extern OSErr MenuBitsPool_Init(SInt16 numBuffers, SInt32 bufferSize);
@@ -902,7 +913,7 @@ static void init_system71(void) {
 
     /* Virtual File System */
     VFS_Init();
-    serial_puts("  Virtual File System initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(72); }
+    serial_puts("  Virtual File System initialized\n"); { BootScreen_Progress(72); }
 
     /* Mount boot volume */
     if (VFS_MountBootVolume("LazarusOS Root")) {
@@ -947,10 +958,10 @@ static void init_system71(void) {
             CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
             CFM_SeedBootExtensions();
             { extern void PRAM_Init(void); PRAM_Init(); }                   /* parameter RAM from the firmware's NVRAM, before anything reads a setting */
-            { extern int VirtioGpu_Probe(void); extern bool BootKeys_ExtensionsOff(void); extern void DM_Init(void); extern int CFM_ExtensionPresent(const char*, unsigned);
+            { extern void DM_Init(void); 
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
               DM_Init();
-              { extern int VirtioSnd_Probe(void);
+              { 
                 extern void SoundBackend_RegisterVirtio(void); extern void SoundBackend_RegisterSB16(void);
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe())
                     SoundBackend_RegisterVirtio();                        /* the Virtio Audio Extension: virtio only */
@@ -961,9 +972,9 @@ static void init_system71(void) {
               unsigned vol = PRAM_GetByte(kPramVolume), alert = PRAM_GetByte(kPramAlertSound);
               if (vol <= 7) SetSysBeepVolume((long)vol);
               if (alert < 9) SoundManager_SetAlertEffect((int)(1 + alert)); }
-            { extern bool Wallpaper_Restore(void); extern void BootScreen_ShowWallpaper(void);          /* the saved wallpaper goes behind the startup card */
+            { extern bool Wallpaper_Restore(void); /* the saved wallpaper goes behind the startup card */
               if (Wallpaper_Restore()) BootScreen_ShowWallpaper(); }
-            { extern void CFM_ShowBootIcons(void); extern bool BootKeys_ExtensionsOff(void); if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
+            { if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */
             extern int GetSharedLibrary(const char*, unsigned, unsigned, int*, void**, char*);
@@ -977,7 +988,7 @@ static void init_system71(void) {
             /* Ring 3: the self-test runs one small fragment in its own address space - once to speak, and three
              * times to touch what it must not (a fault ends that process, never the system). */
             {
-                extern int UserMode_RunFragment(const void*, uint32_t, long);
+                
                 extern const char userhello_pef[], userhello_pef_end[];
                 static const char* const what[] = { "hello", "read kernel (high)", "read kernel (low)", "write read-only page", "bad pointer to DebugStr", "execute the stack", "write own code", "write constant data", "ordinary writes" };
                 for (long mode = 0; mode < 9; mode++) {
@@ -990,12 +1001,12 @@ static void init_system71(void) {
                 { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 19); char b[72]; snprintf(b, sizeof b, "USER: test 19 (resources) -> mask %d of 1023\n", st); serial_puts(b); }
                 { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 12); char b[64]; snprintf(b, sizeof b, "USER: test 12 (file writes) -> mask %d of 255\n", st); serial_puts(b); }
                 /* Three processes at once - two busy-waiting spinners the timer must take the CPU from - while the desktop comes up. */
-                extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
+                
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 101, "spin-B");
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 102, "spin-C");
 #ifdef LZ_USER_SHELL_DEMO   /* the supervision demo has a window of its own, which the real ring-3 Finder must not share the screen with */
-                { extern uint32_t ProcessMgr_StartShell(const void*, uint32_t, long, const char*);
+                { 
                   ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 10, "test-shell"); }   /* a supervised ring-3 shell: dies twice, then shows its window */
 #endif
             }
@@ -1011,7 +1022,7 @@ static void init_system71(void) {
 
     /* TextEdit */
     TEInit();
-    serial_puts("  TextEdit initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(86); }
+    serial_puts("  TextEdit initialized\n"); { BootScreen_Progress(86); }
 
     /* Dialog Manager */
     InitDialogs(NULL);
@@ -1023,7 +1034,7 @@ static void init_system71(void) {
 
     /* Control Manager */
     InitControlManager_Sys7();
-    serial_puts("  Control Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(90); }
+    serial_puts("  Control Manager initialized\n"); { BootScreen_Progress(90); }
 
 #ifdef CTRL_SMOKE_TEST
     /* Create control smoke test window */
@@ -1037,7 +1048,7 @@ static void init_system71(void) {
 
     /* Event Manager */
     InitEvents(20);  /* Initialize with 20 event queue entries */
-    serial_puts("  Event Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(94); }
+    serial_puts("  Event Manager initialized\n"); { BootScreen_Progress(94); }
 
     /* Event Dispatcher */
     extern void InitEventDispatcher(void);
@@ -1052,7 +1063,7 @@ static void init_system71(void) {
     /* Process Manager - for application launching */
     extern OSErr ProcessManager_Initialize(void);
     if (ProcessManager_Initialize() == noErr) {
-        serial_puts("  Process Manager initialized\n"); { extern void BootScreen_Progress(int); BootScreen_Progress(98); }
+        serial_puts("  Process Manager initialized\n"); { BootScreen_Progress(98); }
     } else {
         serial_puts("  WARNING: Process Manager initialization failed\n");
     }
@@ -1213,11 +1224,15 @@ static void init_system71(void) {
                 if (VFS_CreateFile(bv, td, "TrashRuleTest", 0x54455854, 0x74747874, &inT) && Trash_IsInside(bv, inT)) ok |= 1;
                 if (VFS_CreateFolder(bv, td, "TrashRuleDir", &sub) && VFS_CreateFile(bv, sub, "Deep", 0x54455854, 0x74747874, &deep) && Trash_IsInside(bv, deep)) ok |= 2;
                 if (VFS_CreateFile(bv, 2, "TrashRuleOut", 0x54455854, 0x74747874, &outT) && !Trash_IsInside(bv, outT)) ok |= 4;
-                if (inT) VFS_Delete(bv, inT); if (deep) VFS_Delete(bv, deep); if (sub) VFS_Delete(bv, sub); if (outT) VFS_Delete(bv, outT);
+                if (inT) VFS_Delete(bv, inT);
+                if (deep) VFS_Delete(bv, deep);
+                if (sub) VFS_Delete(bv, sub);
+                if (outT) VFS_Delete(bv, outT);
             }
             char b[64]; snprintf(b, sizeof b, "TRASH: rule test mask %d of 7\n", ok); serial_puts(b);
             { extern bool DT_FindApplication(uint32_t, int16_t*, uint32_t*); int m = 0;
-              if (DT_FindApplication('ttxt', 0, 0)) m |= 1; if (!DT_FindApplication('zzzz', 0, 0)) m |= 2;
+              if (DT_FindApplication('ttxt', 0, 0)) m |= 1;
+              if (!DT_FindApplication('zzzz', 0, 0)) m |= 2;
               snprintf(b, sizeof b, "DesktopDB: creator lookup mask %d of 3\n", m); serial_puts(b); }
         }
 
@@ -1431,7 +1446,7 @@ void CursorDrop(void) { ShowCursor(); }
  * can be left behind when the screen under the pointer changes (windows, menus, dialogs all just draw), and menu
  * tracking and modal loops need no cursor bookkeeping. The save-under path below is only the fallback for a machine
  * showing the firmware framebuffer directly. */
-extern int DM_SurfaceInUse(void);
+
 static struct { int visible; int x, y; const Cursor* img; const uint32_t* color; } g_ptr;
 
 void Pointer_Composite(uint32_t* dst, uint32_t pitchDwords, uint32_t w, uint32_t h) {
@@ -1477,7 +1492,7 @@ void UpdateCursorDisplay(void) {
     extern const Cursor* CursorManager_GetCurrentCursorImage(void);
     extern Point CursorManager_GetCursorHotspot(void);
     extern void CursorManager_HandleMouseMotion(Point newPos);
-    extern Boolean IsMenuTrackingNew(void);
+    
 
     /* Don't update cursor display while menu is being tracked - prevents cursor changes during menu operations */
     if (IsMenuTrackingNew()) {
@@ -1606,9 +1621,9 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     /* Parse Multiboot2 information */
     parse_multiboot2(magic, mb2_info);
 #if defined(__x86_64__)
-    { extern void DM_SurfaceSetup(void); DM_SurfaceSetup(); }      /* a virtio-gpu, when there is one, is the display: QuickDraw draws into a RAM surface it shows */
-    { extern void rom_client_sync_display(void); rom_client_sync_display(); }
-    { extern void BootScreen_Show(void); BootScreen_Show(); }   /* stage 2 of the startup screen, as early as there is a framebuffer */
+    { DM_SurfaceSetup(); }      /* a virtio-gpu, when there is one, is the display: QuickDraw draws into a RAM surface it shows */
+    { rom_client_sync_display(); }
+    { BootScreen_Show(); }   /* stage 2 of the startup screen, as early as there is a framebuffer */
 #endif
 #else
     (void)magic;
@@ -1876,7 +1891,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 
     SYSTEM_LOG_DEBUG("MAIN: Entering main event loop NOW!\n");
     serial_puts("MAIN: Entering event loop\n");
-    extern void uart_flush(void);
+    
     uart_flush();
 
 #if defined(__x86_64__)
@@ -1903,7 +1918,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 
     { extern void SysError_SystemUp(void); SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
-        extern uint32_t UserMode_Spawn(const void*, uint32_t, long, const char*);
+        
         extern const char userhello_pef[], userhello_pef_end[];
         UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
     }
@@ -1911,8 +1926,8 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 #ifdef CTRL_SMOKE_TEST
         { extern void ControlGallery_Tick(void); ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif
-        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); extern void AppPalette_Tick(void); AppPalette_Tick(); extern void DM_Tick(void); DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
-        { extern void ProcessMgr_Supervise(void); ProcessMgr_Supervise(); extern void UserToolbox_SyncMenuBar(void); UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */
+        { extern void ControlStrip_Tick(void); ControlStrip_Tick(); extern void AppList_Tick(void); AppList_Tick(); AppPalette_Tick(); extern void DM_Tick(void); DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
+        { ProcessMgr_Supervise(); extern void UserToolbox_SyncMenuBar(void); UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */
 
@@ -2025,7 +2040,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             last_mouse_y = currentMouse.v;
 
             /* Update menu highlighting if tracking */
-            extern Boolean IsMenuTrackingNew(void);
+            
             extern void UpdateMenuTrackingNew(Point mousePt);
             if (IsMenuTrackingNew()) {
                 Point currentPos = {y, x};  /* Point is {v, h} in QuickDraw */

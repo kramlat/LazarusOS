@@ -42,7 +42,7 @@ extern void* framebuffer;
 extern uint32_t desk_width;
 extern uint32_t desk_height;
 extern uint32_t fb_pitch;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 /* Global Font Manager state */
 static FontManagerState g_fmState = {0};
@@ -70,12 +70,12 @@ static inline uint8_t get_bit(const uint8_t *row, int bitOff) {
 
 /* Draw one glyph's bits (a Unifont bitmap). All text, whatever its source encoding,
  * ends here: the port/clip/origin arithmetic below is the single copy of it. */
-static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t color);
+static void FM_BlitUF(short x, short y, const uint8_t* bits, int isWide, uint32_t color);
 
 void FM_DrawUnicodeChar(short x, short y, uint32_t cp, uint32_t color) {
-    int wide = 0;
-    const uint8_t* g = UF_GlyphOrReplacement(cp, &wide);
-    if (g) FM_BlitUF(x, y, g, wide, color);
+    int isWide = 0;
+    const uint8_t* g = UF_GlyphOrReplacement(cp, &isWide);
+    if (g) FM_BlitUF(x, y, g, isWide, color);
 }
 
 /* Classic entry point: ch is a Mac Roman byte. */
@@ -83,7 +83,7 @@ void FM_DrawChicagoCharInternal(short x, short y, unsigned char ch, uint32_t col
     FM_DrawUnicodeChar(x, y, UF_MacRomanToUnicode(ch), color);
 }
 
-static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t color) {
+static void FM_BlitUF(short x, short y, const uint8_t* bits, int isWide, uint32_t color) {
 
     /* Callers hand us coordinates that QD_LocalToPixel has already mapped out of
      * local space (local - portRect origin + portBits.bounds origin), so (x, y)
@@ -161,9 +161,9 @@ static void FM_BlitUF(short x, short y, const uint8_t* bits, int wide, uint32_t 
         if (destY < clipTop || destY >= clipBottom) {
             continue;
         }
-        uint32_t rowBits = wide ? ((uint32_t)bits[row * 2] << 8 | bits[row * 2 + 1]) << 16
+        uint32_t rowBits = isWide ? ((uint32_t)bits[row * 2] << 8 | bits[row * 2 + 1]) << 16
                                 : (uint32_t)bits[row] << 24;
-        int cols = wide ? 16 : 8;
+        int cols = isWide ? 16 : 8;
         for (int col = 0; col < cols; col++) {
             int destX = x + col;
             if (destX < clipLeft || destX >= clipRight) {

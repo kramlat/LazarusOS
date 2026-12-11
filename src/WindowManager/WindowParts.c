@@ -1,5 +1,6 @@
 /* #include "SystemTypes.h" */
 #include <string.h>
+#include "rom/rom_main.h"
 /*
  * WindowParts.c - Window Parts and Controls Implementation
  *
@@ -562,7 +563,7 @@ void WM_DrawGrowImage(WindowPtr window) {
 
 void WM_CalculateStandardWindowRegions(WindowPtr window, short varCode) {
     extern void serial_puts(const char *str);
-    extern void uart_flush(void);
+    
     serial_puts("[CALCSTD] enter\n");
     uart_flush();
 

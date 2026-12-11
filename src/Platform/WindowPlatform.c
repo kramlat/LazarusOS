@@ -1,11 +1,9 @@
 /*
-#include "MemoryMgr/MemoryManager.h"
  * WindowPlatform.c - Platform implementation for Window Manager
-#include "MemoryMgr/MemoryManager.h"
  * Provides platform-specific windowing functions
-#include "MemoryMgr/MemoryManager.h"
  */
 #include "MemoryMgr/MemoryManager.h"
+#include "PS2Controller.h"
 
 extern void QD_SetScreenPort(void);
 
@@ -377,7 +375,7 @@ Boolean Platform_IsMouseDown(void) {
 }
 
 void Platform_GetMousePosition(Point* pt) {
-    extern void GetMouse(Point* mouseLoc);
+    
     if (pt) {
         GetMouse(pt);
     }

@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include "rom/rom_main.h"
+#include "WindowManager/WindowDisplay.h"
 
 #include "SystemTypes.h"
 #include "WindowManager/WindowManager.h"
@@ -69,7 +71,7 @@ void CheckWindowsNeedingUpdate(void) {
     WindowPtr window = FrontWindow();
 
     if (call_count <= 10 || (call_count % 500) == 0) {
-        WM_LOG_TRACE("CheckWindowsNeedingUpdate: #%d, frontWindow=0x%08x\n", call_count, (unsigned int)window);
+        WM_LOG_TRACE("CheckWindowsNeedingUpdate: #%d, frontWindow=%p\n", call_count, (void*)window);
     }
 
     int windowCount = 0;
@@ -79,8 +81,8 @@ void CheckWindowsNeedingUpdate(void) {
         Boolean isEmpty = hasUpdateRgn ? EmptyRgn(window->updateRgn) : true;
 
         if (call_count <= 10 || (call_count % 500) == 0) {
-            WM_LOG_TRACE("CheckWindowsNeedingUpdate:   Window %d: 0x%08x, visible=%d, updateRgn=0x%08x, empty=%d\n",
-                         windowCount, (unsigned int)window, window->visible, (unsigned int)window->updateRgn, isEmpty);
+            WM_LOG_TRACE("CheckWindowsNeedingUpdate:   Window %d: %p, visible=%d, updateRgn=%p, empty=%d\n",
+                         windowCount, (void*)window, window->visible, (void*)window->updateRgn, isEmpty);
             if (hasUpdateRgn) {
                 Region* rgn = *(window->updateRgn);
                 WM_LOG_TRACE("CheckWindowsNeedingUpdate:     updateRgn bbox=(%d,%d,%d,%d)\n",
@@ -807,7 +809,7 @@ static void DrawWindowControls(WindowPtr window) {
 }
 
 static void DrawWindowControls_Unclipped(WindowPtr window) {
-    extern void uart_flush(void);
+    
     serial_puts("[CONTROLS] enter\n");
     uart_flush();
     if (!window || !window->visible) return;
@@ -948,7 +950,7 @@ void DrawGrowIcon(WindowPtr window) {
 
 void ShowWindow(WindowPtr window) {
     extern void serial_puts(const char*);
-    extern void uart_flush(void);
+    
     serial_puts("[SHOWWIN] enter\n");
     uart_flush();
 
@@ -1056,20 +1058,10 @@ void ShowWindow(WindowPtr window) {
 }
 
 /* Temporarily disable ALL WM logging to prevent heap corruption from variadic serial_logf */
-#undef WM_LOG_DEBUG
-#undef WM_LOG_TRACE
-#undef WM_LOG_WARN
-#undef WM_LOG_ERROR
-#undef WM_DEBUG
-#define WM_LOG_DEBUG(...) do {} while(0)
-#define WM_LOG_TRACE(...) do {} while(0)
-#define WM_LOG_WARN(...) do {} while(0)
-#define WM_LOG_ERROR(...) do {} while(0)
-#define WM_DEBUG(...) do {} while(0)
 
 void HideWindow(WindowPtr window) {
     extern void serial_puts(const char*);
-    extern void uart_flush(void);
+    
     serial_puts("[HIDEW] enter\n");
     uart_flush();
     WM_LOG_DEBUG("[WM] HideWindow: ENTRY\n");
@@ -1259,7 +1251,7 @@ void BringToFront(WindowPtr window) {
     if (prevFront == window) {
         WM_LOG_TRACE("[HILITE] Window already at front, ensuring hilited\n");
         serial_puts("[BTF] Already at front, calling HiliteWindow\n");
-        extern void uart_flush(void);
+        
         uart_flush();
         HiliteWindow(window, true);
         serial_puts("[BTF] HiliteWindow done, returning\n");
@@ -1301,7 +1293,7 @@ void BringToFront(WindowPtr window) {
     /* Now hilite and paint the new front window */
     MemoryManager_CheckSuspectBlock("BringToFront_pre_hilite_new");
     serial_puts("[BTF] HiliteWindow new\n");
-    extern void uart_flush(void);
+    
     uart_flush();
     HiliteWindow(window, true);
     serial_puts("[BTF] HiliteWindow done\n");

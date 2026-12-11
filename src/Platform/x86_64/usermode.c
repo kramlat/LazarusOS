@@ -8,6 +8,7 @@
  * fragment's sections, then the stack. Nothing is shared writably between processes.
  */
 #include <stdint.h>
+#include "Platform/x86_64/usermode.h"
 #include <stddef.h>
 #include <string.h>
 #include "gdt.h"
@@ -150,8 +151,8 @@ long syscall_dispatch(long* f) {
             return 0;
         }
         case SYS_TICKCOUNT:   return (long)TickCount();                          /* UInt32 TickCount(void) */
-        case SYS_SYSTEMTASK:  { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* void SystemTask(void): give up the rest of the slice */
-        case SYS_YIELDANY:    { extern void Sched_YieldProcess(void); Sched_YieldProcess(); return 0; }   /* YieldToAnyThread */
+        case SYS_SYSTEMTASK:  { Sched_YieldProcess(); return 0; }   /* void SystemTask(void): give up the rest of the slice */
+        case SYS_YIELDANY:    { Sched_YieldProcess(); return 0; }   /* YieldToAnyThread */
         case SYS_GETTHREAD:   return thread_current_id();                          /* GetCurrentThread */
         case SYS_NEWTHREAD:   return UserMode_NewThread((uint64_t)a0, (uint64_t)f[2], (uint64_t)f[3] & ~1ull, (int)(f[3] & 1));   /* LZNewThread(entry, arg, stackBytes | cooperative) */
         case SYS_THREADEXIT:  thread_exit();
@@ -449,7 +450,7 @@ UserToolbox* UserMode_ToolboxOfProcessID(uint32_t pid) { for (int i = 1; i <= MA
 UserToolbox* UserMode_ToolboxOfPid(int slot) { return (slot >= 1 && slot <= MAX_PROCS && g_procs[slot].user && !g_procs[slot].owner && g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) ? &g_procs[slot].tb : NULL; }
 int  UserMode_RangeOK(uint64_t va, uint64_t len) { return user_range_ok(va, len); }
 void UserMode_UserAccess(int on) { if (g_smap) { if (on) __asm__ volatile("stac" ::: "memory"); else __asm__ volatile("clac" ::: "memory"); } }
-void UserMode_YieldProcess(void) { extern void Sched_YieldProcess(void); Sched_YieldProcess(); }
+void UserMode_YieldProcess(void) { Sched_YieldProcess(); }
 int UserMode_InToolbox(void) { return g_curp && g_curp->inToolbox; }
 void UserMode_SetInToolbox(int on) { g_curp->inToolbox = on; }
 uint64_t UserMode_CurrentUserRsp(const long* frame) { return (uint64_t)frame[9]; }

@@ -6,6 +6,10 @@
  * (serial_puts, LMGetSysZone, ...) that forward to the host here.
  */
 #include "ToolboxROM.h"
+#include "math.h"
+#include "FileManager.h"
+#include "PS2Controller.h"
+#include "rom/rom_main.h"
 
 static const RomHost *g_host __attribute__((used));
 _Static_assert(offsetof(RomHost, serial_logf) == 24, "serial_logf shim hard-codes this offset");
@@ -41,7 +45,7 @@ OSErr FSOpenRF(ConstStr255Param n, VolumeRefNum v, FileRefNum* r) { return g_hos
 OSErr FSRead(FileRefNum r, UInt32* c, void* b)               { return g_host->FSRead(r, c, b); }
 OSErr FSSetFPos(FileRefNum r, UInt16 m, SInt32 o)            { return g_host->FSSetFPos(r, m, o); }
 
-extern void* memmove(void*, const void*, size_t);
+
 void BlockMove(const void* src, void* dst, long n)           { if (n > 0) memmove(dst, src, (size_t)n); }
 
 void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc) { g_host->RegisterControlType(procID, defProc); }

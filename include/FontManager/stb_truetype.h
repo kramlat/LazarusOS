@@ -1,3 +1,9 @@
+/* LazarusOS: this is vendored third-party code, kept as published. The project's own gate
+ * (-Wmissing-prototypes, -Wcast-qual) does not apply to it, so it is switched off for the length of
+ * this file only; nothing outside it is affected. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-prototypes"
+#pragma GCC diagnostic ignored "-Wcast-qual"
 // stb_truetype.h - v1.28 - public domain
 // authored from 2009-2021 by Sean Barrett / RAD Game Tools
 //
@@ -5319,3 +5325,5 @@ ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 */
+
+#pragma GCC diagnostic pop

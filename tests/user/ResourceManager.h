@@ -41,7 +41,8 @@ static short rm_newhandle(long size) {
     return 0;
 }
 static void rm_freehandle(short h) {
-    if (h <= 0) return; int i = h - 1;
+    if (h <= 0) return;
+    int i = h - 1;
     if (g_rmMaster[i] && g_rmMaster[i] + ((g_rmSize[i] + 7) & ~7L) == g_rmHeap + g_rmTop) g_rmTop -= (g_rmSize[i] + 7) & ~7L;    /* the top block: reclaimed */
     g_rmMaster[i] = 0; g_rmSize[i] = 0;
 }
@@ -49,8 +50,8 @@ static char** rm_hptr(short h) { return (char**)&g_rmMaster[h - 1]; }
 static short rm_slot(char** h) { long i = (unsigned char**)h - g_rmMaster; return (i >= 0 && i < RM_HANDLES) ? (short)(i + 1) : 0; }
 
 static short ResError(void) { return g_resError; }
-static short CurResFile(void) { return g_rfCur >= 0 ? (short)(g_rfCur + 1) : 0; }
-static void UseResFile(short refNum) { if (refNum >= 1 && refNum <= RM_FILES && g_rf[refNum - 1].used) g_rfCur = refNum - 1; }
+static inline short CurResFile(void) { return g_rfCur >= 0 ? (short)(g_rfCur + 1) : 0; }
+static inline void UseResFile(short refNum) { if (refNum >= 1 && refNum <= RM_FILES && g_rf[refNum - 1].used) g_rfCur = refNum - 1; }
 
 static int rm_load_map(RMFile* f) {                                   /* parse the fork's map into the entry table */
     unsigned char hd[16]; long n = 16;
@@ -93,7 +94,7 @@ static short HOpenResFile(short vRefNum, long dirID, ConstStr255Param fileName, 
     g_rfOrder[0] = slot; g_rfCount++; g_rfCur = slot; g_resError = 0;
     return (short)(slot + 1);
 }
-static short OpenResFile(ConstStr255Param fileName) { return HOpenResFile(LZGetBootVRef(), 2, fileName, 3); }
+static inline short OpenResFile(ConstStr255Param fileName) { return HOpenResFile(LZGetBootVRef(), 2, fileName, 3); }
 extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
 static void HCreateResFile(short vRefNum, long dirID, ConstStr255Param fileName) {
     g_resError = HCreate(vRefNum, dirID, fileName, 0x3F3F3F3F, 0x3F3F3F3F) == 0 ? 0 : -48;
@@ -117,20 +118,20 @@ static char** GetResource(RMType type, short id) {
     for (int k = 0; k < g_rfCount; k++) { int fi = g_rfOrder[k]; if (!g_rf[fi].used) continue; short i = rm_find(fi, type, id); if (i >= 0) return rm_getent(fi, i); }
     g_resError = resNotFound; return 0;
 }
-static char** GetNamedResource(RMType type, ConstStr255Param name) {
+static inline char** GetNamedResource(RMType type, ConstStr255Param name) {
     for (int k = 0; k < g_rfCount; k++) { int fi = g_rfOrder[k]; RMFile* f = &g_rf[fi]; if (!f->used) continue;
         for (int i = 0; i < f->n; i++) if (f->e[i].type == type && f->e[i].name[0] == name[0]) { int same = 1; for (int c = 1; c <= name[0]; c++) if (f->e[i].name[c] != name[c]) same = 0; if (same) return rm_getent(fi, i); } }
     g_resError = resNotFound; return 0;
 }
 static short Count1Resources(RMType type) { int n = 0; if (g_rfCur >= 0) for (int i = 0; i < g_rf[g_rfCur].n; i++) if (g_rf[g_rfCur].e[i].type == type) n++; return (short)n; }
 static short CountResources(RMType type) { int n = 0; for (int k = 0; k < g_rfCount; k++) { RMFile* f = &g_rf[g_rfOrder[k]]; if (!f->used) continue; for (int i = 0; i < f->n; i++) if (f->e[i].type == type) n++; } return (short)n; }
-static char** Get1IndResource(RMType type, short index) {
+static inline char** Get1IndResource(RMType type, short index) {
     if (g_rfCur < 0 || index < 1) { g_resError = resNotFound; return 0; }
     RMFile* f = &g_rf[g_rfCur]; int c = 0;
     for (int i = 0; i < f->n; i++) if (f->e[i].type == type && ++c == index) return rm_getent(g_rfCur, i);
     g_resError = resNotFound; return 0;
 }
-static char** GetIndResource(RMType type, short index) {
+static inline char** GetIndResource(RMType type, short index) {
     int c = 0;
     for (int k = 0; k < g_rfCount; k++) { int fi = g_rfOrder[k]; RMFile* f = &g_rf[fi]; if (!f->used) continue;
         for (int i = 0; i < f->n; i++) if (f->e[i].type == type && ++c == index) return rm_getent(fi, i); }
@@ -145,11 +146,11 @@ static void GetResInfo(char** h, short* id, RMType* type, unsigned char* name) {
     int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return; }
     RMEnt* e = &g_rf[fi].e[ei]; if (id) *id = e->id; if (type) *type = e->type; if (name) for (int k = 0; k <= e->name[0]; k++) name[k] = e->name[k]; g_resError = 0;
 }
-static short GetResAttrs(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return 0; } g_resError = 0; return g_rf[fi].e[ei].attrs; }
+static inline short GetResAttrs(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return 0; } g_resError = 0; return g_rf[fi].e[ei].attrs; }
 static long GetResourceSizeOnDisk(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return -1; } return g_rf[fi].e[ei].size; }
-static long SizeResource(char** h) { return GetResourceSizeOnDisk(h); }
+static inline long SizeResource(char** h) { return GetResourceSizeOnDisk(h); }
 static void ChangedResource(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return; } g_rf[fi].e[ei].changed = 1; g_resError = 0; }
-static void ReleaseResource(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return; } RMEnt* e = &g_rf[fi].e[ei]; if (!e->changed) { rm_freehandle(e->h); e->h = 0; } g_resError = 0; }
+static inline void ReleaseResource(char** h) { int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return; } RMEnt* e = &g_rf[fi].e[ei]; if (!e->changed) { rm_freehandle(e->h); e->h = 0; } g_resError = 0; }
 static void AddResource(char** data, RMType type, short id, ConstStr255Param name) {
     if (g_rfCur < 0) { g_resError = resFNotFound; return; }
     RMFile* f = &g_rf[g_rfCur]; short s = rm_slot(data);
@@ -158,14 +159,14 @@ static void AddResource(char** data, RMType type, short id, ConstStr255Param nam
     if (name) { int len = name[0] > 31 ? 31 : name[0]; e->name[0] = (unsigned char)len; for (int k = 1; k <= len; k++) e->name[k] = name[k]; }
     g_resError = 0;
 }
-static void RemoveResource(char** h) {
+static inline void RemoveResource(char** h) {
     int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = rmvResFailed; return; }
     RMFile* f = &g_rf[fi]; f->e[ei].h = 0;
     for (int i = ei; i < f->n - 1; i++) f->e[i] = f->e[i + 1];
     f->n--; f->e[f->n].changed = 0; g_rf[fi].writable = g_rf[fi].writable;
     g_resError = 0;
 }
-static void SetResInfo(char** h, short id, ConstStr255Param name) {
+static inline void SetResInfo(char** h, short id, ConstStr255Param name) {
     int fi, ei; if (!rm_owner(h, &fi, &ei)) { g_resError = resNotFound; return; }
     RMEnt* e = &g_rf[fi].e[ei]; e->id = id; e->changed = 1;
     if (name) { int len = name[0] > 31 ? 31 : name[0]; e->name[0] = (unsigned char)len; for (int k = 1; k <= len; k++) e->name[k] = name[k]; }
@@ -222,6 +223,6 @@ static void CloseResFile(short refNum) {
     if (g_rfCur == fi) g_rfCur = g_rfCount ? g_rfOrder[0] : -1;
 }
 static char** NewHandle(long size) { short h = rm_newhandle(size); return h ? rm_hptr(h) : 0; }
-static void DisposeHandle(char** h) { rm_freehandle(rm_slot(h)); }
+static inline void DisposeHandle(char** h) { rm_freehandle(rm_slot(h)); }
 static long GetHandleSize(char** h) { short s = rm_slot(h); return s ? g_rmSize[s - 1] : 0; }
 #endif

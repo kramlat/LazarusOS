@@ -9,17 +9,20 @@
  * Nothing here needs the Toolbox: it runs from the first moments of kernel start, before the Memory
  * Manager or QuickDraw exist. The desktop paints over it when the Finder starts. */
 #include <stdint.h>
+#include "StartupScreen/BootKeys.h"
+#include "StartupScreen/BootScreen.h"
+#include "rom/rom_main.h"
 #include "LoaderServices.h"
 #include "BootCard.h"
 
 extern void* framebuffer;
 extern uint32_t fb_width, fb_height, fb_pitch;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 extern void hal_framebuffer_present(void);
 extern const LoaderServices* g_loader_services;
 
 static int g_active, g_percent, g_extOff;
-extern void BootKeys_Poll(void);
+
 
 static void card_fb(BootCardFB* f) {
     f->fb = (uint8_t*)framebuffer; f->pitch = fb_pitch; f->w = fb_width; f->h = fb_height; f->pack = pack_color;

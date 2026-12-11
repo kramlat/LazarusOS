@@ -1,6 +1,8 @@
 /* labels_cdev.c - the Labels control panel: rename each Finder label and change its colour.
  * The Label menu lists defaults; what is set here replaces them (see Finder/FinderLabels.h). */
 #include <stdio.h>
+#include "ColorPicker/GetColor.h"
+#include "ControlPanels/labels_cdev.h"
 #include <string.h>
 #define _FILE_DEFINED
 #include "SystemTypes.h"
@@ -14,7 +16,7 @@
 
 extern QDGlobals qd;
 extern void DrawTextUTF8(const char* utf8, short byteCount);
-extern Boolean GetColor(Point where, ConstStr255Param prompt, const RGBColor* inColor, RGBColor* outColor);
+
 
 #define ROWS        7
 #define ROW_H       26

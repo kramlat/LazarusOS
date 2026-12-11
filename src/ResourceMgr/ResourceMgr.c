@@ -5,6 +5,8 @@
  */
 
 #include "SystemTypes.h"
+#include "FileManager.h"
+#include "rom/rom_main.h"
 #include "MacTypes.h"
 #include "FileManagerTypes.h"
 #include "ResourceMgr/ResourceMgr.h"
@@ -18,12 +20,12 @@ extern Handle NewHandle(UInt32 byteCount);
 extern void DisposeHandle(Handle h);
 extern void HLock(Handle h);
 extern void HUnlock(Handle h);
-extern void BlockMove(const void* srcPtr, void* destPtr, Size byteCount);
+
 extern void serial_puts(const char* s);
-extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
-extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
-extern OSErr FSClose(FileRefNum refNum);
-extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
+
+
+
+
 
 /* RM_DEBUG: Set to 1 to enable verbose Resource Manager debugging
  * WARNING: Enabling causes severe performance impact on ARM64 */
@@ -272,11 +274,16 @@ void InitResourceManager(void) {
     gResMgr.resFiles[0].refNum = 0;
     gResMgr.curResFile = 0;
 
+    /* declared ahead of the first `goto parse_resources`, which must not jump over an initialisation */
+    ConstStr255Param systemName = PSTR("System");
+    FileRefNum fileRef;
+    OSErr err;
+
 #ifdef TOOLBOX_ROM
     /* The loader read the System file's resource fork from the boot volume's blessed System
      * Folder and gave it to the ROM: that is the System resource file. */
     {
-        extern const void *rom_boot_system_fork(uint32_t *size);
+        
         uint32_t forkSize = 0;
         const void *fork = rom_boot_system_fork(&forkSize);
         if (fork && forkSize >= sizeof(ResourceHeader)) {
@@ -290,9 +297,7 @@ void InitResourceManager(void) {
 #endif
 
     /* Try to open System resource file from mounted volume */
-    ConstStr255Param systemName = PSTR("System");
-    FileRefNum fileRef;
-    OSErr err = FSOpenRF(systemName, 0, &fileRef);
+    err = FSOpenRF(systemName, 0, &fileRef);
 
     if (err == noErr) {
         serial_puts("[ResourceMgr] Opening System file resource fork\n");

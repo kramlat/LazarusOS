@@ -20,4 +20,14 @@ void RegisterAppearanceControlTypes(void);
 /* Called by TrackControl first: runs the drag/toggle for the controls above and returns true (with the part in *result),
  * or returns false for any other control. */
 Boolean Appearance_TrackControl(ControlHandle c, Point start, SInt16 part, SInt16* result);
+
+/* ---- internal declarations (were defined without a prototype) ---- */
+SInt32 ChasingArrowsCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 TabBarCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 GroupBoxCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 PlacardCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 SliderCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 DisclosureCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 ProgressCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
+SInt32 LittleArrowsCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param);
 #endif

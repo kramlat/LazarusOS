@@ -1,5 +1,6 @@
 /* #include "SystemTypes.h" */
 #include "QuickDraw/QuickDrawInternal.h"
+#include "rom/rom_main.h"
 #include <string.h>
 #include <stdint.h>
 #include <limits.h>
@@ -31,7 +32,7 @@
 extern GrafPtr g_currentPort;
 extern CGrafPtr g_currentCPort;
 extern QDGlobals qd;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 static const UInt32 kColorMask = 0x00FFFFFF;
 

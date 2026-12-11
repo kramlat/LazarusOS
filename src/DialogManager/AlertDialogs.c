@@ -1,7 +1,7 @@
 #include "DialogManager/DITLBuilder.h"
+#include "DialogManager/DialogManagerCore.h"
 #include "MemoryMgr/MemoryManager.h"
 /*
-#include "DialogManager/DialogInternal.h"
  * AlertDialogs.c - Alert Dialog Implementation
  *
  * This module provides the alert dialog functionality faithful to
@@ -405,10 +405,10 @@ static OSErr BuildFallbackDITL(SInt16 pseudoId, SInt16 iconKind, Handle* outDITL
     ConstStr255Param cancelText = PSTR("Cancel");
     ConstStr255Param msgText = PSTR("Alert message will appear here.");
     unsigned char given[256];                     /* the message the program set with ParamText (^0), if any */
-    { extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p0 = DialogManager_ParamString(0); memcpy(given, p0, (size_t)p0[0] + 1); }
+    { const unsigned char* p0 = DialogManager_ParamString(0); memcpy(given, p0, (size_t)p0[0] + 1); }
     for (int k = 1; k <= given[0]; k++) if (given[k] == 13) given[k] = 32;     /* a return in ParamText text is just a space: the box wraps */
     if (given[0]) msgText = given;
-    { extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p1 = DialogManager_ParamString(1); if (p1[0]) okText = p1; }   /* ^1 names the default button */
+    { const unsigned char* p1 = DialogManager_ParamString(1); if (p1[0]) okText = p1; }   /* ^1 names the default button */
 
     if (!outDITL) {
         return -50; /* paramErr */
@@ -548,7 +548,7 @@ static void Alert_RealizeButtons(DialogPtr d)
             static const char* const kShutNames[] = { "Shut Down", "Cancel", "Restart", "Sleep" };
             const char* kind = (g_curAlertKind == 9010 && nth < 4) ? kShutNames[nth] : (g_curAlertKind == 9011 && nth < 2) ? (nth == 0 ? "Restart" : "Cancel") : NULL;
             if (kind) { title[0] = (unsigned char)strlen(kind); memcpy(title + 1, kind, title[0]); nth++; } else {
-            extern const unsigned char* DialogManager_ParamString(int); const unsigned char* p1 = DialogManager_ParamString(1);
+            const unsigned char* p1 = DialogManager_ParamString(1);
             if (nth == 0 && p1[0]) { memcpy(title, p1, (size_t)p1[0] + 1); }   /* ^1: the default button's name */
             else if (nth == 1) { title[0] = 6; memcpy(title + 1, "Cancel", 6); }
             else {

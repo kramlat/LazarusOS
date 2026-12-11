@@ -5,6 +5,12 @@
  */
 
 #include "SystemTypes.h"
+#include "PS2Controller.h"
+#include "MenuManager/MenuTrack.h"
+#include "Finder/app_palette.h"
+#include "rom/rom_main.h"
+#include "main.h"
+#include "MenuManager/AppleMenuItems.h"
 #include "MenuManager/MenuManager.h"
 #include "Appearance/Appearance.h"
 #include "Finder/FinderLabels.h"
@@ -29,7 +35,7 @@ extern void DrawDesktop(void);
 extern void DrawText(const void* textBuf, short firstByte, short byteCount);
 extern void DrawVolumeIcon(void);
 extern Boolean Button(void);          /* Check if mouse button is pressed */
-extern void GetMouse(Point* mouseLoc);
+
 extern void MoveTo(short h, short v);
 extern void DrawMenuBar(void);        /* Redraw the menu bar */
 extern Boolean CheckMenuItemSeparator(MenuHandle theMenu, short item);
@@ -343,7 +349,7 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
     }
     {   /* an Apple Menu Items entry has its 16 x 16 icon before the name */
         short ic = 0; GetItemIcon(theMenu, i, &ic);
-        if (ic & 0x4000) { extern void AppleMenuItems_DrawIcon(short, int, int); AppleMenuItems_DrawIcon(ic, left + kMenuMarkColumn, itemTop); }
+        if (ic & 0x4000) { AppleMenuItems_DrawIcon(ic, left + kMenuMarkColumn, itemTop); }
     }
     if (highlighted) {
         DrawInvertedText(itemText, left + kMenuMarkColumn + indent, itemTop + 12, true);
@@ -443,8 +449,6 @@ static void DrawMenuOld(MenuHandle theMenu, short left, short top, short itemCou
 
     /* Face */
     DrawMenuRect(left, top, left + menuWidth, top + itemCount * lineHeight + 4, MENU_FACE);
-    volatile int stack_align = 0;  /* Fix stack alignment issue */
-    stack_align++;  /* Prevent compiler optimization */
 
     /* Draw border */
     DrawMenuRect(left, top, left + menuWidth, top + 1, 0xFF000000);
@@ -672,7 +676,7 @@ void UpdateMenuTrackingNew(Point mousePt) {
 
     /* Update highlight if changed */
     if (newHighlight != g_menuTrackState.highlightedItem) {
-        extern void CursorLift(void); extern void CursorDrop(void);
+        
         CursorLift();                                /* redrawing rows under a drawn pointer leaves afterimages */
         MENU_LOG_TRACE("UpdateMenu: Highlight change from %d to %d\n",
                       g_menuTrackState.highlightedItem, newHighlight);
@@ -879,7 +883,7 @@ long TrackMenu(short menuID, Point *startPt) {
     extern OSErr RestoreMenuBits(Handle bitsHandle);
     extern OSErr DiscardMenuBits(Handle bitsHandle);
 
-    extern void CursorLift(void); extern void CursorDrop(void);
+    
     CursorLift();                                    /* the pointer off the screen: the saved bits must not hold a picture of it */
     savedBits = SaveMenuBits(&menuRect);
     serial_puts("TrackMenu: SaveMenuBits returned\n");
@@ -915,7 +919,6 @@ long TrackMenu(short menuID, Point *startPt) {
     Boolean buttonWasReleased = false;
     Boolean secondPress = false;   /* a press after the menu was armed; it commits when released */
     int updateCount = 0;
-    int buttonCheckCount = 0;
 
     /* Safety stop measured in ticks (1/60 s), not iterations.
      *
@@ -968,7 +971,6 @@ long TrackMenu(short menuID, Point *startPt) {
          * random depending on where the pointer happened to sit.
          *
          * GetMouseButtons() is the accessor ps2.c exports for exactly this. */
-        buttonCheckCount++;
         extern uint8_t GetMouseButtons(void);
         Boolean buttonState = (GetMouseButtons() & 0x01) != 0;
 
@@ -1149,12 +1151,12 @@ long TrackMenu(short menuID, Point *startPt) {
     if (savePort) SetPort(savePort);
 
     /* Invalidate cursor so it gets redrawn (menu operations corrupt cursor background) */
-    extern void InvalidateCursor(void);
+    
     CursorDrop();
     InvalidateCursor();
 
     if (tearOff) {                                   /* the menu is closed; the palette takes the pointer from here */
-        extern void DrawMenuBar(void); extern void AppPalette_TearOff(Point where);
+        extern void DrawMenuBar(void); 
         DrawMenuBar();
         AppPalette_TearOff(mousePt);
     }

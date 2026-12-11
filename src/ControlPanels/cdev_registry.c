@@ -1,5 +1,6 @@
 /* cdev_registry.c - control panel registry and the boot-time APPC scan. See CdevRegistry.h. */
 #include "ControlPanels/CdevRegistry.h"
+#include "ControlPanels/labels_cdev.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/MonitorsSound.h"
 #include "FS/vfs.h"
@@ -11,7 +12,7 @@ extern void DateTimePanel_Open(void);
 extern void SoundPanel_Open(void);
 extern void MousePanel_Open(void);
 extern void KeyboardPanel_Open(void);
-extern void LabelsPanel_Open(void);
+
 extern void ControlStripPanel_Open(void);
 
 #define MAX_PANELS 32

@@ -18,9 +18,10 @@
  *   100+n - a spinner: busy-waits on TickCount (never yielding) and prints the letter A+n, three times, then exits
  */
 #include "SystemTypes.h"
+#include "UserMain.h"
 
 extern void   ExitToShell(void);
-extern void   LZExit(int status);
+[[noreturn]] extern void LZExit(int status);   /* never returns, so a case that ends in it does not fall through */
 #include "ThreadManager.h"
 extern void   DebugStr(ConstStr255Param s);
 extern UInt32 TickCount(void);
@@ -105,7 +106,8 @@ static int writes_test(void) {
     {   /* a volume is renamed like any item: "Name:" -> new name, and the new name reads back */
         unsigned char old[40], colon[40], back[40]; unsigned k;
         if (LZGetVolName(v, old) == 0) {
-            for (k = 0; k <= old[0]; k++) colon[k] = old[k]; colon[++colon[0]] = ':';
+            for (k = 0; k <= old[0]; k++) colon[k] = old[k];
+            colon[++colon[0]] = ':';
             if (HRename(v, 0, colon, (ConstStr255Param)"\006" "Disk Z") == 0 && LZGetVolName(v, back) == 0 && back[0] == 6 && back[1] == 'D' && back[6] == 'Z') ok |= 128;
             { unsigned char z[16] = { 7, 'D', 'i', 's', 'k', ' ', 'Z', ':' }; HRename(v, 0, z, old); }   /* and back again */
         }
@@ -332,7 +334,8 @@ static void fn_setscroll(FnWin* f, int v) {                       /* clamp to th
     int ext = fn_extent(f);
     int max = ext - fn_viewh(f); if (max < 0) max = 0;
     if (f->view == 1) max = (max + LV_ROWH - 1) / LV_ROWH * LV_ROWH;
-    if (v > max) v = max; if (v < 0) v = 0;
+    if (v > max) v = max;
+    if (v < 0) v = 0;
     if (f->view == 1) v = v / LV_ROWH * LV_ROWH;                    /* the table's stripes follow whole rows */
     if (f->vbar) {                                                   /* each call redraws the bar: only the ones that change something */
         if (max != f->bmax) { SetControlMaximum(f->vbar, (short)max); f->bmax = (short)max; }
@@ -343,7 +346,8 @@ static void fn_setscroll(FnWin* f, int v) {                       /* clamp to th
 }
 static void fn_setscrollx(FnWin* f, int v) {
     int max = fn_extentx(f) - fn_vieww(f); if (max < 0) max = 0;
-    if (v > max) v = max; if (v < 0) v = 0;
+    if (v > max) v = max;
+    if (v < 0) v = 0;
     if (f->hbar) {
         if (max != f->hmax) { SetControlMaximum(f->hbar, (short)max); f->hmax = (short)max; }
         if (fn_vieww(f) != f->hpage) { SetControlPageSize(f->hbar, fn_vieww(f)); f->hpage = fn_vieww(f); }
@@ -444,14 +448,19 @@ static void lv_date(long secs, char* out) {                        /* seconds si
     int leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0), m = 0;
     for (; m < 11; m++) { int d = ml[m] + (m == 1 && leap); if (days < d) break; days -= d; }
     int dd = (int)days + 1, yy = y % 100, k = 0;
-    if (m + 1 >= 10) out[k++] = '1'; out[k++] = (char)('0' + (m + 1) % 10); out[k++] = '/';
-    if (dd >= 10) out[k++] = (char)('0' + dd / 10); out[k++] = (char)('0' + dd % 10); out[k++] = '/';
+    if (m + 1 >= 10) out[k++] = '1';
+    out[k++] = (char)('0' + (m + 1) % 10);
+    out[k++] = '/';
+    if (dd >= 10) out[k++] = (char)('0' + dd / 10);
+    out[k++] = (char)('0' + dd % 10);
+    out[k++] = '/';
     out[k++] = (char)('0' + yy / 10); out[k++] = (char)('0' + yy % 10); out[k] = 0;
 }
 static void lv_size(long bytes, char* out) {                       /* "12 K": kilobytes, rounded up */
     long kb = (bytes + 1023) / 1024; char t[12]; int n = 0, k = 0;
     if (kb == 0) kb = bytes ? 1 : 0;
-    if (kb == 0) t[n++] = '0'; while (kb) { t[n++] = (char)('0' + kb % 10); kb /= 10; }
+    if (kb == 0) t[n++] = '0';
+    while (kb) { t[n++] = (char)('0' + kb % 10); kb /= 10; }
     while (n) out[k++] = t[--n];
     out[k++] = ' '; out[k++] = 'K'; out[k] = 0;
 }
@@ -754,7 +763,8 @@ static int fn_drop(FnWin* src, FnWin* dst, long destDir, int copy) {          /*
 static void fn_std(FnWin* f) {
     if (f->view == 1) {                                             /* a table: wide enough for its columns, tall enough for its rows */
         short cw = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
-        if (ch < 100) ch = 100; if (ch > 400) ch = 400;
+        if (ch < 100) ch = 100;
+        if (ch > 400) ch = 400;
         LZSetStdSize(f->w, cw, ch);
         return;
     }                                     /* what the zoom box goes to: the window that shows every icon, as the Finder's does */
@@ -774,7 +784,8 @@ static void fn_std(FnWin* f) {
         int rows = (items + best - 1) / best;
         cw = (short)(FN_LEFT + best * FN_PITCHH + 10 + FN_BARW); ch = (short)(FN_TOP + rows * FN_PITCHV + 15);
     }
-    if (cw < 150) cw = 150; if (ch < 100) ch = 100;
+    if (cw < 150) cw = 150;
+    if (ch < 100) ch = 100;
     LZSetStdSize(f->w, cw, ch);
 }
 static void fn_layout(FnWin* f) {                                  /* after the window's size changed (grow, zoom, shade): the bar and the grid again */
@@ -905,7 +916,8 @@ static void fn_command(unsigned cmd) {
                 if (!f->it[i].selected) continue;
                 short h, v; fn_pos(f, i, &h, &v);
                 int c = (h - FN_LEFT + FN_PITCHH / 2) / FN_PITCHH, r = (v - FN_TOP + FN_PITCHV / 2) / FN_PITCHV;
-                if (c < 0) c = 0; if (r < 0) r = 0;
+                if (c < 0) c = 0;
+                if (r < 0) r = 0;
                 for (int tries = 0; tries < 400; tries++) {                    /* walk right and down until the cell is free of other icons */
                     short gh = (short)(FN_LEFT + c * FN_PITCHH), gv = (short)(FN_TOP + r * FN_PITCHV); int taken = 0;
                     for (int k = 0; k < f->n; k++) { if (k == i) continue; short oh, ov; fn_pos(f, k, &oh, &ov); if (oh == gh && ov == gv) { taken = 1; break; } }
@@ -1130,7 +1142,10 @@ static void dk_move_to(int i, short nh, short nv) {                            /
     DkIcon* d = &g_dk[i];
     Rect old; dk_rect(d, &old);
     nh = (short)(((nh + 4) / 8) * 8); nv = (short)(((nv + 6) / 12) * 12);          /* the grid */
-    if (nh < 0) nh = 0; if (nv < 20) nv = 20; if (nh > g_scrW - 32) nh = (short)(g_scrW - 32); if (nv > g_scrH - 32) nv = (short)(g_scrH - 32);
+    if (nh < 0) nh = 0;
+    if (nv < 20) nv = 20;
+    if (nh > g_scrW - 32) nh = (short)(g_scrW - 32);
+    if (nv > g_scrH - 32) nv = (short)(g_scrH - 32);
     d->h = nh; d->v = nv;
     if (d->kind == 0) { long o[3] = { d->vref, nh, nv }; LZDeskVol(-3, o); }
     else if (d->kind == 2) { d->it.h = nh; d->it.v = nv; fn_saveloc(&d->it); }
@@ -1282,7 +1297,8 @@ static int finder_app(void) {
             }
             if (dh > 3 || dh < -3 || dv > 3 || dv < -3) {
                 short nh = (short)(dragH + dh), nv = (short)(dragV + dv);
-                if (nh < 32) nh = 32; if (nv < 0) nv = 0;
+                if (nh < 32) nh = 32;
+                if (nv < 0) nv = 0;
                 g_pend.f = 0;
                 short mdh = (short)(nh - dragH), mdv = (short)(nv - dragV);              /* the whole selection moves by what the grabbed icon moved */
                 for (int k = 0; k < dragWin->n; k++) {
@@ -1290,7 +1306,8 @@ static int finder_app(void) {
                     if (k != dragItem && !(it->selected && dragWin->it[dragItem].selected)) continue;
                     short oh, ov; fn_pos(dragWin, k, &oh, &ov);
                     it->h = (short)(oh + mdh); it->v = (short)(ov + mdv);
-                    if (it->h < 32) it->h = 32; if (it->v < 0) it->v = 0;
+                    if (it->h < 32) it->h = 32;
+                    if (it->v < 0) it->v = 0;
                     fn_saveloc(it);
                 }
                 fn_std(dragWin); fn_inval(dragWin);
@@ -1507,9 +1524,9 @@ int user_main(long mode) {
         case 2: return (int)*(volatile long*)0x10000ull;
         case 3: *(volatile char*)0x8000000000ull = 1; return 0;
         case 4: DebugStr((ConstStr255Param)0xFFFFFFFF82000000ull); LZExit(9);
-        case 5: { volatile unsigned char code[1] = { 0xC3 }; ((void (*)(void))code)(); return 0; }
-        case 6: *(volatile unsigned char*)user_main = 0x90; return 0;
-        case 7: *(volatile unsigned char*)hello = 0x90; return 0;
+        case 5: { volatile unsigned char code[1] = { 0xC3 }; ((void (*)(void))(uintptr_t)code)(); return 0; }   /* deliberately running data: the NX test */
+        case 6: *(volatile unsigned char*)(uintptr_t)user_main = 0x90; return 0;   /* deliberately writing code: the W^X test */
+        case 7: *(volatile unsigned char*)(uintptr_t)hello = 0x90; return 0;   /* deliberately writing read-only data */
         case 8: { volatile int local[64]; for (int i = 0; i < 64; i++) local[i] = i; counter += local[63]; table[2] += counter; LZExit(table[2] - 63); }
     }
     ExitToShell();

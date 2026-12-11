@@ -8,6 +8,7 @@
  */
 
 #include <limits.h>
+#include "rom/rom_main.h"
 #include <string.h>
 
 #include "QuickDraw/QuickDrawInternal.h"
@@ -126,10 +127,10 @@ static CursorState gCursorState = {
     .obscurePoint = {0, 0}
 };
 
-extern void InvalidateCursor(void);
+
 
 /* Check if menu tracking is active - don't switch cursor during menu operations */
-extern Boolean IsMenuTrackingNew(void);
+
 
 static inline UInt16 cursor_get_bit(UInt16 row, int col) {
     return (UInt16)((row >> (15 - col)) & 0x1);

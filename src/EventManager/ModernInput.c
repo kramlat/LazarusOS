@@ -11,6 +11,8 @@
  */
 
 #include "SystemTypes.h"
+#include "Platform/x86_64/ps2.h"
+#include "Display/DisplayManager.h"
 #include "EventManager/EventManagerInternal.h"
 #include "EventManager/EventManager.h"
 #include "EventManager/EventTypes.h"
@@ -238,7 +240,7 @@ void EventPumpYield(void)
  */
 void ProcessModernInput(void)
 {
-    { extern void DM_PresentIfDue(void); DM_PresentIfDue(); }     /* every input poll, so modal dialogs and loops are shown */
+    { DM_PresentIfDue(); }     /* every input poll, so modal dialogs and loops are shown */
     static int entryCount = 0;
     entryCount++;
 
@@ -312,7 +314,7 @@ void ProcessModernInput(void)
 
     /* Check for mouse button changes */
     if (currentButtonState != g_modernInput.lastButtonState) {
-        extern void uart_flush(void);
+        
         extern void serial_puts(const char*);
         /* Simple debug: log button state changes */
         if (currentButtonState & 0x01) {
@@ -390,7 +392,7 @@ void ProcessModernInput(void)
             if (!gInMouseTracking) {
                 SInt16 partCode = 0;  /* Desktop default; FindWindow may update later */
                 SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
-                extern Boolean MouseRightHeld(void);
+                
                 extern OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
                 UInt16 dm = ComputeModifiersFromKeyMap(currentKeyMap, currentButtonState);
                 if (MouseRightHeld()) dm |= controlKey;                  /* the right button: a Control-click */

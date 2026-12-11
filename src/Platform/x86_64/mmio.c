@@ -6,6 +6,7 @@
  * it, uncached (PCD|PWT) and no-execute. The high PDPT is shared by every process's PML4, so the windows
  * are the same everywhere (supervisor-only). */
 #include <stdint.h>
+#include "Platform/x86_64/mmio.h"
 
 #define MMIO_BASE 0xFFFFFFFFC0000000ull
 #define PG2M      0x200000ull

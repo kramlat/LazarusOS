@@ -6,6 +6,8 @@
  */
 
 #include "SystemTypes.h"
+#include "PS2Controller.h"
+#include "rom/rom_main.h"
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/menu_private.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -172,7 +174,7 @@ Boolean Platform_TrackMouse(Point* mousePt, Boolean* isMouseDown)
     }
 
     /* Get current mouse state from system */
-    extern void GetMouse(Point* mouseLoc);
+    
     extern Boolean Button(void);
 
     GetMouse(mousePt);

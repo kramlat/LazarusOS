@@ -7,11 +7,14 @@
  * 'cmnu' resources of the extension) are a later step.
  */
 #include "MenuManager/MenuManager.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "MenuManager/MenuTrack.h"
+#include "MenuManager/ContextualMenu.h"
 #include "EventManager/EventTypes.h"
 
 enum { kCMNothingSelected = 0, kCMMenuItemSelected = 1, kCMShowHelpSelected = 3 };
 
-extern long TrackPopupMenuAt(short menuID, Point* where);
+
 
 Boolean IsShowContextualMenuClick(const EventRecord* evt) {
     return evt && evt->what == mouseDown && (evt->modifiers & controlKey) != 0;
@@ -25,7 +28,7 @@ long ContextualMenuSelect(MenuHandle menu, Point where, Boolean reserved, UInt32
     if (menuID) *menuID = 0;
     if (menuItem) *menuItem = 0;
     if (!menu) return -50;
-    extern short Menu_IDOf(MenuHandle);
+    
     long r = TrackPopupMenuAt(Menu_IDOf(menu), &where);
     short id = (short)(r >> 16), item = (short)(r & 0xFFFF);
     if (id && item) {

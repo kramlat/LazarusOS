@@ -7,6 +7,12 @@
 
 /* Include stdio.h first to avoid FILE type conflict with SystemTypes.h */
 #include "Finder/launch_anim.h"
+#include "ProcessMgr/ProcessManager.h"
+#include "ProcessMgr/AppLauncher.h"
+#include "StartupScreen/BootKeys.h"
+#include "Finder/wallpaper_menu.h"
+#include "Finder/desktop_manager.h"
+#include "Finder/folder_window.h"
 #include "Finder/finder_confirm.h"
 #include "FS/trash.h"
 #include "Finder/desktop_db.h"
@@ -64,7 +70,7 @@ extern UInt32 TickCount(void);
 extern UInt32 GetDblTime(void);
 /* PostEvent declared in EventManager.h */
 extern QDGlobals qd;
-extern void GetMouse(Point* pt);
+
 extern volatile UInt8 gCurrentButtons;
 extern short FindWindow(Point thePoint, WindowPtr* theWindow);
 extern bool VFS_Delete(VRefNum vref, FileID id);
@@ -1539,9 +1545,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                     /* The desktop is the volume's Desktop Folder: the item moves
                      * there (it used to leave the original and put an alias on
                      * the desktop, which is what the Option key is for). */
-                    extern OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id,
-                                                           const char* name, Point where, Boolean isFolder,
-                                                           UInt32 fileType, UInt32 creator);
+                    
                     OSErr err = Desktop_AcceptDroppedItem(state->vref, state->currentDir, item->fileID,
                                                           item->name, cur, isFolder,
                                                           item->type, item->creator);
@@ -2382,7 +2386,7 @@ void FolderWindow_Draw(WindowPtr w) {
 
     /* Fill with white background - pattern is 1-bit bitmap where 0=white, 1=black */
     {
-        extern Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir);
+        
         Boolean listView = state && state->items && state->viewMode >= kViewByName;
         if (listView || !(state && !isTrash && FW_IsRealDir(w, state) && Wallpaper_FillRect(&w->port.portRect, state->vref, state->currentDir))) {   /* File > Finder Wallpaper: this folder's, in icon view only */
             Pattern whitePat;
@@ -3044,7 +3048,7 @@ static void FolderWindow_OpenFileNamed(FolderWindowState* state, const char* ite
 {
     static const char* kPanelNames[] = { "Date & Time", "Sound", "Mouse", "Keyboard" };
     Boolean process = (itemType == 'APPC' || itemType == 'APPL');
-    { extern bool BootKeys_ExtensionsOff(void);              /* Extensions Off (Shift at startup): control panels do not open */
+    { /* Extensions Off (Shift at startup): control panels do not open */
       Boolean panel = (itemType == 'APPC' || itemType == 'cdev');
       if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) panel = true;
       if (panel && BootKeys_ExtensionsOff()) return; }
@@ -3063,7 +3067,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
 
     /* An appe that is a fragment runs through the same loader path as an application. */
     if (itemType == 'appe') {
-        extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*);
+        
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) return;
     }
     /* Files the system itself uses are not for opening. */
@@ -3073,7 +3077,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     }
     /* The System suitcase can only be opened when nothing else is running. */
     if (itemType == 'zsys') {
-        extern int ProcessMgr_ApplicationsRunning(void);
+        
         extern Boolean SimpleText_IsRunning(void);
         if (ProcessMgr_ApplicationsRunning() > 0 || SimpleText_IsRunning()) {
             Finder_Alert("You must exit all applications in order to open the System suitcase.");
@@ -3083,7 +3087,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
 
     /* A paint document goes to MacPaint when that is an application on disk. */
     if (itemType == 'PNTG') {
-        extern Boolean Finder_OpenDocInFragment(unsigned long, VRefNum, DirID, const char*);
+        
         if (Finder_OpenDocInFragment('MPNT', state->vref, state->currentDir, name)) return;
     }
 
@@ -3119,7 +3123,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         }
     }
 
-    if (isTextFile && ({ extern Boolean Finder_OpenDocInFragment(unsigned long, VRefNum, DirID, const char*); Finder_OpenDocInFragment('ttxt', state->vref, state->currentDir, name); })) {
+    if (isTextFile && ({ Finder_OpenDocInFragment('ttxt', state->vref, state->currentDir, name); })) {
         FINDER_LOG_DEBUG("FW: Opened text file \"%s\" in the SimpleText application\n", name);
     } else if (isTextFile) {
         FINDER_LOG_DEBUG("FW: Opening text file \"%s\" with SimpleText\n", name);
@@ -3156,7 +3160,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         /* One font inside a suitcase: show it */
         extern bool FontSuitcase_Open(const char* familyName);
         FontSuitcase_Open(name);
-    } else if ((itemType == 'APPC' || itemType == 'appe') && ({ extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*); Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
+    } else if ((itemType == 'APPC' || itemType == 'appe') && ({ Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
         /* APPC that is a fragment on the volume: the same loader path as an application (ring-3 process) */
         FINDER_LOG_DEBUG("FW: Launched control panel '%s' as a ring-3 process\n", name);
     } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
@@ -3164,7 +3168,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
     } else if (itemType == 'APPL') {
         /* Application file: a fragment on the volume runs as a ring-3 process; the rest are still built into the kernel */
-        extern Boolean Finder_LaunchFragment(VRefNum, DirID, const char*);
+        
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) {
             FINDER_LOG_DEBUG("FW: Launched %s as a ring-3 process\n", name);
         } else if (strcmp(name, "SimpleText") == 0) {

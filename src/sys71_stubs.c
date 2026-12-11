@@ -1915,7 +1915,7 @@ extern void* framebuffer;
 extern uint32_t fb_width;
 extern uint32_t fb_height;
 extern uint32_t fb_pitch;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 /* External QuickDraw globals */
 extern QDGlobals qd;

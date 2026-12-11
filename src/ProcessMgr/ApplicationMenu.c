@@ -2,6 +2,7 @@
  * It is installed with the system's menu bar and survives the Finder being killed and respawned. */
 #define _FILE_DEFINED
 #include <string.h>
+#include "ProcessMgr/ApplicationMenu.h"
 #include <stdio.h>
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"

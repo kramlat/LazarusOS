@@ -32,4 +32,9 @@ void DM_SetMirror(int on);        /* video mirroring: the main screen, centred, 
 void DM_Init(void);               /* registers the displays the drivers found; called once at boot */
 void DM_Tick(void);               /* from the main loop: pushes extra monitors to the screen */
 
+
+/* ---- internal declarations (were defined without a prototype) ---- */
+void DM_SurfaceSetup(void);
+int DM_SurfaceInUse(void);
+void DM_PresentIfDue(void);
 #endif

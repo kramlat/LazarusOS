@@ -11,6 +11,7 @@
  * System Folder:Preferences:Monitors & Sound Preferences ('alpf'), as in the original.
  */
 #include "ControlPanels/MonitorsSound.h"
+#include "MenuManager/PopUpList.h"
 #include "Display/DisplayManager.h"
 #include "Image/Wallpaper.h"
 #include "Platform/PRAM.h"
@@ -34,7 +35,7 @@ extern void TextFace(short face);
 extern short StringWidth(ConstStr255Param s);
 extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
-extern int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current);
+
 extern void WM_InvalidateDisplay_Public(void);
 
 #define kWinW   400
@@ -171,8 +172,10 @@ static void draw_tab_arrange(void) {
     paint_box(bl, bt, (short)(bl + bw), (short)(bt + bh), 0xFF8E8EA8u);
     int minL = 0, minT = 0, maxR = 1, maxB = 1;
     for (int i = 0; i < n; i++) { DMDisplayInfo d; if (DM_GetInfo(i, &d)) continue;
-        if (d.rect.left < minL) minL = d.rect.left; if (d.rect.top < minT) minT = d.rect.top;
-        if (d.rect.right > maxR) maxR = d.rect.right; if (d.rect.bottom > maxB) maxB = d.rect.bottom; }
+        if (d.rect.left < minL) minL = d.rect.left;
+        if (d.rect.top < minT) minT = d.rect.top;
+        if (d.rect.right > maxR) maxR = d.rect.right;
+        if (d.rect.bottom > maxB) maxB = d.rect.bottom; }
     long spanW = maxR - minL, spanH = maxB - minT;
     long scale1000 = 1000L * (bw - 24) / spanW; long s2 = 1000L * (bh - 24) / spanH; if (s2 < scale1000) scale1000 = s2;
     short ox = (short)(bl + (bw - spanW * scale1000 / 1000) / 2), oy = (short)(bt + (bh - spanH * scale1000 / 1000) / 2);
@@ -233,7 +236,8 @@ static void draw_all(void) {
 /* ---- behaviour ------------------------------------------------------------------------------------------------ */
 
 static void set_volume(int v) {
-    if (v < 0) v = 0; if (v > 7) v = 7;
+    if (v < 0) v = 0;
+    if (v > 7) v = 7;
     gVolume = v; if (v > 0) gLastVolume = v;
     SetSysBeepVolume(v);
     PRAM_SetByte(kPramVolume, (uint8_t)v);

@@ -9,6 +9,7 @@
  */
 
 #include "PatternMgr/pattern_resources.h"
+#include "rom/rom_main.h"
 #include "ResourceMgr/resource_manager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
@@ -16,7 +17,7 @@
 
 /* External functions */
 extern int snprintf(char* str, size_t size, const char* format, ...);
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 /*
  * Helper to extract 8 bytes from resource data
@@ -333,7 +334,7 @@ bool DecodePPAT8(const uint8_t* p, size_t n, uint32_t outRGBA[64]) {
 
 Handle LoadPPATResource(int16_t id) {
     extern void serial_puts(const char* str);
-    extern void uart_flush(void);
+    
 
     /* CRITICAL FIX: Use serial_puts instead of sprintf to avoid ARM64 hang */
     serial_puts("LoadPPATResource: Loading ppat\n");

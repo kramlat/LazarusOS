@@ -1,6 +1,10 @@
 /* app_list.c - running applications for the Application menu (see app_list.h). */
 #define _FILE_DEFINED
 #include <string.h>
+#include "Finder/app_palette.h"
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "Apps/SimpleText/SimpleText.h"
+#include "ControlPanels/control_strip.h"
 #include <stdio.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -27,37 +31,37 @@ void AppList_Register(const AppListEntry* e) { if (e && g_count < MAX_APPS) g_ap
 /* ---- the Finder ---- */
 static Boolean finder_owns(WindowPtr w) { return w && IsFolderWindow(w); }
 static void finder_activate(void) { WindowPtr f = FrontWindow(); if (f && IsFolderWindow(f)) return; /* already forward */ }
-static const AppListEntry kFinder = { "Finder", 0x464E4452u /* 'FNDR' */, 0, finder_owns, finder_activate };
+static const AppListEntry kFinder = { "Finder", 0x464E4452u /* 'FNDR' */, 0, finder_owns, finder_activate, NULL };
 
 /* ---- Desktop Patterns and the Control Strip panel: APPC, so they are processes ---- */
 static Boolean dp_open(void) { return DesktopPatterns_GetWindow() != NULL; }
 static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow(); }
 static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate };
+static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate, NULL };
 
 extern WindowPtr MonitorsSound_GetWindow(void);
 static Boolean ms_open(void) { return MonitorsSound_GetWindow() != NULL; }
 static Boolean ms_owns(WindowPtr w) { return w && w == MonitorsSound_GetWindow(); }
 static void ms_activate(void) { WindowPtr w = MonitorsSound_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kMonitorsSound = { "Monitors & Sound", 0x41505043u, ms_open, ms_owns, ms_activate };
+static const AppListEntry kMonitorsSound = { "Monitors & Sound", 0x41505043u, ms_open, ms_owns, ms_activate, NULL };
 
-extern WindowPtr ControlStripPanel_GetWindow(void);
+
 static Boolean cs_open(void) { return ControlStripPanel_GetWindow() != NULL; }
 static Boolean cs_owns(WindowPtr w) { return w && w == ControlStripPanel_GetWindow(); }
 static void cs_activate(void) { WindowPtr w = ControlStripPanel_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_open, cs_owns, cs_activate };
+static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_open, cs_owns, cs_activate, NULL };
 
 /* ---- the applications ---- */
 extern Boolean SimpleText_IsRunning(void);
-extern Boolean SimpleText_OwnsWindow(WindowPtr w);
-extern void SimpleText_BringToFront(void);
-static const AppListEntry kSimpleText = { "SimpleText", 0x4150504Cu /* 'APPL' */, SimpleText_IsRunning, SimpleText_OwnsWindow, SimpleText_BringToFront };
+
+
+static const AppListEntry kSimpleText = { "SimpleText", 0x4150504Cu /* 'APPL' */, SimpleText_IsRunning, SimpleText_OwnsWindow, SimpleText_BringToFront, NULL };
 
 extern Boolean MacPaint_IsRunning(void);
 extern WindowPtr gPaintWindow;
 static Boolean mp_owns(WindowPtr w) { return w && w == gPaintWindow; }
 static void mp_activate(void) { if (gPaintWindow) SelectWindow(gPaintWindow); }
-static const AppListEntry kMacPaint = { "MacPaint", 0x4150504Cu, MacPaint_IsRunning, mp_owns, mp_activate };
+static const AppListEntry kMacPaint = { "MacPaint", 0x4150504Cu, MacPaint_IsRunning, mp_owns, mp_activate, NULL };
 
 void AppList_Init(void) {
     if (g_count) return;
@@ -68,13 +72,13 @@ void AppList_Init(void) {
 
 /* ---- the ring-3 applications: one entry for each process that was started from an application file ---- */
 #include "Platform/UserToolbox.h"
-extern int UserToolbox_RunningApps(UserToolbox** out, int max);
-extern const char* UserToolbox_AppName(UserToolbox* tb);
-extern void UserToolbox_ActivateApp(UserToolbox* tb);
-extern UserToolbox* UserToolbox_OwnerOfFront(void);
-extern void UserToolbox_AppFileOf(UserToolbox* tb, short* vref, long* id, unsigned long* creator);
-static AppListEntry g_dynE[MAX_APPS]; static char g_dynName[MAX_APPS][32]; static const void* g_ctx;
-const void* AppList_Context(void) { return g_ctx; }
+
+
+
+
+
+static AppListEntry g_dynE[MAX_APPS]; static char g_dynName[MAX_APPS][32]; static void* g_ctx;
+void* AppList_Context(void) { return g_ctx; }
 static void dyn_activate(void) { UserToolbox_ActivateApp((UserToolbox*)g_ctx); }
 static int dyn_entries(const AppListEntry** out, int room) {
     UserToolbox* t[MAX_APPS]; int n = UserToolbox_RunningApps(t, room < MAX_APPS ? room : MAX_APPS);
@@ -123,7 +127,7 @@ void AppList_UpdateMenu(void) {
     /* the palette's items, then the tear-off bar: a dashed line at the foot of the menu. Drag from the menu past it and the
      * list comes away as a palette. */
     {
-        extern Boolean AppPalette_IsVisible(void), AppPalette_IsVertical(void), AppPalette_IsBig(void);
+        
         const char* t[3] = { AppPalette_IsVisible() ? "Hide Application Palette" : "Show Application Palette",
                              AppPalette_IsVertical() ? "Palette as Row" : "Palette as Column",
                              AppPalette_IsBig() ? "Small Palette Icons" : "Large Palette Icons" };
@@ -145,8 +149,8 @@ void AppList_Choose(short item) {
     int idx = item - 4;
     if (idx >= 0 && idx < n && open[idx]->activate) { g_ctx = open[idx]->ctx; open[idx]->activate(); return; }
     {   /* the palette's items, after the applications and a rule */
-        extern void AppPalette_Show(void), AppPalette_Hide(void), AppPalette_ToggleOrientation(void), AppPalette_ToggleIconSize(void);
-        extern Boolean AppPalette_IsVisible(void);
+        
+        
         int k = item - (5 + n);
         if (k == 0) { if (AppPalette_IsVisible()) AppPalette_Hide(); else AppPalette_Show(); }
         else if (k == 1) AppPalette_ToggleOrientation();

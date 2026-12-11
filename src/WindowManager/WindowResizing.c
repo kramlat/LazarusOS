@@ -1,4 +1,6 @@
 #include "MemoryMgr/MemoryManager.h"
+#include "PS2Controller.h"
+#include "rom/rom_main.h"
 /* #include "SystemTypes.h" */
 #include <stdlib.h>
 #include <string.h>
@@ -486,7 +488,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
         EventPumpYield();
 
         /* Get current mouse state using same method as DragWindow */
-        extern void GetMouse(Point* mouseLoc);
+        
         extern Boolean StillDown(void);
         GetMouse(&currentPt);  /* Returns GLOBAL coords */
         resizeContinues = StillDown();
@@ -531,7 +533,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
             if (!liveTried) { liveTried = true; live = LiveDrag_Begin(theWindow); }
             if (live) {
                 LiveDrag_Resize((short)newWidth, (short)newHeight);
-                extern void InvalidateCursor(void);
+                
                 InvalidateCursor();                         /* the cursor was drawn over by the window's pixels */
             } else {
                 extern void QDPlatform_FlushScreen(void);

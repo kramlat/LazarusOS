@@ -45,7 +45,7 @@ OSErr ResourceManagerInit(void) {
 Handle GetResource(ResType type, short id) {
     extern Handle NewHandle(Size byteCount);
     extern void serial_puts(const char* str);
-    extern void uart_flush(void);
+    
 
     serial_puts("[SRM] GetResource enter\n");
     uart_flush();

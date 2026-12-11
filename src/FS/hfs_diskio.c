@@ -1,5 +1,7 @@
 /* HFS Disk I/O Implementation */
 #include "../../include/FS/hfs_diskio.h"
+#include "Platform/x86_64/xhci.h"
+#include "Platform/x86_64/ata.h"
 #include "../../include/MemoryMgr/MemoryManager.h"
 #if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA) && !defined(HFS_DISABLE_ATA)
 #include "../../include/ATA_Driver.h"
@@ -9,8 +11,7 @@
 #include <stdio.h>
 #include "FS/FSLogging.h"
 #if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
-#include "Platform/x86_64/xhci.h"
-extern bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun);
+
 #endif
 
 

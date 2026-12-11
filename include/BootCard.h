@@ -46,14 +46,16 @@ static inline void bc_text(const BootCardFB* f, int x, int y, const char* s, uin
 }
 static inline void bc_origin(const BootCardFB* f, int* x0, int* y0) {
     *x0 = ((int)f->w - BC_W) / 2; *y0 = ((int)f->h - BC_H) / 2 - 3;
-    if (*x0 < 0) *x0 = 0; if (*y0 < 0) *y0 = 0;
+    if (*x0 < 0) *x0 = 0;
+    if (*y0 < 0) *y0 = 0;
 }
 
 /* The progress bar: a black track in a thin bevel, filled lavender from the left. */
 static inline void bc_progress(const BootCardFB* f, int percent) {
     int x0, y0; bc_origin(f, &x0, &y0);
     int x = x0 + 14, y = y0 + 242, w = 246, h = 19;
-    if (percent < 0) percent = 0; if (percent > 100) percent = 100;
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
     bc_rect(f, x, y, w, 1, f->pack(0x4A, 0x4A, 0x4A)); bc_rect(f, x, y, 1, h, f->pack(0x4A, 0x4A, 0x4A));       /* sunken: dark top/left */
     bc_rect(f, x, y + h - 1, w, 1, f->pack(0xE8, 0xE8, 0xE8)); bc_rect(f, x + w - 1, y, 1, h, f->pack(0xE8, 0xE8, 0xE8));
     bc_rect(f, x + 1, y + 1, w - 2, h - 2, f->pack(0, 0, 0));

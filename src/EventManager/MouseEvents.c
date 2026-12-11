@@ -1,4 +1,6 @@
 #include "MemoryMgr/MemoryManager.h"
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "Platform/x86_64/usermode.h"
 /* #include "SystemTypes.h" */
 #include "EventManager/EventManagerInternal.h"
 #include <stdlib.h>
@@ -421,13 +423,11 @@ SInt16 ProcessRawMouseEvent(SInt16 x, SInt16 y, SInt16 buttonMask,
 Boolean Button(void)
 {
     extern volatile UInt8 gCurrentButtons;
-    static int callCount = 0;
-    callCount++;
 
     /* A ring-3 process inside a Toolbox call holds the CPU, so the kernel's own loop never gets to read the mouse:
      * read it here instead, or a loop waiting for the button to come up would wait forever. */
     {
-        extern int UserMode_InToolbox(void);
+        
         extern void ProcessModernInput(void);
         static int polling = 0;
         if (!polling && UserMode_InToolbox()) { polling = 1; ProcessModernInput(); polling = 0; }
@@ -751,7 +751,7 @@ Boolean ProcessScrollWheelEvent(SInt16 deltaX, SInt16 deltaY,
     SInt32 message = (deltaY << 16) | (deltaX & 0xFFFF);
     PostEvent(osEvt, message);
     {   /* the front window's owner scrolls: USB reports up as a negative deltaY here */
-        extern void UserToolbox_Wheel(int delta);
+        
         if (deltaY) UserToolbox_Wheel(deltaY < 0 ? 1 : -1);
     }
 

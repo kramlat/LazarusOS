@@ -1,5 +1,6 @@
 /* Virtual File System Implementation */
 #include "../../include/FS/vfs.h"
+#include "rom/rom_main.h"
 #include "../../include/FS/hfs_volume.h"
 #include "../../include/FS/hfs_catalog.h"
 #include "../../include/FS/hfs_file.h"
@@ -196,7 +197,7 @@ void VFS_Shutdown(void) {
 
 bool VFS_MountBootVolume(const char* volName) {
     extern void serial_puts(const char* str);
-    extern void uart_flush(void);
+    
 
     serial_puts("[VFS] MountBootVolume enter\n");
     uart_flush();
@@ -835,7 +836,7 @@ bool VFS_PopulateSystemFolder(void) {
                     VFS_CloseFile(df);
                 }
             }
-            if (stID && simpletext_rsrc_end > simpletext_rsrc) {
+            if (stID && (uintptr_t)simpletext_rsrc_end > (uintptr_t)simpletext_rsrc) {
                 VFSFile* rf = VFS_OpenFile(vref, stID, true);
                 if (rf) {
                     if (VFS_GetFileSize(rf) == 0) { uint32_t put = 0; VFS_WriteFile(rf, simpletext_rsrc, (uint32_t)(simpletext_rsrc_end - simpletext_rsrc), &put); }
@@ -865,7 +866,7 @@ bool VFS_PopulateSystemFolder(void) {
                         VFS_CloseFile(df);
                     }
                 }
-                if (mpID && macpaint_rsrc_end > macpaint_rsrc) {
+                if (mpID && (uintptr_t)macpaint_rsrc_end > (uintptr_t)macpaint_rsrc) {
                     VFSFile* rf = VFS_OpenFile(vref, mpID, true);
                     if (rf) {
                         if (VFS_GetFileSize(rf) == 0) { uint32_t put = 0; VFS_WriteFile(rf, macpaint_rsrc, (uint32_t)(macpaint_rsrc_end - macpaint_rsrc), &put); }

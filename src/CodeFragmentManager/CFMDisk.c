@@ -8,6 +8,8 @@
  * kernel mounts the HFS+ volume itself, nothing here changes.
  */
 #include "CodeFragments.h"
+#include "StartupScreen/BootScreen.h"
+#include "CodeFragmentManager/CFMDisk.h"
 #include "FS/vfs.h"
 #include "ToolboxROM_BootExt.h"
 #include <string.h>
@@ -183,7 +185,7 @@ void CFM_LoadExtensions(void) {
 /* The boot icon row (ShowInitIcon): each extension file in System Folder:Extensions that has a boot icon
  * puts it on the startup screen as the system loads. Under Extensions Off the caller skips this. */
 #include "BootIcon_VirtioMonitors.h"
-extern void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX);
+
 
 void CFM_ShowBootIcons(void) {
     VRefNum v; DirID dir = ExtensionsDir(&v);

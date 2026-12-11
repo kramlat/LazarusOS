@@ -1,4 +1,5 @@
 #include "Platform/include/boot.h"
+#include "Toolbox/rom_client.h"
 #include "SystemInternal.h"
 #include "System71StdLib.h"
 #include <stdint.h>
@@ -6,7 +7,7 @@
 #if defined(__x86_64__)
 /* Attach the resident Toolbox ROM the EFI loader placed in memory. Must precede
  * anything that allocates: the Memory Manager lives in the ROM. */
-extern void rom_client_boot(uint32_t magic, uint32_t* mb2_info);
+
 #endif
 
 /* Forward declaration of kernel main */

@@ -3,6 +3,8 @@
  * Options control panel's). Choosing an item opens it. The list is read again whenever the menu is about to be shown. */
 #define _FILE_DEFINED
 #include <string.h>
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "MenuManager/AppleMenuItems.h"
 #include <stdio.h>
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"
@@ -22,14 +24,15 @@ static int g_n;
 extern short CountMenuItems(MenuHandle);
 extern void GetItemIcon(MenuHandle, short, short*);
 extern void Icon_Draw16(const IconHandle* h, int x, int y);
-extern Boolean UserToolbox_PostFinderArg(unsigned cmd, long arg);
-extern void UserToolbox_QueueOpen(long dir, const char* name, long id, unsigned type);
+
+
 
 static int cmp(const void* a, const void* b) {
     const CatEntry* x = a; const CatEntry* y = b;
     for (int i = 0; ; i++) {
         int c1 = (unsigned char)x->name[i], c2 = (unsigned char)y->name[i];
-        if (c1 >= 'a' && c1 <= 'z') c1 -= 32; if (c2 >= 'a' && c2 <= 'z') c2 -= 32;
+        if (c1 >= 'a' && c1 <= 'z') c1 -= 32;
+        if (c2 >= 'a' && c2 <= 'z') c2 -= 32;
         if (c1 != c2) return c1 - c2;
         if (!c1) return 0;
     }

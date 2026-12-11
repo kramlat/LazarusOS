@@ -6,6 +6,7 @@
  */
 
 #include "Appearance/Appearance.h"
+#include "Finder/AboutThisMac.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
 #include "ControlManager/ControlManager.h"

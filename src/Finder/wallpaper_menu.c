@@ -6,6 +6,10 @@
  * travels with it. "None" removes it. Icon-view windows, kernel-drawn and ring-3 alike, call Wallpaper_FillRect with the
  * folder they show. */
 #include "SystemTypes.h"
+#include "rom/rom_main.h"
+#include "Finder/folder_window.h"
+#include "Finder/wallpaper_menu.h"
+#include "Platform/x86_64/toolbox_bridge.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "MenuManager/MenuManager.h"
 #include "ResourceMgr/ResourceMgr.h"
@@ -25,15 +29,15 @@ extern void EnableItem(MenuHandle theMenu, short item);
 extern void DisableItem(MenuHandle theMenu, short item);
 extern bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH);
 extern Handle PM_LoadPPAT(int16_t id);
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 extern WindowPtr FrontWindow(void);
 extern Boolean IsFolderWindow(WindowPtr w);
 extern VRefNum FolderWindow_GetVRef(WindowPtr w);
 extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
-extern Boolean UserToolbox_FolderOfWindow(WindowPtr w, VRefNum* vref, DirID* dir);
+
 extern void InvalRect(const Rect* r);
 extern void SetPort(GrafPtr p);
-extern void FolderWindow_RefreshAll(void);
+
 
 static MenuHandle gWallMenu;
 static unsigned char gWallName[kWallMax][32];   /* item i + 3 is wallpaper i: item 1 is None, item 2 its rule */

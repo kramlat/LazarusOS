@@ -1,5 +1,7 @@
 /* #include "SystemTypes.h" */
 #include <string.h>
+#include "PS2Controller.h"
+#include "rom/rom_main.h"
 /*
  * WindowDragging.c - Window Dragging and Positioning Implementation
  *
@@ -430,7 +432,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
     /* System 7 modal drag loop using StillDown/GetMouse */
     extern Boolean StillDown(void);
-    extern void GetMouse(Point* mouseLoc);
+    
 
     Point ptG;
     Point lastPos = startPt;
@@ -458,7 +460,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
      * This prevents leaving white artifacts where the title bar was */
     extern void HideWindow(WindowPtr window);
     extern void ShowWindow(WindowPtr window);
-    extern void InvalidateCursor(void);  /* Force cursor redraw */
+    /* Force cursor redraw */
     Boolean wasVisible = theWindow->visible;
     (void)wasVisible; /* Avoid unused warning; keep window visible during drag */
     /* NOTE: Do not HideWindow/PaintBehind here. Using XOR outline without

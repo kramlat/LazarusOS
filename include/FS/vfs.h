@@ -87,3 +87,5 @@ bool VFS_GetItemLocation(VRefNum vref, FileID id, int16_t* h, int16_t* v);
 bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode);
 bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags);
+/* ---- internal declarations (were defined without a prototype) ---- */
+int VFS_VolumeAt(int index, VRefNum* vref);

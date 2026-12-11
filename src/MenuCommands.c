@@ -1,4 +1,8 @@
 #include "LoaderServices.h"
+#include "MenuManager/AppleMenuItems.h"
+#include "Finder/wallpaper_menu.h"
+#include "Finder/desktop_manager.h"
+#include "Platform/x86_64/toolbox_bridge.h"
 #include "MemoryMgr/MemoryManager.h"
 /*
  * MenuCommands.c - Menu Command Dispatcher
@@ -137,7 +141,7 @@ static void show_safe_to_switch_off(void) {
         if (GetNextEvent(mDownMask | keyDownMask, &ev)) {
             if (ev.what == mouseDown && PtInRect(ev.where, &btn)) {
                 /* track the button like any other: inverted while the pointer is inside, fires on release inside */
-                extern void GetMouse(Point* pt);
+                
                 extern Boolean StillDown(void);
                 Boolean inside = true, hit = false;
                 InvertRoundRect(&btn, 10, 10); hal_framebuffer_present();
@@ -202,17 +206,17 @@ void DoMenuCommand(short menuID, short item)
     extern void serial_printf(const char* fmt, ...);
     serial_printf("*** DoMenuCommand: CALLED with menu=%d, item=%d\n", menuID, item);
     {   /* a menu a ring-3 application made: the application carries the choice out */
-        extern Boolean UserToolbox_PostMenuChoice(short menuID, short item);
+        
         if (UserToolbox_PostMenuChoice(menuID, item)) return;
     }
     MENU_LOG_DEBUG("DoMenuCommand: menu=%d, item=%d\n", menuID, item);
 
     {   /* Put Away and Eject on a selected disk icon on the desktop: unmount it, safe to remove (the boot volume has none of this) */
         extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref); extern OSErr Desktop_EjectVolume(VRefNum vref);
-        extern Boolean UserToolbox_FrontFinderState(short* selected);
+        
         unsigned c = (menuID == 129 || menuID == 133) ? FinderMenu_Command(menuID, item) : 0;
         short winSel = 0; VRefNum dv;
-        extern Boolean Desktop_SelectedAliasable(void); extern OSErr Desktop_MakeAliasOfSelected(void);
+        
         if (c == kCmdMakeAlias && Desktop_SelectedAliasable() && !(UserToolbox_FrontFinderState(&winSel) && winSel > 0)) {
             Desktop_MakeAliasOfSelected();
             return;
@@ -224,7 +228,7 @@ void DoMenuCommand(short menuID, short item)
     }
 
     {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
-        extern Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
+        
         if (menuID >= 129 && menuID <= 136) {
             unsigned c = FinderMenu_Command(menuID, item);
             if (c && UserToolbox_ForwardFinderCommand(c)) return;
@@ -263,7 +267,7 @@ void DoMenuCommand(short menuID, short item)
             break;
         }
 
-        case 137: { extern void Wallpaper_Choose(short item); Wallpaper_Choose(item); break; }   /* File > Finder Wallpaper */
+        case 137: { Wallpaper_Choose(item); break; }   /* File > Finder Wallpaper */
         case 135: HandleInfoMenu(item); break;       /* File > Get Info submenu */
         case 136: HandleViewMenuFor(136, item); break;   /* View > Arrange submenu */
 
@@ -309,11 +313,11 @@ void Finder_AdjustMenus(void) {
     Boolean hasFolderWindow = (front && IsFolderWindow(front));
     Boolean hasSelection = false;
     short ring3Sel = 0;
-    extern Boolean UserToolbox_FrontFinderState(short* selected);
+    
     Boolean ring3Finder = UserToolbox_FrontFinderState(&ring3Sel);   /* a ring-3 Finder window in front: it says what is selected */
     if (ring3Finder) {
         hasFolderWindow = true;
-        extern short UserToolbox_FrontFinderView(void);
+        
         static const short modeOfView[3] = { 1, 2, 7 };            /* icons, list, buttons */
         short fv = UserToolbox_FrontFinderView(), popup = (short)((fv >> 3) & 1); fv &= 7; if (fv < 0 || fv > 2) fv = 0;
         {   /* as Window / as Pop-up Window: one or the other */
@@ -322,7 +326,7 @@ void Finder_AdjustMenus(void) {
         }
         UpdateViewMenuCheckmarks(modeOfView[fv]);
         {   /* Arrange: a list window's sort column is ticked; an icon window arranges once and keeps no mode */
-            extern short UserToolbox_FrontFinderSort(void);
+            
             short sc = UserToolbox_FrontFinderSort(); MenuHandle arr = GetMenuHandle(136);
             for (short i = 1; arr && i <= 8; i++) {
                 unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : 0;
@@ -345,7 +349,7 @@ void Finder_AdjustMenus(void) {
     }
 
     {   /* File > Finder Wallpaper: ticked for the front folder, and nothing to choose without one */
-        extern Boolean Wallpaper_AdjustMenu(void);
+        
         MenuHandle fileMenu = GetMenuHandle(129);
         Boolean can = Wallpaper_AdjustMenu();
         if (fileMenu) { if (can) EnableItem(fileMenu, ItemOf(129, kCmdWallpaper)); else DisableItem(fileMenu, ItemOf(129, kCmdWallpaper)); }
@@ -361,7 +365,7 @@ void Finder_AdjustMenus(void) {
          * g_finderUndo is defined later in this file — use extern-like access
          * via a helper to avoid forward-reference issues. */
         extern short Finder_GetUndoType(void);
-        extern short UserToolbox_FrontFinderFlags(void);
+        
         Boolean canUndo = ring3Finder ? ((UserToolbox_FrontFinderFlags() & 1) != 0) : (Finder_GetUndoType() == 1 /* kFinderUndoTrash */);
         Str255 undoStr;
 
@@ -434,14 +438,14 @@ void Finder_AdjustMenus(void) {
             DisableItem(fileMenu, kDuplicateItem);
             DisableItem(fileMenu, kMakeAliasItem);
         }
-        {   extern Boolean Desktop_SelectedAliasable(void);       /* a desktop icon can have an alias made of it */
+        {   /* a desktop icon can have an alias made of it */
             if (Desktop_SelectedAliasable()) EnableItem(fileMenu, kMakeAliasItem); }
         /* Sharing always disabled (no AppleTalk/network stack) */
         /* Print always disabled (no Print Manager) */
         DisableItem(fileMenu, kPrintItem);
         /* Put Away: only enabled in Trash window with items selected.
          * In System 7, Put Away restores items from Trash to original location. */
-        extern short UserToolbox_FrontFinderFlags(void);
+        
         Boolean r3Trash = ring3Finder && (UserToolbox_FrontFinderFlags() & 2);
         extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
         if (((isTrashWindow || r3Trash) && hasSelection) || Desktop_SelectedEjectableVolume(NULL)) {
@@ -450,7 +454,7 @@ void Finder_AdjustMenus(void) {
             DisableItem(fileMenu, kPutAwayItem);
         }
         {   /* Show Original: one alias selected in a ring-3 Finder window */
-            extern short UserToolbox_FrontFinderFlags(void);
+            
             if (ring3Finder && (UserToolbox_FrontFinderFlags() & 4)) EnableItem(fileMenu, ItemOf(129, kCmdShowOriginal)); else DisableItem(fileMenu, ItemOf(129, kCmdShowOriginal));
         }
         /* Close: enabled when a window is front, text changes based on context.
@@ -553,7 +557,7 @@ static void HandleAppleMenu(short item)
 {
     char itemName[256];
     {   /* an entry of the Apple Menu Items folder */
-        extern void GetItemIcon(MenuHandle, short, short*); extern Boolean AppleMenuItems_Choose(short);
+        extern void GetItemIcon(MenuHandle, short, short*); 
         short ic = 0; GetItemIcon(GetMenuHandle(kAppleMenuID), item, &ic);
         if (AppleMenuItems_Choose(ic)) return;
     }
@@ -1064,7 +1068,7 @@ static void HandleSpecialMenu(short item)
             OSErr err = EmptyTrash(false);
             if (err == noErr) {
                 MENU_LOG_DEBUG("Trash emptied successfully\n");
-                extern Boolean UserToolbox_PostToFinder(unsigned cmd); extern void Desktop_RefreshTrashIcon(void);
+                extern void Desktop_RefreshTrashIcon(void);
                 UserToolbox_PostToFinder(0x72667368u /* rfsh */);        /* a Trash window empties */
                 Desktop_RefreshTrashIcon();                               /* and the can on the desktop is empty again */
             } else {

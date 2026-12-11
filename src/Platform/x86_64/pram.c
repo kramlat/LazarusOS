@@ -38,7 +38,8 @@ int PRAM_IsValid(void) { return g_valid; }
 void PRAM_Read(unsigned o, void* b, unsigned n) { if (!g_ready) PRAM_Init(); if (o >= PRAM_SIZE) return; if (o + n > PRAM_SIZE) n = PRAM_SIZE - o; memcpy(b, g_pram + o, n); }
 void PRAM_Write(unsigned o, const void* b, unsigned n) {
     if (!g_ready) PRAM_Init();
-    if (o >= PRAM_SIZE) return; if (o + n > PRAM_SIZE) n = PRAM_SIZE - o;
+    if (o >= PRAM_SIZE) return;
+    if (o + n > PRAM_SIZE) n = PRAM_SIZE - o;
     if (memcmp(g_pram + o, b, n) == 0) return;                 /* unchanged: no NVRAM write */
     memcpy(g_pram + o, b, n); flush();
 }

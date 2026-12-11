@@ -17,6 +17,7 @@
  */
 
 #include "SystemTypes.h"
+#include "rom/rom_main.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDrawConstants.h"
@@ -264,7 +265,7 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
     /* The pointer has usually moved while hidden, so the background saved at
      * the press point is stale and must not be written back over the new
      * location. */
-    extern void InvalidateCursor(void);
+    
     InvalidateCursor();
     ShowCursor();
     UpdateCursorDisplay();
@@ -349,16 +350,6 @@ void InvalRect(const Rect* badRect) {
 }
 
 /* Temporarily disable ALL WM logging to prevent heap corruption from variadic serial_logf */
-#undef WM_LOG_DEBUG
-#undef WM_LOG_TRACE
-#undef WM_LOG_WARN
-#undef WM_LOG_ERROR
-#undef WM_DEBUG
-#define WM_LOG_DEBUG(...) do {} while(0)
-#define WM_LOG_TRACE(...) do {} while(0)
-#define WM_LOG_WARN(...) do {} while(0)
-#define WM_LOG_ERROR(...) do {} while(0)
-#define WM_DEBUG(...) do {} while(0)
 
 void InvalRgn(RgnHandle badRgn) {
 

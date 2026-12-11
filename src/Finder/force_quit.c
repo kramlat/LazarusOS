@@ -4,6 +4,7 @@
  * dialog, and only then ends it. A ring-3 application is ended as a process, a kernel application by closing its
  * windows. Force quitting the Finder starts a fresh one. Runs its own loop like Finder_Confirm. */
 #include <string.h>
+#include "Platform/x86_64/usermode.h"
 #define _FILE_DEFINED
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -20,12 +21,12 @@ extern void SystemTask(void);
 extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
-extern void GetMouse(Point* pt);
+
 extern void hal_framebuffer_present(void);
 extern uint32_t TickCount(void);
-extern int  UserMode_ListProcs(char names[][16], int* pids, int max);
-extern void UserMode_Kill(int pid);
-extern uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* name);
+
+
+
 extern const char userhello_pef[], userhello_pef_end[];
 
 static volatile int g_requested, g_open;

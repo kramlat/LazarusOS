@@ -7,6 +7,7 @@
  */
 
 #include "SystemTypes.h"
+#include "Platform/x86_64/usermode.h"
 #include "ProcessMgr/ProcessTypes.h"
 #include "TimeManager/TimeManager.h"
 #include "EventManager/EventTypes.h"
@@ -79,9 +80,9 @@ static void WakeTimerCallback(TMTaskPtr tmTaskPtr);
 #define PROC_LOG_INFO(fmt, ...)  serial_logf(kLogModuleSystem, kLogLevelInfo, "[PROC] " fmt, ##__VA_ARGS__)
 
 /* String functions from System71StdLib */
-extern void* memset(void* s, int c, size_t n);
-extern char* strcpy(char* dest, const char* src);
-extern char* strncpy(char* dest, const char* src, size_t n);
+
+
+
 
 /*
  * Proc_Init - Initialize cooperative scheduler
@@ -182,7 +183,7 @@ void Proc_Yield(void) {
     ProcessCB* next;
 
     /* ring-3 processes run whenever the kernel yields (see Platform/x86_64/usermode.c) */
-    { extern void Sched_Yield(void); Sched_Yield(); }
+    { Sched_Yield(); }
 
     if (!gSchedulerInitialized || !gCurrentProcess) {
         return;

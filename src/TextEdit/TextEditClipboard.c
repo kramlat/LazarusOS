@@ -5,6 +5,7 @@
  */
 
 #include "TextEdit/TextEdit.h"
+#include "rom/rom_main.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ScrapManager/ScrapManager.h"
 #include "ErrorCodes.h"
@@ -40,7 +41,7 @@ typedef struct TEExtRec {
 typedef TEExtRec *TEExtPtr, **TEExtHandle;
 
 /* External functions */
-extern void BlockMove(const void *src, void *dest, Size size);
+
 
 /* Debug logging */
 #define TEC_DEBUG 1

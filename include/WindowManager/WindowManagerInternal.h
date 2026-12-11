@@ -13,6 +13,7 @@
 #define __WINDOW_MANAGER_INTERNAL_H__
 
 #include "SystemTypes.h"
+#include "StartupScreen/BootKeys.h"
 
 #include "../../include/WindowManager/WindowManager.h"
 #include "WindowManager/WMLogging.h"
@@ -153,7 +154,7 @@ void Platform_GetWindowZoomBoxRect(WindowPtr window, Rect* zoomRect);
 #include "WindowManager/zinc_frame.h"
 /* With the Appearance Manager loaded (not under Extensions Off) a modal dialog box gets a blank title bar: no title,
  * no widgets, the Zinc accent colour (purple) where Platinum's is red. */
-extern bool BootKeys_ExtensionsOff(void);
+
 static inline int WM_DialogHasTitleBar(short procID) {
     return (procID == dBoxProc || procID == plainDBox || procID == altDBoxProc) && !BootKeys_ExtensionsOff();
 }

@@ -7,6 +7,12 @@
  * into the ROM.
  */
 #include "LoaderServices.h"
+#include "FileManager.h"
+#include "PS2Controller.h"
+#include "Toolbox/rom_imports.h"
+#include "Toolbox/rom_client.h"
+#include "math.h"
+#include "rom/rom_main.h"
 #include "ToolboxROM.h"
 #include "ToolboxROM_BootExt.h"
 #include "CPU/LowMemGlobals.h"
@@ -17,21 +23,21 @@ extern void serial_putchar(char c);
 extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char *fmt, ...);
 extern uint32_t g_total_memory_kb;
 
-extern OSErr FSClose(FileRefNum refNum);
-extern OSErr FSOpenRF(ConstStr255Param fileName, VolumeRefNum vRefNum, FileRefNum* refNum);
-extern OSErr FSRead(FileRefNum refNum, UInt32* count, void* buffer);
-extern OSErr FSSetFPos(FileRefNum refNum, UInt16 posMode, SInt32 posOffset);
+
+
+
+
 extern void RegisterControlType(SInt16 procID, ControlDefProcPtr defProc);
-extern uint8_t hal_inb(uint16_t port);
-extern void hal_outb(uint16_t port, uint8_t value);
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
-extern void GetMouse(Point* mouseLoc);
-extern void InvalidateCursor(void);
-extern Boolean IsMenuTrackingNew(void);
+
+
+
+
+
+
 extern Boolean Appearance_IsMonochrome(void);
-extern double atan2(double y, double x);
-extern double cos(double x);
-extern double sin(double x);
+
+
+
 
 static const ToolboxROM *g_rom;
 
@@ -95,7 +101,6 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
             if (h->magic != TOOLBOX_ROM_MAGIC || h->version != TOOLBOX_ROM_VERSION) rom_panic("bad ROM header");
             g_rom = h->table;
             if (g_rom->magic != TOOLBOX_ROM_MAGIC || g_rom->table_size != sizeof(ToolboxROM)) rom_panic("ROM table mismatch");
-            extern void rom_imports_install(void);
             rom_imports_install();   /* the ROM's calls back into kernel services */
             g_rom->rom_init(&g_host);
             serial_puts("ROM: Toolbox ROM v1 attached\n");

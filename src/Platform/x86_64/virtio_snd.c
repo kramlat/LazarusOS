@@ -1,6 +1,7 @@
 /* virtio_snd.c - x86_64 virtio-sound (PCI 0x1AF4:0x1059): PCM output, on the shared virtio transport.
  * Queues: 0 control, 1 event, 2 tx (playback), 3 rx (capture). Output is 16-bit stereo at 44.1 kHz. */
 #include "virtio_pci.h"
+#include "Platform/x86_64/virtio_snd.h"
 #include "Platform/include/serial.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include <stdint.h>

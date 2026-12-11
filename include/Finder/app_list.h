@@ -15,7 +15,7 @@ typedef struct AppListEntry {
     Boolean   (*isOpen)(void);              /* running right now? (NULL: always) */
     Boolean   (*ownsWindow)(WindowPtr w);   /* does this window belong to it? (NULL: none) */
     void      (*activate)(void);            /* bring it to the front */
-    const void* ctx;                        /* a ring-3 application's process (activate runs with AppList_Context() set) */
+    void*       ctx;                        /* a ring-3 application's process (activate runs with AppList_Context() set) */
 } AppListEntry;
 
 void AppList_Register(const AppListEntry* entry);          /* the table keeps the pointer: pass static data */
@@ -23,7 +23,7 @@ void AppList_Init(void);                                    /* registers the Fin
 void AppList_UpdateMenu(void);                              /* rebuild the Application menu's items from what is open */
 int  AppList_Running(const char** names, int max);          /* names of the running applications; returns the count */
 void AppList_Choose(short item);                            /* a choice made in the Application menu */
-const void* AppList_Context(void);                          /* inside activate(): the entry's ctx */
+void* AppList_Context(void);                          /* inside activate(): the entry's ctx */
 Boolean AppList_AppFile(const char* name, short* vref, long* fileID, unsigned long* creator);   /* the file a running ring-3 application was started from */
 const char* AppList_FrontmostName(void);                    /* the application that owns the front window */
 void AppList_Tick(void);                                    /* main loop: keep the menu bar's application name current */

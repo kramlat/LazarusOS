@@ -1,5 +1,6 @@
 /* #include "SystemTypes.h" */
 #include "DialogManager/DialogInternal.h"
+#include "rom/rom_main.h"
 #include "SystemTypes.h"
 #include <string.h>
 /*
@@ -152,7 +153,7 @@ void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit)
     // DIALOG_LOG_DEBUG("ModalDialog: Starting modal loop for dialog %p\n", (void*)dlg);
 
     /* The dialog was just drawn over the screen: forget what the pointer saved beneath it. */
-    extern void InvalidateCursor(void);
+    
     extern void UpdateCursorDisplay(void);
     extern void CursorManager_ForceVisible(void);
     CursorManager_ForceVisible();

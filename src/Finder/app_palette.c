@@ -11,6 +11,8 @@
  * Manager, and is redrawn from the main loop so nothing stays on top of it. */
 #define _FILE_DEFINED
 #include <string.h>
+#include "Finder/app_palette.h"
+#include "main.h"
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "Finder/app_list.h"
@@ -27,10 +29,10 @@ extern void QD_SetScreenPort(void);
 extern void SystemTask(void);
 extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
-extern void CursorLift(void);
-extern void CursorDrop(void);
+
+
 extern uint8_t GetMouseButtons(void);
-extern void GetMouse(Point* pt);
+
 extern uint32_t TickCount(void);
 extern void Screen_RepaintUnder(const Rect* r);
 

@@ -1,13 +1,14 @@
 /* OutlineFont.c - free TrueType fonts for the classic font IDs, via stb_truetype
  * (public domain / MIT). See OutlineFont.h. */
 #include "FontManager/OutlineFont.h"
+#include "math.h"
 #include <stddef.h>
 #include <string.h>
 
 /* ---- what stb_truetype needs, without a C library ---- */
-extern double sqrt(double x);
-extern double cos(double x);
-extern double atan2(double y, double x);
+
+
+
 static double of_floor(double x) { long long i = (long long)x; return (double)(i > x ? i - 1 : i); }
 static double of_ceil(double x)  { long long i = (long long)x; return (double)(i < x ? i + 1 : i); }
 static double of_fabs(double x)  { return x < 0 ? -x : x; }

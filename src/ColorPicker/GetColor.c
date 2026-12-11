@@ -6,6 +6,7 @@
  * OK / Cancel. It runs its own loop (like the menu tracker) polling the mouse, and returns true
  * when the user confirms. outColor is only written on OK. */
 #include <string.h>
+#include "ColorPicker/GetColor.h"
 #define _FILE_DEFINED
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -24,7 +25,7 @@ extern uint8_t GetMouseButtons(void);
 extern void hal_framebuffer_present(void);
 extern void DrawTextUTF8(const char* utf8, short byteCount);
 extern uint32_t TickCount(void);
-extern void GetMouse(Point* pt);
+
 
 #define W 306
 #define H 208
@@ -81,7 +82,8 @@ Boolean GetColor(Point where, ConstStr255Param prompt, const RGBColor* inColor, 
     p.prompt = pc;
 
     Rect b; short left = where.h - W / 2, top = where.v - H / 2;
-    if (left < 4) left = 4; if (top < 24) top = 24;
+    if (left < 4) left = 4;
+    if (top < 24) top = 24;
     if (left + W > (short)qd.screenBits.bounds.right - 4) left = (short)(qd.screenBits.bounds.right - W - 4);
     if (top + H > (short)qd.screenBits.bounds.bottom - 4) top = (short)(qd.screenBits.bounds.bottom - H - 4);
     SetRect(&b, left, top, left + W, top + H);
@@ -117,7 +119,8 @@ Boolean GetColor(Point where, ConstStr255Param prompt, const RGBColor* inColor, 
         }
         if (down && drag >= 0) {
             int v = (lp.h - TRACK_L - 3) * 255 / (TRACK_W - 6);
-            if (v < 0) v = 0; if (v > 255) v = 255;
+            if (v < 0) v = 0;
+            if (v > 255) v = 255;
             if (v != p.v[drag]) { p.v[drag] = v; changed = true; }
         }
         if (!down) drag = -1;

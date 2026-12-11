@@ -7,6 +7,8 @@
  * 8.5+ handle between the clock and this menu) - for now it is always shown.
  */
 #include "MenuManager/MenuAppIcon.h"
+#include "main.h"
+#include "Finder/app_palette.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
 #include "FontManager/FontManager.h"
@@ -122,10 +124,10 @@ Boolean MenuAppIcon_GripHit(Point where) {
  * moves the grip under the pointer, so the drag is measured from where the last change happened. */
 void MenuAppIcon_TrackGrip(Point where) {
     extern void DrawMenuBar(void);
-    extern void CursorLift(void); extern void CursorDrop(void);
+    
     extern void ProcessModernInput(void);
     extern void UpdateCursorDisplay(void);
-    extern void AppPalette_TearOff(Point where);
+    
     Point start = where, cur;
     for (;;) {
         ProcessModernInput();                       /* the mouse is polled, not interrupt-driven: without this the release is never seen */

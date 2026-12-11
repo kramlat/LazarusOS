@@ -1,11 +1,13 @@
 /* virtio_pci.c - see virtio_pci.h */
 #include "virtio_pci.h"
+#include "Platform/x86_64/mmio.h"
+#include "Platform/x86_64/usermode.h"
 #include "pci.h"
 #include "Platform/include/serial.h"
 #include "MemoryMgr/PhysicalPages.h"
 
-extern void* Mmio_Map(uint64_t phys, uint64_t size);
-extern void MemoryPool_Ensure(void);
+
+
 
 typedef struct { uint8_t bar; uint32_t off, len; } Cap;
 

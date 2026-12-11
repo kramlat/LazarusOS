@@ -11,6 +11,7 @@
  *
  * (USB keyboards that the firmware does not present as PS/2 are not seen here yet.) */
 #include <stdint.h>
+#include "StartupScreen/BootKeys.h"
 #include <stdbool.h>
 
 static inline uint8_t kb_in(uint16_t port) { uint8_t v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(port)); return v; }

@@ -43,7 +43,9 @@ OSErr CountDragItemFlavors(DragReference drag, ItemReference item, UInt16* count
 }
 OSErr GetFlavorType(DragReference drag, ItemReference item, UInt16 index, FlavorType* type) {
     DragRec* r = Find(drag); if (!r) return -1856; DragItem* it = FindItem(r, item); if (!it) return -1858;
-    if (index < 1 || index > it->nflavors) return -1859; *type = it->fl[index - 1].type; return 0;   /* badDragFlavorErr */
+    if (index < 1 || index > it->nflavors) return -1859;
+    *type = it->fl[index - 1].type;
+    return 0;   /* badDragFlavorErr */
 }
 OSErr GetFlavorFlags(DragReference drag, ItemReference item, FlavorType type, UInt32* flags) {
     DragRec* r = Find(drag); if (!r) return -1856; DragItem* it = FindItem(r, item); if (!it) return -1858;

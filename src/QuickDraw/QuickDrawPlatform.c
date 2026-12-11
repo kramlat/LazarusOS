@@ -1,10 +1,10 @@
 /*
-#include "QuickDraw/QuickDrawInternal.h"
  * QuickDrawPlatform.c - Platform implementation for QuickDraw
  * Connects QuickDraw to the actual framebuffer
  */
 
 #include "MacTypes.h"
+#include "rom/rom_main.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "QuickDrawConstants.h"  /* For paint, frame, erase, patCopy */
@@ -28,7 +28,7 @@ extern void* framebuffer;
 extern uint32_t desk_width;
 extern uint32_t desk_height;
 extern uint32_t fb_pitch;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 /* Platform framebuffer instance */
 static PlatformFramebuffer g_platformFB;

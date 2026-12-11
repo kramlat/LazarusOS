@@ -85,6 +85,9 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
     uint8_t* idat = NULL; size_t idatLen = 0, idatCap = 0;
     bool ok = false;
     uint8_t* raw = NULL;
+    size_t rawSize = 0, off = 0;                  /* declared before the first `goto done`, which must not jump over an initialisation */
+    int pw[7], ph[7], passes = 1, bpp = 0;
+    long got = 0;
 
     while (pos + 12 <= n) {
         uint32_t len = be32(d + pos); const uint8_t* type = d + pos + 4; const uint8_t* body = d + pos + 8;
@@ -121,8 +124,7 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
 
     /* the raw (filtered) size */
     static const int px0[7] = {0,4,0,2,0,1,0}, py0[7] = {0,0,4,0,2,0,1}, dx[7] = {8,8,4,4,2,2,1}, dy[7] = {8,8,8,4,4,2,2};
-    size_t rawSize = 0;
-    int pw[7], ph[7], passes = hd.interlace ? 7 : 1;
+    passes = hd.interlace ? 7 : 1;
     if (!hd.interlace) { pw[0] = hd.w; ph[0] = hd.h; rawSize = (size_t)hd.h * (1 + ((size_t)hd.w * hd.bitsPerPixel + 7) / 8); }
     else for (int p = 0; p < 7; p++) {
         pw[p] = (hd.w - px0[p] + dx[p] - 1) / dx[p]; ph[p] = (hd.h - py0[p] + dy[p] - 1) / dy[p];
@@ -131,12 +133,11 @@ bool Png_Decode(const uint8_t* d, size_t n, ImageRGBA* out) {
     raw = (uint8_t*)Img_Malloc(rawSize + 1);
     if (!raw) goto done;
     if ((idat[0] & 0x0F) != 8 || (idat[1] & 0x20)) goto done;      /* zlib: deflate, no preset dictionary */
-    long got = Inflate_Raw(idat + 2, idatLen - 2, raw, rawSize);
+    got = Inflate_Raw(idat + 2, idatLen - 2, raw, rawSize);
     if (got < (long)rawSize) goto done;
 
     if (!Image_Alloc(out, hd.w, hd.h)) goto done;
-    int bpp = (hd.bitsPerPixel + 7) / 8;
-    size_t off = 0;
+    bpp = (hd.bitsPerPixel + 7) / 8;
     for (int p = 0; p < passes; p++) {
         if (pw[p] <= 0 || ph[p] <= 0) continue;
         size_t rowBytes = ((size_t)pw[p] * hd.bitsPerPixel + 7) / 8;

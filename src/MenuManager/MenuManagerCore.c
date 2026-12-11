@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include "MenuManager/MenuManagerCore.h"
 #include <string.h>
 #include "MenuManager/menu_private.h"
 

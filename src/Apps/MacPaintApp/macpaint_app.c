@@ -6,6 +6,7 @@
  * (512-byte header, PackBits lines) so documents are interchangeable. The icons and bundle are the original's resources.
  */
 #include "SystemTypes.h"
+#include "UserMain.h"
 
 extern void* NewWindow(void* storage, const Rect* bounds, ConstStr255Param title, Boolean visible, short procID, void* behind, Boolean goAway, long refCon);
 extern void  DisposeWindow(void* w);
@@ -224,7 +225,10 @@ static void layout(void) {
 static void scroll_to(long x, long y) {
     int vw, vh; view_size(&vw, &vh);
     long mx = CW - vw, my = CH - vh; if (mx < 0) mx = 0; if (my < 0) my = 0;
-    if (x < 0) x = 0; if (x > mx) x = mx; if (y < 0) y = 0; if (y > my) y = my;
+    if (x < 0) x = 0;
+    if (x > mx) x = mx;
+    if (y < 0) y = 0;
+    if (y > my) y = my;
     g_sx = (short)x; g_sy = (short)y;
     if (g_hbar) SetControlValue(g_hbar, g_sx);
     if (g_vbar) SetControlValue(g_vbar, g_sy);

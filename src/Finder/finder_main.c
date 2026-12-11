@@ -15,6 +15,10 @@
  */
 
 #include "Finder/FinderLabels.h"
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "Finder/wallpaper_menu.h"
+#include "StartupScreen/BootKeys.h"
+#include "Finder/folder_window.h"
 // #include "CompatibilityFix.h" // Removed
 #include "SystemTypes.h"
 
@@ -54,7 +58,7 @@ void Finder_SetFrontApplication(const char* name);
 static MenuHandle gInfoMenu, gArrangeMenu;
 static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpecialMenu, gControlPanelsMenu;
 
-extern void FolderWindow_RefreshAll(void);
+
 
 /* A label's name or colour changed (Labels control panel): the Label menu's items follow, and every
  * folder window redraws its tints and names. Items 3..9 of the menu are labels 1..7. */
@@ -211,7 +215,7 @@ OSErr InitializeFinder(void)
      * is the classic "rebuild the desktop file" key: it asks for the rebuild by name (the database is in memory for now, so it
      * is rebuilt either way; once Desktop DB / Desktop DF are files this is where the held key forces a purge). */
     {
-        extern bool BootKeys_RebuildDesktopHeld(void);
+        
         extern void DT_Rebuild(int16_t vref);
         if (BootKeys_RebuildDesktopHeld()) serial_puts("Finder: Alt+Win held - rebuilding the desktop file\n");
         DT_Rebuild(0);
@@ -354,7 +358,7 @@ static OSErr SetupMenus(void)
     gInfoMenu = FinderMenu_Load(135);
     gArrangeMenu = FinderMenu_Load(136);
     /* hierarchical menus never pass through InsertMenu, so their sizes are worked out here */
-    { extern MenuHandle Wallpaper_BuildMenu(void); MenuHandle w = Wallpaper_BuildMenu(); if (w) CalcMenuSize(w); }
+    { MenuHandle w = Wallpaper_BuildMenu(); if (w) CalcMenuSize(w); }
     CalcMenuSize(gLabelMenu); if (gInfoMenu) CalcMenuSize(gInfoMenu); if (gArrangeMenu) CalcMenuSize(gArrangeMenu);
 
     /* The Help menu's contents never change, so it is built once here and
@@ -453,14 +457,14 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
     extern void SelectWindow(WindowPtr);
 
     {   /* the ring-3 Finder owns the folder windows once it runs */
-        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        
         if (UserToolbox_PostToFinder(isTrash ? 0x6F747273u /* otrs */ : 0x6F766F6Cu /* ovol */)) return NULL;
     }
 
     /* One window per folder, and one Trash: an open one is brought forward. */
     {
-        extern WindowPtr FolderWindow_FindTrash(void);
-        extern WindowPtr FolderWindow_FindOpen(VRefNum vref, DirID dirID);
+        
+        
         WindowPtr existing = isTrash ? FolderWindow_FindTrash() : FolderWindow_FindOpen(VFS_GetBootVRef(), 2);
         if (existing) { SelectWindow(existing); return existing; }
     }
@@ -640,7 +644,7 @@ static void HandleMouseDown(EventRecord *event)
             /* Select window before dragging (Mac OS standard behavior) */
             SelectWindow(window);
             { extern uint32_t desk_width, desk_height; Rect dr = qd.screenBits.bounds; dr.right = (SInt16)desk_width; dr.bottom = (SInt16)desk_height; DragWindow(window, event->where, &dr); }
-            { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(window); }
+            { FolderWindow_SaveBounds(window); }
             break;
 
         case inGrow:

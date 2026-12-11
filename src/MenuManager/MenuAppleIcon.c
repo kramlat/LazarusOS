@@ -1,4 +1,5 @@
 #include "MenuManager/MenuAppleIcon.h"
+#include "rom/rom_main.h"
 #include "MenuManager/menu_private.h"
 
 #include <stdint.h>
@@ -8,7 +9,7 @@
 #include "sun16.h"
 #include "Appearance/Appearance.h"
 
-extern UInt32 pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 short MenuAppleIcon_Draw(GrafPtr port, short left, short top, Boolean highlighted)
 {

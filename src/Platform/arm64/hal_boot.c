@@ -22,7 +22,7 @@
 
 /* Minimal snprintf declaration */
 extern int snprintf(char *str, size_t size, const char *format, ...);
-extern char *strncpy(char *dest, const char *src, size_t n);
+
 
 /* ARM64-specific boot information */
 typedef struct {

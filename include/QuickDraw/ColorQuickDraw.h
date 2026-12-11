@@ -224,6 +224,10 @@ extern const RGBColor kRGBYellow;
 /* Color QuickDraw initialization check */
 Boolean ColorQDAvailable(void);
 
+/* ---- internal declarations (were defined without a prototype) ---- */
+GDHandle AddScreenDevice(const Rect *r, Ptr base, SInt16 rowBytes, SInt16 depth);
+void UpdateScreenDevice(GDHandle gdh, const Rect *r, Ptr base, SInt16 rowBytes);
+
 #ifdef __cplusplus
 }
 #endif

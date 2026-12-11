@@ -79,11 +79,11 @@ void LaunchAnim_Begin(const Rect* from, const char* name) {
     if (from) start = *from; else SetRect(&start, (short)(W / 2 - 16), (short)(H / 2 - 16), (short)(W / 2 + 16), (short)(H / 2 + 16));
     SetRect(&end, (short)(W / 2 - 200), (short)(H / 2 - 150), (short)(W / 2 + 200), (short)(H / 2 + 150));
     const int steps = 14, trail = 3;
-    Rect shown[16]; int n = 0;
+    Rect shown[16];
     for (int i = 0; i <= steps + trail; i++) {
         if (i <= steps) {                                              /* ease-out: fast at first, slowing into the window */
             int e = i * (2 * steps - i) / steps;
-            lerp_rect(&start, &end, e, steps, &shown[i % 16]); xor_frame(&shown[i % 16]); n++;
+            lerp_rect(&start, &end, e, steps, &shown[i % 16]); xor_frame(&shown[i % 16]);
         }
         if (i - trail >= 0 && i - trail <= steps) xor_frame(&shown[(i - trail) % 16]);          /* erase the oldest */
         hal_framebuffer_present();

@@ -2,6 +2,7 @@
  * Commands go over the control queue (queue 0); the framebuffer is guest memory attached as backing storage
  * to a 2D resource that scanout 0 shows. */
 #include "virtio_pci.h"
+#include "Platform/x86_64/virtio_gpu.h"
 #include "Platform/include/serial.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include <stdint.h>

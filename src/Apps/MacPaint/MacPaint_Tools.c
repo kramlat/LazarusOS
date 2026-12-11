@@ -840,14 +840,14 @@ void MacPaint_RenderTextAtPosition(const char *text, int x, int y)
     for (int i = 0; i < len;) {
         uint32_t cp;
         i += UF_DecodeUTF8(text + i, len - i, &cp);
-        int wide = 0;
-        const uint8_t *g = UF_GlyphOrReplacement(cp, &wide);
+        int isWide = 0;
+        const uint8_t *g = UF_GlyphOrReplacement(cp, &isWide);
         if (g) {
             for (int row = 0; row < UF_HEIGHT; row++) {
                 int destY = topY + row;
                 if (destY < 0 || destY >= canvasH) continue;
-                uint32_t rb = wide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
-                for (int col = 0; col < (wide ? 16 : 8); col++) {
+                uint32_t rb = isWide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
+                for (int col = 0; col < (isWide ? 16 : 8); col++) {
                     int destX = penX + col;
                     if (destX < 0 || destX >= canvasW) continue;
                     if (rb & (0x80000000u >> col)) bits[destY * rowBytes + (destX / 8)] |= (1 << (7 - (destX % 8)));

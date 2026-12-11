@@ -6,6 +6,7 @@
  */
 
 #include <string.h>
+#include "Apps/SimpleText/SimpleText.h"
 #include "Apps/SimpleText.h"
 #include "DialogManager/DITLBuilder.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -374,7 +375,7 @@ void SimpleText_Idle(void) {
     /* Adjust cursor: I-beam over text area, arrow elsewhere.
      * This is classic Mac behavior — the cursor changes shape based on context. */
     {
-        extern void GetMouse(Point* pt);
+        
         extern void SetCursor(const Cursor* crsr);
         extern void InitCursor(void);
         extern const Cursor* CursorManager_GetIBeamCursor(void);

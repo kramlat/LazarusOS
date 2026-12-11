@@ -9,6 +9,7 @@
  */
 
 #include <string.h>
+#include "rom/rom_main.h"
 #include <stdio.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -245,7 +246,7 @@ static OSErr CreateStartupWindow(void) {
  */
 OSErr ShowWelcomeScreen(void) {
     extern void serial_puts(const char*);
-    extern void uart_flush(void);
+    
 
     serial_puts("[WELCOME] enter\n");
     uart_flush();

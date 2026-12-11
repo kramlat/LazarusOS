@@ -74,6 +74,10 @@ Boolean AboutWindow_HandleMouseDown(WindowPtr w, short part, Point localPt);
  */
 Boolean AboutWindow_IsOurs(WindowPtr w);
 
+/* ---- internal declarations (were defined without a prototype) ---- */
+void AboutWindow_SizeLimits(Rect* r);
+void AboutWindow_Repaint(WindowPtr w);
+
 #ifdef __cplusplus
 }
 #endif

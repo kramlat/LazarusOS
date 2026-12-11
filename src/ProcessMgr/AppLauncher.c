@@ -7,12 +7,14 @@
  * long as the system runs: the loader keeps pointing into it for the fragment's exports.
  */
 #include "SystemTypes.h"
+#include "ProcessMgr/AppLauncher.h"
+#include "Platform/x86_64/usermode.h"
 #include "FS/vfs.h"
 #include "Platform/UserToolbox.h"
 #include <stdlib.h>
 #include <string.h>
 
-extern uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* name);
+
 extern void serial_puts(const char* s);
 
 #define kMaxFragment (4u * 1024 * 1024)
@@ -34,7 +36,7 @@ static Boolean LaunchFragment(VRefNum vref, DirID dir, const char* name, VRefNum
     uint32_t pid = UserMode_Spawn(buf, size, 0, pname);
     if (!pid) { serial_puts("LAUNCH: could not start "); serial_puts(name); serial_puts("\n"); free(buf); return false; }
     {   /* remember the file: the Application menu shows the application's own icon */
-        extern UserToolbox* UserMode_ToolboxOfProcessID(uint32_t pid);
+        
         UserToolbox* tb = UserMode_ToolboxOfProcessID(pid);
         if (tb) {
             tb->appVRef = vref; tb->appFileID = (long)ce.id; tb->appCreator = ce.creator;

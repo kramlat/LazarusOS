@@ -1,12 +1,13 @@
 /* SoundBackend_Virtio.c - the Sound Manager backend over the virtio-sound driver (Virtio Audio Extension).
  * The device takes 16-bit stereo at 44.1 kHz; whatever the sound is, it is converted to that here. */
 #include "SystemTypes.h"
+#include "Platform/x86_64/virtio_snd.h"
 #include "SoundManager/SoundBackend.h"
 #include "SoundManager/SoundLogging.h"
 #include <stdint.h>
 
-extern int VirtioSnd_Ready(void);
-extern int VirtioSnd_Play(const void* pcm, uint32_t bytes);
+
+
 
 #define OUT_RATE 44100
 #define CHUNK_FRAMES 1024

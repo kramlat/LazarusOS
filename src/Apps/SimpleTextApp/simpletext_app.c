@@ -5,6 +5,7 @@
  * the plain text editor - documents in windows, the usual menus, one font/size/style per document - not a 1:1 port.
  */
 #include "SystemTypes.h"
+#include "UserMain.h"
 
 extern void* NewWindow(void* storage, const Rect* bounds, ConstStr255Param title, Boolean visible, short procID, void* behind, Boolean goAway, long refCon);
 extern void  DisposeWindow(void* w);
@@ -141,7 +142,9 @@ static void fix_bar(Doc* d) {                       /* the bar's range follows t
 static void set_scroll(Doc* d, long v) {
     long inf[8]; Rect view, dest; rects(d, &view, &dest); LZTEInfo(d->te, inf);
     long total = inf[1] * inf[2], mx = total - (view.bottom - view.top) + 4;
-    if (mx < 0) mx = 0; if (v > mx) v = mx; if (v < 0) v = 0;
+    if (mx < 0) mx = 0;
+    if (v > mx) v = mx;
+    if (v < 0) v = 0;
     if (v != d->scroll) {
         SetPort(d->w); TEScroll(0, (short)(d->scroll - v), d->te); d->scroll = (short)v;
         redraw_text(d);

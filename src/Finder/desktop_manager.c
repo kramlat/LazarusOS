@@ -1,4 +1,8 @@
 #include "MemoryMgr/MemoryManager.h"
+#include "main.h"
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "Finder/desktop_manager.h"
+#include "Finder/folder_window.h"
 /* #include "SystemTypes.h" */
 /*
  * RE-AGENT-BANNER
@@ -52,7 +56,7 @@ extern const uint8_t g_HDIconMask[128];
 void RefreshDesktopRect(const Rect* rectToRefresh);
 
 #if DVI_DEBUG
-#define DVI_LOG(msg) do { extern void serial_puts(const char*); extern void uart_flush(void); serial_puts(msg); uart_flush(); } while(0)
+#define DVI_LOG(msg) do { extern void serial_puts(const char*); serial_puts(msg); uart_flush(); } while(0)
 #else
 #define DVI_LOG(msg) ((void)0)
 #endif
@@ -89,7 +93,7 @@ extern void* framebuffer;
 extern uint32_t fb_width, fb_height;
 extern uint32_t desk_width, desk_height;
 extern uint32_t fb_pitch;
-extern uint32_t pack_color(uint8_t r, uint8_t g, uint8_t b);
+
 
 /* Global tracking guard for modal drag loops */
 volatile Boolean gInMouseTracking = false;
@@ -480,8 +484,8 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
         int labelOffset = Desktop_LabelOffsetForItem(&gDesktopIcons[i]);
 
         {   /* an icon whose window is open is a silhouette of grey checks until that window is closed */
-            extern Boolean FolderWindow_IsOpen(VRefNum vref, DirID dirID);
-            extern Boolean FolderWindow_IsTrashOpen(void);
+            
+            
             Boolean open = false;
             if (gDesktopIcons[i].type == kDesktopItemVolume)      open = FolderWindow_IsOpen(gBootVolumeRef, 2);
             else if (gDesktopIcons[i].type == kDesktopItemTrash)  open = FolderWindow_IsTrashOpen();
@@ -591,15 +595,17 @@ static Rect g_clipSave; static Boolean g_ringHidden;
 Boolean Desktop_FinderOwns(void) { return g_deskOwned; }
 
 static void Desk_AddDirty(const Rect* r) {
-    extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+    
     Rect n = *r;
     if (n.top < 20) n.top = 20;
     if (n.left >= n.right || n.top >= n.bottom) return;
     for (int i = 0; i < g_dirtyN; i++) {                       /* touching or overlapping: one rectangle */
         Rect* d = &g_dirty[i];
         if (n.left <= d->right && n.right >= d->left && n.top <= d->bottom && n.bottom >= d->top) {
-            if (n.left < d->left) d->left = n.left; if (n.top < d->top) d->top = n.top;
-            if (n.right > d->right) d->right = n.right; if (n.bottom > d->bottom) d->bottom = n.bottom;
+            if (n.left < d->left) d->left = n.left;
+            if (n.top < d->top) d->top = n.top;
+            if (n.right > d->right) d->right = n.right;
+            if (n.bottom > d->bottom) d->bottom = n.bottom;
             goto posted;
         }
     }
@@ -611,7 +617,7 @@ posted:
 
 /* The Finder takes the icons: the backdrop is painted afresh over the kernel's own icons, and it is told to draw its own. */
 void Desktop_FinderTakes(void) {
-    extern void CursorLift(void); extern void CursorDrop(void);
+    
     extern uint32_t fb_width, fb_height;
     g_deskOwned = true; g_dirtyN = 0; g_dupdPending = false;
     Rect all; SetRect(&all, 0, 20, (short)fb_width, (short)fb_height);
@@ -634,7 +640,7 @@ static int Desk_Minus(const Rect* a, const Rect* b, Rect* out) {
 /* What the Finder is to draw its icons on: the repainted part of the backdrop, less every window over it, as rectangles.
  * Hides the cursor so its saved pixels do not come back over the icons; Desktop_RingEnd shows it again. */
 int Desktop_RingBegin(Rect* out, int max, const Rect* only, int noWindows) {
-    extern void CursorLift(void);
+    
     extern GrafPtr QD_GetScreenPort(void);
     Rect pieces[64]; int n = 0;
     if (only) { pieces[n] = *only; if (pieces[n].top < 20) pieces[n].top = 20; if (pieces[n].left < pieces[n].right && pieces[n].top < pieces[n].bottom) n++; }   /* just this rectangle, no backdrop repainted */
@@ -662,12 +668,12 @@ void Desktop_RingClip(const Rect* r) { ClipRect(r); }
 
 /* The Finder moved or removed an icon: the backdrop is painted afresh where it was, and the Finder is asked to draw what is there. */
 void Desktop_RingInval(const Rect* r) {
-    extern void CursorLift(void); extern void CursorDrop(void);
+    
     RgnHandle rg = NewRgn();
     if (rg) { CursorLift(); RectRgn(rg, r); Finder_DeskHook(rg); DisposeRgn(rg); CursorDrop(); }
 }
 void Desktop_RingEnd(void) {
-    extern void CursorDrop(void);
+    
     extern uint32_t fb_width, fb_height;
     Rect all; SetRect(&all, 0, 0, (short)fb_width, (short)fb_height); ClipRect(&all);
     ShowCursor();
@@ -1114,7 +1120,7 @@ OSErr InitializeDesktopDB(void)
 
     /* Show what is in the Desktop Folder */
     {
-        extern void Desktop_SyncFromDesktopFolder(void);
+        
         Desktop_SyncFromDesktopFolder();
     }
 
@@ -1385,7 +1391,7 @@ static inline void GhostEraseIf(void)
 
 /* The Finder's drag outline: the same XOR frame, drawn straight to the framebuffer and shown at once; the same call takes it away. */
 void Desktop_GhostToggle(const Rect* r) {
-    extern void CursorLift(void); extern void CursorDrop(void);
+    
     CursorLift(); GhostXOR(r); CursorDrop();       /* the pointer off the screen while the outline is drawn: its saved pixels must not come back over (or take away) the outline */
 }
 
@@ -1435,7 +1441,7 @@ static void DesktopYield(void)
 /* A disk dropped into a window, onto another disk or onto a folder: a new folder named for the disk, holding everything on it.
  * Returns true when the drop landed on such a target (and so the icon stays where it is). */
 static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
-    extern Boolean UserToolbox_FolderOfWindow(WindowPtr w, VRefNum* vref, DirID* dir); extern void SysBeep(short duration);
+    extern void SysBeep(short duration);
     extern short FindWindow(Point thePoint, WindowPtr* theWindow);
     VRefNum dv = VFS_GetBootVRef(); DirID dd = 0;
     short other = IconAtPoint(dropPoint);
@@ -1458,7 +1464,7 @@ static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
     { extern void serial_puts(const char*); serial_puts("Finder: copying a disk into a new folder\n"); }
     if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); { extern void serial_puts(const char*); serial_puts("Finder: disk copy FAILED\n"); } }
     else { extern void serial_puts(const char*); serial_puts("Finder: disk copy ok\n"); }
-    { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x72667368u /* rfsh */); }   /* open windows show the new folder */
+    { UserToolbox_PostToFinder(0x72667368u /* rfsh */); }   /* open windows show the new folder */
     return true;
 }
 
@@ -1470,7 +1476,7 @@ OSErr Desktop_CopyDiskInto(VRefNum sv, const char* diskName, VRefNum dv, DirID d
     if (!VFS_GenerateUniqueName(dv, dd, base, unique)) return dupFNErr;
     FileID nid = 0;
     if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); return ioErr; }
-    { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x72667368u /* rfsh */); }
+    { UserToolbox_PostToFinder(0x72667368u /* rfsh */); }
     return noErr;
 }
 
@@ -1487,7 +1493,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     GrafPtr savePort;
 
     extern Boolean StillDown(void);
-    extern void GetMouse(Point *pt);
+    
 
     if (iconIndex < 0 || iconIndex >= gDesktopIconCount) return;
 
@@ -2060,7 +2066,7 @@ OSErr InitializeVolumeIcon(void)
  */
 OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref) {
     extern uint32_t fb_width, fb_height;
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }
 
     if (!name || gDesktopIconCount >= kMaxDesktopIcons) {
         return paramErr;
@@ -2121,7 +2127,7 @@ OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref) {
  * Returns: OSErr (noErr on success)
  */
 OSErr Desktop_RemoveVolumeIcon(VRefNum vref) {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }
     if (!gDesktopIcons) {
         return paramErr;
     }
@@ -2218,7 +2224,10 @@ OSErr Desktop_MakeAliasOfSelected(void) {
     if (g_deskOwned) { isVol = g_deskSel.kind == 1; itemID = (FileID)g_deskSel.id; tv = g_deskSel.vref ? g_deskSel.vref : boot;
         VolumeControlBlock vcb; memset(&vcb, 0, sizeof vcb); VFS_GetVolumeInfo(tv, &vcb); strncpy(volName, vcb.name, 63); volName[63] = 0; }
     else { DesktopItem* it = &gDesktopIcons[gSelectedIcon]; isVol = it->type == kDesktopItemVolume; itemID = (FileID)it->iconID;
-        if (isVol) tv = it->data.volume.vRefNum; strncpy(volName, it->name, 63); volName[63] = 0; if (!isVol && it->iconID == 0xFFFFFFFF) return fnfErr; }
+        if (isVol) tv = it->data.volume.vRefNum;
+        strncpy(volName, it->name, 63);
+        volName[63] = 0;
+        if (!isVol && it->iconID == 0xFFFFFFFF) return fnfErr; }
     if (isVol) {
         memset(&t, 0, sizeof t);                       /* a volume's root has no catalog record of its own to read */
         t.kind = kNodeDir; t.id = 2; t.parent = 1;
@@ -2231,7 +2240,7 @@ OSErr Desktop_MakeAliasOfSelected(void) {
     if (!Finder_CreateAliasFileTo(boot, dir, unique, tv, &t, &nid)) return ioErr;
     Point at = {0, 0};
     if (!g_deskOwned) { at = Desktop_NextFreePosition(); VFS_SetItemLocation(boot, nid, at.h, at.v); }   /* the Finder places its own */
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }
     return Desktop_AddFileIcon(unique, at, nid, false, 'alis', 'MACS');
 }
 
@@ -2358,7 +2367,7 @@ OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const ch
     p.v = (short)(p.v - 16);
     p = SnapToGrid(p);
     VFS_SetItemLocation(vref, id, p.h, p.v);
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }   /* the Finder shows it */
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }   /* the Finder shows it */
     return Desktop_AddFileIcon(finalName, p, id, isFolder, fileType, creator);
 }
 
@@ -2456,7 +2465,7 @@ Boolean Desktop_IsOverTrash(Point where) {
 void DrawVolumeIcon(void)
 {
     extern void serial_puts(const char* str);
-    extern void uart_flush(void);
+    
     static Boolean gInVolumeIconPaint = false;
     GrafPtr savePort;
     RgnHandle savedClip = NULL;
@@ -2729,7 +2738,7 @@ OSErr HandleVolumeDoubleClick(Point clickPoint)
  */
 void SelectNextDesktopIcon(void)
 {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x64746162u /* dtab */); return; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x64746162u /* dtab */); return; }
 
     FINDER_LOG_DEBUG("SelectNextDesktopIcon: current=%d, count=%d\n",
                   gSelectedIcon, gDesktopIconCount);
@@ -2755,7 +2764,7 @@ void SelectNextDesktopIcon(void)
  */
 void OpenSelectedDesktopIcon(void)
 {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
 
     FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: selected=%d, count=%d\n",
                   gSelectedIcon, gDesktopIconCount);
@@ -2770,7 +2779,7 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening volume window\n");
 
         /* The volume's window is its root folder's window: one per folder, so an open one is brought forward. */
-        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        
         if (UserToolbox_PostToFinder(0x6F766F6Cu /* ovol */)) return;
         VolumeControlBlock vcbSel;
         memset(&vcbSel, 0, sizeof vcbSel);
@@ -2791,9 +2800,9 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening trash window\n");
 
         /* There is one Trash window: an open one is brought forward instead of a second being made. */
-        extern Boolean UserToolbox_PostToFinder(unsigned cmd);
+        
         if (UserToolbox_PostToFinder(0x6F747273u /* otrs */)) return;
-        extern WindowPtr FolderWindow_FindTrash(void);
+        
         WindowPtr existingTrash = FolderWindow_FindTrash();
         if (existingTrash) { SelectWindow(existingTrash); return; }
 
@@ -2828,7 +2837,7 @@ void OpenSelectedDesktopIcon(void)
  * Called after items are moved to or removed from trash.
  */
 void Desktop_RefreshTrashIcon(void) {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return; }
     if (gDesktopIconCount == 0 || gDesktopIcons[0].type != kDesktopItemTrash) {
         return;
     }
@@ -2886,7 +2895,7 @@ Boolean Desktop_GetSelectedIconInfo(VRefNum* outVref, FileID* outFileID) {
  * Called by Cmd+A when the desktop is frontmost.
  */
 void Desktop_SelectAllIcons(void) {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x6473616Cu /* dsal */); return; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x6473616Cu /* dsal */); return; }
     /* In System 7, there's only single-select for desktop icons.
      * Select the first icon (typically LazarusOS Root). */
     if (gDesktopIconCount > 0) {
@@ -2901,7 +2910,7 @@ void Desktop_SelectAllIcons(void) {
  * Called when Return/Enter is pressed with no folder window front.
  */
 void Desktop_OpenSelectedIcon(void) {
-    if (g_deskOwned) { extern Boolean UserToolbox_PostToFinder(unsigned cmd); UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
+    if (g_deskOwned) { UserToolbox_PostToFinder(0x646F706Eu /* dopn */); return; }
     if (gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) {
         return;
     }

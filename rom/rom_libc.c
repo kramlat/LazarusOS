@@ -1,5 +1,6 @@
 /* rom_libc.c - the few libc routines the ROM's sources call (no libc is linked). */
 #include <stddef.h>
+#include "rom/rom_libc.h"
 #include <stdint.h>
 
 void *memcpy(void *d, const void *s, size_t n) {

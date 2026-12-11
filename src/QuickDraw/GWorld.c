@@ -1,5 +1,4 @@
 /*
-#include "QuickDraw/QuickDrawInternal.h"
  * GWorld.c - Offscreen Graphics World Implementation
  *
  * Implements offscreen bitmap rendering for double-buffering and compositing.
@@ -10,6 +9,7 @@
  */
 
 #include "SystemTypes.h"
+#include "rom/rom_main.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDrawConstants.h"
@@ -159,7 +159,7 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
     /* Unlock pmHandle now that we're done initializing it */
     HUnlock((Handle)pmHandle);
     serial_puts("[GWORLD] pixmap done\n");
-    extern void uart_flush(void);
+    
     uart_flush();
 
     /* Initialize regions */

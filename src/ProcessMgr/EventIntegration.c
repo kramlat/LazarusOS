@@ -22,12 +22,12 @@ static UInt16 gQueueCount = 0;
 /* External functions */
 extern void Proc_UnblockEvent(EventRecord* evt);
 extern UInt32 TickCount(void);
-extern void GetMouse(Point* pt);
+
 extern Boolean Button(void);
 extern UInt16 GetModifierState(void);  /* From KeyboardEvents.c */
 
 /* String function from System71StdLib */
-extern void* memset(void* s, int c, size_t n);
+
 
 /* Forward declarations */
 static UInt16 GetModifiers(void);
@@ -118,7 +118,7 @@ Boolean Proc_EventAvail(EventMask mask, EventRecord* evt) {
         if ((1 << qEvt->what) & mask) {
             /* Found matching event - copy but don't remove */
             /* Use memcpy to avoid struct assignment on ARM64 */
-            extern void* memcpy(void* dest, const void* src, size_t n);
+            
             memcpy(evt, qEvt, sizeof(EventRecord));
             return true;
         }
@@ -168,12 +168,12 @@ OSErr Proc_PostEventWithModifiers(EventMask what, unsigned long message, UInt16 
     evt.modifiers = modifiers;
 
     /* Add to queue - use memcpy to avoid struct assignment on ARM64 */
-    extern void* memcpy(void* dest, const void* src, size_t n);
+    
     memcpy(&gEventQueue[gQueueTail], &evt, sizeof(EventRecord));
     gQueueTail = (gQueueTail + 1) % EVENT_QUEUE_SIZE;
     gQueueCount++;
 
-    PROCESS_LOG_DEBUG("EventMgr: Posted event %d msg=0x%08x\n", what, message);
+    PROCESS_LOG_DEBUG("EventMgr: Posted event %d msg=0x%08lx\n", what, (unsigned long)message);
 
     /* Unblock any process waiting for this event */
     Proc_UnblockEvent(&evt);
@@ -218,7 +218,7 @@ static void Proc_FlushEvents(EventMask whichMask, EventMask stopMask) {
         if (!(evtBit & whichMask)) {
             if (writeIdx != readIdx) {
                 /* Use memcpy to avoid struct assignment on ARM64 */
-                extern void* memcpy(void* dest, const void* src, size_t n);
+                
                 memcpy(&gEventQueue[writeIdx], evt, sizeof(EventRecord));
             }
             writeIdx = (writeIdx + 1) % EVENT_QUEUE_SIZE;
@@ -255,7 +255,7 @@ static Boolean DequeueEvent(EventMask mask, EventRecord* evt) {
         if ((1 << headEvt->what) & mask) {
             /* Found match at head - dequeue it */
             /* Use memcpy to avoid struct assignment on ARM64 */
-            extern void* memcpy(void* dest, const void* src, size_t n);
+            
             memcpy(evt, headEvt, sizeof(EventRecord));
             gQueueHead = (gQueueHead + 1) % EVENT_QUEUE_SIZE;
             gQueueCount--;
@@ -266,7 +266,7 @@ static Boolean DequeueEvent(EventMask mask, EventRecord* evt) {
 
         /* No match - rotate this event to back */
         /* Use memcpy to avoid struct assignment on ARM64 */
-        extern void* memcpy(void* dest, const void* src, size_t n);
+        
         memcpy(&gEventQueue[gQueueTail], headEvt, sizeof(EventRecord));
         gQueueHead = (gQueueHead + 1) % EVENT_QUEUE_SIZE;
         gQueueTail = (gQueueTail + 1) % EVENT_QUEUE_SIZE;
@@ -330,7 +330,7 @@ static Boolean CheckSystemEvents(EventMask mask, EventRecord* evt) {
     /* Generate null/idle events when no other events are pending */
     /* Null events allow applications to perform background tasks */
     if (mask & nullEvent) {
-        extern void GetMouse(Point* mouseLoc);
+        
         extern UInt32 TickCount(void);
 
         /* Fill in null event */
@@ -419,8 +419,8 @@ void Event_DumpQueue(void) {
             case kHighLevelEvent: typeStr = "hlev"; break;
         }
 
-        PROCESS_LOG_DEBUG("[%2d] %-4s msg=0x%08x time=%u pos=(%d,%d)\n",
-                     i, typeStr, evt->message, evt->when,
+        PROCESS_LOG_DEBUG("[%2d] %-4s msg=0x%08lx time=%lu pos=(%d,%d)\n",
+                     i, typeStr, (unsigned long)evt->message, (unsigned long)evt->when,
                      evt->where.h, evt->where.v);
 
         index = (index + 1) % EVENT_QUEUE_SIZE;

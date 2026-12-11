@@ -1,5 +1,7 @@
 /* #include "SystemTypes.h" */
 #include "MemoryMgr/MemoryManager.h"
+#include "PS2Controller.h"
+#include "rom/rom_main.h"
 #include "MenuManager/menu_private.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
@@ -151,7 +153,6 @@ long MenuSelect(Point startPt)
     long trackResult;
     long result;
     short item;
-    volatile int stack_align;
 
     GetPort(&savedPort);
     GetWMgrPort(&wmgrPort);
@@ -182,9 +183,7 @@ long MenuSelect(Point startPt)
         extern void HiliteMenu(short menuID);
         HiliteMenu(menuID);
         serial_puts("DEBUG: Returned from HiliteMenu\n");
-        stack_align = 0;  /* Fix stack alignment after HiliteMenu */
-        stack_align++;
-        serial_puts("DEBUG: After stack_align\n");
+        serial_puts("DEBUG: After HiliteMenu\n");
 
         /* Get the actual menu title position for proper dropdown placement */
 
@@ -205,8 +204,6 @@ long MenuSelect(Point startPt)
         }
 
         serial_puts("DEBUG: About to call TrackMenu\n");
-        stack_align = 0;  /* Fix stack before TrackMenu call */
-        stack_align++;
         /* Show dropdown and track item selection */
         trackResult = TrackMenu(menuID, &dropdownPt);
 
@@ -1121,7 +1118,7 @@ static void FlashMenuFeedback(short menuID, short item)
  */
 static void GetCurrentMouseState(Point* mousePt, Boolean* buttonDown, unsigned long* modifiers)
 {
-    extern void GetMouse(Point* mouseLoc);
+    
     extern Boolean Button(void);
 
     if (mousePt != NULL) {

@@ -3,6 +3,7 @@
  */
 
 #include "idt.h"
+#include "Platform/x86_64/usermode.h"
 #include "crash.h"
 #include "pic.h"
 #include "Platform/include/serial.h"
@@ -134,7 +135,7 @@ static void emit_hex32(uint64_t value) {
     serial_puts(buf);
 }
 
-extern void user_fault(uint64_t vector, uint64_t err, uint64_t rip);
+
 
 void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint64_t cs) {
     if ((cs & 3) == 3) user_fault(vector, error_code, eip);          /* a user process faulted: end it, keep the system */
@@ -164,7 +165,7 @@ void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint
     SystemFault((uint32_t)vector, (uint32_t)eip);
 }
 
-extern void Sched_Tick(void);
+
 
 void irq_dispatch(uint64_t irq, uint64_t cs) {
     /* Announce each line once, then never again.

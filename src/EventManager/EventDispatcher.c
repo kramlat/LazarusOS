@@ -11,6 +11,13 @@
  */
 
 #include "SystemTypes.h"
+#include "WindowManager/WindowDisplay.h"
+#include "Platform/x86_64/toolbox_bridge.h"
+#include "Finder/desktop_manager.h"
+#include "Finder/folder_window.h"
+#include "rom/rom_main.h"
+#include "ControlPanels/labels_cdev.h"
+#include "Finder/app_palette.h"
 #include "EventManager/EventManagerInternal.h"
 #include "EventManager/EventTypes.h"  /* Include EventTypes.h first to define activeFlag */
 #include "EventManager/EventManager.h"
@@ -45,10 +52,10 @@ extern void HiliteMenu(short menuID);
 extern long MenuKey(short ch);
 
 /* Menu tracking functions from MenuTrack.c */
-extern Boolean IsMenuTrackingNew(void);
+
 extern void UpdateMenuTrackingNew(Point mousePt);
 extern long EndMenuTrackingNew(void);
-extern void GetMouse(Point* mouseLoc);
+
 
 /* Forward declarations of event handler functions */
 Boolean HandleNullEvent(EventRecord* event);
@@ -123,7 +130,7 @@ void InitEventDispatcher(void)
 Boolean DispatchEvent(EventRecord* event)
 {
     /* the torn-off Application palette floats over everything, ring-3 windows included */
-    { extern Boolean AppPalette_HandleEvent(EventRecord* e); if (AppPalette_HandleEvent(event)) return true; }
+    { if (AppPalette_HandleEvent(event)) return true; }
 
     /* an event for a ring-3 process's window goes to that process's own queue */
     { extern Boolean UserToolbox_RouteEvent(EventRecord* e); if (event && UserToolbox_RouteEvent(event)) return true; }
@@ -170,7 +177,7 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-    extern Boolean LabelsPanel_HandleEvent(EventRecord* event);
+    
     if (LabelsPanel_HandleEvent(event)) {
         return true;
     }
@@ -413,7 +420,7 @@ Boolean HandleMouseDown(EventRecord* event)
 
                 DragWindow(whichWindow, event->where, &dragBounds);
                 EVT_LOG_DEBUG("HandleMouseDown: DragWindow returned\n");
-                { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(whichWindow); }   /* a folder window remembers where it was left */
+                { FolderWindow_SaveBounds(whichWindow); }   /* a folder window remembers where it was left */
             } else {
                 EVT_LOG_DEBUG("HandleMouseDown: inDrag but whichWindow is NULL!\n");
             }
@@ -434,12 +441,12 @@ Boolean HandleMouseDown(EventRecord* event)
                 sizeRect.right = 2000; /* Max width */
                 sizeRect.bottom = 2000;/* Max height */
 
-                { extern Boolean AboutWindow_IsOurs(WindowPtr); extern void AboutWindow_SizeLimits(Rect*);
+                { extern Boolean AboutWindow_IsOurs(WindowPtr); 
                   if (AboutWindow_IsOurs(whichWindow)) AboutWindow_SizeLimits(&sizeRect); }   /* vertical resize only */
                 GrowWindow(whichWindow, event->where, &sizeRect);
-                { extern Boolean AboutWindow_IsOurs(WindowPtr); extern void AboutWindow_Repaint(WindowPtr);
+                { extern Boolean AboutWindow_IsOurs(WindowPtr); 
                   if (AboutWindow_IsOurs(whichWindow)) AboutWindow_Repaint(whichWindow); }   /* the grow's repaint of what is behind can nick its title bar */
-                { extern void FolderWindow_SaveBounds(WindowPtr w); FolderWindow_SaveBounds(whichWindow); }
+                { FolderWindow_SaveBounds(whichWindow); }
             }
             return true;
 
@@ -507,7 +514,7 @@ Boolean HandleMouseDown(EventRecord* event)
                              clickCount, doubleClick, event->where.h, event->where.v);
 
                 {   /* the Finder owns the desktop's icons: the click is its */
-                    extern Boolean Desktop_FinderOwns(void); extern Boolean UserToolbox_PostDeskClick(Point, unsigned, unsigned);
+                    
                     if (Desktop_FinderOwns()) { UserToolbox_PostDeskClick(event->where, clickCount, event->modifiers); return true; }
                 }
                 /* Check if click was on a desktop icon */
@@ -609,7 +616,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
         /* Option-Command-W closes every Finder window, one after another. It has no menu item: the key alone does it
          * (as since System 6), so it is offered to the front Finder before MenuKey looks. */
         if ((event->modifiers & optionKey) && (key == 'w' || key == 'W')) {
-            extern Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
+            
             if (UserToolbox_ForwardFinderCommand(0x636C616Cu /* 'clal' */)) return true;
         }
         MenuBar_PrepareForTracking();
@@ -669,7 +676,7 @@ Boolean HandleUpdate(EventRecord* event)
     if (updateWindow) {
         /* A queued update can outlive its window (a killed process's windows are
          * disposed behind the queue's back): drop it rather than touch freed memory. */
-        extern Boolean WM_IsLiveWindow(WindowPtr w);
+        
         if (!WM_IsLiveWindow(updateWindow)) return true;
         if (SimpleText_HandleWindowUpdate(updateWindow)) {
             EVT_LOG_DEBUG("HandleUpdate: SimpleText handled update\n");

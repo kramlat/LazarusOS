@@ -1,6 +1,7 @@
 /* control_strip.c - the Control Strip (see ControlStrip.h). */
 #define _FILE_DEFINED
 #include "Display/DisplayManager.h"
+#include "ControlPanels/control_strip.h"
 #include <string.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
@@ -23,7 +24,7 @@ extern void SystemTask(void);
 extern void EventPumpYield(void);
 extern void UpdateCursorDisplay(void);
 extern uint8_t GetMouseButtons(void);
-extern void GetMouse(Point* pt);
+
 extern void hal_framebuffer_present(void);
 extern uint32_t TickCount(void);
 extern void InvalRect(const Rect* r);
@@ -391,7 +392,7 @@ int16_t SBSavePreferences(ConstStr255Param prefResourceName, Handle preferences)
 void SBShowHelpString(const Rect* statusRect, ConstStr255Param helpString) {
     if (!statusRect || !helpString) return;
     GrafPtr keep; GetPort(&keep); QD_SetScreenPort();
-    char text[200]; size_t n = helpString[0] > 190 ? 190 : helpString[0]; memcpy(text, &helpString[1], n); text[n] = 0;
+    char text[200]; size_t n = (unsigned char)helpString[0]; if (n > 190) n = 190; memcpy(text, &helpString[1], n); text[n] = 0;
     TextFont(0); TextSize(12);
     int w = TextWidth(text, 0, (short)n) + 14, h = 22, l = statusRect->left, t = statusRect->top - h - 3;
     if (l + w > (int)qd.screenBits.bounds.right - 2) l = (int)qd.screenBits.bounds.right - w - 2;

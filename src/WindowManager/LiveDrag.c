@@ -11,6 +11,8 @@
  * The two images are page-pool memory (MemoryMgr/PhysicalPages), not heap: a screen's worth is more than a heap zone has.
  */
 #include "SystemTypes.h"
+#include "WindowManager/WindowDisplay.h"
+#include "Platform/x86_64/usermode.h"
 #include "WindowManager/WindowManager.h"
 #include "WindowManager/WindowManagerInternal.h"
 #include "QuickDraw/QuickDraw.h"
@@ -19,12 +21,12 @@
 
 extern void* framebuffer;
 extern uint32_t desk_width, desk_height, fb_pitch;
-extern void MemoryPool_Ensure(void);
+
 extern void DrawDesktop(void);
 extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
 extern void CalcVis(WindowPtr window);
 extern QDGlobals qd;
-extern void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uint32_t* out, int nw, int nh);
+
 
 static struct {
     Boolean   on;

@@ -12,6 +12,7 @@
  */
 
 #include "ControlPanels/DesktopPatterns.h"
+#include "MenuManager/PopUpList.h"
 #include "PatternMgr/pattern_manager.h"
 #include "Image/Wallpaper.h"
 #include "StandardFile/StandardFile.h"
@@ -490,7 +491,7 @@ static Boolean track_button(const Hit* h) {
 static int drop_down(const Hit* h, const char* const names[], int count, int current) {
     Point p; p.v = h->r.top; p.h = h->r.left;
     GrafPtr save; GetPort(&save); SetPort((GrafPtr)gWin); LocalToGlobal(&p); SetPort(save);
-    extern int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current);
+    
     return PopUpList_Choose(p.h, (short)(p.v + 20), (short)(h->r.right - h->r.left), names, count, current);
 }
 

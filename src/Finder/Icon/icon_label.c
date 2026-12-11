@@ -63,12 +63,12 @@ void IconLabel_SetItalic(bool slanted) {
 }
 
 static void DrawGlyphBitmap(uint32_t cp, int x, int y, uint32_t color) {
-    int wide = 0;
-    const uint8_t* g = UF_GlyphOrReplacement(cp, &wide);
+    int isWide = 0;
+    const uint8_t* g = UF_GlyphOrReplacement(cp, &isWide);
     if (!g) return;
     for (int row = 0; row < UF_HEIGHT; row++) {
-        uint32_t bits = wide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
-        for (int col = 0; col < (wide ? 16 : 8); col++) {
+        uint32_t bits = isWide ? ((uint32_t)g[row * 2] << 8 | g[row * 2 + 1]) << 16 : (uint32_t)g[row] << 24;
+        for (int col = 0; col < (isWide ? 16 : 8); col++) {
             if (bits & (0x80000000u >> col)) {
                 IconPort_WritePixel(x + col + IconLabel_Shear(row), y + row, color);
             }

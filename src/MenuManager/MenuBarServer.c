@@ -1,5 +1,6 @@
 /* The menu bar server - see include/MenuManager/MenuBarServer.h. */
 #include "SystemTypes.h"
+#include "ProcessMgr/ApplicationMenu.h"
 #include "MenuManager/MenuBarServer.h"
 #include "MenuManager/MenuManager.h"
 #include "LocaleManager/LocaleManager.h"
@@ -13,7 +14,7 @@ static const MenuBarOwner* g_default;
 static Boolean g_barBuilt;                 /* the bar has been put together once: a default owner arriving later repopulates it */
 
 void MenuBar_InstallDefault(void);
-extern void ProcessMgr_InstallApplicationMenu(void);
+
 
 void MenuBar_RegisterOwner(const MenuBarOwner* owner, Boolean isDefault) {
     if (!owner) return;

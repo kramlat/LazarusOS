@@ -1,5 +1,6 @@
 /* #include "SystemTypes.h" */
 #include <stdlib.h>
+#include "ProcessMgr/ProcessManager.h"
 /*
  * RE-AGENT-BANNER
  * ProcessManager.c - Mac OS System 7 Process Manager Core Implementation

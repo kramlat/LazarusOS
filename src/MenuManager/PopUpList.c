@@ -7,6 +7,7 @@
  * a classic pop-up: hold and drag to a choice and let go, or click and release in place to keep it open, then click a choice.
  */
 #include "SystemTypes.h"
+#include "MenuManager/PopUpList.h"
 #include "MenuManager/MenuDefProcs.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"

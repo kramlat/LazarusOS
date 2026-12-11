@@ -1,6 +1,12 @@
 /* DisplayManager.c - see DisplayManager.h. Backends: the firmware framebuffer (main, fixed mode) and
  * virtio-gpu (a second monitor with a mode list). */
 #include <stdint.h>
+#include "Finder/desktop_manager.h"
+#include "Toolbox/rom_client.h"
+#include "main.h"
+#include "Platform/x86_64/usermode.h"
+#include "StartupScreen/BootKeys.h"
+#include "Platform/x86_64/virtio_gpu.h"
 #include <string.h>
 extern int snprintf(char*, unsigned long, const char*, ...);
 #include "Display/DisplayManager.h"
@@ -13,18 +19,18 @@ extern QDGlobals qd;
 
 extern uint32_t fb_width, fb_height, fb_pitch;
 extern uint8_t fb_bpp;
-extern int VirtioGpu_PciPresent(void);
-extern void MemoryPool_Ensure(void);
+
+
 #include "MemoryMgr/PhysicalPages.h"
 extern void* framebuffer;
-extern int       VirtioGpu_Present_Ready(void);
-extern uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h);
-extern void      VirtioGpu_Present(uint32_t sc);
-extern int       VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h);
+
+
+
+
 extern GDHandle  GetMainDevice(void);
 extern void      DrawMenuBar(void);
-extern GDHandle  AddScreenDevice(const Rect* r, Ptr base, SInt16 rowBytes, SInt16 depth);
-extern void      UpdateScreenDevice(GDHandle gd, const Rect* r, Ptr base, SInt16 rowBytes);
+
+
 
 typedef struct { int w, h; } Mode;
 /* The modes the desktop offers: this catalogue (4:3, 16:9 and 16:10 families, 1440p, 4K, 5K, 8K) plus whatever the
@@ -64,7 +70,7 @@ static void edid_dtd(const uint8_t* d, int first) {
     if (first && !g_prefW) { g_prefW = w; g_prefH = h; }
 }
 /* Read the monitor's EDID from the adapter: its timings (detailed, standard, and the CEA extension's detailed ones). */
-extern int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max);
+
 static void read_edid(void) {
     static uint8_t e[1024];
     int n = VirtioGpu_GetEdid(0, e, sizeof e);
@@ -220,7 +226,7 @@ void DM_Tick(void) {
 static uint8_t* g_hw; static uint32_t g_hwPitch;
 uint32_t g_surface_pitch;
 static int g_dirty; static uint32_t g_lastPresent;
-extern int VirtioGpu_Probe(void);
+
 extern uint32_t TickCount(void);
 extern uint8_t fb_bpp, fb_red_pos, fb_red_size, fb_green_pos, fb_green_size, fb_blue_pos, fb_blue_size;
 
@@ -229,7 +235,7 @@ extern uint8_t fb_bpp, fb_red_pos, fb_red_size, fb_green_pos, fb_green_size, fb_
  * the first time), and QuickDraw draws into the RAM surface that DM_PresentMain copies to it. */
 void DM_SurfaceSetup(void) {
     if (g_surface) return;
-    { extern void BootKeys_LatchExtensions(void); extern bool BootKeys_ExtensionsOff(void);       /* Shift held: Extensions Off, so no virtio display - the firmware framebuffer (VGA) */
+    { /* Shift held: Extensions Off, so no virtio display - the firmware framebuffer (VGA) */
       BootKeys_LatchExtensions();
       if (BootKeys_ExtensionsOff() && framebuffer && fb_bpp == 32) { serial_puts("DM: Shift held, virtio display off - firmware framebuffer\n"); return; } }   /* with no firmware framebuffer the virtio driver is the only way to boot, Shift or not */
     if (!VirtioGpu_PciPresent()) return;
@@ -272,7 +278,7 @@ void DM_SurfaceSetup(void) {
 /* Show the main screen's part of the surface on the main display. The cursor and modal loops ask often, so the
  * copy-and-flush is rate-limited to once a tick; DM_Tick flushes whatever was skipped. */
 int DM_SurfaceInUse(void) { return g_surface; }
-extern void Pointer_Composite(uint32_t* dst, uint32_t pitchDwords, uint32_t w, uint32_t h);
+
 static void present_main_now(void) {
     for (uint32_t y = 0; y < fb_height; y++) {
         const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
@@ -293,7 +299,7 @@ void DM_PresentMain(void) {
  * The desktop is the main screen plus the extra monitor to its right (not while mirroring). QuickDraw, the cursor
  * and the Window Manager clip to this extent; the menu bar and desktop icons stay on the main screen. */
 extern uint32_t desk_width, desk_height;
-extern void rom_client_sync_display(void);
+
 static void update_extent(void) {
     uint32_t w = fb_width, h = fb_height;
     if (g_surface && !g_mirror && g_n > 1 && g_d[1].info.width > 0) {
@@ -388,7 +394,7 @@ static int set_main_mode(int w, int h) {
         if (g_d[1].info.device) UpdateScreenDevice(g_d[1].info.device, &g_d[1].info.rect, (Ptr)((uint8_t*)framebuffer + (uint64_t)w * 4), (SInt16)g_surface_pitch);
     }
     { char b[64]; snprintf(b, sizeof b, "DM: main display %dx%d (was %dx%d)\n", w, h, oldW, oldH); serial_puts(b); }
-    { extern void Desktop_ScreenResized(int, int, int, int); if (g_ticked) Desktop_ScreenResized(oldW, oldH, w, h); }
+    { if (g_ticked) Desktop_ScreenResized(oldW, oldH, w, h); }
     update_extent();                                                                  /* desk size, ROM, desktop repaint */
     relayout_windows(oldW, oldH);
     if (g_ticked) DrawMenuBar();

@@ -224,20 +224,22 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     if (fk->isFolder) {
         /* A folder's icon follows its type, which the Folder Manager gives it (the System file's 'fld#'/'nfd#') - not its name. */
         OSType ft = (fk->vref && fk->fileID) ? FolderMgr_TypeOf((VRefNum)fk->vref, (DirID)fk->fileID) : 0;
+        /* The flags below come from the type when there is one; the caller's record is not touched. */
+        Boolean isSys = fk->isSystemFolder, isFonts = fk->isFontsFolder, isExt = fk->isExtensionsFolder;
+        Boolean isCtrl = fk->isControlPanelsFolder, isAmnu = fk->isAppleMenuFolder;
         if (ft) {
-            FileKind* w = (FileKind*)fk;      /* the flags below are derived from the type */
-            w->isSystemFolder = (ft == 'macs'); w->isFontsFolder = (ft == 'font'); w->isExtensionsFolder = (ft == 'extn');
-            w->isControlPanelsFolder = (ft == 'ctrl'); w->isAppleMenuFolder = (ft == 'amnu');
+            isSys = (ft == 'macs'); isFonts = (ft == 'font'); isExt = (ft == 'extn');
+            isCtrl = (ft == 'ctrl'); isAmnu = (ft == 'amnu');
         }
         if (ft) {                                   /* a 'ufd#' descriptor (Applications, Documents, the user's own folders) names its icon */
             const IconFamily* uf = Icon_FolderTypeIcon(ft);
             if (uf) { out->fam = uf; out->selected = false; return true; }
         }
-        out->fam = fk->isSystemFolder ? IconSys_SystemFolder()
-                 : fk->isFontsFolder  ? IconSys_FontsFolder()
-                 : fk->isExtensionsFolder ? IconSys_ExtensionsFolder()
-                 : fk->isControlPanelsFolder ? IconSys_ControlPanelsFolder()
-                 : fk->isAppleMenuFolder ? IconSys_AppleMenuFolder() : IconSys_DefaultFolder();
+        out->fam = isSys  ? IconSys_SystemFolder()
+                 : isFonts ? IconSys_FontsFolder()
+                 : isExt   ? IconSys_ExtensionsFolder()
+                 : isCtrl  ? IconSys_ControlPanelsFolder()
+                 : isAmnu  ? IconSys_AppleMenuFolder() : IconSys_DefaultFolder();
         out->selected = false;
         return true;
     }
@@ -258,12 +260,12 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
      * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
      * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */
     if ((fk->type == 'cdev' || fk->type == 'APPC' || fk->creator == 'cdev') &&
-        (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev' || fk->creator == 'alav')) {
+        (fk->creator == 0 || fk->creator == '\?\?\?\?' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev' || fk->creator == 'alav')) {
         out->fam = IconSys_ControlPanel();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'INIT' && (fk->creator == 0 || fk->creator == '????' || fk->creator == 'MACS')) {   /* an extension with no icon of its own: the puzzle piece */
+    if (fk->type == 'INIT' && (fk->creator == 0 || fk->creator == '\?\?\?\?' || fk->creator == 'MACS')) {   /* an extension with no icon of its own: the puzzle piece */
         out->fam = IconSys_Init();
         out->selected = false;
         return true;

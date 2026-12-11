@@ -1,5 +1,6 @@
 // #include "CompatibilityFix.h" // Removed
 #include <stdlib.h>
+#include "rom/rom_main.h"
 #include <string.h>
 
 /* Debug output disabled - was causing major slowdown on ARM64 */
@@ -74,7 +75,7 @@ Handle SaveBits(const Rect *bounds, SInt16 mode) {
     }
 
     /* Reduced debug output - was causing slowdown */
-    extern void uart_flush(void);
+    
     SAVEBITS_LOG("[SAVEBITS] Allocating...\n");
     uart_flush();
 
