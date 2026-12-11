@@ -3081,6 +3081,12 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         return;   /* (the suitcase window itself is not built yet) */
     }
 
+    /* A paint document goes to MacPaint when that is an application on disk. */
+    if (itemType == 'PNTG') {
+        extern Boolean Finder_OpenDocInFragment(unsigned long, VRefNum, DirID, const char*);
+        if (Finder_OpenDocInFragment('MPNT', state->vref, state->currentDir, name)) return;
+    }
+
     /* Check file type */
     if (itemType == 'TEXT') {
         isTextFile = true;

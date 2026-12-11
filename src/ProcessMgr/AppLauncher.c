@@ -51,7 +51,7 @@ Boolean Finder_LaunchFragment(VRefNum vref, DirID dir, const char* name) { retur
 Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, const char* doc) {
     CatEntry apps, app;
     VRefNum vref = VFS_GetBootVRef();
-    if (!doc || !VFS_Lookup(vref, 2, "Applications", &apps) || !VFS_Lookup(vref, apps.id, creator == 'ttxt' ? "SimpleText" : "", &app)) return false;
+    if (!doc || !VFS_Lookup(vref, 2, "Applications", &apps) || !VFS_Lookup(vref, apps.id, (creator == 'ttxt' ? "SimpleText" : creator == 'MPNT' ? "MacPaint" : ""), &app)) return false;
     for (int i = 1; i < 64; i++) {
         UserToolbox* tb = UserMode_ToolboxOfPid(i);
         if (tb && tb->appCreator == creator && tb->appFileID == (long)app.id) {
@@ -59,5 +59,5 @@ Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, co
             return true;
         }
     }
-    return LaunchFragment(vref, apps.id, creator == 'ttxt' ? "SimpleText" : "", dv, dd, doc);
+    return LaunchFragment(vref, apps.id, (creator == 'ttxt' ? "SimpleText" : creator == 'MPNT' ? "MacPaint" : ""), dv, dd, doc);
 }
