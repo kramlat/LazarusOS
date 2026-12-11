@@ -54,7 +54,7 @@ set(LZ_COMMON_C_FLAGS
     -std=c2x -ffreestanding -fno-builtin -fno-stack-protector -nostdlib
     ${LZ_WARNINGS}
     -O${LAZARUS_OPT_LEVEL} -fno-inline -fno-optimize-sibling-calls
-    -U_FORTIFY_SOURCE -fno-common -fno-delete-null-pointer-checks -m64 -mno-red-zone)
+    -U_FORTIFY_SOURCE -fno-common -fno-delete-null-pointer-checks -m64 -march=x86-64 -mtune=generic -mno-red-zone)
 if(LAZARUS_DEBUG_SYMBOLS)
     list(APPEND LZ_COMMON_C_FLAGS -g)
 endif()
