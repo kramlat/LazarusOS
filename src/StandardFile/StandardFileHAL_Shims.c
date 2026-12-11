@@ -9,6 +9,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "StandardFile/StandardFile.h"
@@ -93,8 +94,28 @@ static Boolean gNavigationRequested = false;
  * for the name field, so the box is a parameter rather than a constant.
  *
  * Rects are {top, left, bottom, right}. */
-static const Rect kOpenListBox = {30, 10, 250, 376};
-static const Rect kSaveListBox = {50, 10, 220, 376};
+static const Rect kOpenListBox = {42, 40, 158, 260};
+static Rect kSaveListBox = {42, 12, 132, 300};          /* shorter when the dialog carries a format group */
+
+/* A Save dialog can carry a group of radio buttons under the name (MacPaint's "Document format:"): the caller sets the
+ * labels before the dialog is made and reads the choice after it closes. */
+#define SF_MAX_FORMATS 4
+static char  gFmtHeading[48];
+static char  gFmtLabel[SF_MAX_FORMATS][40];
+static short gFmtCount = 0, gFmtSel = 0;
+#define kFmtFirstItem 12                 /* items: 12 the heading, 13 on the radio buttons */
+void StandardFile_SetPutFormats(const char* heading, const char* labels /* ';'-separated */, short selected) {
+    gFmtCount = 0; gFmtSel = selected;
+    snprintf(gFmtHeading, sizeof gFmtHeading, "%s", heading ? heading : "Document format:");
+    while (labels && *labels && gFmtCount < SF_MAX_FORMATS) {
+        int n = 0; while (labels[n] && labels[n] != ';') n++;
+        if (n > 39) n = 39;
+        memcpy(gFmtLabel[gFmtCount], labels, (size_t)n); gFmtLabel[gFmtCount][n] = 0; gFmtCount++;
+        labels += n; while (*labels && *labels != ';') labels++; if (*labels == ';') labels++;
+    }
+}
+short StandardFile_GetPutFormat(void) { return gFmtSel; }
+void StandardFile_ClearPutFormats(void) { gFmtCount = 0; }
 
 #define INITIAL_FILE_LIST_CAPACITY 100
 
@@ -194,32 +215,27 @@ static Handle BuildOpenDITL(ConstStr255Param prompt) {
     DITLBuilder b;
     if (!DITL_Begin(&b, 512)) return NULL;
 
-    DITL_AddButton(&b, 260, 276, 280, 376, "Open");
-    DITL_AddButton(&b, 260, 140, 280, 240, "Cancel");
-
-    /* Items 3-6 and 8-10 are disabled placeholders: the list below expects to
-     * be item 7, and the prompt item 11. */
-    for (int i = 3; i <= 6; i++) {
-        DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);
-    }
-
-    DITL_AddItem(&b, userItem, &kOpenListBox, NULL);
-
-    for (int i = 8; i <= 10; i++) {
-        DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);
-    }
-
+    /* Layout follows the System 7 Standard File Open dialog. */
+    DITL_AddButton(&b, 146, 300, 166, 380, "Open");
+    DITL_AddButton(&b, 118, 300, 138, 380, "Cancel");
+    DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
+    DITL_AddText(&b, 44, 290, 60, 395, "Disk");                                    /* 4 volume name */
+    DITL_AddButton(&b, 68, 300, 88, 380, "Eject");                                 /* 5 */
+    DITL_AddButton(&b, 94, 300, 114, 380, "Desktop");                              /* 6 */
+    DITL_AddItem(&b, userItem, &kOpenListBox, NULL);                               /* 7 file list */
+    DITL_AddItem(&b, userItem, &(Rect){8, 40, 30, 200}, NULL);                     /* 8 folder popup */
+    DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 9 divider */
+    DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 10 */
     if (prompt && prompt[0] > 0) {
-        DITL_AddTextPascal(&b, 10, 10, 26, 376, prompt);
+        DITL_AddTextPascal(&b, 164, 12, 180, 280, prompt);
     } else {
-        DITL_AddText(&b, 10, 10, 26, 376, "Select a file:");
+        DITL_AddText(&b, 164, 12, 180, 280, "Select a file:");
     }
 
     Handle built = DITL_Finish(&b);
     if (!built) return NULL;
     DisposeHandle(h);
     return built;
-    return h;
 }
 
 /*
@@ -236,7 +252,7 @@ OSErr StandardFile_HAL_CreateOpenDialog(DialogPtr *outDialog, ConstStr255Param p
     }
 
     /* Create a modal dialog with the item list */
-    Rect bounds = {60, 60, 360, 460};
+    Rect bounds = {60, 60, 255, 465};
     static Str255 title;
     c2pstrcpy(title, "Open File");
     *outDialog = NewDialog(NULL, &bounds, title, true, dBoxProc,
@@ -281,33 +297,34 @@ static Handle BuildSaveDITL(ConstStr255Param prompt, ConstStr255Param defaultNam
      * and it stopped being drawn.
      */
     DITLBuilder b;
-    if (!DITL_Begin(&b, 512)) return NULL;
+    if (!DITL_Begin(&b, 1024)) return NULL;
 
-    DITL_AddButton(&b, 260, 276, 280, 376, "Save");
-    DITL_AddButton(&b, 260, 140, 280, 240, "Cancel");
-
-    for (int i = 3; i <= 6; i++) {
-        DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);
-    }
-
-    DITL_AddItem(&b, userItem, &kSaveListBox, NULL);
-
-    for (int i = 8; i <= 9; i++) {
-        DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);
-    }
-
+    /* Layout follows the System 7 Standard File Save dialog; only the format group is ours. */
+    DITL_AddButton(&b, 146, 325, 166, 405, "Save");
+    DITL_AddButton(&b, 174, 325, 194, 405, "Cancel");
+    DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
+    DITL_AddText(&b, 44, 322, 60, 435, "Disk");                                    /* 4 volume name */
+    DITL_AddButton(&b, 68, 322, 88, 405, "Eject");                                 /* 5 */
+    DITL_AddButton(&b, 94, 322, 114, 405, "Desktop");                              /* 6 */
+    DITL_AddItem(&b, userItem, &kSaveListBox, NULL);                               /* 7 file list */
+    DITL_AddItem(&b, userItem, &(Rect){8, 98, 30, 232}, NULL);                     /* 8 folder popup */
+    DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 9 divider */
     if (defaultName && defaultName[0] > 0) {
-        DITL_AddItemPascal(&b, editText, &(Rect){230, 10, 248, 376}, defaultName);
+        DITL_AddItemPascal(&b, editText, &(Rect){168, 12, 188, 300}, defaultName);
     } else {
-        DITL_AddEditText(&b, 230, 10, 248, 376, "Untitled");
+        DITL_AddEditText(&b, 168, 12, 188, 300, "Untitled");
     }
-
     if (prompt && prompt[0] > 0) {
-        DITL_AddTextPascal(&b, 10, 10, 26, 376, prompt);
+        DITL_AddTextPascal(&b, 148, 12, 164, 300, prompt);
     } else {
-        DITL_AddText(&b, 10, 10, 26, 376, "Save as:");
+        DITL_AddText(&b, 148, 12, 164, 300, "Save as:");
     }
 
+    if (gFmtCount > 0) {                                        /* the format group, under the name field */
+        DITL_AddText(&b, 200, 12, 216, 300, gFmtHeading);
+        for (int i = 0; i < gFmtCount; i++)
+            DITL_AddItem(&b, ctrlItem + radCtrl, &(Rect){222, (short)(12 + i * 130), 240, (short)(12 + i * 130 + 126)}, gFmtLabel[i]);
+    }
     Handle built = DITL_Finish(&b);
     if (!built) return NULL;
     DisposeHandle(h);
@@ -331,7 +348,7 @@ OSErr StandardFile_HAL_CreateSaveDialog(DialogPtr *outDialog, ConstStr255Param p
     }
 
     /* Create a modal dialog with the item list */
-    Rect bounds = {60, 60, 360, 460};
+    Rect bounds = {60, 60, (short)(gFmtCount > 0 ? 316 : 264), 505};
     static Str255 title;
     c2pstrcpy(title, "Save File");
     *outDialog = NewDialog(NULL, &bounds, title, true, dBoxProc,
@@ -357,6 +374,11 @@ OSErr StandardFile_HAL_CreateSaveDialog(DialogPtr *outDialog, ConstStr255Param p
     gFileListCount = 0;
     gSelectedIndex = -1;
 
+    for (short i = 0; i < gFmtCount; i++) {                       /* the chosen format's radio button is on */
+        SInt16 t; Handle ih; Rect ir;
+        GetDialogItem(*outDialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
+        if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+    }
     return noErr;
 }
 
@@ -413,6 +435,12 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
 
     /* Show the dialog window */
     ShowWindow(dialog);
+    for (short i = 0; i < gFmtCount; i++) {                       /* the chosen format's radio button is on (the controls exist once the window is up) */
+        SInt16 t; Handle ih; Rect ir;
+        GetDialogItem(dialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
+        if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+    }
+    if (gFmtCount > 0) { extern void DrawControls(WindowPtr); SetPort((GrafPtr)dialog); DrawControls((WindowPtr)dialog); }
 
     /* Modal event loop */
     while (!done) {
@@ -443,6 +471,14 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
                 if (DialogSelect(&event, &whichDialog, &item)) {
                     if (whichDialog == dialog) {
                         SF_HAL_LOG_DEBUG("StandardFile HAL: Dialog item hit: %d\n", item);
+                        if (gFmtCount > 0 && item >= kFmtFirstItem + 1 && item <= kFmtFirstItem + gFmtCount) {   /* a format: it alone is on */
+                            gFmtSel = (short)(item - kFmtFirstItem - 1);
+                            for (short i = 0; i < gFmtCount; i++) {
+                                SInt16 t; Handle ih; Rect ir;
+                                GetDialogItem(dialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
+                                if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+                            }
+                        }
 
                         /* Handle button clicks.
                          *

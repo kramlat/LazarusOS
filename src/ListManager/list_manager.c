@@ -150,6 +150,9 @@ void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col,
     unsigned char textBuf[256];
     short textLen;
     short textH, textV;
+    /* List View striping: every other row gets a faint dotted band, under the text. */
+    static const Pattern kStripe = {{0x88,0x00,0x22,0x00,0x88,0x00,0x22,0x00}};
+    Boolean stripe = (row & 1) != 0;
 
     if (!list || !cellRect) return;
 
@@ -172,6 +175,8 @@ void List_DrawCell(ListMgrRec* list, const Rect* cellRect, short row, short col,
         GetClip(saveClip);
         ClipRect(&list->viewRect);
     }
+
+    if (stripe && !selected) FillRect(cellRect, &kStripe);
 
     /* Draw selection background */
     if (selected) {

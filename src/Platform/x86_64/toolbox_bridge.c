@@ -59,7 +59,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1010,6 +1010,22 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 }
             }
             return 0;
+        }
+        case UT_STDPUTFORMAT: {                            /* (&args): Save dialog with a "Document format:" radio group; reply, labels (';'-separated Pascal string), selected in; the reply and the chosen index out */
+            extern void StandardPutFile(const unsigned char*, const unsigned char*, StandardFileReply*);
+            extern void StandardFile_SetPutFormats(const char*, const char*, short); extern short StandardFile_GetPutFormat(void); extern void StandardFile_ClearPutFormats(void);
+            struct { const unsigned char* prompt; const unsigned char* name; StandardFileReply* reply; const unsigned char* labels; long selected; long chosen; } ca;
+            unsigned char pr[256], dn[256], lb[256]; StandardFileReply r; memset(&r, 0, sizeof r);
+            if (!CopyIn(&ca, (uint64_t)a0, sizeof ca)) return -1;
+            if (!ca.prompt || !CopyInPString(pr, (uint64_t)ca.prompt)) pr[0] = 0;
+            if (!ca.name || !CopyInPString(dn, (uint64_t)ca.name)) dn[0] = 0;
+            if (!ca.labels || !CopyInPString(lb, (uint64_t)ca.labels)) lb[0] = 0;
+            char lab[256]; memcpy(lab, lb + 1, lb[0]); lab[lb[0]] = 0;
+            StandardFile_SetPutFormats("Document format:", lab, (short)ca.selected);
+            StandardPutFile(pr, dn, &r);
+            ca.chosen = StandardFile_GetPutFormat(); StandardFile_ClearPutFormats();
+            if (!CopyOut((uint64_t)ca.reply, &r, sizeof r)) return -1;
+            return ca.chosen;
         }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];

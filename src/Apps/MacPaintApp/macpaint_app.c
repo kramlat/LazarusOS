@@ -57,7 +57,7 @@ extern void  HiliteMenu(short menuID);
 extern void  EnableItem(long menu, short item);
 extern void  DisableItem(long menu, short item);
 extern short LZStandardGetFile(const unsigned long* types, short n, StandardFileReply* reply);
-extern short LZStandardPutFile(ConstStr255Param prompt, ConstStr255Param name, StandardFileReply* reply);
+extern short LZStandardPutFormat(const void* args);
 extern short LZConfirm3(ConstStr255Param msg);
 extern long  LZGetOpenDoc(long* out, unsigned char* name);
 extern void  LZCopyBits1(const void* args);
@@ -232,21 +232,33 @@ static void scroll_to(long x, long y) {
 }
 
 /* ---- files: the MacPaint format ---------------------------------------------------------------------------------------------- */
-static unsigned char g_file[512 + CH * (CRB + 8) + 16];
-static long packbits(const unsigned char* s, unsigned char* d) {        /* one 72-byte line */
+static unsigned char g_file[512 + 768 + CH * (CW + 10) + 16];
+static int g_format;                /* the document's format: 0 classic MacPaint (PNTG), 1 256 colours (PNT8) */
+static long packbits_n(const unsigned char* s, unsigned char* d, int len) {   /* one line of len bytes */
     long o = 0, i = 0;
-    while (i < CRB) {
-        int run = 1; while (i + run < CRB && run < 128 && s[i + run] == s[i]) run++;
+    while (i < len) {
+        int run = 1; while (i + run < len && run < 128 && s[i + run] == s[i]) run++;
         if (run >= 3) { d[o++] = (unsigned char)(257 - run); d[o++] = s[i]; i += run; }
-        else { int n = 0; while (i + n < CRB && n < 128 && !(i + n + 2 < CRB && s[i + n] == s[i + n + 1] && s[i + n] == s[i + n + 2])) n++; if (!n) n = 1; d[o++] = (unsigned char)(n - 1); for (int k = 0; k < n; k++) d[o++] = s[i + k]; i += n; }
+        else { int n = 0; while (i + n < len && n < 128 && !(i + n + 2 < len && s[i + n] == s[i + n + 1] && s[i + n] == s[i + n + 2])) n++; if (!n) n = 1; d[o++] = (unsigned char)(n - 1); for (int k = 0; k < n; k++) d[o++] = s[i + k]; i += n; }
     }
     return o;
 }
+static long packbits(const unsigned char* s, unsigned char* d) { return packbits_n(s, d, CRB); }
 static int write_file(void) {
     short ref; long o = 512;
     for (int i = 0; i < 512; i++) g_file[i] = 0;
     g_file[3] = 2;                                                           /* version */
     for (int p = 0; p < 38; p++) for (int b = 0; b < 8; b++) g_file[4 + p * 8 + b] = kPat[p % 16][b];
+    if (g_format == 1) {                                                     /* 256 colours: the LazarusOS extension header, a palette, indexed rows */
+        g_file[3] = 8; g_file[2] = 1;                                        /* version 0x00000108 */
+        g_file[0x134] = 'L'; g_file[0x135] = 'Z'; g_file[0x136] = 'M'; g_file[0x137] = 'P';
+        g_file[0x139] = 8; g_file[0x13A] = CW >> 8; g_file[0x13B] = CW & 255; g_file[0x13C] = CH >> 8; g_file[0x13D] = CH & 255;
+        for (int i = 0; i < 768; i++) g_file[512 + i] = 0;
+        g_file[512] = g_file[513] = g_file[514] = 255;                       /* index 0 white, 1 black, the rest black */
+        o = 512 + 768;
+        static unsigned char row[CW];
+        for (int y = 0; y < CH; y++) { for (int x = 0; x < CW; x++) row[x] = (unsigned char)((cv[y][x >> 3] >> (7 - (x & 7))) & 1); o += packbits_n(row, g_file + o, CW); }
+    } else
     for (int y = 0; y < CH; y++) o += packbits(cv[y], g_file + o);
     if (HOpenDF(g_vref, g_dir, g_name, 3, &ref)) return 0;
     SetEOF(ref, 0); long c = o; short e = FSWrite(ref, &c, g_file); FSClose(ref);
@@ -258,8 +270,28 @@ static int read_file(short vref, long dir, const unsigned char* name) {
     long eof = 0; GetEOF(ref, &eof); if (eof > (long)sizeof g_file) eof = sizeof g_file;
     long c = eof; FSRead(ref, &c, g_file); FSClose(ref);
     if (c < 512) return 0;
+    int is8 = g_file[0x134] == 'L' && g_file[0x135] == 'Z' && g_file[0x136] == 'M' && g_file[0x137] == 'P' && g_file[0x139] == 8;
+    if (g_file[0x134] == 'L' && g_file[0x139] == 24) return 0;                 /* 24-bit documents wait for colour support */
+    if (is8 && (g_file[0x13A] << 8 | g_file[0x13B]) != CW) return 0;           /* only the standard size so far */
     copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv);
+    g_format = is8 ? 1 : 0;
     long i = 512;
+    if (is8) {
+        const unsigned char* pal = g_file + 512; i = 512 + 768;
+        for (int y = 0; y < CH && i < c; y++) {
+            int x = 0;
+            while (x < CW && i < c) {
+                signed char n = (signed char)g_file[i++]; int cnt; unsigned char v = 0; int lit = 0;
+                if (n >= 0) { cnt = n + 1; lit = 1; } else if (n != -128 && i < c) { cnt = 1 - n; v = g_file[i++]; } else continue;
+                for (int k = 0; k < cnt && x < CW; k++, x++) {
+                    unsigned char idx = lit ? (i < c ? g_file[i++] : 0) : v;
+                    int lum = pal[idx * 3] * 3 + pal[idx * 3 + 1] * 6 + pal[idx * 3 + 2];
+                    if (lum < 1280) setpix(x, y, 1);
+                }
+            }
+        }
+        return 1;
+    }
     for (int y = 0; y < CH && i < c; y++) {
         int x = 0;
         while (x < CRB && i < c) {
@@ -272,12 +304,15 @@ static int read_file(short vref, long dir, const unsigned char* name) {
 }
 static void set_title(void) { SetWTitle(g_win, g_name); }
 static int save_as(void) {
-    StandardFileReply r; LZStandardPutFile(ps("Save as:"), g_name, &r);
+    StandardFileReply r; struct { const void* prompt; const void* name; StandardFileReply* reply; const void* labels; long selected; long chosen; } pa;
+    pa.prompt = ps("Save Paint document as:"); pa.name = g_name; pa.reply = &r; pa.labels = ps("MacPaint;256 Colors"); pa.selected = g_format; pa.chosen = 0;
+    long chosen = LZStandardPutFormat(&pa);
     if (!r.sfGood) return 0;
-    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, 'MPNT', 'PNTG');
+    int oldFormat = g_format; g_format = chosen == 1 ? 1 : 0;
+    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, 'MPNT', g_format ? 'PNT8' : 'PNTG');
     short ov = g_vref; long od = g_dir; unsigned char on[34]; pcopy(on, g_name);
     g_vref = r.sfFile.vRefNum; g_dir = r.sfFile.parID; pcopy(g_name, r.sfFile.name);
-    if (!write_file()) { g_vref = ov; g_dir = od; pcopy(g_name, on); SysBeep(1); return 0; }
+    if (!write_file()) { g_vref = ov; g_dir = od; pcopy(g_name, on); g_format = oldFormat; SysBeep(1); return 0; }
     g_hasFile = 1; set_title(); return 1;
 }
 static int save_doc(void) { return g_hasFile ? (write_file() ? 1 : (SysBeep(1), 0)) : save_as(); }
@@ -292,7 +327,7 @@ static int confirm_discard(void) {                                           /* 
     if (r == 1 && !save_doc()) return 0;
     return 1;
 }
-static void new_doc(void) { copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv); g_dirty = 0; g_hasFile = 0; pcopy(g_name, ps("Untitled")); set_title(); blit(); }
+static void new_doc(void) { copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv); g_dirty = 0; g_hasFile = 0; g_format = 0; pcopy(g_name, ps("Untitled")); set_title(); blit(); }
 static void open_doc(short vref, long dir, const unsigned char* name) {
     if (!confirm_discard()) return;
     if (!read_file(vref, dir, name)) { SysBeep(1); return; }
@@ -325,7 +360,7 @@ static void do_menu(long r) {
     if (m == 128) { if (i == 2) show_about(); return; }                     /* the Apple menu's leased slot: "About MacPaint" */
     if (m == mFile) {
         if (i == fNew) { if (confirm_discard()) new_doc(); }
-        else if (i == fOpen) { unsigned long t[1] = { 'PNTG' }; StandardFileReply sf; LZStandardGetFile(t, 1, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fOpen) { unsigned long t[2] = { 'PNTG', 'PNT8' }; StandardFileReply sf; LZStandardGetFile(t, 2, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
         else if (i == fClose || i == fQuit) { if (confirm_discard()) g_quit = 1; }
         else if (i == fSave) save_doc();
         else if (i == fSaveAs) save_as();
