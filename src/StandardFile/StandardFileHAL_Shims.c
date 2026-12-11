@@ -15,6 +15,7 @@
 #include "StandardFile/StandardFile.h"
 #include "StandardFile/StandardFileHAL.h"
 #include "DialogManager/DialogManager.h"
+#include "DialogManager/DialogItems.h"
 #include "WindowManager/WindowManager.h"
 #include "ControlManager/ControlManager.h"
 #include "EventManager/EventManager.h"
@@ -375,9 +376,7 @@ OSErr StandardFile_HAL_CreateSaveDialog(DialogPtr *outDialog, ConstStr255Param p
     gSelectedIndex = -1;
 
     for (short i = 0; i < gFmtCount; i++) {                       /* the chosen format's radio button is on */
-        SInt16 t; Handle ih; Rect ir;
-        GetDialogItem(*outDialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
-        if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+        SetDialogItemRefCon(*outDialog, (SInt16)(kFmtFirstItem + 1 + i), i == gFmtSel ? 1 : 0);
     }
     return noErr;
 }
@@ -436,9 +435,7 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
     /* Show the dialog window */
     ShowWindow(dialog);
     for (short i = 0; i < gFmtCount; i++) {                       /* the chosen format's radio button is on (the controls exist once the window is up) */
-        SInt16 t; Handle ih; Rect ir;
-        GetDialogItem(dialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
-        if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+        SetDialogItemRefCon(dialog, (SInt16)(kFmtFirstItem + 1 + i), i == gFmtSel ? 1 : 0);
     }
     if (gFmtCount > 0) { extern void DrawControls(WindowPtr); SetPort((GrafPtr)dialog); DrawControls((WindowPtr)dialog); }
 
@@ -479,9 +476,8 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
                         if (gFmtCount > 0 && item >= kFmtFirstItem + 1 && item <= kFmtFirstItem + gFmtCount) {   /* a format: it alone is on */
                             gFmtSel = (short)(item - kFmtFirstItem - 1);
                             for (short i = 0; i < gFmtCount; i++) {
-                                SInt16 t; Handle ih; Rect ir;
-                                GetDialogItem(dialog, (SInt16)(kFmtFirstItem + 1 + i), &t, &ih, &ir);
-                                if (ih) SetControlValue((ControlHandle)ih, i == gFmtSel ? 1 : 0);
+                                SetDialogItemRefCon(dialog, (SInt16)(kFmtFirstItem + 1 + i), i == gFmtSel ? 1 : 0);
+                                InvalDialogItem(dialog, (SInt16)(kFmtFirstItem + 1 + i));
                             }
                         }
 

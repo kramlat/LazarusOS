@@ -969,3 +969,17 @@ void RemoveDialogItemCache(DialogPtr theDialog)
         }
     }
 }
+
+/* SetDialogItemRefCon / GetDialogItemRefCon - an item's reference constant. For a radio button or checkbox it is the
+ * on/off state the drawing code reads. */
+void SetDialogItemRefCon(DialogPtr theDialog, SInt16 itemNo, SInt32 refCon)
+{
+    DialogItemEx* it = GetDialogItemEx(theDialog, itemNo);
+    if (it) it->refCon = refCon;
+}
+
+SInt32 GetDialogItemRefCon(DialogPtr theDialog, SInt16 itemNo)
+{
+    DialogItemEx* it = GetDialogItemEx(theDialog, itemNo);
+    return it ? it->refCon : 0;
+}
