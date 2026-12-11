@@ -87,8 +87,18 @@ jobs:
             sleep 1
           done
           kill $QEMU 2>/dev/null || true
-          tail -n 40 "$RUNNER_TEMP/serial.txt" || true
+          echo "--- first 80 lines of the serial log ---"; head -n 80 "$RUNNER_TEMP/serial.txt" || true
+          echo "--- last 20 lines ---"; tail -n 20 "$RUNNER_TEMP/serial.txt" || true
+          cp "$RUNNER_TEMP/serial.txt" serial.txt 2>/dev/null || true
           grep -q "virtio-gpu is the main display" "$RUNNER_TEMP/serial.txt"
+
+      - name: Upload the serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-log
+          path: serial.txt
+          if-no-files-found: ignore
 
       - name: Upload disk image
         uses: actions/upload-artifact@v4
