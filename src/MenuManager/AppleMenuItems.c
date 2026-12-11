@@ -82,7 +82,11 @@ Boolean AppleMenuItems_Choose(short iconID) {
     if (g_ami[s].type == 0x616C6973u /* alis */) {                  /* an alias of a folder opens that folder */
         extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*);
         CatEntry t;
-        if (Finder_ResolveAlias(g_ami[s].vref, g_ami[s].id, &t) && t.kind == kNodeDir) { UserToolbox_PostFinderArg(0x616F706Eu, (long)t.id); return true; }
+        if (Finder_ResolveAlias(g_ami[s].vref, g_ami[s].id, &t)) {
+            if (t.kind == kNodeDir) UserToolbox_PostFinderArg(0x616F706Eu, (long)t.id);
+            else UserToolbox_QueueOpen((long)t.parent, t.name, (long)t.id, t.type);          /* an alias of an application or document opens it */
+            return true;
+        }
     }
     if (g_ami[s].isDir) UserToolbox_PostFinderArg(0x616F706Eu /* aopn */, (long)g_ami[s].id);
     else UserToolbox_QueueOpen((long)g_ami[s].parent, g_ami[s].name, (long)g_ami[s].id, g_ami[s].type);

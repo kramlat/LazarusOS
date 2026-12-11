@@ -876,6 +876,21 @@ bool VFS_PopulateSystemFolder(void) {
         }
     }
 
+    /* ... and aliases to the two applications, so they are one Apple-menu choice away. */
+    if (appleItemsID) {
+        CatEntry apps, existing, target;
+        extern bool Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+        if (VFS_Lookup(vref, 2, "Applications", &apps)) {
+            static const char* kApps[] = { "SimpleText", "MacPaint" };
+            for (int i = 0; i < 2; i++) {
+                if (!VFS_Lookup(vref, appleItemsID, kApps[i], &existing) && VFS_Lookup(vref, apps.id, kApps[i], &target)) {
+                    FileID aliasID = 0;
+                    Finder_CreateAliasFileTo(vref, appleItemsID, kApps[i], vref, &target, &aliasID);
+                }
+            }
+        }
+    }
+
     /* The Apple menu lists this folder: an alias to the Control Panels folder is in it, as in System 7. */
     if (appleItemsID && controlPanelsID) {
         CatEntry existing, target;

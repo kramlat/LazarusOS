@@ -906,7 +906,7 @@ long TrackMenu(short menuID, Point *startPt) {
     DrawMenuOld(theMenu, left, top, itemCount, menuWidth, lineHeight);
     serial_puts("TrackMenu: DrawMenuOld returned\n");
     serial_puts("TrackMenu: Menu drawn, entering tracking loop\n");
-    CursorDrop();                                    /* menu drawn: the pointer is visible for the whole track (lifted again around each highlight redraw) */
+    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }   /* menu drawn: the pointer is visible for the whole track (lifted again around each highlight redraw) */
 
     /* Persistent menu tracking - menu stays open until user makes a selection or clicks outside */
     /* ADD SAFETY TIMEOUT: Prevent infinite tracking loop */
