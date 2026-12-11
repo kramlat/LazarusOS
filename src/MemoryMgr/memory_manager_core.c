@@ -412,42 +412,6 @@ static void coalesce_free_blocks(ZonePtr zone, BlockPtr block) {
  * Find Free Block
  * PROVENANCE: Block scanning logic from CompactHp and allocation routines
  */
-#if 0 /* Future use - optimized free block finder not currently used */
-static BlockPtr find_free_block(ZonePtr zone, Size minSize) {
-    if (!zone) {
-        return NULL;
-    }
-
-    /* Start from allocation rover if available */
-    BlockPtr current = (BlockPtr)gMemMgr.AllocPtr;
-    if (!current || current < (BlockPtr)zone || current >= (BlockPtr)zone->bkLim) {
-        current = (BlockPtr)((char*)zone + sizeof(Zone));
-    }
-
-    BlockPtr end = (BlockPtr)zone->bkLim;
-
-    /* Search for suitable free block */
-    while (current < end) {
-        if ((SignedByte)(current)->u.allocated.tagByte == (SignedByte)BLOCK_FREE) {
-            Size blockSize = current->blkSize & BLOCK_SIZE_MASK;
-            if (blockSize >= minSize) {
-                /* Update allocation rover */
-                gMemMgr.AllocPtr = (Ptr)current;
-                return current;
-            }
-        }
-
-        Size blockSize = current->blkSize & BLOCK_SIZE_MASK;
-        if (blockSize < MIN_FREE_24BIT) {
-            break;  /* Invalid block */
-        }
-
-        current = (BlockPtr)((char*)current + blockSize);
-    }
-
-    return NULL;
-}
-#endif
 
 /*
  * SetHandleSize - Resize a handle

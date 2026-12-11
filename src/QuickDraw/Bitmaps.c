@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include "QuickDraw/QuickDrawInternal.h"
 #include "rom/rom_main.h"
 #include <string.h>

@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 /*
  * menu_geometry.c - Menu Manager Geometry Functions
  *

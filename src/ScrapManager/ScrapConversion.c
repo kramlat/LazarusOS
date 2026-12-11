@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include <string.h>
 /*
  * ScrapConversion.c - Data Format Conversion and Transformation
@@ -18,8 +17,6 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/memory_manager_types.h"
 #include "ScrapManager/ScrapLogging.h"
-/* #include "ErrorCodes.h"
- - error codes in MacTypes.h */
 
 /* Converter registry */
 static ScrapConverter gConverters[64];

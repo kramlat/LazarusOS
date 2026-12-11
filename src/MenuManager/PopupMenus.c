@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include "MenuManager/menu_private.h"
 /*
  * PopupMenus.c - Popup Menu Implementation

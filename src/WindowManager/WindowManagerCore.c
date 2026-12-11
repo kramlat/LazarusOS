@@ -1,7 +1,5 @@
-/* #include "SystemTypes.h" */
 #include <stdlib.h>
 #include "rom/rom_main.h"
-/* #include <stdio.h> - removed for bare metal compatibility */
 /*
  * WindowManagerCore.c - Core Window Manager Implementation
  *

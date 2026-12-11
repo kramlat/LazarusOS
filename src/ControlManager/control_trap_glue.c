@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 /**
  * RE-AGENT-BANNER: Control Manager Trap Glue Implementation
  * implemented based on Mac OS System 7 ROM Control Manager code source

@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include <stdlib.h>
 #include "ProcessMgr/ProcessManager.h"
 /*
@@ -41,8 +40,6 @@
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "EventManager/AppSwitcher.h"
-/* #include <Traps.h> - not available */
-/* #include <ToolUtils.h> - not available */
 
 
 /*

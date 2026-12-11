@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include "MemoryMgr/MemoryManager.h"
 #include "PS2Controller.h"
 #include "rom/rom_main.h"

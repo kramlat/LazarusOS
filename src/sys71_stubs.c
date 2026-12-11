@@ -31,7 +31,6 @@
 #include "../include/EventManager/EventTypes.h"  /* Include EventTypes first to define activeFlag */
 #include "../include/EventManager/EventManager.h"
 #include "../include/WindowManager/WindowManager.h"
-/* #include "../include/WindowManager/WindowManagerInternal.h" -- removed, has conflicts */
 #include "../include/MenuManager/MenuManager.h"
 #include "../include/DialogManager/DialogManager.h"
 #include "../include/ControlManager/ControlManager.h"

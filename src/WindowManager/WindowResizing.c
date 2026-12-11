@@ -1,7 +1,6 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "PS2Controller.h"
 #include "rom/rom_main.h"
-/* #include "SystemTypes.h" */
 #include <stdlib.h>
 #include <string.h>
 /*
@@ -915,64 +914,7 @@ static void Local_AddSnapSize(short width, short height) {
  * Size Calculation and Constraints
  * ============================================================================ */
 
-#if 0 /* Future use - resize feedback system currently unused */
-static long Local_CalculateNewSize(Point currentPt) {
-    /* Calculate size change from mouse movement */
-    short deltaH = currentPt.h - g_resizeState.startPoint.h;
-    short deltaV = currentPt.v - g_resizeState.startPoint.v;
 
-    /* Calculate new window size */
-    short newWidth = WM_RECT_WIDTH(&g_resizeState.originalBounds) + deltaH;
-    short newHeight = WM_RECT_HEIGHT(&g_resizeState.originalBounds) + deltaV;
-
-    /* Apply constraints */
-    if (newWidth < g_resizeState.constraintRect.left) {
-        newWidth = g_resizeState.constraintRect.left;
-    }
-    if (newWidth > g_resizeState.constraintRect.right) {
-        newWidth = g_resizeState.constraintRect.right;
-    }
-    if (newHeight < g_resizeState.constraintRect.top) {
-        newHeight = g_resizeState.constraintRect.top;
-    }
-    if (newHeight > g_resizeState.constraintRect.bottom) {
-        newHeight = g_resizeState.constraintRect.bottom;
-    }
-
-    /* Apply snap sizes if enabled */
-    if (Platform_IsSnapToSizeEnabled()) {
-        Point snapSize = Local_ApplySnapToSize(newWidth, newHeight);
-        newWidth = snapSize.h;
-        newHeight = snapSize.v;
-    }
-
-    /* Return size as long (width in high word, height in low word) */
-    return ((long)newWidth << 16) | (newHeight & 0xFFFF);
-}
-#endif
-
-#if 0 /* Future use - only used by disabled Local_CalculateNewSize */
-static Point Local_ApplySnapToSize(short width, short height) {
-    Point result = {width, height};
-
-    /* Check against predefined snap sizes */
-    for (int i = 0; i < g_resizeState.snapCount; i++) {
-        Rect* snapRect = &g_resizeState.snapSizes[i];
-        short snapWidth = WM_RECT_WIDTH(snapRect);
-        short snapHeight = WM_RECT_HEIGHT(snapRect);
-
-        if (abs(width - snapWidth) <= RESIZE_SNAP_DISTANCE &&
-            abs(height - snapHeight) <= RESIZE_SNAP_DISTANCE) {
-            result.h = snapWidth;
-            result.v = snapHeight;
-            WM_DEBUG("WM_ApplySnapToSize: Snapped to %dx%d", snapWidth, snapHeight);
-            break;
-        }
-    }
-
-    return result;
-}
-#endif
 
 /* ============================================================================
  * Resize Feedback
@@ -988,23 +930,6 @@ static void Local_StartResizeFeedback(void) {
     g_resizeState.currentBounds = g_resizeState.originalBounds;
 }
 
-#if 0 /* Future use - resize feedback system currently unused */
-static void Local_UpdateResizeFeedback(long newSize) {
-    if (!g_resizeState.showFeedback) return;
-
-    short width = (short)(newSize >> 16);
-    short height = (short)(newSize & 0xFFFF);
-
-    /* Calculate new window bounds */
-    Rect oldBounds = g_resizeState.currentBounds;
-    Rect newBounds = g_resizeState.originalBounds;
-    newBounds.right = newBounds.left + width;
-    newBounds.bottom = newBounds.top + height;
-
-    Platform_UpdateSizeFeedback(&oldBounds, &newBounds);
-    g_resizeState.currentBounds = newBounds;
-}
-#endif
 
 static void Local_EndResizeFeedback(void) {
     if (!g_resizeState.showFeedback) return;

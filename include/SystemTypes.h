@@ -11,8 +11,6 @@
 #include <string.h>
 #include <stdlib.h>
 
-/* #include <stdio.h> - not included for bare metal */
-
 /* Pascal calling convention keyword - not used in x86 reimplementation */
 #define pascal
 

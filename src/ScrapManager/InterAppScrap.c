@@ -1,5 +1,4 @@
 #include "MemoryMgr/MemoryManager.h"
-/* #include "SystemTypes.h" */
 #include <stdlib.h>
 #include <string.h>
 /*
@@ -19,8 +18,6 @@
 #include "System71StdLib.h"
 #include "ProcessManager.h"
 #include "ScrapManager/ScrapLogging.h"
-/* #include "ErrorCodes.h"
- - error codes in MacTypes.h */
 
 /* Process tracking for scrap ownership */
 typedef struct ProcessEntry {

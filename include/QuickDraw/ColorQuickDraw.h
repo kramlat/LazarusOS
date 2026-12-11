@@ -15,7 +15,7 @@
 
 #include "SystemTypes.h"
 
-#include "QuickDraw.h"
+#include "QuickDraw/QuickDraw.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -231,5 +231,9 @@ void UpdateScreenDevice(GDHandle gdh, const Rect *r, Ptr base, SInt16 rowBytes);
 #ifdef __cplusplus
 }
 #endif
+
+
+/* Declarations shared with other modules */
+extern CGrafPtr g_currentCPort;
 
 #endif /* __COLORQUICKDRAW_H__ */

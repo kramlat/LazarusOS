@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 /**
  * @file TextControls.c
  * @brief Text control implementations (edit text and static text)

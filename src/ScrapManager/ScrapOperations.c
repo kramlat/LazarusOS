@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include <string.h>
 /*
  * ScrapOperations.c - High-Level Scrap Operation Implementation
@@ -18,8 +17,6 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/memory_manager_types.h"
 #include "ScrapManager/ScrapLogging.h"
-/* #include "ErrorCodes.h"
- - error codes in MacTypes.h */
 
 /* Async operation tracking */
 typedef struct {

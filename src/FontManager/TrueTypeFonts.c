@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include "FontManager/FontInternal.h"
 #include <string.h>
 /*

@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 /**
  * @file PopupControls.c
  * @brief Popup menu control implementation

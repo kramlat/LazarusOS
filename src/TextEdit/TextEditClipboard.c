@@ -8,7 +8,7 @@
 #include "rom/rom_main.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ScrapManager/ScrapManager.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include <string.h>
 #include "TextEdit/TELogging.h"
 

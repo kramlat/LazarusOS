@@ -18,7 +18,7 @@
 #include "SystemTypes.h"
 #include "EventManager/EventTypes.h"
 #include "WindowManager/WindowTypes.h"
-#include <QuickDraw.h>
+#include "QuickDraw/QuickDraw.h"
 
 /* Startup screen phases */
 typedef enum {

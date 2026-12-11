@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include <string.h>
 #include <stdio.h>
 /*
@@ -17,8 +16,6 @@
 #include "System71StdLib.h"
 #include "FileManager.h"
 #include "ScrapManager/ScrapLogging.h"
-/* #include "ErrorCodes.h"
- - error codes in MacTypes.h */
 
 /* File management state */
 typedef struct {

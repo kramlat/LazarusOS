@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 /*
  * menu_dispatch.c - Menu Manager Dispatch Implementation
  *

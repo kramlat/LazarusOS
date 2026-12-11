@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include "FontManager/FontInternal.h"
 /*
  * BitmapFonts.c - Bitmap Font Support Implementation
@@ -15,7 +14,7 @@
 #include <Memory.h>
 #include <Resources.h>
 #include <Errors.h>
-#include <QuickDraw.h>
+#include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontLogging.h"
 
 

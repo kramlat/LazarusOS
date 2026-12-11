@@ -22,29 +22,7 @@
 #include <stdint.h>
 
 /* Simple memory management stubs */
-#if 0  /* Now provided by Memory Manager */
-void HLock(Handle h) {
-    /* In a kernel environment, handles don't move, so this is a no-op */
-    (void)h;
-}
 
-void HUnlock(Handle h) {
-    /* In a kernel environment, handles don't move, so this is a no-op */
-    (void)h;
-}
-#endif
-
-#if 0  /* Now provided by Memory Manager */
-/* Memory Manager stub */
-Handle NewHandleClear(Size byteCount) {
-    /* Allocate and clear memory */
-    Handle h = NewHandle(byteCount);
-    if (h) {
-        memset(*h, 0, byteCount);
-    }
-    return h;
-}
-#endif
 
 /* StillDown() moved to MouseEvents.c - reads gCurrentButtons */
 

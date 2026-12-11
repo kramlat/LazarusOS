@@ -1,6 +1,6 @@
 #include "MemoryMgr/MemoryManager.h"
 // #include "CompatibilityFix.h" // Removed
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include <stdlib.h>
 #include <string.h>
 /*
@@ -14,15 +14,15 @@
 
 
 #include "ScrapManager/ScrapManager.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include "ScrapManager/ScrapTypes.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include "ScrapManager/ScrapFormats.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include "SystemTypes.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include "System71StdLib.h"
-#include "ErrorCodes.h"
+#include "Errors/ErrorCodes.h"
 #include "ScrapManager/ScrapLogging.h"
 
 /* Platform detection */

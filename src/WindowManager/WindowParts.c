@@ -1,4 +1,3 @@
-/* #include "SystemTypes.h" */
 #include <string.h>
 #include "rom/rom_main.h"
 /*
