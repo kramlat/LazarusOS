@@ -432,6 +432,11 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
                     done = true;
                     continue;
                 }
+                {   /* the Dialog Manager's own lookup finds no default button here: Return and Enter are Open/Save, Escape and Command-period are Cancel */
+                    char kc = (char)(event.message & 0xFF);
+                    if (kc == '\r' || kc == 0x03) { gSelectedIndex = SF_SelectedRow(); *itemHit = sfItemOpenButton; done = true; continue; }
+                    if ((unsigned char)kc == 0x1B || ((event.modifiers & cmdKey) && kc == '.')) { *itemHit = sfItemCancelButton; done = true; continue; }
+                }
             }
 
             if (IsDialogEvent(&event)) {

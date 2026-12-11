@@ -387,6 +387,7 @@ int user_main(long arg) {
     { long od[2]; unsigned char on[34]; if (LZGetOpenDoc(od, on) > 0) open_doc((short)od[0], od[1], on); }
     while (!g_quit) {
         EventRecord e;
+        { long od[2]; unsigned char on[34]; if (LZGetOpenDoc(od, on) > 0) { SelectWindow(g_win); open_doc((short)od[0], od[1], on); } }   /* a document the Finder handed us while running */
         if (!WaitNextEvent(0xFFFF, &e, 4, 0) || !e.what) continue;
         if (e.what == 15 && (e.message >> 24) == 0xFD) { adjust_menus(); do_menu((long)((((e.message >> 12) & 0xFFF) << 16) | (e.message & 0xFFF))); HiliteMenu(0); }   /* a choice from the system's menu bar */
         else if (e.what == 1) click(&e);
