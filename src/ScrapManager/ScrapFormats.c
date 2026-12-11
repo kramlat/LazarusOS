@@ -417,7 +417,7 @@ OSErr DetectTextEncoding(const void *data, SInt32 size, UInt32 *encoding)
 
     /* Check for UTF-8 BOM */
     if (size >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
-        *encoding = 'utf8';
+        *encoding = FOURCC('u','t','f','8');
         return noErr;
     }
 
@@ -454,11 +454,11 @@ OSErr DetectTextEncoding(const void *data, SInt32 size, UInt32 *encoding)
     }
 
     if (!hasHighBits) {
-        *encoding = 'asci'; /* Pure ASCII */
+        *encoding = FOURCC('a','s','c','i'); /* Pure ASCII */
     } else if (validUTF8) {
-        *encoding = 'utf8'; /* Valid UTF-8 */
+        *encoding = FOURCC('u','t','f','8'); /* Valid UTF-8 */
     } else {
-        *encoding = 'mac '; /* Assume Mac Roman */
+        *encoding = FOURCC('m','a','c',' '); /* Assume Mac Roman */
     }
 
     return noErr;

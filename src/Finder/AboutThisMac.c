@@ -562,7 +562,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
                 IconHandle ih; memset(&ih, 0, sizeof ih);
                 if (i < 0) ih.fam = IconSys_SystemFolder();
                 else if (strcmp(names[i], "Finder") == 0) ih.fam = IconSys_Finder();
-                else { FileKind fk; memset(&fk, 0, sizeof fk); fk.type = 'APPL'; IconHandle r; memset(&r, 0, sizeof r);
+                else { FileKind fk; memset(&fk, 0, sizeof fk); fk.type = FOURCC('A','P','P','L'); IconHandle r; memset(&r, 0, sizeof r);
                        { short av; long af; unsigned long ac; extern Boolean AppList_AppFile(const char*, short*, long*, unsigned long*); if (AppList_AppFile(names[i], &av, &af, &ac)) { fk.vref = av; fk.fileID = (uint32_t)af; fk.creator = (uint32_t)ac; } }
                        if (Icon_ResolveForNode(&fk, &r) && r.fam) ih.fam = r.fam; }
                 Icon_Draw16(&ih, 18, top + 3);

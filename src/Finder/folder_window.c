@@ -363,7 +363,7 @@ void FolderWindow_ContentsChanged(WindowPtr w) {
     }
 
     FileID priorAnchor = state->anchorID;
-    Boolean isTrash = (w->refCon == 'TRSH');
+    Boolean isTrash = (w->refCon == FOURCC('T','R','S','H'));
 
     InitializeFolderContentsEx(w, isTrash, state->vref, state->currentDir);
 
@@ -555,7 +555,7 @@ FolderWindowState* GetFolderState(WindowPtr w) {
 
             /* Initialize folder contents */
             FINDER_LOG_DEBUG("GetFolderState: About to call InitializeFolderContents\n");
-            InitializeFolderContents(w, (w->refCon == 'TRSH'));
+            InitializeFolderContents(w, (w->refCon == FOURCC('T','R','S','H')));
             FINDER_LOG_DEBUG("GetFolderState: InitializeFolderContents returned\n");
             return &gFolderWindows[i].state;
         }
@@ -578,7 +578,7 @@ static DirID FW_ControlPanelsDir(void)
     SInt16 vref = 0;
     SInt32 dir = 0;
 
-    if (FindFolder(kOnSystemDisk, 'ctrl', false, &vref, &dir) == noErr && dir != 2) {
+    if (FindFolder(kOnSystemDisk, FOURCC('c','t','r','l'), false, &vref, &dir) == noErr && dir != 2) {
         return (DirID)dir;
     }
     return (DirID)0;
@@ -740,8 +740,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
             it->isFolder = false;
             it->fileID = (FileID)(0x40000000u + (unsigned)i);
             it->parentID = dirID;
-            it->type = 'tfil';
-            it->creator = 'DMOV';
+            it->type = FOURCC('t','f','i','l');
+            it->creator = FOURCC('D','M','O','V');
         }
         state->scrollX = state->scrollY = 0;
         for (int i = 0; i < state->itemCount; i++) {
@@ -777,8 +777,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         desktop->isFolder = false;
         desktop->fileID = kControlPanelDesktopID;
         desktop->parentID = dirID;
-        desktop->type = 'APPC';       /* application + CDEV resources: opens as a control panel */
-        desktop->creator = 'MACS';
+        desktop->type = FOURCC('A','P','P','C');       /* application + CDEV resources: opens as a control panel */
+        desktop->creator = FOURCC('M','A','C','S');
 
         /* Date & Time */
         FolderItem *dateTime = &state->items[1];
@@ -787,8 +787,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         dateTime->isFolder = false;
         dateTime->fileID = kControlPanelTimeID;
         dateTime->parentID = dirID;
-        dateTime->type = 'APPL';
-        dateTime->creator = 'cdev';
+        dateTime->type = FOURCC('A','P','P','L');
+        dateTime->creator = FOURCC('c','d','e','v');
 
         /* Sound */
         FolderItem *sound = &state->items[2];
@@ -797,8 +797,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         sound->isFolder = false;
         sound->fileID = kControlPanelSoundID;
         sound->parentID = dirID;
-        sound->type = 'APPL';
-        sound->creator = 'cdev';
+        sound->type = FOURCC('A','P','P','L');
+        sound->creator = FOURCC('c','d','e','v');
 
         /* Mouse */
         FolderItem *mouse = &state->items[3];
@@ -807,8 +807,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         mouse->isFolder = false;
         mouse->fileID = kControlPanelMouseID;
         mouse->parentID = dirID;
-        mouse->type = 'APPL';
-        mouse->creator = 'cdev';
+        mouse->type = FOURCC('A','P','P','L');
+        mouse->creator = FOURCC('c','d','e','v');
 
         /* Keyboard */
         FolderItem *keyboard = &state->items[4];
@@ -817,8 +817,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         keyboard->isFolder = false;
         keyboard->fileID = kControlPanelKeyboardID;
         keyboard->parentID = dirID;
-        keyboard->type = 'APPL';
-        keyboard->creator = 'cdev';
+        keyboard->type = FOURCC('A','P','P','L');
+        keyboard->creator = FOURCC('c','d','e','v');
 
         FolderItem *strip = &state->items[5];
         memset(strip, 0, sizeof(FolderItem));
@@ -826,8 +826,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         strip->isFolder = false;
         strip->fileID = kControlStripID;
         strip->parentID = dirID;
-        strip->type = 'APPC';           /* the Control Strip control panel: an application carrying CDEV resources */
-        strip->creator = 'sdev';
+        strip->type = FOURCC('A','P','P','C');           /* the Control Strip control panel: an application carrying CDEV resources */
+        strip->creator = FOURCC('s','d','e','v');
 
         /* Labels: names and colours of the Finder's labels */
         FolderItem *labels = &state->items[6];
@@ -836,8 +836,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         labels->isFolder = false;
         labels->fileID = kControlPanelLabelsID;
         labels->parentID = dirID;
-        labels->type = 'cdev';          /* treated as a control panel: opened through the registry */
-        labels->creator = 'MACS';
+        labels->type = FOURCC('c','d','e','v');          /* treated as a control panel: opened through the registry */
+        labels->creator = FOURCC('M','A','C','S');
 
         /* Lay the icons out on the shared grid. */
         state->scrollX = state->scrollY = 0;   /* a fresh layout starts unscrolled */
@@ -958,7 +958,7 @@ static void FW_SaveAllPositions(WindowPtr w, FolderWindowState* st) {
  * A folder has at most one window, and while it is open its icon is drawn as a silhouette of grey checks. */
 WindowPtr FolderWindow_FindOpen(VRefNum vref, DirID dirID) {
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++)
-        if (gFolderWindows[i].window != NULL && gFolderWindows[i].window->refCon != 'TRSH' &&
+        if (gFolderWindows[i].window != NULL && gFolderWindows[i].window->refCon != FOURCC('T','R','S','H') &&
             gFolderWindows[i].state.vref == vref && gFolderWindows[i].state.currentDir == dirID)
             return gFolderWindows[i].window;
     return NULL;
@@ -969,7 +969,7 @@ Boolean FolderWindow_IsOpen(VRefNum vref, DirID dirID) { return FolderWindow_Fin
 WindowPtr FolderWindow_FindTrash(void) {
     extern WindowPtr FrontWindow(void);
     for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)((WindowRecord*)w)->nextWindow)
-        if (w->visible && w->refCon == 'TRSH') return w;
+        if (w->visible && w->refCon == FOURCC('T','R','S','H')) return w;
     return NULL;
 }
 Boolean FolderWindow_IsTrashOpen(void) { return FolderWindow_FindTrash() != NULL; }
@@ -1022,7 +1022,7 @@ WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param ti
         }
     }
 
-    WindowPtr w = NewWindow(NULL, &r, title, true, zoomDocProc, (WindowPtr)-1, true, 'DISK');
+    WindowPtr w = NewWindow(NULL, &r, title, true, zoomDocProc, (WindowPtr)-1, true, FOURCC('D','I','S','K'));
 
     if (!w) {
         FINDER_LOG_DEBUG("FolderWindow_OpenFolder: Failed to create window\n");
@@ -1284,7 +1284,7 @@ static void FW_ReloadAllWindows(void) {
 }
 
 static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
-    if (!w || !s || w->refCon == 'TRSH') return false;
+    if (!w || !s || w->refCon == FOURCC('T','R','S','H')) return false;
     if ((uint32_t)s->currentDir >= 0x40000000u || (int32_t)s->currentDir <= 0 || s->currentDir == 18) return false;
     return true;
 }
@@ -1315,10 +1315,10 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
      * there for the user. Cancel leaves them where they were. */
     typedef struct { uint32_t types[4]; const char* folder; const char* what; } Placement;
     static const Placement kPlacements[] = {
-        { { 'cdev', 'APPC', 0, 0 },  "Control Panels", "a control panel, and control panels" },
-        { { 'FFIL', 0, 0, 0 },       "Fonts",          "a font suitcase, and font suitcases" },
-        { { 'LWFN', 'tfil', 0, 0 },  "Fonts",          "a font, and fonts" },
-        { { 'sdev', 0, 0, 0 },       "Control Strip Modules", "a Control Strip module, and Control Strip modules" },
+        { { FOURCC('c','d','e','v'), FOURCC('A','P','P','C'), 0, 0 },  "Control Panels", "a control panel, and control panels" },
+        { { FOURCC('F','F','I','L'), 0, 0, 0 },       "Fonts",          "a font suitcase, and font suitcases" },
+        { { FOURCC('L','W','F','N'), FOURCC('t','f','i','l'), 0, 0 },  "Fonts",          "a font, and fonts" },
+        { { FOURCC('s','d','e','v'), 0, 0, 0 },       "Control Strip Modules", "a Control Strip module, and Control Strip modules" },
     };
     enum { kNumPlacements = sizeof kPlacements / sizeof kPlacements[0] };
     DirID placeDir[kNumPlacements] = {0}; Boolean asked[kNumPlacements] = {false}, accepted[kNumPlacements] = {false};
@@ -1359,7 +1359,7 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
         }
         if (VFS_Move(state->vref, state->currentDir, it->fileID, dest, newName)) {
             moved++;
-            if (it->type == 'sdev') { extern void ControlStrip_ModuleDropped(const char*); ControlStrip_ModuleDropped(newName ? newName : it->name); }   /* load it now */
+            if (it->type == FOURCC('s','d','e','v')) { extern void ControlStrip_ModuleDropped(const char*); ControlStrip_ModuleDropped(newName ? newName : it->name); }   /* load it now */
         }
     }
     return moved;
@@ -2364,7 +2364,7 @@ void FolderWindow_Draw(WindowPtr w) {
     GhostEraseIf();
 
     FolderWindowState* state = GetFolderState(w);
-    Boolean isTrash = (w->refCon == 'TRSH');
+    Boolean isTrash = (w->refCon == FOURCC('T','R','S','H'));
 
     GrafPtr savePort;
     GetPort(&savePort);
@@ -2974,7 +2974,7 @@ void FolderWindow_DeleteSelected(WindowPtr w) {
     extern bool VFS_Delete(VRefNum vref, FileID id);
 
     /* Check if this window IS the trash - if so, permanently delete */
-    Boolean isTrashWindow = (w->refCon == 'TRSH');
+    Boolean isTrashWindow = (w->refCon == FOURCC('T','R','S','H'));
 
     FINDER_LOG_DEBUG("FolderWindow_DeleteSelected: itemCount=%d isTrash=%d\n",
                      state->itemCount, isTrashWindow);
@@ -3047,12 +3047,12 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state, const char
 static void FolderWindow_OpenFileNamed(FolderWindowState* state, const char* itemName, uint32_t itemType)
 {
     static const char* kPanelNames[] = { "Date & Time", "Sound", "Mouse", "Keyboard" };
-    Boolean process = (itemType == 'APPC' || itemType == 'APPL');
+    Boolean process = (itemType == FOURCC('A','P','P','C') || itemType == FOURCC('A','P','P','L'));
     { /* Extensions Off (Shift at startup): control panels do not open */
-      Boolean panel = (itemType == 'APPC' || itemType == 'cdev');
-      if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) panel = true;
+      Boolean panel = (itemType == FOURCC('A','P','P','C') || itemType == FOURCC('c','d','e','v'));
+      if (itemType == FOURCC('A','P','P','L')) for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) panel = true;
       if (panel && BootKeys_ExtensionsOff()) return; }
-    if (itemType == 'APPL') for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) process = false;
+    if (itemType == FOURCC('A','P','P','L')) for (unsigned i = 0; i < sizeof kPanelNames / sizeof kPanelNames[0]; i++) if (strcmp(itemName, kPanelNames[i]) == 0) process = false;
     if (process) LaunchAnim_Begin(LaunchAnim_LastIconRect(), itemName);
     FolderWindow_OpenFileNamedInner(state, itemName, itemType);
     if (process) LaunchAnim_End();
@@ -3066,17 +3066,17 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     const char* name = itemName;
 
     /* An appe that is a fragment runs through the same loader path as an application. */
-    if (itemType == 'appe') {
+    if (itemType == FOURCC('a','p','p','e')) {
         
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) return;
     }
     /* Files the system itself uses are not for opening. */
-    if (itemType == 'INIT' || itemType == 'appe' || itemType == 'GBLY') {
+    if (itemType == FOURCC('I','N','I','T') || itemType == FOURCC('a','p','p','e') || itemType == FOURCC('G','B','L','Y')) {
         Finder_Alert("This file is used by System Software and cannot be opened.");
         return;
     }
     /* The System suitcase can only be opened when nothing else is running. */
-    if (itemType == 'zsys') {
+    if (itemType == FOURCC('z','s','y','s')) {
         
         extern Boolean SimpleText_IsRunning(void);
         if (ProcessMgr_ApplicationsRunning() > 0 || SimpleText_IsRunning()) {
@@ -3086,13 +3086,13 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     }
 
     /* A paint document goes to MacPaint when that is an application on disk. */
-    if (itemType == 'PNTG') {
+    if (itemType == FOURCC('P','N','T','G')) {
         
-        if (Finder_OpenDocInFragment('MPNT', state->vref, state->currentDir, name)) return;
+        if (Finder_OpenDocInFragment(FOURCC('M','P','N','T'), state->vref, state->currentDir, name)) return;
     }
 
     /* Check file type */
-    if (itemType == 'TEXT') {
+    if (itemType == FOURCC('T','E','X','T')) {
         isTextFile = true;
     }
 
@@ -3123,7 +3123,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         }
     }
 
-    if (isTextFile && ({ Finder_OpenDocInFragment('ttxt', state->vref, state->currentDir, name); })) {
+    if (isTextFile && ({ Finder_OpenDocInFragment(FOURCC('t','t','x','t'), state->vref, state->currentDir, name); })) {
         FINDER_LOG_DEBUG("FW: Opened text file \"%s\" in the SimpleText application\n", name);
     } else if (isTextFile) {
         FINDER_LOG_DEBUG("FW: Opening text file \"%s\" with SimpleText\n", name);
@@ -3144,7 +3144,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         /* Load file content into SimpleText window */
         SimpleText_OpenFile(fullPath);
         FINDER_LOG_DEBUG("FW: Opened file '%s' in SimpleText\n", name);
-    } else if (itemType == 'FFIL') {
+    } else if (itemType == FOURCC('F','F','I','L')) {
         /* Font suitcase: a container. It opens as a window of the fonts inside. */
         extern bool FontSuitcase_FontID(const char* familyName, short* fontID);
         extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title);
@@ -3156,17 +3156,17 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             WindowPtr sw = FolderWindow_OpenFolder(state->vref, (DirID)(0x40000000u + (uint16_t)fontID), pTitle);
             if (sw) PostEvent(updateEvt, (unsigned long)(uintptr_t)sw);
         }
-    } else if (itemType == 'tfil') {
+    } else if (itemType == FOURCC('t','f','i','l')) {
         /* One font inside a suitcase: show it */
         extern bool FontSuitcase_Open(const char* familyName);
         FontSuitcase_Open(name);
-    } else if ((itemType == 'APPC' || itemType == 'appe') && ({ Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
+    } else if ((itemType == FOURCC('A','P','P','C') || itemType == FOURCC('a','p','p','e')) && ({ Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
         /* APPC that is a fragment on the volume: the same loader path as an application (ring-3 process) */
         FINDER_LOG_DEBUG("FW: Launched control panel '%s' as a ring-3 process\n", name);
     } else if (Cdev_IsPanelType(itemType) && Cdev_Open(name)) {
         /* APPC / cdev: a control panel, opened as one rather than launched */
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
-    } else if (itemType == 'APPL') {
+    } else if (itemType == FOURCC('A','P','P','L')) {
         /* Application file: a fragment on the volume runs as a ring-3 process; the rest are still built into the kernel */
         
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) {
@@ -3281,7 +3281,7 @@ static void FolderWindow_OpenItem(WindowPtr w, FolderWindowState* state,
     /* An alias stands in for its target: resolve, then open that instead.
      * Resolution happens once - an alias to an alias is not followed, which
      * is also what stops a cycle of them from hanging the Finder. */
-    if (itemType == 'alis') {
+    if (itemType == FOURCC('a','l','i','s')) {
         CatEntry target;
         if (!Finder_ResolveAlias(state->vref, itemID, &target)) {
             FINDER_LOG_DEBUG("FW: alias '%s' could not be resolved\n", itemName);

@@ -383,13 +383,13 @@ static OSErr RegisterDefaultFormatMappings(void)
 
 #elif defined(PLATFORM_MACOS)
     /* macOS pasteboard format mappings */
-    RegisterPlatformFormat(SCRAP_TYPE_TEXT, 'TEXT', "com.apple.traditional-mac-plain-text");
-    RegisterPlatformFormat(SCRAP_TYPE_UTF8, 'utf8', "public.utf8-plain-text");
-    RegisterPlatformFormat(SCRAP_TYPE_RTF, 'RTF ', "public.rtf");
-    RegisterPlatformFormat(SCRAP_TYPE_HTML, 'HTML', "public.html");
-    RegisterPlatformFormat(SCRAP_TYPE_PNG, 'PNG ', "public.png");
-    RegisterPlatformFormat(SCRAP_TYPE_JPEG, 'JPEG', "public.jpeg");
-    RegisterPlatformFormat(SCRAP_TYPE_PICT, 'PICT', "com.apple.pict");
+    RegisterPlatformFormat(SCRAP_TYPE_TEXT, FOURCC('T','E','X','T'), "com.apple.traditional-mac-plain-text");
+    RegisterPlatformFormat(SCRAP_TYPE_UTF8, FOURCC('u','t','f','8'), "public.utf8-plain-text");
+    RegisterPlatformFormat(SCRAP_TYPE_RTF, FOURCC('R','T','F',' '), "public.rtf");
+    RegisterPlatformFormat(SCRAP_TYPE_HTML, FOURCC('H','T','M','L'), "public.html");
+    RegisterPlatformFormat(SCRAP_TYPE_PNG, FOURCC('P','N','G',' '), "public.png");
+    RegisterPlatformFormat(SCRAP_TYPE_JPEG, FOURCC('J','P','E','G'), "public.jpeg");
+    RegisterPlatformFormat(SCRAP_TYPE_PICT, FOURCC('P','I','C','T'), "com.apple.pict");
 
 #elif defined(PLATFORM_X11)
     /* X11 selection format mappings */

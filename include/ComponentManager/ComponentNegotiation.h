@@ -23,14 +23,14 @@ extern "C" {
 /* Capability descriptor */
 
 /* Capability types */
-#define kCapabilityTypeCodec        'cdec'  /* Codec capability */
-#define kCapabilityTypeEffect       'efct'  /* Effect capability */
-#define kCapabilityTypeImporter     'impt'  /* Importer capability */
-#define kCapabilityTypeExporter     'expt'  /* Exporter capability */
-#define kCapabilityTypeRenderer     'rndr'  /* Renderer capability */
-#define kCapabilityTypeCompressor   'comp'  /* Compressor capability */
-#define kCapabilityTypeDecompressor 'dcmp'  /* Decompressor capability */
-#define kCapabilityTypeGeneric      'genc'  /* Generic capability */
+#define kCapabilityTypeCodec        FOURCC('c','d','e','c')  /* Codec capability */
+#define kCapabilityTypeEffect       FOURCC('e','f','c','t')  /* Effect capability */
+#define kCapabilityTypeImporter     FOURCC('i','m','p','t')  /* Importer capability */
+#define kCapabilityTypeExporter     FOURCC('e','x','p','t')  /* Exporter capability */
+#define kCapabilityTypeRenderer     FOURCC('r','n','d','r')  /* Renderer capability */
+#define kCapabilityTypeCompressor   FOURCC('c','o','m','p')  /* Compressor capability */
+#define kCapabilityTypeDecompressor FOURCC('d','c','m','p')  /* Decompressor capability */
+#define kCapabilityTypeGeneric      FOURCC('g','e','n','c')  /* Generic capability */
 
 /* Capability flags */
 #define kCapabilityFlagRequired     (1<<0)  /* Required capability */

@@ -36,9 +36,9 @@ extern "C" {
 #define CTB_VERSION 2
 
 /* Tool Classes - also file types */
-#define classCM 'cbnd'  /* Connection tools */
-#define classFT 'fbnd'  /* File Transfer tools */
-#define classTM 'tbnd'  /* Terminal tools */
+#define classCM FOURCC('c','b','n','d')  /* Connection tools */
+#define classFT FOURCC('f','b','n','d')  /* File Transfer tools */
+#define classTM FOURCC('t','b','n','d')  /* Terminal tools */
 
 /* Error Codes */
 

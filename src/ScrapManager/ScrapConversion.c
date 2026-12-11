@@ -386,12 +386,12 @@ OSErr ConvertTextEncoding(Handle sourceText, UInt32 sourceEncoding,
     }
 
     /* Convert between Mac Roman and UTF-8 */
-    if ((sourceEncoding == 'mac ' && destEncoding == 'utf8') ||
-        (sourceEncoding == 'TEXT' && destEncoding == 'utf8')) {
+    if ((sourceEncoding == FOURCC('m','a','c',' ') && destEncoding == FOURCC('u','t','f','8')) ||
+        (sourceEncoding == FOURCC('T','E','X','T') && destEncoding == FOURCC('u','t','f','8'))) {
         return ConvertTextToUTF8(sourceText, destText);
     }
 
-    if (sourceEncoding == 'utf8' && (destEncoding == 'mac ' || destEncoding == 'TEXT')) {
+    if (sourceEncoding == FOURCC('u','t','f','8') && (destEncoding == FOURCC('m','a','c',' ') || destEncoding == FOURCC('T','E','X','T'))) {
         return ConvertUTF8ToText(sourceText, destText);
     }
 

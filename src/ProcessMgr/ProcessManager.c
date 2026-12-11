@@ -99,8 +99,8 @@ OSErr ProcessManager_Initialize(void)
 
     /* Create system process entry */
     gProcessTable[0].processID = gSystemProcessPSN;
-    gProcessTable[0].processSignature = 'MACS';
-    gProcessTable[0].processType = 'INIT';
+    gProcessTable[0].processSignature = FOURCC('M','A','C','S');
+    gProcessTable[0].processType = FOURCC('I','N','I','T');
     gProcessTable[0].processState = kProcessRunning;
     gProcessTable[0].processMode = kProcessModeCooperative;
     gCurrentProcess = &gProcessTable[0];
@@ -138,8 +138,8 @@ OSErr Process_Create([[maybe_unused]] const void* appSpec, Size memorySize, [[ma
     /* Initialize process control block */
     newProcess->processID.highLongOfPSN = 0;
     newProcess->processID.lowLongOfPSN = gNextProcessID++;
-    newProcess->processSignature = 'APPL'; /* Default application signature */
-    newProcess->processType = 'APPL';
+    newProcess->processSignature = FOURCC('A','P','P','L'); /* Default application signature */
+    newProcess->processType = FOURCC('A','P','P','L');
     newProcess->processState = kProcessSuspended;
     newProcess->processMode = kProcessModeCooperative | kProcessModeCanBackground;
 
@@ -293,7 +293,7 @@ int ProcessMgr_ApplicationsRunning(void)
 {
     int n = 0;
     for (int i = 0; i < kPM_MaxProcesses; i++)
-        if (gProcessTable[i].processState != kProcessTerminated && gProcessTable[i].processSignature != 'MACS') n++;
+        if (gProcessTable[i].processState != kProcessTerminated && gProcessTable[i].processSignature != FOURCC('M','A','C','S')) n++;
     return n;
 }
 

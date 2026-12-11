@@ -424,7 +424,7 @@ static void DoUpdate(WindowPtr w)
 
     /* Text drawing temporarily disabled until Font Manager is linked */
 
-    if (w->refCon == 'TRSH' || w->refCon == 'DISK') {
+    if (w->refCon == FOURCC('T','R','S','H') || w->refCon == FOURCC('D','I','S','K')) {
         serial_logf(kLogModuleFinder, kLogLevelDebug, "[UPDATE] FolderWindow_Draw START\n");
         extern void FolderWindow_Draw(WindowPtr w);
         FolderWindow_Draw(w);

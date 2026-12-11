@@ -206,7 +206,7 @@ static int write_doc(Doc* d) {                      /* the text to its file; 0 o
 static int save_as(Doc* d) {
     StandardFileReply r; LZStandardPutFile(ps("Save as:"), d->name, &r);
     if (!r.sfGood) return 0;
-    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, 'ttxt', 'TEXT');
+    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, FOURCC('t','t','x','t'), FOURCC('T','E','X','T'));
     short ov = d->vref; long od = d->dir; unsigned char on[34]; pcopy(on, d->name);
     d->vref = r.sfFile.vRefNum; d->dir = r.sfFile.parID; pcopy(d->name, r.sfFile.name);
     if (!write_doc(d)) { d->vref = ov; d->dir = od; pcopy(d->name, on); SysBeep(1); return 0; }
@@ -297,7 +297,7 @@ static void do_menu(long r) {
     if (m == 128) { if (i == 2) show_about(); }                     /* the Apple menu's leased slot: "About SimpleText" */
     else if (m == mFile) {
         if (i == fNew) new_doc();
-        else if (i == fOpen) { unsigned long types[1] = { 'TEXT' }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood) open_file(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fOpen) { unsigned long types[1] = { FOURCC('T','E','X','T') }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood) open_file(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
         else if (i == fClose) { if (d) close_doc(d); }
         else if (i == fSave) { if (d) save_doc(d); }
         else if (i == fSaveAs) { if (d) save_as(d); }

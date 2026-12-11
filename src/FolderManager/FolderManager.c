@@ -28,21 +28,21 @@ static void Add(OSType type, OSType parent, uint32_t flags, int16_t icon, const 
     unsigned n = pname[0] > 31 ? 31 : pname[0]; memcpy(d->name, pname + 1, n); d->name[n] = 0;
 }
 static OSType BE32(const unsigned char* p) { return ((OSType)p[0] << 24) | ((OSType)p[1] << 16) | ((OSType)p[2] << 8) | p[3]; }
-static int RootLevel(OSType t) { return t == 'macs' || t == 'desk' || t == 'trsh' || t == 'empt' || t == 'temp'; }
+static int RootLevel(OSType t) { return t == FOURCC('m','a','c','s') || t == FOURCC('d','e','s','k') || t == FOURCC('t','r','s','h') || t == FOURCC('e','m','p','t') || t == FOURCC('t','e','m','p'); }
 
 static void Load(void) {
     gFMLoaded = 1; gFMCount = 0;
-    Handle h = GetResource('fld#', 0);
+    Handle h = GetResource(FOURCC('f','l','d','#'), 0);
     if (h) {
         const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
         while (i + 7 <= n) {
             OSType t = BE32(p + i); unsigned len = p[i + 6]; long rec = 6 + 1 + len; if (rec & 1) rec++;
             if (i + rec > n) break;
-            Add(t, RootLevel(t) ? 0 : 'macs', 0, 0, p + i + 6);
+            Add(t, RootLevel(t) ? 0 : FOURCC('m','a','c','s'), 0, 0, p + i + 6);
             i += rec;
         }
     }
-    h = GetResource('nfd#', 0);
+    h = GetResource(FOURCC('n','f','d','#'), 0);
     if (h) {
         const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
         while (i + 13 <= n) {
@@ -52,7 +52,7 @@ static void Load(void) {
             i += rec;
         }
     }
-    h = GetResource('ufd#', 0);
+    h = GetResource(FOURCC('u','f','d','#'), 0);
     if (h) {
         const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
         while (i + 15 <= n) {
@@ -65,9 +65,9 @@ static void Load(void) {
     }
     if (gFMCount == 0) {                                       /* no resources: the three a volume cannot do without */
         serial_puts("[FolderMgr] no 'fld#' in the System file; only macs/desk/trsh are known\n");
-        Add('macs', 0, 0, 0, (const unsigned char*)"\014System Folder");
-        Add('desk', 0, 0, 0, (const unsigned char*)"\016Desktop Folder");
-        Add('trsh', 0, 0, 0, (const unsigned char*)"\005Trash");
+        Add(FOURCC('m','a','c','s'), 0, 0, 0, (const unsigned char*)"\014System Folder");
+        Add(FOURCC('d','e','s','k'), 0, 0, 0, (const unsigned char*)"\016Desktop Folder");
+        Add(FOURCC('t','r','s','h'), 0, 0, 0, (const unsigned char*)"\005Trash");
     } else {
         char b[64]; snprintf(b, sizeof b, "[FolderMgr] %d folder descriptors loaded\n", gFMCount); serial_puts(b);
     }
@@ -89,13 +89,13 @@ static DirID Resolve(VRefNum v, OSType type, Boolean create, int depth) {
     return 0;
 }
 
-DirID FolderMgr_BlessedSystemFolder(VRefNum vref) { Ensure(); return Resolve(vref, 'macs', false, 0); }
+DirID FolderMgr_BlessedSystemFolder(VRefNum vref) { Ensure(); return Resolve(vref, FOURCC('m','a','c','s'), false, 0); }
 
 OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder, SInt16* foundVRefNum, SInt32* foundDirID) {
     Ensure();
     VRefNum v = (vRefNum == -32768 /* kOnSystemDisk */ || vRefNum == 0) ? VFS_GetBootVRef() : (VRefNum)vRefNum;
     DirID dir;
-    if (folderType == 'desk') dir = 2;                          /* the Desktop is the root of the volume */
+    if (folderType == FOURCC('d','e','s','k')) dir = 2;                          /* the Desktop is the root of the volume */
     else { dir = Resolve(v, folderType, createFolder, 0); if (!dir) return fnfErr; }
     if (foundVRefNum) *foundVRefNum = (SInt16)v;
     if (foundDirID) *foundDirID = (SInt32)dir;
@@ -108,7 +108,7 @@ OSType FolderMgr_TypeOf(VRefNum vref, DirID dir) {
     CatEntry e;
     if (dir <= 2 || !VFS_GetByID(vref, (FileID)dir, &e) || e.kind != kNodeDir) return 0;
     for (int i = 0; i < gFMCount; i++) {
-        if (gFM[i].type == 'empt' || strcmp(gFM[i].name, e.name) != 0) continue;
+        if (gFM[i].type == FOURCC('e','m','p','t') || strcmp(gFM[i].name, e.name) != 0) continue;
         if (Resolve(vref, gFM[i].type, false, 0) == dir) return gFM[i].type;
     }
     return 0;

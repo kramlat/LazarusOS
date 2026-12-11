@@ -97,7 +97,7 @@ OSErr MacPaint_CreateMainWindow(void)
     memcpy(&title[1], titleStr, len);
 
     gPaintWindow = NewWindow(NULL, &bounds, title, true, 0 /* documentProc */,
-                            (WindowPtr)-1, true, 'PANT');
+                            (WindowPtr)-1, true, FOURCC('P','A','N','T'));
 
     if (!gPaintWindow) {
         return memFullErr;
@@ -894,7 +894,7 @@ int MacPaint_PasteFromSystemClipboard(void)
     if (!h) return 0;
 
     long offset = 0;
-    long size = GetScrap(h, 'PICT', &offset);
+    long size = GetScrap(h, FOURCC('P','I','C','T'), &offset);
     if (size > 0) {
         /* We have PICT data on the clipboard - paste it */
         MacPaint_PasteFromClipboard(0, 0);
@@ -952,7 +952,7 @@ int MacPaint_CopyToSystemClipboard(void)
     }
 
     ZeroScrap();
-    PutScrap(dataSize, 'PNTG', scrapData);
+    PutScrap(dataSize, FOURCC('P','N','T','G'), scrapData);
     DisposePtr(scrapData);
 
     return 1;

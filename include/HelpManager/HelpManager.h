@@ -48,18 +48,18 @@ extern "C" {
 /* Help message types for HMMessageRecord */
 
 /* Resource types for styled TextEdit */
-#define kHMTETextResType    'TEXT'   /* Text data without style info */
-#define kHMTEStyleResType   'styl'   /* Style information */
+#define kHMTETextResType    FOURCC('T','E','X','T')   /* Text data without style info */
+#define kHMTEStyleResType   FOURCC('s','t','y','l')   /* Style information */
 
 /* Item states for extracting help messages */
 
 /* Help resource types */
-#define kHMMenuResType      'hmnu'   /* Help resource for menus */
-#define kHMDialogResType    'hdlg'   /* Help resource for dialogs */
-#define kHMWindListResType  'hwin'   /* Help resource for windows */
-#define kHMRectListResType  'hrct'   /* Help resource for rectangles */
-#define kHMOverrideResType  'hovr'   /* Help resource for overrides */
-#define kHMFinderApplResType 'hfdr'  /* Help resource for Finder */
+#define kHMMenuResType      FOURCC('h','m','n','u')   /* Help resource for menus */
+#define kHMDialogResType    FOURCC('h','d','l','g')   /* Help resource for dialogs */
+#define kHMWindListResType  FOURCC('h','w','i','n')   /* Help resource for windows */
+#define kHMRectListResType  FOURCC('h','r','c','t')   /* Help resource for rectangles */
+#define kHMOverrideResType  FOURCC('h','o','v','r')   /* Help resource for overrides */
+#define kHMFinderApplResType FOURCC('h','f','d','r')  /* Help resource for Finder */
 
 /* Balloon display methods */
 

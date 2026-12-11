@@ -41,7 +41,7 @@ int user_main(long arg) {
         if (te) TEIdle(te);
         if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) continue;
         if (e.what == 3 && (e.message & 0xFF) == 'o' && (e.modifiers & 0x100)) {           /* Command-O: Standard File */
-            unsigned long types[1] = { 'TEXT' }; StandardFileReply r;
+            unsigned long types[1] = { FOURCC('T','E','X','T') }; StandardFileReply r;
             LZStandardGetFile(types, 1, &r);
             SetPort(w); EraseRect(&all); MoveTo(10, 20);
             if (r.sfGood) DrawString((ConstStr255Param)r.sfFile.name); else DrawString((ConstStr255Param)"\x09" "cancelled");

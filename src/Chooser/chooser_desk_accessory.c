@@ -272,7 +272,7 @@ OSErr InitializeChooser(void)
     }
 
     /* Load dialog resource - provenance: string "hdlg" at offset 0x69E */
-    dialogResource = GetResource('DLOG', kChooserDialogID);
+    dialogResource = GetResource(FOURCC('D','L','O','G'), kChooserDialogID);
     if (dialogResource == NULL) {
         return resNotFound;
     }

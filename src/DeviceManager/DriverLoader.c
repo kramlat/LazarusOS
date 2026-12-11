@@ -24,7 +24,7 @@
  * Constants
  * ============================================================================= */
 
-#define DRVR_RESOURCE_TYPE      'DRVR'
+#define DRVR_RESOURCE_TYPE      FOURCC('D','R','V','R')
 #define DRIVER_SIGNATURE        0x4D41  /* 'MA' - Macintosh signature */
 #define MAX_DRIVER_NAME_LENGTH  255
 #define MAX_SEARCH_ATTEMPTS     16

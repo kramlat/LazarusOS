@@ -59,25 +59,25 @@ typedef SInt16 UpdateMode;
 /* Constants */
 
 /* Resource types */
-#define rSectionType 'sect'
-#define kPublisherDocAliasFormat 'alis'
-#define kPreviewFormat 'prvw'
-#define kFormatListFormat 'fmts'
+#define rSectionType FOURCC('s','e','c','t')
+#define kPublisherDocAliasFormat FOURCC('a','l','i','s')
+#define kPreviewFormat FOURCC('p','r','v','w')
+#define kFormatListFormat FOURCC('f','m','t','s')
 
 /* Format masks */
 
 /* Finder types for edition files */
-#define kPICTEditionFileType 'edtp'
-#define kTEXTEditionFileType 'edtt'
-#define ksndEditionFileType 'edts'
-#define kUnknownEditionFileType 'edtu'
+#define kPICTEditionFileType FOURCC('e','d','t','p')
+#define kTEXTEditionFileType FOURCC('e','d','t','t')
+#define ksndEditionFileType FOURCC('e','d','t','s')
+#define kUnknownEditionFileType FOURCC('e','d','t','u')
 
 /* Section event constants */
-#define sectionEventMsgClass 'sect'
-#define sectionReadMsgID 'read'
-#define sectionWriteMsgID 'writ'
-#define sectionScrollMsgID 'scrl'
-#define sectionCancelMsgID 'cncl'
+#define sectionEventMsgClass FOURCC('s','e','c','t')
+#define sectionReadMsgID FOURCC('r','e','a','d')
+#define sectionWriteMsgID FOURCC('w','r','i','t')
+#define sectionScrollMsgID FOURCC('s','c','r','l')
+#define sectionCancelMsgID FOURCC('c','n','c','l')
 
 #ifdef __cplusplus
 extern "C" {

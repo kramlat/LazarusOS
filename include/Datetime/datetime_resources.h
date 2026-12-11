@@ -50,8 +50,8 @@
 #define kEditTextItem           16
 
 /* Control Panel Signature */
-#define kCDevSignature          'time'
-#define kCDevType               'cdev'
+#define kCDevSignature          FOURCC('t','i','m','e')
+#define kCDevType               FOURCC('c','d','e','v')
 
 /* Version Information */
 #define kCDevVersion            1

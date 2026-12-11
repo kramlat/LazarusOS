@@ -18,10 +18,7 @@
 extern "C" {
 #endif
 
-#ifndef FOURCC
-#define FOURCC(a, b, c, d) \
-    (((uint32_t)(uint8_t)(a) << 24) | ((uint32_t)(uint8_t)(b) << 16) | ((uint32_t)(uint8_t)(c) << 8) | (uint32_t)(uint8_t)(d))
-#endif
+#include "SystemTypes.h"
 
 /* ---- 1. File types, creators, the blessed folder ---- */
 #define kControlStripModulesFolderType  FOURCC('s','d','e','v')   /* "System Folder:Control Strip Modules:" */

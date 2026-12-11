@@ -254,7 +254,7 @@ OSErr MacPaint_SaveDocument(const char *filename)
     FileID fid = 0;
 
     /* Try to create the file in root directory */
-    if (!VFS_CreateFile(vref, 2, filename, 'PNTG', 'MPNT', &fid)) {
+    if (!VFS_CreateFile(vref, 2, filename, FOURCC('P','N','T','G'), FOURCC('M','P','N','T'), &fid)) {
         /* File may already exist — try looking it up */
         CatEntry entry;
         if (VFS_Lookup(vref, 2, filename, &entry)) {

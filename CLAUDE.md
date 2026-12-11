@@ -231,7 +231,8 @@ The OS is the first code a machine runs; it must be the purest code on the syste
 - **Standard**: C23 (`-std=c2x`). Legacy headers that aren't C23-clean get `[[deprecated("use X")]]` with the C23 alternative named.
 - **Poor practice is worse than an error**: `-Werror=all` is the floor, not the bar. Gate flags live in `COMMON_CFLAGS` in the Makefile (missing-prototypes, old-style-definition, write-strings, pointer-sign, sign-compare, switch-default, unused-parameter, ...).
 - **Never bypass**: no `WERROR=` for images you keep, no blanket `-Wno-*`. When the gate breaks the build, fix the cause and verify stability/features are equal or better (QEMU boot check).
-- **Deliberate exceptions** (documented): `-Wno-multichar` (Mac OSType idiom). Vendored `stb_truetype.h` is wrapped in `#pragma GCC diagnostic`.
+- **Four-character codes**: always `FOURCC('T','E','X','T')` (SystemTypes.h), never `'TEXT'`. It is an integer constant expression with the same big-endian value, so `-Wmultichar` is enforced with no exception. Never put non-ASCII in a char constant (use `U'x'` or a string).
+- **Deliberate exceptions** (documented, every one is a hole): only the vendored `stb_truetype.h`, wrapped in `#pragma GCC diagnostic`. Adding an exception needs an explicit reason here.
 - **Roadmap**: `-Wredundant-decls`, `-Wnested-externs`, shared ring-3 API header, `make lint` for what the compiler can't see (file-scope `extern` in `.c`, `#if 0`, dead code after `return`, `#include` inside comments, const-laundering casts).
 
 ## Questions?

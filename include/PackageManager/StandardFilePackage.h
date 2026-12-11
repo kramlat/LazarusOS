@@ -82,12 +82,12 @@ extern "C" {
 #define sfHookLastCall          -2
 
 /* Dialog reference constants */
-#define sfMainDialogRefCon      'stdf'
-#define sfNewFolderDialogRefCon 'nfdr'
-#define sfReplaceDialogRefCon   'rplc'
-#define sfStatWarnDialogRefCon  'stat'
-#define sfLockWarnDialogRefCon  'lock'
-#define sfErrorDialogRefCon     'err '
+#define sfMainDialogRefCon      FOURCC('s','t','d','f')
+#define sfNewFolderDialogRefCon FOURCC('n','f','d','r')
+#define sfReplaceDialogRefCon   FOURCC('r','p','l','c')
+#define sfStatWarnDialogRefCon  FOURCC('s','t','a','t')
+#define sfLockWarnDialogRefCon  FOURCC('l','o','c','k')
+#define sfErrorDialogRefCon     FOURCC('e','r','r',' ')
 
 /* File types */
 

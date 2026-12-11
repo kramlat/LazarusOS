@@ -52,7 +52,7 @@ static UInt32 be32(const unsigned char* p) {
 int MenuDef_LoadFromSystem(void) {
     int taken = 0;
 
-    Handle h = GetResource('MBDF', 0);
+    Handle h = GetResource(FOURCC('M','B','D','F'), 0);
     if (h && *h && GetResourceSizeOnDisk(h) >= 4) {
         const unsigned char* d = (const unsigned char*)*h;
         SInt16 height = (SInt16)be16(d + 2);
@@ -64,7 +64,7 @@ int MenuDef_LoadFromSystem(void) {
         }
     }
 
-    h = GetResource('MDEF', 0);
+    h = GetResource(FOURCC('M','D','E','F'), 0);
     if (h && *h && GetResourceSizeOnDisk(h) >= 24) {
         const unsigned char* d = (const unsigned char*)*h;
         SInt16 thickness = (SInt16)be16(d + 2);

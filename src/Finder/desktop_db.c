@@ -109,7 +109,7 @@ static struct { uint32_t creator; int16_t vref; uint32_t fileID; } gApp[DT_MAXAP
 static int gAppCount;
 
 bool DT_FindApplication(uint32_t creator, int16_t* vref, uint32_t* fileID) {
-    if (creator == 'ttxt') { if (vref) *vref = 0; if (fileID) *fileID = 0; return true; }      /* SimpleText is built in: it opens its own documents, with no file of its own to find */
+    if (creator == FOURCC('t','t','x','t')) { if (vref) *vref = 0; if (fileID) *fileID = 0; return true; }      /* SimpleText is built in: it opens its own documents, with no file of its own to find */
     for (int i = 0; i < gAppCount; i++)
         if (gApp[i].creator == creator) { if (vref) *vref = gApp[i].vref; if (fileID) *fileID = gApp[i].fileID; return true; }
     return false;
@@ -168,7 +168,7 @@ bool DT_Lookup(uint32_t creator, uint32_t type, const IconFamily** out) {
 
 /* a file the database has not seen: read its bundle (success or failure is remembered, so a file is read once) */
 bool DT_Register(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator) {
-    if (type == 'APPL') NoteApplication(vref, fileID, creator);
+    if (type == FOURCC('A','P','P','L')) NoteApplication(vref, fileID, creator);
     for (int i = 0; i < gDTCount; i++) if (gDT[i].type == type && gDT[i].creator == creator) return gDT[i].ok;
     if (gDTCount >= DT_MAX) return false;
     bool ok = DT_ReadBundle(vref, fileID, type, creator, &gDT[gDTCount].fam);
@@ -177,7 +177,7 @@ bool DT_Register(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator)
 }
 
 bool DT_CanCarryBundle(uint32_t type) {
-    return type == 'INIT' || type == 'APPL' || type == 'APPC' || type == 'cdev' || type == 'appe' || type == 'GBLY';
+    return type == FOURCC('I','N','I','T') || type == FOURCC('A','P','P','L') || type == FOURCC('A','P','P','C') || type == FOURCC('c','d','e','v') || type == FOURCC('a','p','p','e') || type == FOURCC('G','B','L','Y');
 }
 
 void DT_Purge(void) { gDTCount = 0; gAppCount = 0; }        /* (the family buffers are not returned: a rebuild is rare) */

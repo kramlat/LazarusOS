@@ -263,20 +263,20 @@ OSErr ClearConversionCache(void);
  */
 
 /* Standard format types */
-#define kFormatTypeText         'TEXT'
-#define kFormatTypePICT         'PICT'
-#define kFormatTypeSound        'snd '
-#define kFormatTypeRTF          'RTF '
-#define kFormatTypeHTML         'HTML'
-#define kFormatTypeXML          'XML '
-#define kFormatTypeJSON         'JSON'
-#define kFormatTypePDF          'PDF '
-#define kFormatTypeJPEG         'JPEG'
-#define kFormatTypePNG          'PNG '
-#define kFormatTypeGIF          'GIF '
-#define kFormatTypeAIFF         'AIFF'
-#define kFormatTypeWAV          'WAV '
-#define kFormatTypeMP3          'MP3 '
+#define kFormatTypeText         FOURCC('T','E','X','T')
+#define kFormatTypePICT         FOURCC('P','I','C','T')
+#define kFormatTypeSound        FOURCC('s','n','d',' ')
+#define kFormatTypeRTF          FOURCC('R','T','F',' ')
+#define kFormatTypeHTML         FOURCC('H','T','M','L')
+#define kFormatTypeXML          FOURCC('X','M','L',' ')
+#define kFormatTypeJSON         FOURCC('J','S','O','N')
+#define kFormatTypePDF          FOURCC('P','D','F',' ')
+#define kFormatTypeJPEG         FOURCC('J','P','E','G')
+#define kFormatTypePNG          FOURCC('P','N','G',' ')
+#define kFormatTypeGIF          FOURCC('G','I','F',' ')
+#define kFormatTypeAIFF         FOURCC('A','I','F','F')
+#define kFormatTypeWAV          FOURCC('W','A','V',' ')
+#define kFormatTypeMP3          FOURCC('M','P','3',' ')
 
 /* Initialize standard format converters */
 OSErr InitializeStandardConverters(void);

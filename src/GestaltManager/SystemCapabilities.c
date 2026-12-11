@@ -33,22 +33,22 @@ static OSErr Gestalt(OSType selector, long *response) {
     if (response) {
         /* Provide stub responses for various selectors */
         switch (selector) {
-            case 'qdrw': /* gestaltQuickDrawVersion */
+            case FOURCC('q','d','r','w'): /* gestaltQuickDrawVersion */
                 *response = 0x0200; /* QuickDraw 2.0 */
                 break;
-            case 'fpu ': /* gestaltFPUType */
+            case FOURCC('f','p','u',' '): /* gestaltFPUType */
                 *response = 0; /* No FPU */
                 break;
-            case 'mach': /* gestaltMachineType */
+            case FOURCC('m','a','c','h'): /* gestaltMachineType */
                 *response = 1; /* Generic Mac */
                 break;
-            case 'sysv': /* gestaltSystemVersion */
+            case FOURCC('s','y','s','v'): /* gestaltSystemVersion */
                 *response = 0x0710; /* System 7.1.0 */
                 break;
-            case 'adrs': /* gestaltAddressSpace */
+            case FOURCC('a','d','r','s'): /* gestaltAddressSpace */
                 *response = 32; /* 32-bit addressing */
                 break;
-            case 'snd ': /* gestaltSoundAttr */
+            case FOURCC('s','n','d',' '): /* gestaltSoundAttr */
                 *response = 0; /* No sound capabilities */
                 break;
             default:
@@ -86,12 +86,12 @@ static long StackSpace(void) {
 }
 
 /* Local constants - evidence from gestalt selectors in mappings.json */
-#define gestaltQuickDrawVersion     'qdrw'
-#define gestaltFPUType             'fpu '
-#define gestaltMachineType         'mach'
-#define gestaltSystemVersion       'sysv'
-#define gestaltAddressSpace        'adrs'
-#define gestaltSoundAttr           'snd '
+#define gestaltQuickDrawVersion     FOURCC('q','d','r','w')
+#define gestaltFPUType             FOURCC('f','p','u',' ')
+#define gestaltMachineType         FOURCC('m','a','c','h')
+#define gestaltSystemVersion       FOURCC('s','y','s','v')
+#define gestaltAddressSpace        FOURCC('a','d','r','s')
+#define gestaltSoundAttr           FOURCC('s','n','d',' ')
 
 /* System trap numbers - evidence from implementation analysis */
 #define _Gestalt                   0xA1AD

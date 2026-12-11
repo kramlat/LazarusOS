@@ -798,9 +798,9 @@ bool VFS_PopulateSystemFolder(void) {
             prefsID = existing.id;
             FileID madeID = 0;
             if (!VFS_Lookup(vref, prefsID, "Appearance Preferences", &existing))
-                VFS_CreateFile(vref, prefsID, "Appearance Preferences", 'pref', 'appr', &madeID);
+                VFS_CreateFile(vref, prefsID, "Appearance Preferences", FOURCC('p','r','e','f'), FOURCC('a','p','p','r'), &madeID);
             if (!VFS_Lookup(vref, prefsID, "Monitors & Sound Preferences", &existing))
-                VFS_CreateFile(vref, prefsID, "Monitors & Sound Preferences", 'alpf', 'alav', &madeID);
+                VFS_CreateFile(vref, prefsID, "Monitors & Sound Preferences", FOURCC('a','l','p','f'), FOURCC('a','l','a','v'), &madeID);
         }
     }
 
@@ -809,13 +809,13 @@ bool VFS_PopulateSystemFolder(void) {
         CatEntry existing;
         FileID madeID = 0;
         if (!VFS_Lookup(vref, systemID, "System", &existing)) {
-            VFS_CreateFile(vref, systemID, "System", 'zsys', 'MACS', &madeID);
+            VFS_CreateFile(vref, systemID, "System", FOURCC('z','s','y','s'), FOURCC('M','A','C','S'), &madeID);
         }
         if (!VFS_Lookup(vref, systemID, "Finder", &existing)) {
-            VFS_CreateFile(vref, systemID, "Finder", 'FNDR', 'MACS', &madeID);
+            VFS_CreateFile(vref, systemID, "Finder", FOURCC('F','N','D','R'), FOURCC('M','A','C','S'), &madeID);
         }
         if (!VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) {
-            VFS_CreateFile(vref, systemID, "Scrapbook File", 'scrp', 'MACS', &madeID);
+            VFS_CreateFile(vref, systemID, "Scrapbook File", FOURCC('s','c','r','p'), FOURCC('M','A','C','S'), &madeID);
         }
     }
 
@@ -827,7 +827,7 @@ bool VFS_PopulateSystemFolder(void) {
             CatEntry existing;
             FileID stID = 0;
             if (VFS_Lookup(vref, apps.id, "SimpleText", &existing)) stID = existing.id;
-            else VFS_CreateFile(vref, apps.id, "SimpleText", 'APPL', 'ttxt', &stID);
+            else VFS_CreateFile(vref, apps.id, "SimpleText", FOURCC('A','P','P','L'), FOURCC('t','t','x','t'), &stID);
             if (stID) {   /* the application itself: its fragment is the data fork */
                 extern const unsigned char simpletext_pef[], simpletext_pef_end[];
                 VFSFile* df = VFS_OpenFile(vref, stID, false);
@@ -847,7 +847,7 @@ bool VFS_PopulateSystemFolder(void) {
             {   /* the launcher's proof: a ring-3 application whose data fork is its fragment */
                 extern const unsigned char hellowin_pef[], hellowin_pef_end[];
                 FileID hid = 0;
-                if (!VFS_Lookup(vref, apps.id, "HelloWin", &existing) && VFS_CreateFile(vref, apps.id, "HelloWin", 'APPL', 'HELO', &hid)) {
+                if (!VFS_Lookup(vref, apps.id, "HelloWin", &existing) && VFS_CreateFile(vref, apps.id, "HelloWin", FOURCC('A','P','P','L'), FOURCC('H','E','L','O'), &hid)) {
                     VFSFile* hf = VFS_OpenFile(vref, hid, false);
                     if (hf) { uint32_t put = 0; VFS_WriteFile(hf, hellowin_pef, (uint32_t)(hellowin_pef_end - hellowin_pef), &put); VFS_CloseFile(hf); }
                 }
@@ -857,7 +857,7 @@ bool VFS_PopulateSystemFolder(void) {
                 extern const unsigned char macpaint_rsrc[], macpaint_rsrc_end[];
                 FileID mpID = 0;
                 if (VFS_Lookup(vref, apps.id, "MacPaint", &existing)) mpID = existing.id;
-                else VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MPNT', &mpID);
+                else VFS_CreateFile(vref, apps.id, "MacPaint", FOURCC('A','P','P','L'), FOURCC('M','P','N','T'), &mpID);
                 if (mpID) {   /* the application: its fragment is the data fork */
                     extern const unsigned char macpaint_pef[], macpaint_pef_end[];
                     VFSFile* df = VFS_OpenFile(vref, mpID, false);
@@ -908,7 +908,7 @@ bool VFS_PopulateSystemFolder(void) {
         for (unsigned i = 0; i < sizeof kModules / sizeof kModules[0]; i++) {
             CatEntry existing; FileID madeID = 0;
             if (!VFS_Lookup(vref, stripModulesID, kModules[i], &existing))
-                VFS_CreateFile(vref, stripModulesID, kModules[i], 'sdev', 'LZRS', &madeID);
+                VFS_CreateFile(vref, stripModulesID, kModules[i], FOURCC('s','d','e','v'), FOURCC('L','Z','R','S'), &madeID);
         }
     }
 
@@ -920,12 +920,12 @@ bool VFS_PopulateSystemFolder(void) {
         struct OutlineFamilyInfo { short id; const char* name; };
         CatEntry existing; FileID madeID = 0;
         if (!VFS_Lookup(vref, fontsID, "System", &existing)) {
-            VFS_CreateFile(vref, fontsID, "System", 'FFIL', 'DMOV', &madeID);
+            VFS_CreateFile(vref, fontsID, "System", FOURCC('F','F','I','L'), FOURCC('D','M','O','V'), &madeID);
         }
         for (short i = 0; i < OF_FamilyCount(); i++) {
             const struct OutlineFamilyInfo* f = OF_FamilyAt(i);
             if (f && !VFS_Lookup(vref, fontsID, f->name, &existing)) {
-                VFS_CreateFile(vref, fontsID, f->name, 'FFIL', 'DMOV', &madeID);
+                VFS_CreateFile(vref, fontsID, f->name, FOURCC('F','F','I','L'), FOURCC('D','M','O','V'), &madeID);
             }
         }
     }
@@ -947,8 +947,8 @@ bool VFS_PopulateSystemFolder(void) {
             FileID madeID = 0;
             /* Desktop Patterns is an APPC: an application carrying CDEV resources that
              * the system treats as a control panel at boot (see CdevRegistry.h). */
-            uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0 || strcmp(kControlPanels[i], "Monitors & Sound") == 0) ? 'APPC' : 'cdev';
-            uint32_t panelCreator = strcmp(kControlPanels[i], "Monitors & Sound") == 0 ? 'alav' : (panelType == 'APPC') ? 'appr' : 'MACS';
+            uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0 || strcmp(kControlPanels[i], "Monitors & Sound") == 0) ? FOURCC('A','P','P','C') : FOURCC('c','d','e','v');
+            uint32_t panelCreator = strcmp(kControlPanels[i], "Monitors & Sound") == 0 ? FOURCC('a','l','a','v') : (panelType == FOURCC('A','P','P','C')) ? FOURCC('a','p','p','r') : FOURCC('M','A','C','S');
             if (!VFS_Lookup(vref, controlPanelsID, kControlPanels[i], &existing)) {
                 VFS_CreateFile(vref, controlPanelsID, kControlPanels[i],
                                panelType, panelCreator, &madeID);

@@ -87,8 +87,8 @@ uint32_t platform_get_type(void) {
  */
 int32_t platform_get_gestalt_machine(void) {
 #ifdef QEMU_BUILD
-    return 'qemu';  /* QEMU identifier */
+    return FOURCC('q','e','m','u');  /* QEMU identifier */
 #else
-    return 'rasP';  /* Raspberry Pi identifier */
+    return FOURCC('r','a','s','P');  /* Raspberry Pi identifier */
 #endif
 }

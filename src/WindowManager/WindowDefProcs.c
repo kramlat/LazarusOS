@@ -179,7 +179,7 @@ static UInt32 be32(const unsigned char* p) {
 }
 
 static Boolean LoadPalette(SInt16 id, WDEFProc* d) {
-    Handle h = GetResource('WDEF', id);
+    Handle h = GetResource(FOURCC('W','D','E','F'), id);
     if (!h || !*h || GetResourceSizeOnDisk(h) < 36) return false;
     const unsigned char* r = (const unsigned char*)*h;
     if (((r[0] << 8) | r[1]) != kRecordVersion) return false;

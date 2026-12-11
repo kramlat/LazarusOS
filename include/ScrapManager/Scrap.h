@@ -11,9 +11,9 @@
 #include "SystemTypes.h"
 
 /* Common flavor types */
-#define kScrapFlavorTypeText     'TEXT'  /* Plain text */
-#define kScrapFlavorTypeStyle    'styl'  /* Text style runs */
-#define kScrapFlavorTypePicture  'PICT'  /* Picture data */
+#define kScrapFlavorTypeText     FOURCC('T','E','X','T')  /* Plain text */
+#define kScrapFlavorTypeStyle    FOURCC('s','t','y','l')  /* Text style runs */
+#define kScrapFlavorTypePicture  FOURCC('P','I','C','T')  /* Picture data */
 
 /* Core Scrap Manager API (System 7 authentic) */
 

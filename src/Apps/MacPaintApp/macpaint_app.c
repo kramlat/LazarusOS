@@ -313,7 +313,7 @@ static int save_as(void) {
     long chosen = LZStandardPutFormat(&pa);
     if (!r.sfGood) return 0;
     int oldFormat = g_format; g_format = chosen == 1 ? 1 : 0;
-    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, 'MPNT', g_format ? 'PNT8' : 'PNTG');
+    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, FOURCC('M','P','N','T'), g_format ? FOURCC('P','N','T','8') : FOURCC('P','N','T','G'));
     short ov = g_vref; long od = g_dir; unsigned char on[34]; pcopy(on, g_name);
     g_vref = r.sfFile.vRefNum; g_dir = r.sfFile.parID; pcopy(g_name, r.sfFile.name);
     if (!write_file()) { g_vref = ov; g_dir = od; pcopy(g_name, on); g_format = oldFormat; SysBeep(1); return 0; }
@@ -364,7 +364,7 @@ static void do_menu(long r) {
     if (m == 128) { if (i == 2) show_about(); return; }                     /* the Apple menu's leased slot: "About MacPaint" */
     if (m == mFile) {
         if (i == fNew) { if (confirm_discard()) new_doc(); }
-        else if (i == fOpen) { unsigned long t[2] = { 'PNTG', 'PNT8' }; StandardFileReply sf; LZStandardGetFile(t, 2, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fOpen) { unsigned long t[2] = { FOURCC('P','N','T','G'), FOURCC('P','N','T','8') }; StandardFileReply sf; LZStandardGetFile(t, 2, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
         else if (i == fClose || i == fQuit) { if (confirm_discard()) g_quit = 1; }
         else if (i == fSave) save_doc();
         else if (i == fSaveAs) save_as();

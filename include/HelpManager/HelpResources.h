@@ -22,12 +22,12 @@ extern "C" {
 #endif
 
 /* Help resource types */
-#define kHMMenuResource     'hmnu'   /* Menu help resources */
-#define kHMDialogResource   'hdlg'   /* Dialog help resources */
-#define kHMWindowResource   'hwin'   /* Window help resources */
-#define kHMRectResource     'hrct'   /* Rectangle help resources */
-#define kHMOverrideResource 'hovr'   /* Override help resources */
-#define kHMFinderResource   'hfdr'   /* Finder help resources */
+#define kHMMenuResource     FOURCC('h','m','n','u')   /* Menu help resources */
+#define kHMDialogResource   FOURCC('h','d','l','g')   /* Dialog help resources */
+#define kHMWindowResource   FOURCC('h','w','i','n')   /* Window help resources */
+#define kHMRectResource     FOURCC('h','r','c','t')   /* Rectangle help resources */
+#define kHMOverrideResource FOURCC('h','o','v','r')   /* Override help resources */
+#define kHMFinderResource   FOURCC('h','f','d','r')   /* Finder help resources */
 
 /* Resource loading flags */
 

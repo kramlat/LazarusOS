@@ -43,7 +43,7 @@ void MenuAppIcon_SetApplicationFile(short vref, long fileID, unsigned long creat
     gHaveAppIcon = false;
     if (!fileID) return;
     FileKind fk; memset(&fk, 0, sizeof fk);
-    fk.type = 'APPL'; fk.creator = (uint32_t)creator; fk.vref = vref; fk.fileID = (uint32_t)fileID;
+    fk.type = FOURCC('A','P','P','L'); fk.creator = (uint32_t)creator; fk.vref = vref; fk.fileID = (uint32_t)fileID;
     IconHandle r; memset(&r, 0, sizeof r);
     if (Icon_ResolveForNode(&fk, &r) && r.fam) { gAppIcon = r; gHaveAppIcon = true; }
 }
@@ -80,7 +80,7 @@ short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean hig
     memset(&h, 0, sizeof h);
     h.fam = IconSys_Finder();
     if (strcmp(gAppName, "Finder") != 0) {          /* another application is in front: its own kind of icon, the generic application's */
-        FileKind fk; memset(&fk, 0, sizeof fk); fk.type = 'APPL';
+        FileKind fk; memset(&fk, 0, sizeof fk); fk.type = FOURCC('A','P','P','L');
         IconHandle r; memset(&r, 0, sizeof r);
         if (Icon_ResolveForNode(&fk, &r) && r.fam) h.fam = r.fam;
         if (gHaveAppIcon) h = gAppIcon;                  /* a ring-3 application's own icon */

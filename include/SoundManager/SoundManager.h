@@ -199,10 +199,10 @@ OSErr SetSoundPreference(OSType theType,
                         Handle settings);
 
 /* Constants for GetSoundPreference/SetSoundPreference */
-#define kSoundPrefsType         FOUR_CHAR_CODE('sout')
-#define kGeneralSoundPrefs      FOUR_CHAR_CODE('genr')
-#define kSoundEffectsPrefs      FOUR_CHAR_CODE('sfx ')
-#define kSpeechPrefs           FOUR_CHAR_CODE('spch')
+#define kSoundPrefsType         FOUR_CHAR_CODE(FOURCC('s','o','u','t'))
+#define kGeneralSoundPrefs      FOUR_CHAR_CODE(FOURCC('g','e','n','r'))
+#define kSoundEffectsPrefs      FOUR_CHAR_CODE(FOURCC('s','f','x',' '))
+#define kSpeechPrefs           FOUR_CHAR_CODE(FOURCC('s','p','c','h'))
 
 /* MIDI Support */
 OSErr MIDISignIn(OSType clientID,

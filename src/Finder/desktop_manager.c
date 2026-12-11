@@ -324,7 +324,7 @@ static void Desktop_BuildFileKind(const DesktopItem* item, FileKind* outKind)
                 const UInt8* crPtr = (const UInt8*)&item->data.file.creator;
                 OSType cr = ((UInt32)crPtr[0]) | ((UInt32)crPtr[1] << 8) |
                            ((UInt32)crPtr[2] << 16) | ((UInt32)crPtr[3] << 24);
-                outKind->type = ft ? ft : 'APPL';
+                outKind->type = ft ? ft : FOURCC('A','P','P','L');
                 outKind->creator = cr;
             }
             break;
@@ -341,7 +341,7 @@ static void Desktop_BuildFileKind(const DesktopItem* item, FileKind* outKind)
             }
             break;
         case kDesktopItemAlias:
-            outKind->type = 'alis';
+            outKind->type = FOURCC('a','l','i','s');
             break;
         default:
             break;
@@ -937,7 +937,7 @@ OSErr RebuildDesktopFile(short vRefNum)
     err = FSMakeFSSpec(vRefNum, fsRtDirID, kDesktopDatabaseName, &databaseSpec);
     if (err == fnfErr) {
         /* Database doesn't exist, create it */
-        err = FSpCreate(&databaseSpec, 'DMGR', 'DTBS', smSystemScript);
+        err = FSpCreate(&databaseSpec, FOURCC('D','M','G','R'), FOURCC('D','T','B','S'), smSystemScript);
         if (err != noErr && err != dupFNErr) {
             return err;
         }
@@ -1888,7 +1888,7 @@ static OSErr SaveDesktopDatabase(short vRefNum)
     err = FSMakeFSSpec(vRefNum, fsRtDirID, kDesktopDatabaseName, &databaseSpec);
     if (err == fnfErr) {
         /* Create database file */
-        err = FSpCreate(&databaseSpec, 'DMGR', 'DTBS', smSystemScript);
+        err = FSpCreate(&databaseSpec, FOURCC('D','M','G','R'), FOURCC('D','T','B','S'), smSystemScript);
         if (err != noErr && err != dupFNErr) {
             return err;
         }
@@ -2241,7 +2241,7 @@ OSErr Desktop_MakeAliasOfSelected(void) {
     Point at = {0, 0};
     if (!g_deskOwned) { at = Desktop_NextFreePosition(); VFS_SetItemLocation(boot, nid, at.h, at.v); }   /* the Finder places its own */
     if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }
-    return Desktop_AddFileIcon(unique, at, nid, false, 'alis', 'MACS');
+    return Desktop_AddFileIcon(unique, at, nid, false, FOURCC('a','l','i','s'), FOURCC('M','A','C','S'));
 }
 
 /* ============================================================================
@@ -2305,7 +2305,7 @@ OSErr Desktop_AddFileIcon(const char* name, Point position, FileID fileID,
         item->type = kDesktopItemFolder;
         item->data.folder.dirID = (long)fileID;
     } else {
-        item->type = (fileType == 'APPL') ? kDesktopItemApplication : kDesktopItemFile;
+        item->type = (fileType == FOURCC('A','P','P','L')) ? kDesktopItemApplication : kDesktopItemFile;
         item->data.file.fileType = fileType;
         item->data.file.creator = creator;
     }
@@ -2816,7 +2816,7 @@ void OpenSelectedDesktopIcon(void)
                                          zoomDocProc,
                                          (WindowPtr)-1L,  /* frontmost */
                                          true,  /* goAway box */
-                                         'TRSH');  /* refCon to identify as trash window */
+                                         FOURCC('T','R','S','H'));  /* refCon to identify as trash window */
 
         if (trashWindow) {
             ShowWindow(trashWindow);

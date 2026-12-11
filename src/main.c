@@ -666,7 +666,7 @@ static void init_system71(void) {
     serial_puts("  Resource Manager initialized\n");
     {   /* DSAT 2: the System Error alert, copied now so a crash never has to look it up */
         extern void SysError_SetDSAT(const void* data, uint32_t size);
-        Handle dsat = GetResource('DSAT', 2);
+        Handle dsat = GetResource(FOURCC('D','S','A','T'), 2);
         if (dsat) { SysError_SetDSAT(*dsat, (uint32_t)GetHandleSize(dsat)); serial_puts("  DSAT 2 (System Error alert) loaded\n"); }
     } { BootScreen_Progress(30); }
 
@@ -850,7 +850,7 @@ static void init_system71(void) {
         Handle h;
 
         /* Try to load a PAT resource */
-        h = GetResource('PAT ', 1);
+        h = GetResource(FOURCC('P','A','T',' '), 1);
         err = ResError();
         if (h && err == noErr) {
             serial_puts("[ResourceMgr] PAT 1 loaded successfully\n");
@@ -860,7 +860,7 @@ static void init_system71(void) {
         }
 
         /* Try to load a ppat resource */
-        h = GetResource('ppat', 100);
+        h = GetResource(FOURCC('p','p','a','t'), 100);
         err = ResError();
         if (h && err == noErr) {
             serial_puts("[ResourceMgr] ppat 100 loaded successfully\n");
@@ -870,7 +870,7 @@ static void init_system71(void) {
         }
 
         /* Try non-existent resource to test error handling */
-        h = GetResource('MENU', 256);
+        h = GetResource(FOURCC('M','E','N','U'), 256);
         err = ResError();
         if (err == resNotFound) {
             serial_puts("[ResourceMgr] MENU 256 correctly returned resNotFound\n");
@@ -1232,8 +1232,8 @@ static void init_system71(void) {
             }
             char b[64]; snprintf(b, sizeof b, "TRASH: rule test mask %d of 7\n", ok); serial_puts(b);
             { extern bool DT_FindApplication(uint32_t, int16_t*, uint32_t*); int m = 0;
-              if (DT_FindApplication('ttxt', 0, 0)) m |= 1;
-              if (!DT_FindApplication('zzzz', 0, 0)) m |= 2;
+              if (DT_FindApplication(FOURCC('t','t','x','t'), 0, 0)) m |= 1;
+              if (!DT_FindApplication(FOURCC('z','z','z','z'), 0, 0)) m |= 2;
               snprintf(b, sizeof b, "DesktopDB: creator lookup mask %d of 3\n", m); serial_puts(b); }
         }
 
@@ -1288,7 +1288,7 @@ static void bench_getresource(void) {
     /* Cold misses - first access */
     cold_start = rdtsc_now();
     for (int i = 0; i < N; i++) {
-        Handle h = GetResource('PAT ', 1 + (i % 10));
+        Handle h = GetResource(FOURCC('P','A','T',' '), 1 + (i % 10));
         if (h) ReleaseResource(h);
     }
     cold_end = rdtsc_now();
@@ -1296,7 +1296,7 @@ static void bench_getresource(void) {
     /* Warm hits - cached access */
     warm_start = rdtsc_now();
     for (int i = 0; i < N; i++) {
-        Handle h = GetResource('PAT ', 1 + (i % 10));
+        Handle h = GetResource(FOURCC('P','A','T',' '), 1 + (i % 10));
         if (h) ReleaseResource(h);
     }
     warm_end = rdtsc_now();

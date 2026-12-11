@@ -12,6 +12,7 @@
  */
 
 // #include "CompatibilityFix.h" // Removed
+#define kMacRomanBullet ((char)0xA5) /* Mac Roman bullet; the old UTF-8 literal truncated to a stray byte */
 #include "SystemTypes.h"
 #include "ControlManager/ControlDefProcs.h"
 /* TextControls.h local */
@@ -386,7 +387,7 @@ void SetEditTextPassword(ControlHandle control, Boolean isPassword, char passwor
     editData = (EditTextData *)*(*control)->contrlData;
     if (editData) {
         editData->isPassword = isPassword;
-        editData->passwordChar = passwordChar ? passwordChar : '•';
+        editData->passwordChar = passwordChar ? passwordChar : kMacRomanBullet;
 
         /* Redraw if visible */
         if ((*control)->contrlVis) {
@@ -493,7 +494,7 @@ static void InitializeEditText(ControlHandle control) {
     /* Set defaults */
     editData->isActive = false;
     editData->isPassword = false;
-    editData->passwordChar = '•';
+    editData->passwordChar = kMacRomanBullet;
     editData->maxLength = 255;
     editData->textAlign = teFlushLeft;
     editData->textStyle = normal;

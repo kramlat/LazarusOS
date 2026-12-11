@@ -427,7 +427,7 @@ static UInt32 be32(const unsigned char* p) {
 
 /* the record's bytes if it is one of ours with at least `need` bytes, else NULL */
 static const unsigned char* Record(SInt16 id, long need) {
-    Handle h = GetResource('CDEF', id);
+    Handle h = GetResource(FOURCC('C','D','E','F'), id);
     if (!h || !*h || GetResourceSizeOnDisk(h) < need) return NULL;
     const unsigned char* r = (const unsigned char*)*h;
     if (r[0] != 'L' || r[1] != 'Z' || r[2] != 'D' || r[3] != 'F' || be16(r + 4) != kRecordVersion) return NULL;

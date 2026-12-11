@@ -21,13 +21,13 @@ extern "C" {
 #endif
 
 /* Resource types */
-#define kThingResourceType          'thng'  /* Component resource type */
-#define kStringResourceType         'STR '  /* String resource type */
-#define kStringListResourceType     'STR#'  /* String list resource type */
-#define kIconResourceType           'ICON'  /* Icon resource type */
-#define kIconFamilyResourceType     'icns'  /* Icon family resource type */
-#define kVersionResourceType        'vers'  /* Version resource type */
-#define kCodeResourceType           'CODE'  /* Code resource type */
+#define kThingResourceType          FOURCC('t','h','n','g')  /* Component resource type */
+#define kStringResourceType         FOURCC('S','T','R',' ')  /* String resource type */
+#define kStringListResourceType     FOURCC('S','T','R','#')  /* String list resource type */
+#define kIconResourceType           FOURCC('I','C','O','N')  /* Icon resource type */
+#define kIconFamilyResourceType     FOURCC('i','c','n','s')  /* Icon family resource type */
+#define kVersionResourceType        FOURCC('v','e','r','s')  /* Version resource type */
+#define kCodeResourceType           FOURCC('C','O','D','E')  /* Code resource type */
 
 /* Resource file management */
 

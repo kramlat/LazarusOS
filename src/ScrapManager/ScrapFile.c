@@ -168,7 +168,7 @@ OSErr SaveScrapToFile(void)
     }
 
     /* Prepare file header */
-    header.signature = 'SCRF';
+    header.signature = FOURCC('S','C','R','F');
     header.version = 1;
     header.flags = 0;
     header.createTime = (UInt32)time(NULL);
@@ -274,7 +274,7 @@ OSErr LoadScrapFromFile(ConstStr255Param fileName, SInt16 vRefNum, SInt32 dirID)
     }
 
     /* Validate header */
-    if (header.signature != 'SCRF' || header.version > 1) {
+    if (header.signature != FOURCC('S','C','R','F') || header.version > 1) {
         CloseScrapFile();
         return scrapCorruptError;
     }

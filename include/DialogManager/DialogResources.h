@@ -22,13 +22,13 @@ extern "C" {
 #endif
 
 /* Resource type constants */
-#define kDialogResourceType     'DLOG'  /* Dialog template resource */
-#define kDialogItemResourceType 'DITL'  /* Dialog item list resource */
-#define kAlertResourceType      'ALRT'  /* Alert template resource */
-#define kIconResourceType       'ICON'  /* Icon resource */
-#define kPictureResourceType    'PICT'  /* Picture resource */
-#define kStringResourceType     'STR '  /* String resource */
-#define kStringListResourceType 'STR#'  /* String list resource */
+#define kDialogResourceType     FOURCC('D','L','O','G')  /* Dialog template resource */
+#define kDialogItemResourceType FOURCC('D','I','T','L')  /* Dialog item list resource */
+#define kAlertResourceType      FOURCC('A','L','R','T')  /* Alert template resource */
+#define kIconResourceType       FOURCC('I','C','O','N')  /* Icon resource */
+#define kPictureResourceType    FOURCC('P','I','C','T')  /* Picture resource */
+#define kStringResourceType     FOURCC('S','T','R',' ')  /* String resource */
+#define kStringListResourceType FOURCC('S','T','R','#')  /* String list resource */
 
 /* Resource loading functions */
 

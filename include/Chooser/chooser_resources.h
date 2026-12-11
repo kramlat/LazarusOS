@@ -20,12 +20,12 @@
 #include "SystemTypes.h"
 
 /* Resource Type Definitions - provenance: HFS resource fork analysis */
-#define kChooserDrvrType        'DRVR'    /* provenance: string at offset 0x122 */
-#define kChooserDialogType      'DLOG'    /* provenance: dialog resource reference */
-#define kChooserDialogItemType  'DITL'    /* provenance: dialog item list */
-#define kChooserIconType        'ICON'    /* provenance: printer icon resources */
-#define kChooserStringType      'STR#'    /* provenance: string list resources */
-#define kChooserHelpType        'HELP'    /* provenance: help resource reference */
+#define kChooserDrvrType        FOURCC('D','R','V','R')    /* provenance: string at offset 0x122 */
+#define kChooserDialogType      FOURCC('D','L','O','G')    /* provenance: dialog resource reference */
+#define kChooserDialogItemType  FOURCC('D','I','T','L')    /* provenance: dialog item list */
+#define kChooserIconType        FOURCC('I','C','O','N')    /* provenance: printer icon resources */
+#define kChooserStringType      FOURCC('S','T','R','#')    /* provenance: string list resources */
+#define kChooserHelpType        FOURCC('H','E','L','P')    /* provenance: help resource reference */
 
 /* Resource ID Definitions */
 

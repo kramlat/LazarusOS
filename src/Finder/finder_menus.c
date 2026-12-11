@@ -49,7 +49,7 @@ static unsigned BE16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[
 extern MenuHandle FinderMenu_Load(short id);
 /* Builds menu `id` from its 'fmn2'. NULL if the System file has none. */
 MenuHandle FinderMenu_Load(short id) {
-    Handle h = GetResource('fmn2', id);
+    Handle h = GetResource(FOURCC('f','m','n','2'), id);
     if (!h || !*h) { serial_puts("[FinderMenus] no 'fmn2' resource for a Finder menu\n"); return NULL; }
     const unsigned char* p = (const unsigned char*)*h; long n = GetHandleSize(h), i = 0;
     if (n < 14 || BE16(p) != 1) return NULL;

@@ -99,7 +99,7 @@ MenuHandle Wallpaper_BuildMenu(void) {
     /* The wallpapers are the 'ppat' resources 128 and up (16 is the marble again, for the old pattern slot). They are asked
      * for by ID: GetIndResource only looks in the current resource file, and the Finder's is not the System file's. */
     for (short id = 128; id < 128 + 128 && gWallCount < kWallMax; id++) {
-        Handle h = GetResource('ppat', id);
+        Handle h = GetResource(FOURCC('p','p','a','t'), id);
         if (!h) continue;
         ResID rid; ResType type; char name[256];
         name[0] = 0;

@@ -41,6 +41,14 @@ typedef Ptr*     Handle;
 typedef SInt32   Size;
 typedef UInt32   FourCharCode;
 typedef FourCharCode OSType;
+
+/* Build a four-character code as an integer constant expression (usable in
+ * case labels and static initializers). Big-endian: first char is the high byte. */
+#ifndef FOURCC
+#define FOURCC(a, b, c, d) \
+    ((FourCharCode)(((UInt32)(unsigned char)(a) << 24) | ((UInt32)(unsigned char)(b) << 16) | \
+                    ((UInt32)(unsigned char)(c) << 8)  |  (UInt32)(unsigned char)(d)))
+#endif
 typedef UInt32   ResType;  /* 4-character resource type like 'PAT ' or 'ppat' */
 typedef SInt16   ResID;
 

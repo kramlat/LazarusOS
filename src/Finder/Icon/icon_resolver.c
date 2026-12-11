@@ -52,7 +52,7 @@ bool Icon_Init(void) {
     IconFamily tempFamily;
     if (IconRes_LoadFamilyByID(ICON_ID_GENERIC_FOLDER, &tempFamily)) {
         /* Cache the folder icon for quick access */
-        gIconCache[0].type = 'fold';
+        gIconCache[0].type = FOURCC('f','o','l','d');
         gIconCache[0].creator = 0;
         gIconCache[0].rsrcID = ICON_ID_GENERIC_FOLDER;
         gIconCache[0].family = tempFamily;
@@ -62,7 +62,7 @@ bool Icon_Init(void) {
 
     /* Try to load generic document icon */
     if (IconRes_LoadFamilyByID(ICON_ID_GENERIC_DOCUMENT, &tempFamily)) {
-        gIconCache[1].type = 'TEXT';
+        gIconCache[1].type = FOURCC('T','E','X','T');
         gIconCache[1].creator = 0;
         gIconCache[1].rsrcID = ICON_ID_GENERIC_DOCUMENT;
         gIconCache[1].family = tempFamily;
@@ -72,7 +72,7 @@ bool Icon_Init(void) {
 
     /* Try to load generic application icon */
     if (IconRes_LoadFamilyByID(ICON_ID_GENERIC_APP, &tempFamily)) {
-        gIconCache[2].type = 'APPL';
+        gIconCache[2].type = FOURCC('A','P','P','L');
         gIconCache[2].creator = 0;
         gIconCache[2].rsrcID = ICON_ID_GENERIC_APP;
         gIconCache[2].family = tempFamily;
@@ -82,8 +82,8 @@ bool Icon_Init(void) {
 
     /* Try to load trash icons */
     if (IconRes_LoadFamilyByID(ICON_ID_TRASH_EMPTY, &tempFamily)) {
-        gIconCache[3].type = 'trsh';
-        gIconCache[3].creator = 'emty';
+        gIconCache[3].type = FOURCC('t','r','s','h');
+        gIconCache[3].creator = FOURCC('e','m','t','y');
         gIconCache[3].rsrcID = ICON_ID_TRASH_EMPTY;
         gIconCache[3].family = tempFamily;
         gIconCache[3].valid = true;
@@ -91,8 +91,8 @@ bool Icon_Init(void) {
     }
 
     if (IconRes_LoadFamilyByID(ICON_ID_TRASH_FULL, &tempFamily)) {
-        gIconCache[4].type = 'trsh';
-        gIconCache[4].creator = 'full';
+        gIconCache[4].type = FOURCC('t','r','s','h');
+        gIconCache[4].creator = FOURCC('f','u','l','l');
         gIconCache[4].rsrcID = ICON_ID_TRASH_FULL;
         gIconCache[4].family = tempFamily;
         gIconCache[4].valid = true;
@@ -228,8 +228,8 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         Boolean isSys = fk->isSystemFolder, isFonts = fk->isFontsFolder, isExt = fk->isExtensionsFolder;
         Boolean isCtrl = fk->isControlPanelsFolder, isAmnu = fk->isAppleMenuFolder;
         if (ft) {
-            isSys = (ft == 'macs'); isFonts = (ft == 'font'); isExt = (ft == 'extn');
-            isCtrl = (ft == 'ctrl'); isAmnu = (ft == 'amnu');
+            isSys = (ft == FOURCC('m','a','c','s')); isFonts = (ft == FOURCC('f','o','n','t')); isExt = (ft == FOURCC('e','x','t','n'));
+            isCtrl = (ft == FOURCC('c','t','r','l')); isAmnu = (ft == FOURCC('a','m','n','u'));
         }
         if (ft) {                                   /* a 'ufd#' descriptor (Applications, Documents, the user's own folders) names its icon */
             const IconFamily* uf = Icon_FolderTypeIcon(ft);
@@ -246,12 +246,12 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
 
     /* The System file ('zsys') is the suitcase. It has to come before the type and
      * creator lookup, which maps creator 'MACS' to the Finder's icon. */
-    if (fk->type == 'FNDR' || fk->type == 'GBLY') {   /* the Finder's file types */
+    if (fk->type == FOURCC('F','N','D','R') || fk->type == FOURCC('G','B','L','Y')) {   /* the Finder's file types */
         out->fam = IconSys_Finder();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'APPC' && fk->creator == 'appr') {   /* the Appearance control panel has its own icon */
+    if (fk->type == FOURCC('A','P','P','C') && fk->creator == FOURCC('a','p','p','r')) {   /* the Appearance control panel has its own icon */
         out->fam = IconSys_Appearance();
         out->selected = false;
         return true;
@@ -259,33 +259,33 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     /* Control panels (cdev, or APPC: an application carrying CDEV resources) have one default icon
      * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
      * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */
-    if ((fk->type == 'cdev' || fk->type == 'APPC' || fk->creator == 'cdev') &&
-        (fk->creator == 0 || fk->creator == '\?\?\?\?' || fk->creator == 'MACS' || fk->creator == 'cdev' || fk->creator == 'sdev' || fk->creator == 'alav')) {
+    if ((fk->type == FOURCC('c','d','e','v') || fk->type == FOURCC('A','P','P','C') || fk->creator == FOURCC('c','d','e','v')) &&
+        (fk->creator == 0 || fk->creator == FOURCC('\?','\?','\?','\?') || fk->creator == FOURCC('M','A','C','S') || fk->creator == FOURCC('c','d','e','v') || fk->creator == FOURCC('s','d','e','v') || fk->creator == FOURCC('a','l','a','v'))) {
         out->fam = IconSys_ControlPanel();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'INIT' && (fk->creator == 0 || fk->creator == '\?\?\?\?' || fk->creator == 'MACS')) {   /* an extension with no icon of its own: the puzzle piece */
+    if (fk->type == FOURCC('I','N','I','T') && (fk->creator == 0 || fk->creator == FOURCC('\?','\?','\?','\?') || fk->creator == FOURCC('M','A','C','S'))) {   /* an extension with no icon of its own: the puzzle piece */
         out->fam = IconSys_Init();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'LWFN') {   /* PostScript (LaserWriter) font file */
+    if (fk->type == FOURCC('L','W','F','N')) {   /* PostScript (LaserWriter) font file */
         out->fam = IconSys_FontLwfn();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'tfil') {   /* a font inside a suitcase */
+    if (fk->type == FOURCC('t','f','i','l')) {   /* a font inside a suitcase */
         out->fam = IconSys_FontFile();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'FFIL') {   /* font suitcase (creator 'DMOV') */
+    if (fk->type == FOURCC('F','F','I','L')) {   /* font suitcase (creator FOURCC('D','M','O','V')) */
         out->fam = IconSys_FontSuitcase();
         out->selected = false;
         return true;
     }
-    if (fk->type == 'zsys') {
+    if (fk->type == FOURCC('z','s','y','s')) {
         out->fam = IconSys_SystemFile();
         out->selected = false;
         return true;

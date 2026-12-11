@@ -37,8 +37,8 @@ extern "C" {
 #define componentSecurityErr   -3006
 
 /* Component Manager constants */
-#define kAppleManufacturer          'appl'
-#define kComponentResourceType      'thng'
+#define kAppleManufacturer          FOURCC('a','p','p','l')
+#define kComponentResourceType      FOURCC('t','h','n','g')
 
 #define kAnyComponentType           0
 #define kAnyComponentSubType        0
