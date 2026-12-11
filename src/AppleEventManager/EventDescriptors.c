@@ -704,7 +704,7 @@ void AEPrintDesc(const AEDesc* theDesc, const char* label) {
 
     printf("%s: type='%.4s', size=%ld\n",
            label ? label : "AEDesc",
-           (char*)&theDesc->descriptorType,
+           OSTypeToStr(theDesc->descriptorType).s,
            (long)AEGetDescSize(theDesc));
 
     /* Print some data for common types */

@@ -300,7 +300,7 @@ OSErr AEGenerateScriptFromRecording(char** scriptText, Size* scriptSize) {
         } else {
             /* Generic event */
             n = snprintf(current + written, remaining, "-- Event Class: '%.4s', Event ID: '%.4s'\n",
-                             (char*)&eventClass, (char*)&eventID);
+                             OSTypeToStr(eventClass).s, OSTypeToStr(eventID).s);
             if (n >= remaining) goto buffer_overflow;
             written += n; remaining -= n;
             n = snprintf(current + written, remaining, "-- (Custom event - manual translation required)\n\n");

@@ -719,7 +719,7 @@ Boolean STIO_OpenDialog(char* pathOut)
 void STIO_SetFileInfo(const char* path, OSType type, OSType creator)
 {
     ST_Log("STIO_SetFileInfo: %s type='%.4s' creator='%.4s'",
-           path, (char*)&type, (char*)&creator);
+           path, OSTypeToStr(type).s, OSTypeToStr(creator).s);
 
     /* In real implementation, would use File Manager to set file info */
     /* For now, just log the operation */

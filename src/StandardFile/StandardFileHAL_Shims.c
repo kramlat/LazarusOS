@@ -841,7 +841,7 @@ void StandardFile_HAL_AddFileToList([[maybe_unused]] DialogPtr dialog, const FSS
 
     SF_HAL_LOG_DEBUG("StandardFile HAL: AddFileToList [%d] name='%.*s' type='%.4s' isFolder=%d\n",
            gFileListCount, spec->name[0], spec->name + 1,
-           (char*)&fileType, isFolder);
+           OSTypeToStr(fileType).s, isFolder);
 
     /* Add row to list display */
     if (gFileListHandle) {

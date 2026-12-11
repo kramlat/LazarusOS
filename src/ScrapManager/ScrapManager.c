@@ -6,6 +6,7 @@
  */
 
 /* Standard includes */
+#include "FS/hfs_endian.h"
 #include <string.h>
 #include "SystemTypes.h"
 #include "ScrapManager/ScrapManager.h"
@@ -36,7 +37,7 @@ extern OSErr Gestalt_RegisterSelector(OSType selector, SInt32 value);
 #define MAX_SCRAP_ITEMS 16
 
 /* File format constants */
-#define SCRAP_FILE_MAGIC    0x434C4950  /* 'CLIP' */
+#define SCRAP_FILE_MAGIC    FOURCC('C','L','I','P')  /* on disk: big-endian */
 #define SCRAP_FILE_VERSION  1
 #define SCRAP_FILE_PATH     "/Clipboard"
 
@@ -376,9 +377,10 @@ static void Scrap_SaveToVFS(void)
     uint16_t version = SCRAP_FILE_VERSION;
     uint16_t count = (uint16_t)gScrap.count;
     uint32_t written;
-    VFS_WriteFile(file, &magic, 4, &written);
-    VFS_WriteFile(file, &version, 2, &written);
-    VFS_WriteFile(file, &count, 2, &written);
+    uint8_t be[4];
+    be32_write(be, magic);   VFS_WriteFile(file, be, 4, &written);
+    be16_write(be, version); VFS_WriteFile(file, be, 2, &written);
+    be16_write(be, count);   VFS_WriteFile(file, be, 2, &written);
 
     /* Write each scrap item */
     for (int i = 0; i < MAX_SCRAP_ITEMS; i++) {
@@ -386,8 +388,8 @@ static void Scrap_SaveToVFS(void)
 
         uint32_t type = gScrap.items[i].type;
         uint32_t size = (uint32_t)GetHandleSize(gScrap.items[i].data);
-        VFS_WriteFile(file, &type, 4, &written);
-        VFS_WriteFile(file, &size, 4, &written);
+        be32_write(be, type); VFS_WriteFile(file, be, 4, &written);
+        be32_write(be, size); VFS_WriteFile(file, be, 4, &written);
 
         if (size > 0) {
             HLock(gScrap.items[i].data);
@@ -417,12 +419,14 @@ static void Scrap_LoadFromVFS(void)
     uint16_t version = 0, count = 0;
     uint32_t bytesRead;
 
-    if (!VFS_ReadFile(file, &magic, 4, &bytesRead) || magic != SCRAP_FILE_MAGIC) {
+    if (!VFS_ReadFile(file, &magic, 4, &bytesRead) || bytesRead < 4 || be32_read(&magic) != SCRAP_FILE_MAGIC) {
         VFS_CloseFile(file);
         return;
     }
     VFS_ReadFile(file, &version, 2, &bytesRead);
     VFS_ReadFile(file, &count, 2, &bytesRead);
+    version = be16_read(&version);
+    count = be16_read(&count);
 
     if (version != SCRAP_FILE_VERSION || count > MAX_SCRAP_ITEMS) {
         VFS_CloseFile(file);
@@ -434,6 +438,8 @@ static void Scrap_LoadFromVFS(void)
         uint32_t type = 0, size = 0;
         if (!VFS_ReadFile(file, &type, 4, &bytesRead) || bytesRead < 4) break;
         if (!VFS_ReadFile(file, &size, 4, &bytesRead) || bytesRead < 4) break;
+        type = be32_read(&type);
+        size = be32_read(&size);
 
         if (size > 1024 * 1024) break;  /* Sanity limit: 1MB per item */
 
@@ -497,7 +503,7 @@ long GetScrap(Handle hDest, OSType theType, long* offset) {
     /* Find the item */
     item = FindScrapItem(theType);
     if (!item || !item->data) {
-        SCRAP_LOG("GetScrap: type '%.4s' not found\n", (char*)&theType);
+        SCRAP_LOG("GetScrap: type '%.4s' not found\n", OSTypeToStr(theType).s);
         return 0;
     }
 
@@ -546,7 +552,7 @@ long GetScrap(Handle hDest, OSType theType, long* offset) {
     }
 
     SCRAP_LOG("GetScrap: copied %ld bytes of '%.4s'\n",
-              (long)flavorSize, (char*)&theType);
+              (long)flavorSize, OSTypeToStr(theType).s);
 
     return (long)flavorSize;
 }
@@ -574,7 +580,7 @@ void LoadScrap(void) {
     /* Read magic number */
     readCount = sizeof(magic);
     err = FSRead(refNum, &readCount, &magic);
-    if (err != noErr || readCount != sizeof(magic) || magic != SCRAP_FILE_MAGIC) {
+    if (err != noErr || readCount != sizeof(magic) || be32_read(&magic) != SCRAP_FILE_MAGIC) {
         SCRAP_LOG("LoadScrap: Invalid clipboard file format\n");
         FSClose(refNum);
         return;
@@ -583,7 +589,7 @@ void LoadScrap(void) {
     /* Read version */
     readCount = sizeof(version);
     err = FSRead(refNum, &readCount, &version);
-    if (err != noErr || version != SCRAP_FILE_VERSION) {
+    if (err != noErr || be32_read(&version) != SCRAP_FILE_VERSION) {
         SCRAP_LOG("LoadScrap: Unsupported clipboard version\n");
         FSClose(refNum);
         return;
@@ -592,6 +598,7 @@ void LoadScrap(void) {
     /* Read item count */
     readCount = sizeof(count);
     err = FSRead(refNum, &readCount, &count);
+    count = be32_read(&count);
     if (err != noErr || count > MAX_SCRAP_ITEMS) {
         SCRAP_LOG("LoadScrap: Invalid item count\n");
         FSClose(refNum);
@@ -611,10 +618,12 @@ void LoadScrap(void) {
         readCount = sizeof(type);
         err = FSRead(refNum, &readCount, &type);
         if (err != noErr) break;
+        type = be32_read(&type);
 
         /* Read size */
         readCount = sizeof(size);
         err = FSRead(refNum, &readCount, &size);
+        size = be32_read(&size);
         if (err != noErr || size > 1024 * 1024) break;  /* Sanity check: max 1MB */
 
         /* Allocate handle for data */
@@ -640,7 +649,7 @@ void LoadScrap(void) {
             gScrap.items[gScrap.count].type = type;
             gScrap.items[gScrap.count].data = data;
             gScrap.count++;
-            SCRAP_LOG("LoadScrap: Loaded '%.4s' (%lu bytes)\n", (char*)&type, (unsigned long)size);
+            SCRAP_LOG("LoadScrap: Loaded '%.4s' (%lu bytes)\n", OSTypeToStr(type).s, (unsigned long)size);
         } else {
             DisposeHandle(data);
         }
@@ -689,17 +698,20 @@ void UnloadScrap(void) {
     }
 
     /* Write magic number */
+    be32_write(&magic, magic);
     writeCount = sizeof(magic);
     err = FSWrite(refNum, &writeCount, &magic);
     if (err != noErr) goto cleanup;
 
     /* Write version */
+    be32_write(&version, version);
     writeCount = sizeof(version);
     err = FSWrite(refNum, &writeCount, &version);
     if (err != noErr) goto cleanup;
 
     /* Write item count */
     count = gScrap.count;
+    be32_write(&count, count);
     writeCount = sizeof(count);
     err = FSWrite(refNum, &writeCount, &count);
     if (err != noErr) goto cleanup;
@@ -714,13 +726,17 @@ void UnloadScrap(void) {
         size = GetHandleSize(gScrap.items[i].data);
 
         /* Write type */
-        writeCount = sizeof(type);
-        err = FSWrite(refNum, &writeCount, &type);
+        UInt32 typeBE = type;
+        UInt32 sizeBE = size;
+        be32_write(&typeBE, type);
+        be32_write(&sizeBE, size);
+        writeCount = sizeof(typeBE);
+        err = FSWrite(refNum, &writeCount, &typeBE);
         if (err != noErr) break;
 
         /* Write size */
-        writeCount = sizeof(size);
-        err = FSWrite(refNum, &writeCount, &size);
+        writeCount = sizeof(sizeBE);
+        err = FSWrite(refNum, &writeCount, &sizeBE);
         if (err != noErr) break;
 
         /* Write data */
@@ -731,7 +747,7 @@ void UnloadScrap(void) {
 
         if (err != noErr) break;
 
-        SCRAP_LOG("UnloadScrap: Saved '%.4s' (%lu bytes)\n", (char*)&type, (unsigned long)size);
+        SCRAP_LOG("UnloadScrap: Saved '%.4s' (%lu bytes)\n", OSTypeToStr(type).s, (unsigned long)size);
     }
 
 cleanup:

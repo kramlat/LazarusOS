@@ -146,7 +146,7 @@ OSErr AddAppFile(SInt16 vRefNum, OSType fType, const char* fileName) {
 
     APP_FILE_LOG("AddAppFile: Added '%.*s' (vRefNum=%d, type='%.4s') at index %d\n",
                  (int)entry->fileInfo.fName[0], &entry->fileInfo.fName[1],
-                 vRefNum, (char*)&fType, index);
+                 vRefNum, OSTypeToStr(fType).s, index);
 
     return noErr;
 }

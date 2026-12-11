@@ -49,6 +49,14 @@ typedef FourCharCode OSType;
     ((FourCharCode)(((UInt32)(unsigned char)(a) << 24) | ((UInt32)(unsigned char)(b) << 16) | \
                     ((UInt32)(unsigned char)(c) << 8)  |  (UInt32)(unsigned char)(d)))
 #endif
+
+/* Printable form of a four-character code, in reading order regardless of host
+ * endianness. Use: printf("%s", OSTypeToStr(t).s). Never print (char*)&t. */
+typedef struct { char s[5]; } OSTypeStr;
+static inline OSTypeStr OSTypeToStr(FourCharCode t) {
+    OSTypeStr r = {{ (char)(t >> 24), (char)(t >> 16), (char)(t >> 8), (char)t, '\0' }};
+    return r;
+}
 typedef UInt32   ResType;  /* 4-character resource type like 'PAT ' or 'ppat' */
 typedef SInt16   ResID;
 
