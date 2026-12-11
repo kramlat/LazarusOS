@@ -28,7 +28,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "EventManager/EventManager.h"
 #include "SoundManager/SoundEffects.h"
-#include "Platform/WindowPlatform.h"
+#include "WindowManager/WindowPlatform.h"
 #include "main.h"
 
 

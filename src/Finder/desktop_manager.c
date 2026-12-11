@@ -43,10 +43,10 @@
 #include "Finder/FinderLogging.h"
 #include "EventManager/EventManager.h"
 #include "WindowManager/WindowManager.h"
+#include "FS/trash.h"
+#include "sys71_stubs.h"
 
 /* HD Icon data - still needed by icon_system.c */
-extern const uint8_t g_HDIcon[128];
-extern const uint8_t g_HDIconMask[128];
 
 /* DVI_DEBUG: Set to 1 to enable verbose DrawVolumeIcon debugging
  * WARNING: Enabling causes performance impact on ARM64 */
@@ -62,16 +62,10 @@ void RefreshDesktopRect(const Rect* rectToRefresh);
 #endif
 
 /* Debug output */
-extern void serial_puts(const char* str);
 
 /* External function declarations */
-extern int snprintf(char* str, size_t size, const char* format, ...);
-extern bool Trash_IsEmptyAll(void);
 /* NewPtr now provided by MemoryManager.h */
-extern void InvalRect(const Rect* badRect);
-extern void SetDeskHook(void (*hookProc)(RgnHandle));
 
-extern GrafPtr g_currentPort;
 
 
 /* Desktop Database Constants */
@@ -87,12 +81,6 @@ enum { kGridW = 8, kGridH = 12, kIconW = 32, kIconH = 32 };
 #define kDragThreshold 4
 
 /* External globals */
-extern QDGlobals qd;
-extern void QD_SetScreenPort(void);  /* QuickDraw globals from main.c */
-extern void* framebuffer;
-extern uint32_t fb_width, fb_height;
-extern uint32_t desk_width, desk_height;
-extern uint32_t fb_pitch;
 
 
 /* Global tracking guard for modal drag loops */
@@ -131,7 +119,7 @@ static OSErr AllocateDesktopIcons(void);
 static Point CalculateNextIconPosition(void);
 static Boolean IsPositionOccupied(Point position);
 */
-static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short databaseRefNum);
+static OSErr ScanDesktopDirEntries(short vRefNum, long dirID, short databaseRefNum);
 static Point SnapToGrid(Point p);
 DirID Desktop_FolderDir(VRefNum vref);
 static void UpdateIconRect(short iconIndex, Rect *outRect);
@@ -967,7 +955,7 @@ OSErr RebuildDesktopFile(short vRefNum)
     err = PBHGetVInfoSync(&pb);
     if (err == noErr) {
         /* Recursively scan directories and build database */
-        err = ScanDirectoryForDesktopEntries(vRefNum, fsRtDirID, databaseRefNum);
+        err = ScanDesktopDirEntries(vRefNum, fsRtDirID, databaseRefNum);
     }
 
     FSClose(databaseRefNum);
@@ -1949,10 +1937,10 @@ static OSErr SaveDesktopDatabase(short vRefNum)
 }
 
 /*
- * ScanDirectoryForDesktopEntries - Recursively scan directory for desktop database
+ * ScanDesktopDirEntries - Recursively scan directory for desktop database
 
  */
-static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short databaseRefNum)
+static OSErr ScanDesktopDirEntries(short vRefNum, long dirID, short databaseRefNum)
 {
     OSErr err = noErr;
     CInfoPBRec pb;
@@ -1993,7 +1981,7 @@ static OSErr ScanDirectoryForDesktopEntries(short vRefNum, long dirID, short dat
 
             /* If it's a folder, recurse into it */
             if (pb.u.hFileInfo.ioFlAttrib & ioDirMask) {
-                ScanDirectoryForDesktopEntries(vRefNum, pb.u.dirInfo.ioDrDirID, databaseRefNum);
+                ScanDesktopDirEntries(vRefNum, pb.u.dirInfo.ioDrDirID, databaseRefNum);
             }
 
             itemIndex++;

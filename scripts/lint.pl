@@ -11,6 +11,8 @@ sub bad { push @findings, "$_[0]: $_[1]" }
 my (@src, @hdr, @dirs);
 find({ no_chdir => 1, wanted => sub {
     return if $File::Find::name =~ m{/(\.git|build|resources)(/|$)};
+    # the arm64 bring-up has its own Makefile and is not part of this build: it cannot be checked here
+    return if $File::Find::name =~ m{^src/Platform/arm64(/|$)};
     if (-d) { push @dirs, $_; return }
     push @src, $_ if /\.c$/; push @hdr, $_ if /\.h$/;
 }}, 'src', 'include');
@@ -58,6 +60,8 @@ for my $f (@src, @hdr) {
         # printing an OSType through its address (reversed on little-endian)
         bad("$f:$ln", "(char*)&osType: use OSTypeToStr(t).s")
             if $s =~ /\(\s*(?:const\s+)?char\s*\*\s*\)\s*&\s*\w*([Tt]ype|[Cc]reator|[Ss]ignature)\b/ && $s !~ /\[\s*1\s*\]/;
+        # FIXME markers are errors in lint passes (and only there: the compiler never sees them)
+        bad("$f:$ln", "FIXME: resolve it or file it, do not leave it in the source") if $s =~ /\bFIXME\b/;
         # dead conditional blocks
         bad("$f:$ln", "#if 0 block: delete the code") if $s =~ /^\s*#\s*if\s+0\b/;
         # non-ASCII in a char constant

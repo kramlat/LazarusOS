@@ -13,7 +13,6 @@
 #include <string.h>
 #include "CPU/m68k_interp/M68KBackend.h"
 #include "CPU/m68k_interp/M68KDecode.h"
-#include "CPU/m68k_interp/M68KOpcodes.h"
 
 /*
  * External declarations from M68KDecode.c

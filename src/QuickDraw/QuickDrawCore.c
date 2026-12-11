@@ -220,7 +220,6 @@ void InitGraf(void *globalPtr) {
     serial_puts("[QD] InitGraf complete\n");
 }
 
-extern uint32_t desk_width, desk_height;
 void InitPort(GrafPtr port) {
     extern void serial_puts(const char*);
     serial_puts("[QD] InitPort enter\n");

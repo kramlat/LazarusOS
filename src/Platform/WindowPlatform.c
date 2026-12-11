@@ -15,7 +15,7 @@
 #include "QuickDraw/QuickDraw.h"
 #include "System71StdLib.h"
 #include "Platform/PlatformLogging.h"
-#include "Platform/WindowPlatform.h"
+#include "WindowManager/WindowPlatform.h"
 #include "main.h"
 
 /* External framebuffer and QuickDraw globals */

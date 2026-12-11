@@ -587,4 +587,6 @@ void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int d
 }
 #endif
 
+extern void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int dest_x, int dest_y);
+
 #endif /* __WINDOW_PLATFORM_H__ */

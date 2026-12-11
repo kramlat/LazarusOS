@@ -3,6 +3,8 @@
  * Each item carries a 32-bit command ID. This module remembers, per menu, which command every item index holds, so a menu
  * choice (menuID, item) becomes a command and the Finder acts on the command - it never counts items. The text is the
  * resource's English default, replaced by the localized string for the commands that have one. */
+#include "Finder/finder_menus.h"
+#include "System71StdLib.h"
 #include "SystemTypes.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ResourceMgr/ResourceMgr.h"
@@ -12,11 +14,6 @@
 #include "Finder/finder_commands.h"
 #include <string.h>
 
-extern void SetItemCmd(MenuHandle theMenu, short item, short cmdChar);
-extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
-extern void SetItemSubmenu(MenuHandle theMenu, short item, short submenuID);
-extern void DisableItem(MenuHandle theMenu, short item);
-extern void serial_puts(const char* s);
 
 #define FM_MAXMENUS 8
 #define FM_MAXITEMS 32
@@ -46,7 +43,6 @@ static const unsigned kNotYet[] = { kCmdTrash, kCmdAddFavorites, kCmdPageSetup, 
 static unsigned BE32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
 static unsigned BE16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[1]; }
 
-extern MenuHandle FinderMenu_Load(short id);
 /* Builds menu `id` from its 'fmn2'. NULL if the System file has none. */
 MenuHandle FinderMenu_Load(short id) {
     Handle h = GetResource(FOURCC('f','m','n','2'), id);
