@@ -24,6 +24,7 @@
 #include <string.h>
 #include <limits.h>
 #include "dma.h"
+#include "Platform/x86_64/mmio.h"
 
 extern uint32_t desk_width;
 extern uint32_t desk_height;
@@ -2942,9 +2943,13 @@ bool xhci_init_x86(void) {
             pci_write_config_dword(
                 devices[i].bus, devices[i].slot, devices[i].func, 0x04, cmd);
 
-            uintptr_t base = DMA(devices[i].bar_addrs[0]);
-            serial_printf("[XHCI] MMIO base=0x%08x size=0x%08x\n",
-                          (uint32_t)base, devices[i].bar_sizes[0]);
+            /* A 64-bit BAR (QEMU's qemu-xhci, most real controllers) keeps its upper half in the next one, and firmware may put it above
+             * the 4 GiB the boot tables identity-map: it gets a window of its own. */
+            uint64_t phys = devices[i].bar_addrs[0];
+            if (((devices[i].bars[0] >> 1) & 3) == 2) phys |= (uint64_t)devices[i].bar_addrs[1] << 32;
+            uintptr_t base = (uintptr_t)Mmio_Map(phys, devices[i].bar_sizes[0] ? devices[i].bar_sizes[0] : 0x4000);
+            if (!base) { serial_puts("[XHCI] cannot map the controller's registers\n"); continue; }
+            serial_printf("[XHCI] MMIO phys=0x%llx size=0x%08x\n", (unsigned long long)phys, devices[i].bar_sizes[0]);
             usb_core_x86_register_controller(USB_CTRL_XHCI, base, true);
 
             uint8_t cap_len = (uint8_t)(mmio_read32(base, XHCI_CAPLENGTH) & 0xFF);
