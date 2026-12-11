@@ -1317,3 +1317,16 @@ short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Canc
     DisposeDialog(dlg);
     return hit == 2 ? 1 : hit == 3 ? 2 : 3;
 }
+
+/* ---- the ring-3 applications, for the Application menu, the palette and About This Computer ---------------------------------- */
+int UserToolbox_RunningApps(UserToolbox** out, int max) {          /* every process started from an application file, not the Finder */
+    int n = 0;
+    for (int p = 1; p <= 16 && n < max; p++) { UserToolbox* tb = UserMode_ToolboxOfPid(p); if (tb && !tb->isFinder && tb->appFileID) out[n++] = tb; }
+    return n;
+}
+const char* UserToolbox_AppName(UserToolbox* tb) { extern const char* UserMode_NameOfToolbox(const UserToolbox*); return UserMode_NameOfToolbox(tb); }
+void UserToolbox_ActivateApp(UserToolbox* tb) {                    /* its frontmost window comes forward */
+    for (WindowPtr w = FrontWindow(); w; w = w->nextWindow) if (OwnerOf(w, NULL) == tb) { SelectWindow(w); return; }
+}
+UserToolbox* UserToolbox_OwnerOfFront(void) { UserToolbox* tb = OwnerOf(FrontWindow(), NULL); return (tb && !tb->isFinder && tb->appFileID) ? tb : NULL; }
+void UserToolbox_AppFileOf(UserToolbox* tb, short* vref, long* id, unsigned long* creator) { *vref = tb->appVRef; *id = tb->appFileID; *creator = tb->appCreator; }

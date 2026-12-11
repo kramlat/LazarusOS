@@ -1,6 +1,7 @@
 /* app_list.c - running applications for the Application menu (see app_list.h). */
 #define _FILE_DEFINED
 #include <string.h>
+#include <stdio.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "Finder/app_list.h"
@@ -65,10 +66,35 @@ void AppList_Init(void) {
     AppList_Register(&kDesktopPatterns); AppList_Register(&kMonitorsSound); AppList_Register(&kControlStrip);
 }
 
+/* ---- the ring-3 applications: one entry for each process that was started from an application file ---- */
+#include "Platform/UserToolbox.h"
+extern int UserToolbox_RunningApps(UserToolbox** out, int max);
+extern const char* UserToolbox_AppName(UserToolbox* tb);
+extern void UserToolbox_ActivateApp(UserToolbox* tb);
+extern UserToolbox* UserToolbox_OwnerOfFront(void);
+extern void UserToolbox_AppFileOf(UserToolbox* tb, short* vref, long* id, unsigned long* creator);
+static AppListEntry g_dynE[MAX_APPS]; static char g_dynName[MAX_APPS][32]; static const void* g_ctx;
+const void* AppList_Context(void) { return g_ctx; }
+static void dyn_activate(void) { UserToolbox_ActivateApp((UserToolbox*)g_ctx); }
+static int dyn_entries(const AppListEntry** out, int room) {
+    UserToolbox* t[MAX_APPS]; int n = UserToolbox_RunningApps(t, room < MAX_APPS ? room : MAX_APPS);
+    for (int i = 0; i < n; i++) {
+        snprintf(g_dynName[i], sizeof g_dynName[i], "%s", UserToolbox_AppName(t[i]));
+        g_dynE[i].name = g_dynName[i]; g_dynE[i].type = 0x4150504Cu; g_dynE[i].isOpen = 0; g_dynE[i].ownsWindow = 0; g_dynE[i].activate = dyn_activate; g_dynE[i].ctx = t[i];
+        out[i] = &g_dynE[i];
+    }
+    return n;
+}
 static int open_entries(const AppListEntry** out) {
     int n = 0;
     for (int i = 0; i < g_count; i++) if (!g_apps[i]->isOpen || g_apps[i]->isOpen()) out[n++] = g_apps[i];
+    n += dyn_entries(out + n, MAX_APPS - n);
     return n;
+}
+Boolean AppList_AppFile(const char* name, short* vref, long* id, unsigned long* creator) {
+    UserToolbox* t[MAX_APPS]; int n = UserToolbox_RunningApps(t, MAX_APPS);
+    for (int i = 0; i < n; i++) if (strcmp(UserToolbox_AppName(t[i]), name) == 0) { UserToolbox_AppFileOf(t[i], vref, id, creator); return true; }
+    return false;
 }
 
 /* Items: 1 Hide Others, 2 Show All, 3 a rule, then one item per running application. */
@@ -117,7 +143,7 @@ void AppList_Choose(short item) {
     if (item < 4) return;                                   /* Hide Others / Show All: not yet */
     const AppListEntry* open[MAX_APPS]; int n = open_entries(open);
     int idx = item - 4;
-    if (idx >= 0 && idx < n && open[idx]->activate) { open[idx]->activate(); return; }
+    if (idx >= 0 && idx < n && open[idx]->activate) { g_ctx = open[idx]->ctx; open[idx]->activate(); return; }
     {   /* the palette's items, after the applications and a rule */
         extern void AppPalette_Show(void), AppPalette_Hide(void), AppPalette_ToggleOrientation(void), AppPalette_ToggleIconSize(void);
         extern Boolean AppPalette_IsVisible(void);
@@ -131,6 +157,7 @@ void AppList_Choose(short item) {
 const char* AppList_FrontmostName(void) {
     AppList_Init();
     WindowPtr w = FrontWindow();
+    { UserToolbox* o = UserToolbox_OwnerOfFront(); if (o) { static char nm[32]; snprintf(nm, sizeof nm, "%s", UserToolbox_AppName(o)); return nm; } }
     if (w) for (int i = g_count - 1; i >= 0; i--) {
         if (g_apps[i]->ownsWindow && g_apps[i]->ownsWindow(w) && (!g_apps[i]->isOpen || g_apps[i]->isOpen())) return g_apps[i]->name;
     }
