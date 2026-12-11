@@ -50,19 +50,8 @@ old_tests/
 old_docs/
 old_builds/
 
-# System resources (most kept locally but not in repo)
-System_Resources_Extracted/
-resources/*
-!resources/icons/
-!resources/scrapbook/
-!resources/cursors/
-!resources/appearance/
-!resources/strings/
-resources/strings/*
-!resources/strings/*.json
-!resources/device-tree/
-resources/device-tree/*
-!resources/device-tree/*.dtb
+# System resources: all of resources/ is tracked (generated .bin cursors etc. follow the *.bin rule above)
+!resources/cursors/*.bin
 
 # Local helper docs generated per-agent
 AGENTS.md
