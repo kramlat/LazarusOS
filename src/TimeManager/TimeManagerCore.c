@@ -31,7 +31,7 @@ static Boolean gInitialized = false;
 /* Deferred queue interface declared in TimeManagerPriv.h */
 
 /* Interrupt masking - architecture-specific implementations */
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
 /* x86: Use EFLAGS interrupt flag (IF) */
 static inline UInt32 DisableInterrupts(void) {
     /* pushf/pop moves a full register: 64-bit in long mode */
@@ -63,36 +63,6 @@ static inline UInt32 DisableInterrupts(void) {
 
 static inline void RestoreInterrupts(UInt32 state) {
     __asm__ __volatile__("msr daif, %0" : : "r"(state));
-}
-
-#elif defined(__arm__)
-/* ARMv7: Use CPSR to disable IRQ */
-static inline UInt32 DisableInterrupts(void) {
-    UInt32 cpsr;
-    __asm__ __volatile__(
-        "mrs %0, cpsr; orr %0, %0, #0x80; msr cpsr_c, %0"
-        : "=r"(cpsr)
-    );
-    return cpsr;
-}
-
-static inline void RestoreInterrupts(UInt32 state) {
-    __asm__ __volatile__("msr cpsr_c, %0" : : "r"(state));
-}
-
-#elif defined(__powerpc__) || defined(__powerpc64__)
-/* PowerPC: Disable via MSR[EE] bit */
-static inline UInt32 DisableInterrupts(void) {
-    UInt32 msr;
-    __asm__ __volatile__(
-        "mfmsr %0; lis %%r0, 0; ori %%r0, %%r0, 0x8000; andc %%r0, %0, %%r0; mtmsr %%r0"
-        : "=r"(msr) : : "r0"
-    );
-    return msr;
-}
-
-static inline void RestoreInterrupts(UInt32 state) {
-    __asm__ __volatile__("mtmsr %0" : : "r"(state));
 }
 
 #else

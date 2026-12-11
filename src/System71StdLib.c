@@ -10,10 +10,6 @@
 int tolower(int c);
 int toupper(int c);
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-#include "Platform/PowerPC/OpenFirmware.h"
-#include "Platform/PowerPC/escc_uart.h"
-#endif
 
 /* Global memory error variable */
 static OSErr gMemError = noErr;
@@ -1619,7 +1615,7 @@ int rand(void) {
 #define inb(port) hal_inb(port)
 #define outb(port, value) hal_outb(port, value)
 
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
 #include <stdint.h>
 static uintptr_t g_pl011_uart_base = 0x09000000u;
 static inline volatile uint32_t* pl011_reg(uint32_t offset) {
@@ -1646,7 +1642,7 @@ void serial_set_pl011_base(uintptr_t base) {
 }
 #endif
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(__powerpc__) && !defined(__powerpc64__)
+#if !defined(__aarch64__)
 /* Write one byte to COM1, giving up after SERIAL_TX_SPIN_LIMIT polls.
  * Returns 1 if the byte went out, 0 if the port never reported THR-empty. */
 static int com1_tx_byte(uint8_t b) {
@@ -1661,7 +1657,7 @@ static int com1_tx_byte(uint8_t b) {
 #endif
 
 void serial_init(void) {
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
     /* Initialize PL011 UART (115200 baud, 8N1) */
     volatile uint32_t* cr = pl011_reg(PL011_CR);
     volatile uint32_t* icr = pl011_reg(PL011_ICR);
@@ -1678,10 +1674,6 @@ void serial_init(void) {
     *imsc = 0;           /* disable interrupts */
     *cr = PL011_UARTEN | PL011_TXE | PL011_RXE;
     return;
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    /* Initialize ESCC (Zilog Z8530) for QEMU mac99 */
-    escc_init();
-    return;
 #else
     outb(COM1 + 1, 0x00);    // Disable all interrupts
     outb(COM1 + 3, 0x80);    // Enable DLAB (set baud rate divisor)
@@ -1694,7 +1686,7 @@ void serial_init(void) {
 }
 
 void serial_putchar(char c) {
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
     /* Basic PL011 transmit */
     volatile uint32_t* fr = pl011_reg(PL011_FR);
     volatile uint32_t* dr = pl011_reg(PL011_DR);
@@ -1706,19 +1698,6 @@ void serial_putchar(char c) {
         /* wait for space */
     }
     *dr = (uint32_t)c;
-    return;
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    /* Try OF console first, fall back to ESCC UART */
-    if (ofw_console_available()) {
-        if (c == '\n') {
-            const char cr = '\r';
-            ofw_console_write(&cr, 1);
-        }
-        ofw_console_write(&c, 1);
-        return;
-    }
-
-    escc_putchar(c);
     return;
 #else
     /* Bounded wait for THR-empty. An unbounded spin here hangs the whole kernel
@@ -1734,26 +1713,10 @@ void serial_puts(const char* str) {
 
     /* Direct serial output only - no framebuffer interaction */
     if (!str) return;
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
     /* ARM/ARM64: use UART driver */
     extern void uart_puts(const char *s);
     uart_puts(str);
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    /* Try OF console first, then fall back to MMIO or just return */
-    if (ofw_console_available()) {
-        while (*str) {
-            char ch = *str++;
-            if (ch == '\n') {
-                const char cr = '\r';
-                ofw_console_write(&cr, 1);
-            }
-            ofw_console_write(&ch, 1);
-        }
-        return;
-    }
-
-    escc_puts(str);
-    return;
 #else
     /* Bounded per-byte wait - see serial_putchar for why this must not spin
      * forever. */
@@ -1768,38 +1731,22 @@ void serial_puts(const char* str) {
 }
 
 int serial_data_ready(void) {
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
     volatile uint32_t* fr = pl011_reg(PL011_FR);
     return ((*fr) & PL011_RXFE) == 0;
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    if (!ofw_console_input_available()) {
-        return 0;
-    }
-    char ch = 0;
-    int rc = ofw_console_poll_char(&ch);
-    if (rc == 1) {
-        return 1;
-    }
-    return 0;
 #else
     return (inb(COM1 + 5) & 0x01) != 0;
 #endif
 }
 
 char serial_getchar(void) {
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__aarch64__)
     volatile uint32_t* fr = pl011_reg(PL011_FR);
     volatile uint32_t* dr = pl011_reg(PL011_DR);
     while ((*fr) & PL011_RXFE) {
         /* wait for data */
     }
     return (char)(*dr & 0xFF);
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    char ch = 0;
-    if (ofw_console_read_char(&ch) == 1) {
-        return ch;
-    }
-    return 0;
 #else
     while (!serial_data_ready());
     return inb(COM1);

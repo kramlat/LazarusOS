@@ -959,7 +959,7 @@ long TrackMenu(short menuID, Point *startPt) {
          *
          * This used to declare `extern volatile uint8_t g_mouseState` and test
          * bit 0 of it. g_mouseState is not a byte - it is a struct in
-         * Platform/x86/ps2.c whose first member is `int16_t x`, the cursor's
+         * Platform/x86_64/ps2.c whose first member is `int16_t x`, the cursor's
          * horizontal position. The mismatched extern is invisible to the
          * compiler (separate translation units) and to the linker, so this read
          * was fetching the low byte of the cursor X coordinate and testing its

@@ -529,7 +529,7 @@ static uint8_t g_lastClockMinute = 0xFF;
  * Called from DrawMenuBar and from the periodic update check.
  */
 static void MenuBar_DrawClock(void) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     extern bool rtc_read_datetime(void *out);
     struct { uint16_t year; uint8_t month, day, hour, minute, second; } rtcTime;
     if (!rtc_read_datetime(&rtcTime)) return;
@@ -595,7 +595,7 @@ void MenuBar_UpdateClock(void); /* prototype */
 /* Forward declaration */
 void MenuBar_UpdateClock(void);
 void MenuBar_UpdateClock(void) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     if (!gMenuMgrInitialized) return;
 
     extern bool rtc_read_datetime(void *out);

@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := all
 
 # Platform configuration (EFI-capable only)
-# Valid: x86_64, arm64, riscv
+# Valid: x86_64, arm64
 PLATFORM ?= x86_64
 
 # Optional: QEMU shortcut for arm64
@@ -22,13 +22,11 @@ CONFIG ?= default
 BUILD_DIR = build
 OBJ_DIR   = $(BUILD_DIR)/obj
 BIN_DIR   = $(BUILD_DIR)/bin
-ISO_DIR   = iso
 HAL_DIR   = src/Platform/$(PLATFORM)
 LINKER_SCRIPT := $(HAL_DIR)/linker.ld
 
 # Output files
 KERNEL = kernel.elf
-ISO    = system71.iso
 
 # Compiler/toolchain selection (EFI-capable platforms only)
 ifeq ($(PLATFORM),x86_64)
@@ -46,21 +44,9 @@ else ifeq ($(PLATFORM),arm64)
     OBJCOPY = $(CROSS_COMPILE)objcopy
     CFLAGS += -march=armv8-a -DARM64
 
-else ifeq ($(PLATFORM),riscv)
-    CROSS_COMPILE ?= riscv64-linux-gnu-
-    CC      = $(CROSS_COMPILE)gcc
-    AS      = $(CROSS_COMPILE)as
-    LD      = $(CROSS_COMPILE)ld
-    OBJCOPY = $(CROSS_COMPILE)objcopy
-    CFLAGS += -march=rv64gc -mabi=lp64d -DRISCV
-
 else
     $(error Unknown PLATFORM '$(PLATFORM)' or platform does not support EFI)
 endif
-
-# Common tools (non-platform specific)
-# TODO: replace GRUB/ISO flow with EFI image builder later
-GRUB = grub-mkrescue
 
 # Flags
 OPT_FLAGS = -O$(OPT_LEVEL)
@@ -114,15 +100,6 @@ else ifeq ($(PLATFORM),arm64)
       GESTALT_MACHINE_TYPE := arm64_efi
     endif
 
-else ifeq ($(PLATFORM),riscv)
-    # RISC-V 64-bit, EFI-like boot via EDK2/Limine
-    CFLAGS  = $(COMMON_CFLAGS) -march=rv64gc -mabi=lp64d -DRISCV
-    ASFLAGS =
-    LDFLAGS = -nostdlib -no-pie
-    ifeq ($(strip $(GESTALT_MACHINE_TYPE)),)
-      GESTALT_MACHINE_TYPE := riscv64_efi
-    endif
-
 else
     $(error Unknown PLATFORM '$(PLATFORM)' or platform does not support EFI)
 endif
@@ -158,9 +135,9 @@ RSRC_JSON = patterns.json
 RSRC_BIN  = Patterns.rsrc
 PATTERN_RESOURCE ?= resources/patterns_authentic_color.json
 
-# 68K Interpreter for ARM Raspberry Pi Support
+# 68K interpreter
 # The 68K interpreter is platform-independent and included unconditionally in all builds.
-# It enables System 7.1 classic Mac applications to run on both x86 and ARM (Raspberry Pi 3/4/5).
+# It enables classic Mac applications to run on every supported platform.
 # The interpreter uses explicit big-endian byte ordering for cross-platform compatibility.
 
 C_SOURCES_CORE = \
@@ -288,16 +265,7 @@ C_SOURCES_PLATFORM_arm64 = \
     src/Platform/arm64/sdhci.c \
     src/Platform/arm64/display.c
 
-C_SOURCES_PLATFORM_riscv = \
-    src/Platform/riscv/hal_boot.c \
-    src/Platform/riscv/mmu.c \
-    src/Platform/riscv/clint.c \
-    src/Platform/riscv/plic.c \
-    src/Platform/riscv/platform_info.c \
-    src/Platform/riscv/io.c \
-    src/Platform/riscv/virtio_blk.c \
-    src/Platform/riscv/virtio_gpu.c \
-    src/Platform/riscv/virtio_input.c
+
 
 C_SOURCES_COLORMANAGER = \
     src/ColorManager/ColorManager.c \
@@ -605,8 +573,6 @@ ifeq ($(PLATFORM),x86_64)
     C_SOURCES += src/Toolbox/rom_client.c
 else ifeq ($(PLATFORM),arm64)
     C_SOURCES += $(C_SOURCES_PLATFORM_arm64)
-else ifeq ($(PLATFORM),riscv)
-    C_SOURCES += $(C_SOURCES_PLATFORM_riscv)
 else
     $(error PLATFORM '$(PLATFORM)' does not support EFI)
 endif
@@ -747,14 +713,6 @@ ifeq ($(ALERT_SMOKE_TEST),1)
 endif
 
 ASM_SOURCES = $(HAL_DIR)/platform_boot.S
-ifeq ($(PLATFORM),x86)
-ASM_SOURCES += $(HAL_DIR)/idt.S
-endif
-ifeq ($(PLATFORM),arm64)
-ASM_SOURCES += $(HAL_DIR)/exceptions.S
-endif
-
-ASM_SOURCES = $(HAL_DIR)/platform_boot.S
 
 ifeq ($(PLATFORM),x86_64)
     ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S $(HAL_DIR)/simpletext_blob.S
@@ -766,10 +724,6 @@ endif
 
 ifeq ($(PLATFORM),arm64)
     ASM_SOURCES += $(HAL_DIR)/exceptions.S
-endif
-
-ifeq ($(PLATFORM),riscv)
-    ASM_SOURCES += $(HAL_DIR)/trap_entry.S
 endif
 
 C_OBJECTS   = $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(C_SOURCES))
@@ -858,10 +812,6 @@ ifeq ($(PLATFORM),arm64)
 	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -nostdlib -static -o $(KERNEL) $(OBJECTS)
 endif
 
-ifeq ($(PLATFORM),riscv)
-	$(CC) $(LDFLAGS) -Wl,-T,$(LINKER_SCRIPT) -nostdlib -static -o $(KERNEL) $(OBJECTS)
-endif
-
 	@test -f $(KERNEL) || { echo "ERROR: Kernel not created"; exit 1; }
 	@echo "✓ Kernel linked successfully ($(shell stat -c%s $(KERNEL) 2>/dev/null || stat -f%z $(KERNEL) 2>/dev/null) bytes)"
 
@@ -871,7 +821,7 @@ vpath %.c src:src/System:src/QuickDraw:src/WindowManager:src/MenuManager:src/Con
           src/ScrapManager:src/ProcessMgr:src/TimeManager:src/SoundManager:src/FontManager \
           src/Gestalt:src/MemoryMgr:src/ResourceMgr:src/FileMgr:src/FS:src/Finder \
           src/Finder/Icon:src/DeskManager:src/ControlPanels:src/PatternMgr:src/Resources \
-          src/Resources/Icons:src/Apps/SimpleText:src/Apps/MacPaint:src/Platform:src/Platform/x86_64:src/Platform/arm:src/Platform/arm64:src/Platform/ppc:src/PrintManager \
+          src/Resources/Icons:src/Apps/SimpleText:src/Apps/MacPaint:src/Platform:src/Platform/x86_64:src/Platform/arm64:src/PrintManager \
           src/HelpManager:src/ComponentManager:src/EditionManager:src/NotificationManager \
           src/PackageManager:src/NetworkExtension:src/ColorManager:src/CommunicationToolbox \
           src/GestaltManager:src/SpeechManager:src/BootLoader \
@@ -905,196 +855,9 @@ build/obj/ultimate_stubs.o: src/ultimate_stubs.c
 	@echo "CC src/ultimate_stubs.c"
 	@$(CC) $(CFLAGS) -c src/ultimate_stubs.c -o build/obj/ultimate_stubs.o
 
-# Platform-specific build targets
-ifeq ($(PLATFORM),arm)
-# ARM targets - create raw SD image
-sd: $(KERNEL)
-	@echo "Creating raw SD image for Raspberry Pi..."
-	@dd if=/dev/zero of=system71.img bs=512 count=20480
-	@dd if=$(KERNEL) of=system71.img bs=512 seek=2048 conv=notrunc
-	@echo "✓ SD image created: system71.img"
-
-iso: sd
-	@echo "Note: Use 'make sd' to create bootable SD card image"
-
-run: $(KERNEL)
-	@echo "Running ARM kernel in QEMU..."
-	qemu-system-arm -M raspi3 -kernel $(KERNEL) -m 512 -serial stdio -nographic
-
-debug: $(KERNEL)
-	qemu-system-arm -M raspi3 -kernel $(KERNEL) -m 512 -serial stdio -nographic -s -S
-else ifeq ($(PLATFORM),ppc)
-# PowerPC targets
-
-# Bootloader target
-BOOTLOADER_SRC = src/Platform/ppc/boot.fs
-BOOTLOADER = $(BUILD_DIR)/boot.fs
-
-$(BOOTLOADER): $(BOOTLOADER_SRC) | $(BUILD_DIR)
-	@cp $(BOOTLOADER_SRC) $(BOOTLOADER)
-	@echo "✓ Bootloader copied to $(BOOTLOADER)"
-
-run: $(KERNEL) $(BOOTLOADER)
-	@echo "Running PowerPC kernel in QEMU (mac99 machine)..."
-	@echo "Kernel will be preloaded at 0x01000000"
-	@echo "OpenBIOS will automatically detect and boot it"
-	@echo "Serial output will appear below:"
-	@echo "---"
-	@echo ""
-	@echo "Note: If boot hangs after 'Booting...', the kernel is loaded."
-	@echo "This is the documented OpenBIOS -kernel bug workaround."
-	@echo ""
-	qemu-system-ppc -M mac99 -m 512 -serial stdio -monitor none -nographic \
-		-device loader,file=$(KERNEL),addr=0x01000000,cpu-num=0
-
-debug: $(KERNEL)
-	@echo "Running PowerPC kernel in QEMU debug mode..."
-	@echo "NOTE: OpenBIOS kernel boot may hang. This is a firmware bug."
-	qemu-system-ppc -M mac99 -kernel $(KERNEL) -m 512 -serial stdio -nographic -s -S
-
-test-qemu: $(KERNEL)
-	@echo "Testing QEMU PPC boot (verbose output)..."
-	@echo "  Machine: mac99 (Open Firmware compatible)"
-	@echo "  Kernel: $(KERNEL)"
-	@echo "  Memory: 512 MB"
-	@echo ""
-	@echo "To debug with GDB:"
-	@echo "  make PLATFORM=ppc debug"
-	@echo "  (in another terminal) powerpc-linux-gnu-gdb $(KERNEL)"
-	@echo "  (gdb) target remote :1234"
-	@echo "  (gdb) continue"
-	@echo ""
-	qemu-system-ppc -M mac99 -kernel $(KERNEL) -m 512 -serial stdio -nographic -trace 'enable=*' -d int 2>&1 | head -200
-
-# Build OF Forth bootloader (no compilation needed, just copy)
-bootloader: $(BOOTLOADER)
-	@echo "Bootloader target completed"
-
-# PowerPC kernel binary (raw format for direct execution)
-KERNEL_BIN = kernel.bin
-
-$(KERNEL_BIN): $(KERNEL)
-	@echo "Converting ELF kernel to raw binary..."
-	@$(OBJCOPY) -O binary $(KERNEL) $(KERNEL_BIN)
-	@echo "✓ Binary kernel: $(KERNEL_BIN)"
-
-# PowerPC disk image creation (no partition table, just FAT32)
-# Uses mtools to avoid requiring root or mount privileges
-PPC_DISK_IMAGE = ppc_system71.img
-
-$(PPC_DISK_IMAGE): $(KERNEL) $(KERNEL_BIN)
-	@echo "Creating PowerPC disk image (FAT32, 32 MB)..."
-	@echo "  Image: $(PPC_DISK_IMAGE)"
-	@echo "  Contents: kernel.elf and kernel.bin"
-	@echo ""
-	@# Create 32 MB FAT32 disk image using dd
-	@dd if=/dev/zero of=$(PPC_DISK_IMAGE) bs=1M count=32 2>/dev/null
-	@# Format as FAT32 with mtools-compatible label
-	@mkfs.fat -F 32 -n "System71" $(PPC_DISK_IMAGE) 2>/dev/null
-	@# Copy both ELF and binary kernel to disk
-	@mcopy -i $(PPC_DISK_IMAGE) $(KERNEL) ::kernel.elf
-	@mcopy -i $(PPC_DISK_IMAGE) $(KERNEL_BIN) ::kernel.bin
-	@# Verify contents
-	@echo "Disk contents:"
-	@mdir -i $(PPC_DISK_IMAGE) -a ::
-	@echo ""
-	@echo "✓ Disk image created: $(PPC_DISK_IMAGE)"
-	@echo ""
-	@echo "Boot methods:"
-	@echo "  make PLATFORM=ppc disk-run     (ELF boot attempt)"
-	@echo "  make PLATFORM=ppc boot-bin     (raw binary boot)"
-
-# Build bootable ISO/disk for PPC
-iso: $(PPC_DISK_IMAGE)
-	@echo "PPC disk image ready at $(PPC_DISK_IMAGE)"
-
-# Boot from disk image with ELF
-disk-run: $(PPC_DISK_IMAGE)
-	@echo "Booting from disk image (ELF)..."
-	@echo "Using OF 'boot' command for client interface setup"
-	@echo ""
-	@echo "At OpenBIOS prompt (0 >), use:"
-	@echo "  boot hd:,\\kernel.elf"
-	@echo ""
-	qemu-system-ppc -M mac99 -m 512 -serial stdio -monitor none -nographic \
-		-drive file=$(PPC_DISK_IMAGE),format=raw,if=ide
-
-# Boot from disk image with raw binary
-boot-bin: $(PPC_DISK_IMAGE)
-	@echo "Booting from disk image (raw binary)..."
-	@echo "Using Forth loader to load kernel.bin directly"
-	@echo ""
-	@echo "At OpenBIOS prompt (0 >), you can also manually:"
-	@echo "  1000000 to load-base"
-	@echo "  \" hd:,\\kernel.bin\" load"
-	@echo "  1000000 execute"
-	@echo ""
-	qemu-system-ppc -M mac99 -m 512 -serial stdio -monitor none -nographic \
-		-drive file=$(PPC_DISK_IMAGE),format=raw,if=ide
-else
-# x86 targets - create ISO image
-iso: $(ISO)
-
-$(ISO): $(KERNEL) grub.cfg | $(ISO_DIR)/boot/grub
-	@echo "Creating bootable ISO..."
-	@cp $(KERNEL) $(ISO_DIR)/boot/
-	@cp grub.cfg $(ISO_DIR)/boot/grub/grub.cfg
-	@# No -d flag: pinning to i386-pc built a BIOS-only ISO with no EFI boot
-	@# image, so it simply would not start on any UEFI-only machine (most
-	@# ThinkPads and Macs made after ~2015, where CSM is disabled or absent).
-	@# Letting grub-mkrescue auto-detect emits every installed platform, giving
-	@# a hybrid ISO that boots via both BIOS and UEFI.
-	@$(GRUB) -o $(ISO) $(ISO_DIR)
-	@# grub-mkrescue does not fail when the EFI modules or mtools are missing -
-	@# it just drops the UEFI boot image and exits 0. The result still boots in
-	@# QEMU and on older PCs, so the regression is invisible until someone tries
-	@# a UEFI-only machine. Assert both entries are actually present.
-	@$(MAKE) --no-print-directory verify-iso
-
-# Verify the ISO carries boot images for both firmware types.
-.PHONY: verify-iso
-verify-iso:
-	@if ! command -v xorriso >/dev/null 2>&1; then \
-		echo "⚠ xorriso not found - skipping ISO boot-catalog verification"; \
-		exit 0; \
-	fi; \
-	catalog=$$(xorriso -indev $(ISO) -report_el_torito plain 2>/dev/null); \
-	if ! echo "$$catalog" | grep -q 'boot img.*BIOS'; then \
-		echo "✗ ISO has no BIOS boot image - it will not boot legacy/CSM machines"; \
-		exit 1; \
-	fi; \
-	if ! echo "$$catalog" | grep -q 'boot img.*UEFI'; then \
-		echo "✗ ISO has no UEFI boot image - it will NOT boot modern machines."; \
-		echo "  Install the missing pieces and rebuild:"; \
-		echo "    sudo apt-get install grub-efi-amd64-bin mtools"; \
-		exit 1; \
-	fi; \
-	echo "✓ ISO is hybrid: bootable via both BIOS and UEFI"
-
-# Run with QEMU (PC speaker with PulseAudio backend)
-# VGA: std (standard VGA, no corruption during boot)
-# Resolution: Detected automatically from GRUB/multiboot framebuffer
-run: $(ISO)
-	qemu-system-i386 -cdrom $(ISO) -drive file=test_disk.img,format=raw,if=ide -m 1024 -vga std -serial file:/tmp/serial.log \
-		-audiodev pa,id=snd0,server=/run/user/$(shell id -u)/pulse/native -machine pcspk-audiodev=snd0 -device sb16,audiodev=snd0
-
-# Run with QEMU + xHCI + USB HID (mouse/keyboard) for USB input testing
-run-usb: $(ISO)
-	qemu-system-i386 -cdrom $(ISO) -drive file=test_disk.img,format=raw,if=ide -m 1024 -vga std -serial file:/tmp/serial.log \
-		-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-tablet,bus=xhci.0 \
-		-audiodev pa,id=snd0,server=/run/user/$(shell id -u)/pulse/native -machine pcspk-audiodev=snd0 -device sb16,audiodev=snd0
-
-# Debug with QEMU
-debug: $(ISO)
-	qemu-system-i386 -cdrom $(ISO) -drive file=test_disk.img,format=raw,if=ide -m 1024 -vga std -s -S
-
-sd:
-	@echo "Note: Use 'make iso' to create bootable ISO image"
-endif
-
 # Clean
 clean:
-	rm -rf $(BUILD_DIR) obj isodir iso system71.iso kernel.elf src/patterns_rsrc.c src/strings_*_rsrc.c
+	rm -rf $(BUILD_DIR) obj kernel.elf src/patterns_rsrc.c src/strings_*_rsrc.c
 
 # Show compilation info
 info:
@@ -1102,18 +865,13 @@ info:
 	@echo "  Build Information"
 	@echo "════════════════════════════════════════════════════════════════"
 	@echo "Platform: $(PLATFORM)"
-	@if [ "$(PLATFORM)" = "arm" ]; then \
-		echo "Pi Model: $(if $(PI_MODEL),$(PI_MODEL),runtime-detected)"; \
-		echo "ARM Architecture: $(ARM_ARCH)"; \
-		echo "CPU: $(PI_CPU_NAME) @ $(PI_CPU_FREQ) MHz"; \
-	fi
 	@echo "C Sources: $(words $(C_SOURCES)) files"
 	@echo "ASM Sources: $(words $(ASM_SOURCES)) files"
 	@echo "Total Objects: $(words $(OBJECTS)) files"
 	@echo ""
 	@echo "Usage Examples:"
 	@echo "  make import-icons ICON_DIR=/path/to/pngs"
-	@echo "  make PLATFORM=arm PI_MODEL=pi4 clean all"
+	@echo "  make clean all"
 	@echo "════════════════════════════════════════════════════════════════"
 
 # Check exported symbols against allowlist
@@ -1137,14 +895,11 @@ help: ## Show this help message
 	@echo "════════════════════════════════════════════════════════════════"
 	@echo ""
 	@echo "USAGE:"
-	@echo "  make [target] [PLATFORM=...] [PI_MODEL=...] [CONFIG=...] [options]"
+	@echo "  make [target] [PLATFORM=...] [CONFIG=...] [options]"
 	@echo ""
 	@echo "MAIN TARGETS:"
 	@echo "  all              Build kernel (default target)"
-	@echo "  iso              Create bootable ISO image (x86) or SD image (ARM)"
-	@echo "  sd               Create raw SD card image (ARM only)"
-	@echo "  run              Run kernel in QEMU with serial logging"
-	@echo "  debug            Launch QEMU in debug mode (waits for GDB)"
+	@echo "  build/disk.img   Build the bootable UEFI disk image"
 	@echo "  clean            Remove all build artifacts"
 	@echo "  check-tools      Verify build tool versions"
 	@echo "  check-exports    Validate exported symbol surface"
@@ -1153,15 +908,8 @@ help: ## Show this help message
 	@echo "  import-icons ICON_DIR=...   Generate C icon resources from PNGs"
 	@echo ""
 	@echo "PLATFORM OPTIONS:"
-	@echo "  PLATFORM=x86     Build for x86 (default)"
-	@echo "  PLATFORM=arm     Build for ARM (Raspberry Pi)"
-	@echo "  PLATFORM=ppc     Build for PowerPC (experimental)"
-	@echo ""
-	@echo "RASPBERRY PI MODEL OPTIONS (ARM only):"
-	@echo "  PI_MODEL=pi3     Build for Raspberry Pi 3 (ARMv6z, Cortex-A53)"
-	@echo "  PI_MODEL=pi4     Build for Raspberry Pi 4 (ARMv7-A, Cortex-A72)"
-	@echo "  PI_MODEL=pi5     Build for Raspberry Pi 5 (ARMv7-A, Cortex-A76)"
-	@echo "  PI_MODEL=        Runtime detection (default)"
+	@echo "  PLATFORM=x86_64  Build for x86_64 UEFI (default)"
+	@echo "  PLATFORM=arm64   Build for AArch64 UEFI"
 
 .PHONY: import-icons
 import-icons:
@@ -1182,14 +930,9 @@ build-configurations:
 	@echo "  CONFIG=debug     Debug build with smoke tests enabled"
 	@echo "  CONFIG=release   Optimized release build"
 	@echo ""
-	@echo "PLATFORM AND MODEL OPTIONS:"
-	@echo "  PLATFORM=x86             Build for x86 PC (default)"
-	@echo "  PLATFORM=arm             Build for ARM (Raspberry Pi)"
-	@echo "  PLATFORM=ppc             Build for PowerPC (experimental)"
-	@echo "  PI_MODEL=pi3             Raspberry Pi 3 (ARMv6z, 1.2 GHz Cortex-A53)"
-	@echo "  PI_MODEL=pi4             Raspberry Pi 4 (ARMv7-A, 1.5 GHz Cortex-A72)"
-	@echo "  PI_MODEL=pi5             Raspberry Pi 5 (ARMv7-A, 2.4 GHz Cortex-A76)"
-	@echo "  PI_MODEL=                Runtime detection (default)"
+	@echo "PLATFORM OPTIONS:"
+	@echo "  PLATFORM=x86_64          Build for x86_64 UEFI (default)"
+	@echo "  PLATFORM=arm64           Build for AArch64 UEFI"
 	@echo ""
 	@echo "FEATURE FLAGS (override in config/*.mk or command line):"
 	@echo "  ENABLE_RESOURCES=1       Enable Resource Manager"
@@ -1205,15 +948,11 @@ build-configurations:
 	@echo "  DEBUG_SYMBOLS=0/1        Include debug symbols"
 	@echo ""
 	@echo "EXAMPLES:"
-	@echo "  make                           Build x86 with defaults"
+	@echo "  make                           Build x86_64 with defaults"
 	@echo "  make -j8                       Parallel build with 8 jobs"
 	@echo "  make CONFIG=debug              Build with debug configuration"
-	@echo "  make CONFIG=release iso        Build optimized ISO"
-	@echo "  make PLATFORM=arm PI_MODEL=pi4 Build for Raspberry Pi 4 explicitly"
-	@echo "  make PLATFORM=arm PI_MODEL=pi3 Build for Raspberry Pi 3"
-	@echo "  make PLATFORM=arm PI_MODEL=pi5 Build for Raspberry Pi 5"
-	@echo "  make PLATFORM=arm              Build with runtime Pi detection"
-	@echo "  make PLATFORM=ppc             Build experimental PowerPC image"
+	@echo "  make CONFIG=release            Build optimized"
+	@echo "  make PLATFORM=arm64            Build for AArch64"
 	@echo "  make clean all                 Clean rebuild"
 	@echo "  make CTRL_SMOKE_TEST=1         Build with control tests"
 	@echo ""
@@ -1225,9 +964,7 @@ build-configurations:
 	@echo "  Example: make -j\$$(nproc)      Use all CPU cores"
 	@echo ""
 	@echo "CROSS-COMPILATION:"
-	@echo "  ARM builds require arm-linux-gnueabihf cross-compiler"
-	@echo "  Install with: sudo apt-get install gcc-arm-linux-gnueabihf"
-	@echo "  PowerPC builds use powerpc-linux-gnu toolchains (override CROSS_COMPILE as needed)"
+	@echo "  arm64 builds need an aarch64 cross-compiler (aarch64-linux-gnu-gcc or aarch64-elf-gcc)"
 	@echo ""
 	@echo "For more information, see docs/BUILD_SYSTEM_IMPROVEMENTS.md"
 	@echo "════════════════════════════════════════════════════════════════"
@@ -1491,7 +1228,7 @@ run-efi: esp
 		-drive if=pflash,format=raw,file=$(BUILD_DIR)/OVMF_VARS.fd \
 		-drive format=raw,file=$(DISK_IMG)
 
-.PHONY: all clean iso run debug info check-exports check-tools help sd import-icons build-configurations
+.PHONY: all clean info check-exports check-tools help import-icons build-configurations
 
 FORCE:
 .PHONY: FORCE

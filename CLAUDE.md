@@ -6,21 +6,16 @@ This file contains guidance for using Claude Code (Claude in the IDE, Claude Cod
 
 ### Build & Run
 ```bash
-make              # Build kernel (x86, English)
-make run          # Build and run in QEMU
-make clean        # Clean build artifacts
+make                  # Build the kernel (x86_64, English)
+make build/disk.img   # Build the bootable UEFI disk image
+make qemu             # Build the image and boot it in QEMU (OVMF)
+make clean            # Clean build artifacts
 ```
 
 ### Add Languages
 ```bash
 make LOCALE_FR=1  # Add French to build
 make LOCALE_DE=1 LOCALE_JA=1  # Multiple languages
-```
-
-### Debug
-```bash
-make debug        # Build with GDB support and start QEMU
-# In another terminal: gdb kernel.elf -ex "target remote :1234"
 ```
 
 ## Project Structure
@@ -59,7 +54,7 @@ System7/
 4. Ask Claude: "What would need to change to add X?"
 
 ### Fixing a Bug
-1. Reproduce in QEMU: `make run`
+1. Reproduce in QEMU: `make qemu`
 2. Check serial output: look for error messages
 3. Ask Claude to help trace the issue
 4. Make minimal fix, test in QEMU first
@@ -67,8 +62,7 @@ System7/
 
 ### Testing Your Changes
 ```bash
-make clean && make run    # Quick rebuild + test
-make debug                # Run with GDB for breakpoints
+make clean && make qemu   # Quick rebuild + test
 ```
 
 ## Important Context
@@ -160,7 +154,7 @@ make debug                # Run with GDB for breakpoints
 ### Recommended Approach
 1. Understand what you're changing (read the component guide)
 2. Make a minimal change
-3. Test in QEMU: `make run`
+3. Test in QEMU: `make qemu`
 4. Check for new issues
 5. Document what you tested (QEMU/bare metal)
 6. Submit PR with honest assessment of testing
@@ -174,10 +168,8 @@ make debug                # Run with GDB for breakpoints
 ## When Something Breaks
 
 ### Debugging in QEMU
-1. Run with `make debug`
-2. In another terminal: `gdb kernel.elf -ex "target remote :1234"`
-3. Common breakpoints: `break InitMenus`, `break DrawMenuBar`
-4. Watch serial output: QEMU logs go to stderr
+1. Boot with `make qemu` and watch the serial output
+2. Common places to look: `InitMenus`, `DrawMenuBar`
 
 ### Serial Logging
 - All printf/serial_printf output appears in QEMU serial
@@ -193,32 +185,27 @@ make debug                # Run with GDB for breakpoints
 
 ### Ubuntu/Debian
 ```bash
-sudo apt-get install build-essential gcc-multilib grub-pc-bin xorriso qemu-system-x86 python3 vim-common
-```
-
-### macOS
-```bash
-brew install i386-elf-toolchain qemu xorriso
+sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
 ```
 
 ### Other Distros
-- Install equivalent packages for: GCC (32-bit), Make, GRUB tools, QEMU, xorriso, Python3, xxd
+- Install equivalent packages for: GCC, Make, mingw-w64 (x86_64), mtools, dosfstools, QEMU + OVMF, Python 3, Perl, xxd
 
 ## Tips & Tricks
 
 ### Faster Testing
 ```bash
-make clean && make run  # Quick compile + QEMU boot
+make clean && make qemu  # Quick compile + QEMU boot
 ```
 
 ### Multiple Languages
 ```bash
-make LOCALE_FR=1 LOCALE_DE=1 LOCALE_JA=1 LOCALE_ZH=1 run
+make LOCALE_FR=1 LOCALE_DE=1 LOCALE_JA=1 LOCALE_ZH=1 qemu
 ```
 
 ### Check Build Issues
 ```bash
-make PLATFORM=x86  # Verbose output (no QEMU)
+make               # Build only (no QEMU)
 make info          # Statistics and diagnostics
 ```
 

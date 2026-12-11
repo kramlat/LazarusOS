@@ -7,7 +7,7 @@
 #include "System71StdLib.h"   /* udiv64 - no libgcc in the freestanding build */
 #include "TimeManager/TimeBase.h"
 #include "TimeManager/TimeManager.h"
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 #include "Platform/include/io.h"  /* hal_inb/hal_outb for PIT calibration */
 #endif
 
@@ -29,7 +29,7 @@ UInt32 TickCount(void);
 /* External functions */
 extern void serial_puts(const char* s);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 /* x86 CPUID support for frequency detection */
 static inline void cpuid(uint32_t leaf, uint32_t subleaf,
                         uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
@@ -45,7 +45,7 @@ static inline void cpuid(uint32_t leaf, uint32_t subleaf,
 static void CalibrateFrequencyAccurate(void) {
     uint64_t freq = 0;
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     /* Try CPUID leaf 0x15 for TSC frequency */
     uint32_t max_leaf, eax, ebx, ecx, edx;
     cpuid(0, 0, &max_leaf, &ebx, &ecx, &edx);
@@ -81,7 +81,7 @@ static void CalibrateFrequencyAccurate(void) {
     }
 #endif
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     /* Calibrate against PIT channel 2.
      *
      * CPUID leaves 0x15 and 0x16 only exist from Skylake onwards, so every

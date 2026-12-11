@@ -15,8 +15,8 @@
 #include <string.h>
 #include <time.h>
 #include <sched.h>
-#if defined(__i386__) || defined(__x86_64__)
-#include "Platform/x86/rtc.h"
+#if defined(__x86_64__)
+#include "Platform/x86_64/rtc.h"
 #endif
 #include "System71StdLib.h"
 #include "FileManager_Internal.h"
@@ -1594,7 +1594,7 @@ void FS_UnlockFCB(FCB* fcb)
 
 UInt32 DateTime_Current(void)
 {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     rtc_datetime_t dt;
     if (rtc_read_datetime(&dt)) {
         int y = (int)dt.year;

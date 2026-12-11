@@ -77,7 +77,6 @@ CLAUDE.md                  # Claude Code guidance
 | Problem | Solution |
 |---------|----------|
 | `gcc: command not found` | Install `build-essential` |
-| `grub-mkrescue not found` | Install `grub-pc-bin` |
 | `xorriso not found` | Install `xorriso` |
 | `qemu-system-i386 not found` | Install `qemu-system-x86` |
 | Build fails with errors | Try `make clean && make` |

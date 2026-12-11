@@ -24,7 +24,7 @@ Action Retro tested System 7 on real hardware and documented the results.
   - MacBook Air 11-inch (Intel)
 - Desktop graphics render correctly
 - Menu bar appears as expected
-- Grub bootloader loads the kernel
+- A UEFI loader loads the kernel
 
 **What Didn't Work (Yet):**
 - System freezes after boot on most hardware

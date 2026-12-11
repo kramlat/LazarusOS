@@ -9,7 +9,7 @@
 
 /* Architecture-agnostic counter reading */
 static inline uint64_t read_counter(void) {
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
     /* x86: Time Stamp Counter (TSC) */
     unsigned int lo, hi;
     __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
@@ -20,48 +20,6 @@ static inline uint64_t read_counter(void) {
     uint64_t vct;
     __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(vct));
     return vct;
-
-#elif defined(__arm__)
-    /* ARMv7: Fallback to monotonically increasing software counter */
-    /* No coprocessor access in freestanding mode */
-    static volatile uint64_t soft = 0;
-    return (soft += 1000);  /* ~1 MHz simulated tick; calibrated later */
-
-#elif defined(__riscv) || defined(__riscv__)
-    /* RISC-V: Cycle CSR */
-    uint64_t c = 0;
-    #if defined(__riscv_xlen) && (__riscv_xlen == 64)
-    /* 64-bit RISC-V: Direct read */
-    __asm__ __volatile__("csrr %0, cycle" : "=r"(c));
-    #else
-    /* 32-bit RISC-V: Read high/low carefully */
-    uint32_t hi1, lo, hi2;
-    __asm__ __volatile__("csrr %0, cycleh" : "=r"(hi1));
-    __asm__ __volatile__("csrr %0, cycle"  : "=r"(lo));
-    __asm__ __volatile__("csrr %0, cycleh" : "=r"(hi2));
-    if (hi1 != hi2) {
-        /* High word changed, re-read low */
-        __asm__ __volatile__("csrr %0, cycle" : "=r"(lo));
-    }
-    c = ((uint64_t)hi2 << 32) | lo;
-    #endif
-    return c;
-
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    /* PowerPC: Time Base Register (TBR) - SPR 268/269 */
-    uint32_t tbu0, tbu1, tbl;
-    __asm__ __volatile__(
-        "mftbu %0\n\t"
-        "mftb  %1\n\t"
-        "mftbu %2\n\t"
-        : "=r"(tbu0), "=r"(tbl), "=r"(tbu1));
-
-    /* Check if upper word changed during read */
-    if (tbu0 != tbu1) {
-        /* Re-read lower word */
-        __asm__ __volatile__("mftb %0" : "=r"(tbl));
-    }
-    return ((uint64_t)tbu1 << 32) | tbl;
 
 #else
     /* Portable simulated monotonic counter for unknown architectures */

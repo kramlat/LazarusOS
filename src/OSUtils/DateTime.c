@@ -12,8 +12,8 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include <time.h>
-#if defined(__i386__) || defined(__x86_64__)
-#include "Platform/x86/rtc.h"
+#if defined(__x86_64__)
+#include "Platform/x86_64/rtc.h"
 #endif
 
 /* Debug logging */
@@ -129,7 +129,7 @@ void InitDateTime(void) {
     DT_LOG("InitDateTime: System time initialized to %lu\n",
            (unsigned long)currentTime);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     static Boolean logged_rtc = false;
     if (!logged_rtc) {
         rtc_datetime_t dt;

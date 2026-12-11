@@ -42,99 +42,31 @@ else
     exit 1
 fi
 
-# Check for 32-bit support (skip for non-x86 platforms)
-if [ "${PLATFORM:-x86}" = "x86" ]; then
-    if ! gcc -m32 -x c -c /dev/null -o /dev/null 2>/dev/null; then
-        echo -e "${YELLOW}⚠ GCC 32-bit support not available${NC}"
-        echo "  Install: sudo apt-get install gcc-multilib"
-        # Don't exit - allow build to proceed, will fail later if 32-bit is actually needed
+# The UEFI loader is cross-built with mingw
+if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+    echo -e "${GREEN}✓ x86_64-w64-mingw32-gcc available${NC}"
+else
+    echo -e "${RED}✗ x86_64-w64-mingw32-gcc not found${NC}"
+    echo "  Install: sudo apt-get install gcc-mingw-w64-x86-64"
+    exit 1
+fi
+
+# Python and Perl drive the resource and disk-image generators
+for tool in python3 perl; do
+    if command -v "$tool" >/dev/null 2>&1; then
+        echo -e "${GREEN}✓ $tool available${NC}"
     else
-        echo -e "${GREEN}✓ GCC 32-bit support available${NC}"
+        echo -e "${RED}✗ $tool not found${NC}"
+        exit 1
     fi
+done
+
+# QEMU (optional): for running the disk image
+if command -v qemu-system-x86_64 >/dev/null 2>&1; then
+    echo -e "${GREEN}✓ qemu-system-x86_64 available${NC}"
 else
-    echo -e "${GREEN}✓ Skipping 32-bit check for ${PLATFORM} platform${NC}"
-fi
-
-# Check Python
-if ! command -v python3 >/dev/null 2>&1; then
-    echo -e "${RED}✗ Python3 not found${NC}"
-    exit 1
-fi
-
-PYTHON_VERSION=$(python3 --version 2>&1)
-PYTHON_NUM=$(extract_version "$PYTHON_VERSION")
-
-if version_ge "$PYTHON_NUM" "$PYTHON_MIN_VERSION"; then
-    echo -e "${GREEN}✓ Python $PYTHON_NUM${NC} (minimum: $PYTHON_MIN_VERSION)"
-else
-    echo -e "${RED}✗ Python $PYTHON_NUM${NC} - requires >= $PYTHON_MIN_VERSION"
-    exit 1
-fi
-
-# Check Make
-if ! command -v make >/dev/null 2>&1; then
-    echo -e "${RED}✗ GNU Make not found${NC}"
-    exit 1
-fi
-
-MAKE_VERSION=$(make --version 2>/dev/null | head -1 || echo "GNU Make 0.0")
-MAKE_NUM=$(extract_version "$MAKE_VERSION")
-
-if version_ge "$MAKE_NUM" "4.0"; then
-    echo -e "${GREEN}✓ Make $MAKE_NUM${NC} (minimum: 4.0)"
-else
-    echo -e "${YELLOW}⚠ Make $MAKE_NUM${NC} - recommended >= 4.0"
-fi
-
-# Check grub-mkrescue
-if ! command -v grub-mkrescue >/dev/null 2>&1; then
-    echo -e "${YELLOW}⚠ grub-mkrescue not found${NC}"
-    echo "  Install: sudo apt-get install grub-pc-bin grub-efi-amd64-bin xorriso mtools"
-    echo "  (Optional: only needed for ISO creation)"
-else
-    echo -e "${GREEN}✓ grub-mkrescue available${NC}"
-fi
-
-# Check UEFI ISO prerequisites.
-# grub-mkrescue does not fail when these are missing - it quietly emits a
-# BIOS-only image instead. That still boots under QEMU and on older PCs, so the
-# gap goes unnoticed until someone tries a UEFI-only machine and gets nothing.
-if command -v grub-mkrescue >/dev/null 2>&1; then
-    if [ ! -d /usr/lib/grub/x86_64-efi ]; then
-        echo -e "${YELLOW}⚠ GRUB x86_64-efi modules not found${NC}"
-        echo "  Install: sudo apt-get install grub-efi-amd64-bin"
-        echo "  Without these the ISO is BIOS-only and will NOT boot UEFI machines"
-    else
-        echo -e "${GREEN}✓ GRUB x86_64-efi modules available${NC}"
-    fi
-
-    if ! command -v mformat >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠ mtools not found${NC}"
-        echo "  Install: sudo apt-get install mtools"
-        echo "  grub-mkrescue needs it to build the EFI FAT image; without it"
-        echo "  the ISO is BIOS-only and will NOT boot UEFI machines"
-    else
-        echo -e "${GREEN}✓ mtools available (EFI image support)${NC}"
-    fi
-fi
-
-# Check xxd
-if ! command -v xxd >/dev/null 2>&1; then
-    echo -e "${RED}✗ xxd not found${NC}"
-    echo "  Install: sudo apt-get install vim-common"
-    exit 1
-else
-    echo -e "${GREEN}✓ xxd available${NC}"
-fi
-
-# Check QEMU (optional)
-if ! command -v qemu-system-i386 >/dev/null 2>&1; then
-    echo -e "${YELLOW}⚠ qemu-system-i386 not found${NC}"
-    echo "  Install: sudo apt-get install qemu-system-x86"
-    echo "  (Optional: only needed for testing)"
-else
-    echo -e "${GREEN}✓ QEMU available${NC}"
+    echo -e "${YELLOW}⚠ qemu-system-x86_64 not found${NC} (optional, for running the image)"
 fi
 
 echo ""
-echo -e "${GREEN}All required tools are present and versioned correctly${NC}"
+echo "Build tools OK"

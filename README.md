@@ -30,7 +30,7 @@ about why. So we went and fixed it — see [what got fixed](#-what-action-retro-
 
 ---
 
-An open-source reimplementation of Apple Macintosh System 7 for modern x86 hardware, bootable via GRUB2/Multiboot2. This project aims to recreate the classic Mac OS experience while documenting the System 7 architecture through reverse engineering analysis.
+An open-source reimplementation of Apple Macintosh System 7 for modern 64-bit hardware (x86_64 and AArch64), booted by its own UEFI loader. This project aims to recreate the classic Mac OS experience while documenting the System 7 architecture through reverse engineering analysis.
 
 ## 📖 Quick Links
 
@@ -50,44 +50,17 @@ This started as a disciplined AI-assisted reverse engineering research project (
 
 **Read [Project Evolution](docs/PROJECT_EVOLUTION.md)** for the detailed honest story about how this went from rigorous research to the sloppy experiment you're looking at.
 
-### 🔧 What Action Retro Found — And What We Fixed
+### ✅ Boots to a responsive desktop on real hardware
 
-He booted it on a Pentium 3, a ThinkPad X1 Carbon, and an 11" Intel MacBook Air.
-It booted on all three. It then froze on all three, the mouse did nothing, and
-GRUB was "goofy" on every single machine. He was right on every count, and
-chasing those symptoms turned up five genuine bare-metal bugs:
+Confirmed on a physical ThinkPad booting via UEFI, and in QEMU with OVMF.
+LazarusOS is UEFI-only: a small EFI loader (`efi/`) reads the kernel and the
+Toolbox ROM from the HFS+ volume and hands off to the kernel.
 
-| What he saw | What was actually wrong | Status |
-|---|---|---|
-| "We've got the same goofy grub issue" | `set timeout=-1` — GRUB waited **forever** for a keypress, so headless/serial-only machines never booted the kernel at all | ✅ Fixed |
-| Froze right after the desktop appeared | **No GDT was ever installed.** Multiboot2 leaves GDTR undefined; the kernel borrowed GRUB's temporary GDT and later allocated over it. The first interrupt then resolved a dead selector → #GP → #DF → silent triple-fault reset | ✅ Fixed |
-| Froze with no explanation | CPU exception vectors all pointed at a bare `iret`, so any fault reset the machine with **zero diagnostics**. Now prints the fault name, `eip`, error code and `cr2` | ✅ Fixed |
-| "Mouse does nothing" | IRQ2 (the slave-PIC cascade) was never unmasked — so IRQ12 could **never** reach the CPU no matter what. IRQ0 was never unmasked either, so the timer never ticked | ✅ Fixed |
-| Hung before printing anything | `serial_putchar` spun **forever** waiting on the UART, deadlocking the boot on machines whose port never reports ready | ✅ Fixed |
-| Wouldn't start on a modern ThinkPad at all | The ISO was built **BIOS-only** (`grub-mkrescue -d i386-pc`) — one El Torito entry, no EFI payload. On UEFI-only machines there was nothing for the firmware to execute | ✅ Fixed |
+**Still true:** broader hardware coverage is thin — one confirmed machine is
+not a compatibility matrix. If you have a box to try it on,
+we would love your test results.
 
-### ✅ It now boots to a responsive desktop on real hardware
-
-Confirmed on a physical ThinkPad booting via UEFI — **not** an emulator. Every
-machine in the video froze; this one doesn't. The missing GDT was the real
-culprit behind the freezes, and the BIOS-only ISO was why newer machines
-wouldn't start at all.
-
-Also verified headless in QEMU on both firmware paths — 5,000 timer ticks at
-1 kHz, interrupts dispatching, zero exceptions, no reset:
-
-| Firmware | Result |
-|---|---|
-| BIOS (SeaBIOS, `qemu-system-i386`) | ✅ reaches event loop, interrupts live |
-| UEFI (OVMF, `qemu-system-x86_64`) | ✅ reaches event loop, interrupts live |
-
-**Still true:** the 68K interpreter is not wired up, so real Mac applications
-still don't run. Broader hardware coverage is thin — one confirmed machine is
-not a compatibility matrix. If you have a vintage or modern box to try it on,
-[we would love your test results](docs/TEST_PLAN_FIXES.md).
-
-> **Secure Boot must be off.** The GRUB image is unsigned, so a machine with
-> Secure Boot enabled will refuse the stick before GRUB ever appears.
+> **Secure Boot must be off.** The EFI loader is unsigned.
 
 Full roadmap: [BARE_METAL_IMPROVEMENTS.md](docs/BARE_METAL_IMPROVEMENTS.md)
 
@@ -112,7 +85,7 @@ Full roadmap: [BARE_METAL_IMPROVEMENTS.md](docs/BARE_METAL_IMPROVEMENTS.md)
 - ✅ **Advanced Features Phase**: Sound Manager command processing loop, multi-run style serialization, extended MIDI/synthesis features
 - ✅ **Window Resize System**: Interactive resizing with proper chrome handling, grow box, and desktop cleanup
 - ✅ **PS/2 Keyboard Translation**: Full set 1 scancode to Toolbox key code mapping
-- ✅ **Multi-platform HAL**: x86, ARM, and PowerPC support with clean abstraction
+- ✅ **Multi-platform HAL**: x86_64 and AArch64 (both UEFI) behind one abstraction
 
 ## 📊 Project Completeness
 
@@ -120,8 +93,8 @@ Full roadmap: [BARE_METAL_IMPROVEMENTS.md](docs/BARE_METAL_IMPROVEMENTS.md)
 
 ### What Works Fully ✅
 
-- **Hardware Abstraction Layer (HAL)**: Complete platform abstraction for x86/ARM/PowerPC
-- **Boot System**: Successfully boots via GRUB2/Multiboot2 on x86
+- **Hardware Abstraction Layer (HAL)**: Platform abstraction for x86_64 and AArch64
+- **Boot System**: Boots through the LazarusOS UEFI loader on x86_64
 - **Serial Logging**: Module-based logging with runtime filtering (Error/Warn/Info/Debug/Trace)
 - **Graphics Foundation**: VESA framebuffer (800x600x32) with QuickDraw primitives including XOR mode
 - **Desktop Rendering**: System 7 menu bar with rainbow Apple logo, icons, and desktop patterns
@@ -174,8 +147,8 @@ The following have source code but aren't integrated into the kernel:
 
 ### Technical Specifications
 
-- **Architecture**: Multi-architecture via HAL (x86, ARM, PowerPC ready)
-- **Boot Protocol**: Multiboot2 (x86), platform-specific bootloaders
+- **Architecture**: x86_64 and AArch64 (UEFI) via the HAL
+- **Boot Protocol**: LazarusOS EFI loader → kernel (boot info passed in Multiboot2 tag format)
 - **Graphics**: VESA framebuffer, 800x600 @ 32-bit color
 - **Memory Layout**: Kernel loads at 1MB physical address (x86)
 - **Timing**: Architecture-agnostic with microsecond precision (RDTSC/timer registers)
@@ -188,52 +161,38 @@ The following have source code but aren't integrated into the kernel:
 - **69 resource types** extracted from System 7.1
 - **Compilation time**: 3-5 seconds on modern hardware
 - **Kernel size**: ~4.16 MB
-- **ISO size**: ~12.5 MB
 
 ## 🔨 Building
 
 ### Requirements
 
-- **GCC** with 32-bit support (`gcc-multilib` on 64-bit)
-- **GNU Make**
-- **GRUB tools**: `grub-mkrescue` (from `grub2-common` or `grub-pc-bin`)
-- **GRUB EFI modules** (`grub-efi-amd64-bin`) and **mtools** — required for the
-  UEFI half of the ISO. Without them `grub-mkrescue` still exits 0 but silently
-  emits a BIOS-only image that will not boot any modern machine; `make iso`
-  now fails loudly if that happens
-- **QEMU** for testing (`qemu-system-i386`)
-- **Python 3** for resource processing
-- **xxd** for binary conversion
-- *(Optional)* **powerpc-linux-gnu** cross toolchain for PowerPC builds
+- **GCC** (native x86_64) and **GNU Make**
+- **mingw-w64** (`x86_64-w64-mingw32-gcc`) to cross-build the UEFI loader
+- **Perl** and **Python 3** for the resource and disk-image generators
+- **mtools** and **dosfstools** for the EFI System Partition
+- **QEMU** with **OVMF** (`qemu-system-x86_64`) for running the image
+- *(AArch64 only)* an `aarch64-linux-gnu-` or `aarch64-elf-` cross toolchain
 
 ### Ubuntu/Debian Installation
 
 ```bash
-sudo apt-get install build-essential gcc-multilib grub-pc-bin grub-efi-amd64-bin mtools xorriso qemu-system-x86 python3 vim-common
+sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
 ```
 
 ### Build Commands
 
 ```bash
-# Build kernel (x86 by default)
+# Build the kernel (x86_64 by default)
 make
 
-# Build for specific platform
-make PLATFORM=x86
-make PLATFORM=arm        # requires ARM bare-metal GCC
-make PLATFORM=ppc        # experimental; requires PowerPC ELF toolchain
+# Build the bootable UEFI disk image (EFI System Partition + HFS+ volume)
+make build/disk.img
 
-# Create bootable ISO
-make iso
-
-# Build with all languages
-make LOCALE_FR=1 LOCALE_DE=1 LOCALE_ES=1 LOCALE_JA=1 LOCALE_ZH=1 LOCALE_KO=1 LOCALE_RU=1 LOCALE_UK=1 LOCALE_PL=1 LOCALE_CS=1 LOCALE_SQ=1 LOCALE_BG=1 LOCALE_HR=1 LOCALE_DA=1 LOCALE_NL=1 LOCALE_ET=1 LOCALE_FI=1 LOCALE_EL=1 LOCALE_HU=1 LOCALE_IS=1 LOCALE_IT=1 LOCALE_LV=1 LOCALE_LT=1 LOCALE_MK=1 LOCALE_ME=1 LOCALE_NO=1 LOCALE_PT=1 LOCALE_RO=1 LOCALE_SK=1 LOCALE_SL=1 LOCALE_SV=1 LOCALE_TR=1 LOCALE_HI=1 LOCALE_TW=1 LOCALE_AR=1 LOCALE_BN=1 LOCALE_UR=1
+# AArch64
+make PLATFORM=arm64
 
 # Build with a single additional language
 make LOCALE_FR=1
-
-# Build and run in QEMU
-make run
 
 # Clean artifacts
 make clean
@@ -244,28 +203,10 @@ make info
 
 ## 🚀 Running
 
-### Quick Start (QEMU)
+Run the disk image under QEMU with OVMF; see the `qemu` goals in the Makefile for the exact command line:
 
 ```bash
-# Standard run with serial logging
-make run
-
-# Manually with options
-qemu-system-i386 -cdrom system71.iso -serial file:/tmp/serial.log -display sdl -vga std -m 256M
-```
-
-### QEMU Options
-
-```bash
-# With console serial output
-qemu-system-i386 -cdrom system71.iso -serial stdio -display sdl -m 256M
-
-# Headless (no graphics display)
-qemu-system-i386 -cdrom system71.iso -serial stdio -display none -m 256M
-
-# With GDB debugging
-make debug
-# In another terminal: gdb kernel.elf -ex "target remote :1234"
+make qemu
 ```
 
 ## 📚 Documentation
@@ -349,7 +290,6 @@ This is a **clean-room reimplementation** for educational and preservation purpo
 - **Lines of Code**: ~57,500+ (including 2,500+ for segment loader)
 - **Compilation Time**: ~3-5 seconds
 - **Kernel Size**: ~4.16 MB (kernel.elf)
-- **ISO Size**: ~12.5 MB (system71.iso)
 - **Error Reduction**: 94% of core functionality working
 - **Major Subsystems**: 28+ (Font, Window, Menu, Control, Dialog, TextEdit, etc.)
 

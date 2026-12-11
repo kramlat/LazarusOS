@@ -181,17 +181,6 @@ static void perform_restart(void) {
         :
         : "memory"
     );
-#elif defined(__i386__)
-    __asm__ volatile(
-        "movl $0, %%esp\n\t"
-        "push $0\n\t"
-        "push $0\n\t"
-        "lidt (%%esp)\n\t"
-        "int3\n\t"
-        :
-        :
-        : "memory"
-    );
 #endif
     platform_halt();
 }

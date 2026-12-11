@@ -8,11 +8,11 @@
 #ifndef PLATFORM_HALT_H
 #define PLATFORM_HALT_H
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static inline void platform_halt(void) {
     __asm__ volatile("cli; hlt");
 }
-#elif defined(__arm__) || defined(__aarch64__)
+#elif defined(__aarch64__)
 static inline void platform_halt(void) {
     /* Busy loop for ARM architectures */
     for (;;) {

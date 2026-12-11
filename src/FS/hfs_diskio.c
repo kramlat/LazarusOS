@@ -1,21 +1,18 @@
 /* HFS Disk I/O Implementation */
 #include "../../include/FS/hfs_diskio.h"
 #include "../../include/MemoryMgr/MemoryManager.h"
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA) && !defined(HFS_DISABLE_ATA)
 #include "../../include/ATA_Driver.h"
 #endif
 #include "Platform/include/storage.h"
 #include <string.h>
 #include <stdio.h>
 #include "FS/FSLogging.h"
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
 #include "Platform/x86_64/xhci.h"
 extern bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun);
 #endif
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-#define HFS_DISABLE_ATA 1
-#endif
 
 /* For now, we'll use memory-based implementation */
 /* Later this can be extended to use real file I/O */
@@ -109,7 +106,7 @@ bool HFS_BD_InitFile(HFS_BlockDev* bd, const char* path, bool readonly) {
 }
 
 bool HFS_BD_InitATA(HFS_BlockDev* bd, int device_index, bool readonly) {
-#if defined(__arm__) || defined(__aarch64__) || defined(HFS_DISABLE_ATA)
+#if defined(__aarch64__) || defined(HFS_DISABLE_ATA)
     (void)bd;
     (void)device_index;
     (void)readonly;
@@ -162,7 +159,7 @@ bool HFS_BD_InitSDHCI(HFS_BlockDev* bd, int drive_index, bool readonly) {
     /* Initialize block device for SDHCI SD card (ARM/Raspberry Pi)
      * Uses HAL storage interface for cross-platform compatibility
      */
-    #if defined(__arm__) || defined(__aarch64__) || defined(HFS_DISABLE_ATA)
+    #if defined(__aarch64__) || defined(HFS_DISABLE_ATA)
 
     if (!bd) return false;
 
@@ -240,7 +237,7 @@ static void hfs_sc_invalidate(const HFS_BlockDev* bd, uint64_t offset, uint32_t 
 }
 
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
 /* USB mass storage: whole 512-byte blocks go through the xHCI driver; a partial block is read, patched and written back. */
 static bool usb_io(const HFS_BlockDev* bd, uint64_t offset, void* rbuf, const void* wbuf, uint32_t length) {
     uint8_t dev, lun;
@@ -264,7 +261,7 @@ bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t
     if (!bd || !buffer) return false;
     if (offset + length > bd->size) return false;
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_USB) return usb_io(bd, offset, buffer, NULL, length);
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* ATA device - read sectors */
@@ -315,7 +312,7 @@ bool HFS_BD_Read(const HFS_BlockDev* bd, uint64_t offset, void* buffer, uint32_t
 #endif
     if (bd->type == HFS_BD_TYPE_SDHCI) {
         /* SDHCI SD card - read blocks via HAL */
-        #if defined(__arm__) || defined(__aarch64__) || defined(HFS_DISABLE_ATA)
+        #if defined(__aarch64__) || defined(HFS_DISABLE_ATA)
 
         /* Prevent division by zero */
         if (bd->sectorSize == 0) {
@@ -374,7 +371,7 @@ bool HFS_BD_Write(HFS_BlockDev* bd, uint64_t offset, const void* buffer, uint32_
     if (offset + length > bd->size) return false;
     hfs_sc_invalidate(bd, offset, length);
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_USB) return usb_io(bd, offset, NULL, buffer, length);
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* ATA device - write sectors */
@@ -428,7 +425,7 @@ bool HFS_BD_Write(HFS_BlockDev* bd, uint64_t offset, const void* buffer, uint32_
 #endif
     if (bd->type == HFS_BD_TYPE_SDHCI) {
         /* SDHCI SD card - write blocks via HAL */
-        #if defined(__arm__) || defined(__aarch64__) || defined(HFS_DISABLE_ATA)
+        #if defined(__aarch64__) || defined(HFS_DISABLE_ATA)
 
         /* Prevent division by zero */
         if (bd->sectorSize == 0) {
@@ -488,7 +485,7 @@ void HFS_BD_Close(HFS_BlockDev* bd) {
     if (!bd) return;
     hfs_sc_invalidate(bd, 0, (uint32_t)(bd->size > 0xFFFFFFFFu ? 0xFFFFFFFFu : bd->size));
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* Flush ATA device cache before closing */
         ATADevice* ata_dev = ATA_GetDevice(bd->device_index);
@@ -529,7 +526,7 @@ bool HFS_BD_WriteSector(HFS_BlockDev* bd, uint32_t sector, const void* buffer) {
 bool HFS_BD_Flush(HFS_BlockDev* bd) {
     if (!bd) return false;
 
-#if !defined(__arm__) && !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
+#if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
     if (bd->type == HFS_BD_TYPE_ATA) {
         /* Flush ATA device cache */
         ATADevice* ata_dev = ATA_GetDevice(bd->device_index);

@@ -46,10 +46,10 @@ extern void DoMenuCommand(short menuID, short item);
 
 #include "Platform/include/network.h"
 #include "Platform/include/input.h"
-#if defined(__i386__) || defined(__x86_64__)
-#include "Platform/x86/idt.h"
-#include "Platform/x86/pic.h"
-#include "Platform/x86/xhci.h"
+#if defined(__x86_64__)
+#include "Platform/x86_64/idt.h"
+#include "Platform/x86_64/pic.h"
+#include "Platform/x86_64/xhci.h"
 #endif
 
 /* Forward declaration for DispatchEvent (no header available yet) */
@@ -69,9 +69,6 @@ static void init_system71(void);
 static void run_performance_tests(void);
 static void create_system71_windows(void);
 void kernel_main(uint32_t magic, uint32_t* mb2_info);
-#if defined(__powerpc__) || defined(__powerpc64__)
-static void log_ppc_memory_map(void);
-#endif
 
 
 /* Arrow cursor is already defined in Resources/system7_resources.h */
@@ -224,7 +221,7 @@ static void process_serial_command(void) {
 #endif /* DEBUG_SERIAL_MENU_COMMANDS */
 }
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 /* VGA text mode for early output (x86 only) */
 static uint16_t* vga_buffer = (uint16_t*)0xB8000;
 static size_t vga_row = 0;
@@ -291,7 +288,7 @@ void draw_icon(uint32_t x, uint32_t y, int icon_type);
 /* Early console output */
 __attribute__((unused))
 static void console_putchar(char c) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     /* Disable console output when in graphics mode to prevent corruption */
     if (framebuffer != NULL) {
         return;
@@ -324,7 +321,7 @@ static void console_putchar(char c) {
 }
 
 static void console_puts(const char* str) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     while (*str) {
         console_putchar(*str++);
     }
@@ -334,7 +331,7 @@ static void console_puts(const char* str) {
 }
 
 static void console_clear(void) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     for (size_t y = 0; y < VGA_HEIGHT; y++) {
         for (size_t x = 0; x < VGA_WIDTH; x++) {
             size_t index = y * VGA_WIDTH + x;
@@ -348,30 +345,6 @@ static void console_clear(void) {
 #endif
 }
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-static void log_ppc_memory_map(void) {
-    ofw_memory_range_t ranges[OFW_MAX_MEMORY_RANGES];
-    size_t count = hal_ppc_get_memory_ranges(ranges, OFW_MAX_MEMORY_RANGES);
-    if (count == 0) {
-        serial_puts("[SYS] Firmware reported no memory ranges\n");
-        return;
-    }
-
-    serial_printf("[SYS] Firmware memory map has %u range(s)\n", (unsigned)count);
-    for (size_t i = 0; i < count; ++i) {
-        uint64_t base = ranges[i].base;
-        uint64_t size = ranges[i].size;
-        uint32_t base_hi = (uint32_t)(base >> 32);
-        uint32_t base_lo = (uint32_t)(base & 0xFFFFFFFFu);
-        uint32_t size_hi = (uint32_t)(size >> 32);
-        uint32_t size_lo = (uint32_t)(size & 0xFFFFFFFFu);
-        serial_printf("[SYS]   range %u: base=0x%08x%08x size=0x%08x%08x\n",
-                      (unsigned)i,
-                      base_hi, base_lo,
-                      size_hi, size_lo);
-    }
-}
-#endif
 
 /* Helper to print hex values */
 static void print_hex(uint32_t value) {
@@ -1283,13 +1256,7 @@ static void init_system71(void) {
 #if 1  /* Performance tests always available */
 /* Performance measurement helpers */
 static inline uint64_t rdtsc_now(void) {
-#ifdef __i386__
-    uint32_t lo, hi;
-    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-    return ((uint64_t)hi << 32) | lo;
-#else
     return 0;  /* Not supported on this platform */
-#endif
 }
 
 /* Resource Manager performance benchmark */
@@ -1591,7 +1558,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     console_clear();
     serial_puts("KERNEL: After console_clear\n");
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     /* Parse Multiboot2 information */
     parse_multiboot2(magic, mb2_info);
 #if defined(__x86_64__)
@@ -1609,23 +1576,6 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         g_total_memory_kb = mem_bytes / 1024;
         serial_puts("KERNEL: Memory detected\n");
     }
-#if defined(__powerpc__) || defined(__powerpc64__)
-    log_ppc_memory_map();
-    {
-        hal_framebuffer_info_t fw_fb;
-        if (hal_get_framebuffer_info(&fw_fb) == 0) {
-            uintptr_t fb_base = (uintptr_t)fw_fb.framebuffer;
-            uint32_t fb_hi = (sizeof(uintptr_t) > 4) ? (uint32_t)(fb_base >> 32) : 0;
-            uint32_t fb_lo = (uint32_t)(fb_base & 0xFFFFFFFFu);
-            serial_printf("[SYS] Firmware framebuffer: base=0x%08x%08x %ux%u depth=%u pitch=%u\n",
-                          fb_hi, fb_lo,
-                          fw_fb.width, fw_fb.height,
-                          fw_fb.depth, fw_fb.pitch);
-        } else {
-            serial_puts("[SYS] Firmware framebuffer info unavailable\n");
-        }
-    }
-#endif
 #endif
 
     serial_puts("KERNEL: Checking framebuffer\n");
@@ -1885,7 +1835,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     extern void uart_flush(void);
     uart_flush();
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
     if (!xhci_hid_available()) {
         serial_puts("KERNEL: Late xHCI reinit (no HID found yet)\n");
         xhci_init_x86();
@@ -2096,7 +2046,7 @@ skip_cursor_drawing:
          * the hypervisor that we're idle. Unlike HLT, PAUSE doesn't block
          * execution — it just adds a brief delay (~10-100 cycles) and lets
          * QEMU's host CPU breathe. */
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
         __asm__ volatile("pause");
 #endif
     }

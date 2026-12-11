@@ -8,9 +8,6 @@
 #include "Gestalt/Gestalt.h"
 #include "Gestalt/GestaltPriv.h"
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-#include "Platform/include/boot.h"
-#endif
 
 /* Define selector constants using canonical FOURCC. The ROM stored these as
  * four-byte ASCII codes; keeping the character spelling here aids cross-
@@ -19,9 +16,6 @@
 #define DEFAULT_GESTALT_MACHINE_TYPE 0
 #endif
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-static OSErr gestalt_mmap(long *response);
-#endif
 
 #ifndef DEFAULT_BEZEL_STYLE
 #define DEFAULT_BEZEL_STYLE 0
@@ -36,9 +30,6 @@ static const OSType kSel_fpu_ = FOURCC('f','p','u',' ');
 static const OSType kSel_init = FOURCC('i','n','i','t');
 static const OSType kSel_evnt = FOURCC('e','v','n','t');
 static const OSType kSel_pcop = FOURCC('p','c','o','p');  /* Process coop */
-#if defined(__powerpc__) || defined(__powerpc64__)
-static const OSType kSel_mmap = FOURCC('m','m','a','p');
-#endif
 
 /* Global init bits for tracking subsystem initialization */
 static UInt32 gGestaltInitBits = 0;
@@ -65,47 +56,16 @@ UInt16 Gestalt_GetMachineType(void) {
  * have to probe per CPU family.  We avoid libc and only touch registers that
  * are architecturally safe in freestanding mode. */
 static int probe_fpu_present(void) {
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
     /* CPUID leaf 1, EDX bit 0 (x87 FPU) */
     unsigned int a = 1, b = 0, c = 0, d = 0;
 
-    #if defined(__i386__) && defined(__PIC__)
-    /* inline asm clobbers ebx; save/restore for PIC */
-    __asm__ __volatile__(
-        "xchgl %%ebx, %1\n\t"
-        "cpuid\n\t"
-        "xchgl %%ebx, %1"
-        : "+a"(a), "+r"(b), "+c"(c), "+d"(d));
-    #else
     __asm__ __volatile__("cpuid" : "+a"(a), "+b"(b), "+c"(c), "+d"(d) : "0"(1));
-    #endif
 
     return (d & 0x00000001u) ? 1 : 0;
 
 #elif defined(__aarch64__)
     /* AArch64 mandates FP/ASIMD */
-    return 1;
-
-#elif defined(__arm__)
-    /* Don't touch coprocessor regs in freestanding; default off */
-    return 0;
-
-#elif defined(__riscv) || defined(__riscv__)
-    /* Try reading misa CSR if available */
-    #if defined(__GNUC__) || defined(__clang__)
-        unsigned long misa = 0;
-        #if defined(__riscv_xlen) && (__riscv_xlen == 64)
-        __asm__ __volatile__("csrr %0, misa" : "=r"(misa));
-        return ((misa && ((misa & (1UL<<(5))) || (misa & (1UL<<(3))))) ? 1 : 0); /* F=5, D=3 */
-        #else
-        return 0; /* 32-bit RISC-V: conservatively assume no FPU */
-        #endif
-    #else
-    return 0;
-    #endif
-
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    /* Conservative: PPC usually has FPU in our targets */
     return 1;
 
 #else
@@ -170,14 +130,10 @@ static OSErr gestalt_mach(long *response) {
      *       depending on ADC/DVI vs. VGA output. We currently return coarse
      *       architecture families; when we implement per-model behaviour the
      *       selector can key off that documented 0x0196 value. */
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
     *response = 0x0086;  /* x86 family */
-#elif defined(__aarch64__) || defined(__arm__)
+#elif defined(__aarch64__)
     *response = 0x00AA;  /* ARM family */
-#elif defined(__riscv) || defined(__riscv__)
-    *response = 0x00B5;  /* RISC-V family */
-#elif defined(__powerpc__) || defined(__powerpc64__)
-    *response = 0x0050;  /* PowerPC family */
 #else
     *response = 0x0000;  /* Unknown */
 #endif
@@ -201,22 +157,8 @@ static OSErr gestalt_proc(long *response) {
     *response = 0x8664;  /* x86_64 */
 #elif defined(__i686__)
     *response = 0x0600;  /* i686 */
-#elif defined(__i386__)
-    *response = 0x0300;  /* i386 */
 #elif defined(__aarch64__)
     *response = 0x0A64;  /* AArch64 */
-#elif defined(__arm__)
-    *response = 0x0700;  /* ARMv7 */
-#elif defined(__riscv) || defined(__riscv__)
-    #if defined(__riscv_xlen) && (__riscv_xlen == 64)
-    *response = 0x5264;  /* RV64 */
-    #else
-    *response = 0x5232;  /* RV32 */
-    #endif
-#elif defined(__powerpc64__)
-    *response = 0x5064;  /* PowerPC 64-bit */
-#elif defined(__powerpc__)
-    *response = 0x5032;  /* PowerPC 32-bit */
 #else
     *response = 0x0000;  /* Unknown */
 #endif
@@ -303,9 +245,6 @@ void Gestalt_Register_Builtins(void) {
     /* Init bits - always register */
     err = NewGestalt(kSel_init, gestalt_init);
 
-#if defined(__powerpc__) || defined(__powerpc64__)
-    err = NewGestalt(kSel_mmap, gestalt_mmap);
-#endif
 
     /* Time Manager - only register if initialized */
     if (gGestaltInitBits & (1UL << kGestaltInitBit_TimeMgr)) {
@@ -326,51 +265,3 @@ void Gestalt_Register_Builtins(void) {
     /* Unused variable warning suppression */
     (void)err;
 }
-#if defined(__powerpc__) || defined(__powerpc64__)
-#define MMAP_VALUE_COUNT (1 + OFW_MAX_MEMORY_RANGES * 4)
-static long g_ppc_memory_map_cache[MMAP_VALUE_COUNT] = {0};
-static int g_ppc_memory_map_cached = 0;
-
-static void populate_ppc_memory_map_cache(void) {
-    if (g_ppc_memory_map_cached) {
-        return;
-    }
-
-    size_t count = hal_ppc_memory_range_count();
-    if (count == 0) {
-        g_ppc_memory_map_cache[0] = 0;
-        g_ppc_memory_map_cached = 1;
-        return;
-    }
-
-    ofw_memory_range_t ranges[OFW_MAX_MEMORY_RANGES];
-    size_t copied = hal_ppc_get_memory_ranges(ranges, OFW_MAX_MEMORY_RANGES);
-
-    if (copied == 0) {
-        g_ppc_memory_map_cache[0] = 0;
-        g_ppc_memory_map_cached = 1;
-        return;
-    }
-
-    g_ppc_memory_map_cache[0] = (long)copied;
-    long *cursor = &g_ppc_memory_map_cache[1];
-    for (size_t i = 0; i < copied; ++i) {
-        uint64_t base = ranges[i].base;
-        uint64_t size = ranges[i].size;
-        *cursor++ = (long)(uint32_t)(base >> 32);
-        *cursor++ = (long)(uint32_t)(base & 0xFFFFFFFFu);
-        *cursor++ = (long)(uint32_t)(size >> 32);
-        *cursor++ = (long)(uint32_t)(size & 0xFFFFFFFFu);
-    }
-
-    g_ppc_memory_map_cached = 1;
-}
-
-static OSErr gestalt_mmap(long *response) {
-    if (!response) return paramErr;
-
-    populate_ppc_memory_map_cache();
-    *response = (long)(uintptr_t)g_ppc_memory_map_cache;
-    return noErr;
-}
-#endif

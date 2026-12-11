@@ -14,7 +14,7 @@ This is an open-source reimplementation of Apple's classic Macintosh System 7 op
 
 **Ubuntu/Debian**:
 ```bash
-sudo apt-get install build-essential gcc-multilib grub-pc-bin grub-efi-amd64-bin mtools xorriso qemu-system-x86 python3 vim-common
+sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
 ```
 
 **macOS**:
@@ -153,7 +153,7 @@ System7/
 ## Troubleshooting
 
 ### Build fails
-- Ensure you have all dependencies: `gcc-multilib`, `grub-pc-bin`, `xorriso`
+- Ensure you have all dependencies: `gcc-mingw-w64-x86-64`, `mtools`, `dosfstools`
 - Try `make clean` then `make`
 
 ### QEMU won't start
