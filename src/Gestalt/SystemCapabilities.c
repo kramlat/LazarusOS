@@ -22,7 +22,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 
-#include "GestaltManager/SystemCapabilities.h"
+#include "Gestalt/SystemCapabilities.h"
 #include <stdint.h>
 #include <stdbool.h>
 

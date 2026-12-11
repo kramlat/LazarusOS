@@ -280,7 +280,7 @@ OSErr MacPaint_SaveDocument(const char *filename)
     be16_write(&header.height, header.height);
     be16_write(&header.reserved, header.reserved);
     be32_write(&header.compressedSize, header.compressedSize);
-    bool ok = VFS_WriteFile(file, &header, sizeof(header), &written);
+    bool ok = VFS_WriteFile(file, &header, sizeof(header), &written); /* lint:ok already big-endian */
     if (ok) {
         /* Write compressed bitmap data */
         ok = VFS_WriteFile(file, compBuffer, compressedSize, &written);

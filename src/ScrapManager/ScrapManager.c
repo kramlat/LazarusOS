@@ -700,20 +700,20 @@ void UnloadScrap(void) {
     /* Write magic number */
     be32_write(&magic, magic);
     writeCount = sizeof(magic);
-    err = FSWrite(refNum, &writeCount, &magic);
+    err = FSWrite(refNum, &writeCount, &magic); /* lint:ok already big-endian */
     if (err != noErr) goto cleanup;
 
     /* Write version */
     be32_write(&version, version);
     writeCount = sizeof(version);
-    err = FSWrite(refNum, &writeCount, &version);
+    err = FSWrite(refNum, &writeCount, &version); /* lint:ok already big-endian */
     if (err != noErr) goto cleanup;
 
     /* Write item count */
     count = gScrap.count;
     be32_write(&count, count);
     writeCount = sizeof(count);
-    err = FSWrite(refNum, &writeCount, &count);
+    err = FSWrite(refNum, &writeCount, &count); /* lint:ok already big-endian */
     if (err != noErr) goto cleanup;
 
     /* Write each scrap item */
@@ -731,12 +731,12 @@ void UnloadScrap(void) {
         be32_write(&typeBE, type);
         be32_write(&sizeBE, size);
         writeCount = sizeof(typeBE);
-        err = FSWrite(refNum, &writeCount, &typeBE);
+        err = FSWrite(refNum, &writeCount, &typeBE); /* lint:ok already big-endian */
         if (err != noErr) break;
 
         /* Write size */
         writeCount = sizeof(sizeBE);
-        err = FSWrite(refNum, &writeCount, &sizeBE);
+        err = FSWrite(refNum, &writeCount, &sizeBE); /* lint:ok already big-endian */
         if (err != noErr) break;
 
         /* Write data */

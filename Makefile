@@ -740,6 +740,11 @@ GCC_MIN_VERSION = 7.0
 PYTHON_MIN_VERSION = 3.6
 
 .PHONY: check-tools
+# The Beerus policy's source lint (things the compiler cannot see). `make lint STRICT=--strict` fails on any finding.
+lint:
+	@perl scripts/lint.pl $(STRICT)
+
+.PHONY: lint
 check-tools:
 	@PLATFORM=$(PLATFORM) scripts/check_tool_versions.sh $(GCC_MIN_VERSION) $(PYTHON_MIN_VERSION)
 

@@ -94,7 +94,7 @@ Boolean Finder_CreateAliasFileTo(VRefNum vref, DirID parentDir, const char* alia
     be32_write(&payload.targetParent, payload.targetParent);
 
     uint32_t written = 0;
-    Boolean ok = VFS_WriteFile(file, &payload, sizeof(payload), &written) &&
+    Boolean ok = VFS_WriteFile(file, &payload, sizeof(payload), &written) && /* lint:ok already big-endian */
                  written == sizeof(payload);
     VFS_CloseFile(file);
 
