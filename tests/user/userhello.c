@@ -1158,7 +1158,7 @@ static void dk_drag(int i, Point start) {
     Rect ghost = { d->v, d->h, (short)(d->v + 32), (short)(d->h + 32) };
     int moved = 0, shown = 0; Point cur = start;
     while (Button()) {
-        extern long LZDeskVol(long, long*); LZDeskVol(-4, (long*)&cur);
+         LZDeskVol(-4, (long*)&cur);
         short dh = (short)(cur.h - start.h), dv = (short)(cur.v - start.v);
         if (!moved && dh < 4 && dh > -4 && dv < 4 && dv > -4) continue;
         moved = 1;
