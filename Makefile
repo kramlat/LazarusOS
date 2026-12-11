@@ -713,7 +713,7 @@ endif
 ASM_SOURCES = $(HAL_DIR)/platform_boot.S
 
 ifeq ($(PLATFORM),x86_64)
-    ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S $(HAL_DIR)/simpletext_blob.S
+    ASM_SOURCES += $(HAL_DIR)/idt.S $(HAL_DIR)/usermode.S $(HAL_DIR)/userhello_blob.S $(HAL_DIR)/apps_blob.S
     ifdef SEED_HELLO
         ASM_SOURCES += $(HAL_DIR)/hellowin_blob.S
         CFLAGS += -DSEED_HELLO=1
@@ -1162,7 +1162,7 @@ $(BUILD_DIR)/lib/SimpleTextApp.so: $(BUILD_DIR)/lib/SimpleTextApp.o
 	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
 $(BUILD_DIR)/lib/SimpleText.pef: $(BUILD_DIR)/lib/SimpleTextApp.so scripts/elf2pef.pl
 	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name SimpleText $< $@
-$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
+$(OBJ_DIR)/apps_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
 
 # SimpleText's resource fork (icons and bundle): copied from the local resources, or empty when they are not here
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
@@ -1181,7 +1181,21 @@ $(BUILD_DIR)/lib/MacPaint.pef: $(BUILD_DIR)/lib/MacPaintApp.so scripts/elf2pef.p
 $(BUILD_DIR)/MacPaint.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@if [ -f resources/apps/MacPaint/MacPaint.icons.rsrc ]; then cmp -s resources/apps/MacPaint/MacPaint.icons.rsrc $@ || cp resources/apps/MacPaint/MacPaint.icons.rsrc $@; else : > $@; fi
-$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc $(BUILD_DIR)/lib/MacPaint.pef
+# Scrapbook: the ring-3 application (src/Apps/Scrapbook), its icons and bundle, and the System Folder's Scrapbook File it shows
+$(BUILD_DIR)/lib/ScrapbookApp.o: src/Apps/Scrapbook/scrapbook_app.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/ScrapbookApp.so: $(BUILD_DIR)/lib/ScrapbookApp.o
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/Scrapbook.pef: $(BUILD_DIR)/lib/ScrapbookApp.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name Scrapbook $< $@
+$(BUILD_DIR)/Scrapbook.rsrc: FORCE
+	@mkdir -p $(BUILD_DIR)
+	@if [ -f resources/apps/Scrapbook/Scrapbook.icons.rsrc ]; then cmp -s resources/apps/Scrapbook/Scrapbook.icons.rsrc $@ || cp resources/apps/Scrapbook/Scrapbook.icons.rsrc $@; else : > $@; fi
+$(BUILD_DIR)/ScrapbookFile.rsrc: scripts/mkscrapbook.pl scripts/mkpict.pl scripts/mkrsrc.pl $(wildcard resources/scrapbook/*.png) resources/branding/lazarusos_logo.png
+	@mkdir -p $(BUILD_DIR)
+	@perl scripts/mkscrapbook.pl $@ >/dev/null
+$(OBJ_DIR)/apps_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc $(BUILD_DIR)/lib/MacPaint.pef $(BUILD_DIR)/Scrapbook.rsrc $(BUILD_DIR)/lib/Scrapbook.pef $(BUILD_DIR)/ScrapbookFile.rsrc
 
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl

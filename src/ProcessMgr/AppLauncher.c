@@ -13,6 +13,7 @@
 #include "Platform/UserToolbox.h"
 #include <stdlib.h>
 #include <string.h>
+#include "Finder/desktop_db.h"
 
 
 extern void serial_puts(const char* s);
@@ -51,9 +52,9 @@ Boolean Finder_LaunchFragment(VRefNum vref, DirID dir, const char* name) { retur
 /* A document for the application that owns it (here: a 'TEXT' for SimpleText): if the application is already running as a
  * process it is handed the document, otherwise it is started with it. False when the application is not a fragment on disk. */
 Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, const char* doc) {
-    CatEntry apps, app;
-    VRefNum vref = VFS_GetBootVRef();
-    if (!doc || !VFS_Lookup(vref, 2, "Applications", &apps) || !VFS_Lookup(vref, apps.id, (creator == FOURCC('t','t','x','t') ? "SimpleText" : creator == FOURCC('M','P','N','T') ? "MacPaint" : ""), &app)) return false;
+    CatEntry app;
+    int16_t av = 0; uint32_t af = 0;
+    if (!doc || !DT_FindApplication((uint32_t)creator, &av, &af) || !af || !VFS_GetByID((VRefNum)av, (FileID)af, &app)) return false;
     for (int i = 1; i < 64; i++) {
         UserToolbox* tb = UserMode_ToolboxOfPid(i);
         if (tb && tb->appCreator == creator && tb->appFileID == (long)app.id) {
@@ -61,5 +62,5 @@ Boolean Finder_OpenDocInFragment(unsigned long creator, VRefNum dv, DirID dd, co
             return true;
         }
     }
-    return LaunchFragment(vref, apps.id, (creator == FOURCC('t','t','x','t') ? "SimpleText" : creator == FOURCC('M','P','N','T') ? "MacPaint" : ""), dv, dd, doc);
+    return LaunchFragment((VRefNum)av, app.parent, app.name, dv, dd, doc);
 }

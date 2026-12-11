@@ -17,6 +17,8 @@
 #include "FontManager/FontManager.h"
 
 #include <string.h>
+#include "PictLite.h"
+#include "Finder/Icon/icon_port.h"
 
 /* Global current port - from QuickDrawCore.c */
 extern GrafPtr g_currentPort;
@@ -255,10 +257,8 @@ static Boolean pict_handle_bits_rect(PictStream* s, const Rect* picFrame,
     return true;
 }
 
-/*
- * DrawPicture - draw picture resource
- */
-void DrawPicture(PicHandle myPicture, const Rect* dstRect) {
+/* Draws the picture's opcodes. A picture may change the port (its origin, clip, pen, text): DrawPicture undoes that. */
+static void draw_picture_opcodes(PicHandle myPicture, const Rect* dstRect) {
     if (!thePort || !myPicture || !dstRect || !*myPicture) {
         return;
     }
@@ -272,8 +272,12 @@ void DrawPicture(PicHandle myPicture, const Rect* dstRect) {
     const UInt8* raw = (const UInt8*)(*myPicture);
     SInt16 picSize = (SInt16)((raw[0] << 8) | raw[1]);
 
-    /* Validate picSize against actual handle size */
-    if (picSize < 10 || picSize > handleSize) {
+    /* picSize is only the low 16 bits of the length in a version 2 picture, so it cannot
+     * bound a larger one: a picture longer than 32 KB is bounded by its handle instead. */
+    Size picEnd = picSize;
+    if (handleSize > 0x7FFF) {
+        picEnd = handleSize;
+    } else if (picSize < 10 || picSize > handleSize) {
         return;  /* Invalid picture size */
     }
     Rect picFrame;
@@ -284,7 +288,7 @@ void DrawPicture(PicHandle myPicture, const Rect* dstRect) {
 
     PictStream stream;
     stream.ptr = raw + 10;
-    stream.end = raw + picSize;
+    stream.end = raw + picEnd;
 
     SInt16 picWidth = (SInt16)(picFrame.right - picFrame.left);
     SInt16 picHeight = (SInt16)(picFrame.bottom - picFrame.top);
@@ -596,3 +600,61 @@ void DrawPicture(PicHandle myPicture, const Rect* dstRect) {
         }
     }
 }
+
+/* An indexed-colour picture (one PackBitsRect with a colour table, what scripts/mkpict.pl writes), scaled to dstRect. */
+#define PICT_INDEXED_MAX_PIXELS (256 * 1024)
+static Boolean draw_picture_indexed(PicHandle pic, const Rect* dstRect) {
+    static uint8_t indices[PICT_INDEXED_MAX_PIXELS];
+    static PictLiteImage img;
+    img.idx = indices;
+    if (!PictLite_Decode((const uint8_t*)*pic, (uint32_t)GetHandleSize((Handle)pic), &img, sizeof indices)) {
+        return false;
+    }
+    int dw = dstRect->right - dstRect->left, dh = dstRect->bottom - dstRect->top;
+    if (dw <= 0 || dh <= 0) {
+        return true;                                   /* nothing to draw, and nothing else could draw it */
+    }
+    for (int y = 0; y < dh; y++) {
+        const uint8_t* row = indices + (size_t)((int64_t)y * img.h / dh) * img.w;
+        for (int x = 0; x < dw; x++) {
+            const uint8_t* c = img.pal[row[(int64_t)x * img.w / dw]];
+            IconPort_WritePixel(dstRect->left + x, dstRect->top + y,
+                                0xFF000000u | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2]);
+        }
+    }
+    return true;
+}
+
+/*
+ * DrawPicture - draw picture resource, leaving the port as it was: origin, clip and pen come back
+ */
+void DrawPicture(PicHandle myPicture, const Rect* dstRect) {
+    if (!thePort || !myPicture || !dstRect || !*myPicture) {
+        return;
+    }
+    if (draw_picture_indexed(myPicture, dstRect)) {
+        return;
+    }
+    GrafPtr port = thePort;
+    Rect savedBounds = port->portBits.bounds;
+    Rect savedPortRect = port->portRect;
+    PenState savedPen;
+    GetPenState(&savedPen);
+    RgnHandle savedClip = NewRgn();
+    if (savedClip && port->clipRgn) {
+        CopyRgn(port->clipRgn, savedClip);
+    }
+
+    draw_picture_opcodes(myPicture, dstRect);
+
+    port->portBits.bounds = savedBounds;
+    port->portRect = savedPortRect;
+    SetPenState(&savedPen);
+    if (savedClip) {
+        if (port->clipRgn) {
+            CopyRgn(savedClip, port->clipRgn);
+        }
+        DisposeRgn(savedClip);
+    }
+}
+

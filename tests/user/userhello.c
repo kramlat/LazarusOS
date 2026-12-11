@@ -55,7 +55,7 @@ extern short GetFPos(short ref, long* pos);
 extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
 extern short SetEOF(short ref, long eof);
 extern short LZGetBootVRef(void);
-#include "ResourceManager.h"
+#include "Platform/UserResourceManager.h"
 
 static int files_test(void) {
     unsigned char name[256]; CInfoPBRec pb; int n = 0;

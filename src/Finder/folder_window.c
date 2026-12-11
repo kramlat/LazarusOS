@@ -3239,6 +3239,11 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
                 return;
             }
         }
+        /* The creator's application is a fragment on disk (Scrapbook, MacPaint...): it opens the document. */
+        {
+            CatEntry de;
+            if (VFS_Lookup(state->vref, state->currentDir, name, &de) && Finder_OpenDocInFragment(de.creator, state->vref, state->currentDir, name)) return;
+        }
         /* Unknown document type - try to open with SimpleText as fallback */
         FINDER_LOG_DEBUG("FW: Opening document \"%s\" with SimpleText (fallback)\n", name);
         extern void SimpleText_Launch(void);

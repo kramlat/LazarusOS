@@ -67,7 +67,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -817,16 +817,17 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!CopyIn(&c, (uint64_t)a1, sizeof c)) return -1;
             unsigned char buf[kDragMaxFlavorData]; long r = 0;
             if (nr == UT_SCRAP) {
+                static unsigned char sbuf[128 * 1024];           /* a Clipboard item may be a picture: more than a drag flavor's few bytes */
                 extern Handle NewHandle(long); extern void DisposeHandle(Handle); extern void ZeroScrap(void); extern void PutScrap(long, OSType, const void*); extern long GetScrap(Handle, OSType, long*);
                 if (a0 == 1) { ZeroScrap(); return 0; }
-                if (a0 == 2) { if (c.size < 0 || c.size > (long)sizeof buf || !CopyIn(buf, c.data, (size_t)c.size)) return -1; PutScrap(c.size, (OSType)c.type, buf); return 0; }
+                if (a0 == 2) { if (c.size < 0 || c.size > (long)sizeof sbuf || !CopyIn(sbuf, c.data, (size_t)c.size)) return -1; PutScrap(c.size, (OSType)c.type, sbuf); return 0; }
                 if (a0 == 3) {                                   /* type -> data (up to size bytes); the length, or -1 */
                     Handle h = NewHandle(0); if (!h) return -1; long off = 0; long n = GetScrap(h, (OSType)c.type, &off);
                     if (n <= 0) { DisposeHandle(h); return -1; }
                     if (n > c.size) n = c.size;
-                    if (n > (long)sizeof buf) n = sizeof buf;
-                    memcpy(buf, *h, (size_t)n); DisposeHandle(h);
-                    return CopyOut(c.data, buf, (size_t)n) ? n : -1;
+                    if (n > (long)sizeof sbuf) n = sizeof sbuf;
+                    memcpy(sbuf, *h, (size_t)n); DisposeHandle(h);
+                    return CopyOut(c.data, sbuf, (size_t)n) ? n : -1;
                 }
                 return -1;
             }
@@ -1019,6 +1020,26 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 }
             }
             return 0;
+        }
+        case UT_DRAWPICT: {                                /* (&args): a PICT held in the process's memory drawn, scaled, into the current window's rectangle */
+            struct { const void* pict; long len; Rect dst; } da;
+            static unsigned char pbuf[256 * 1024];
+            extern Handle NewHandle(long); extern void DisposeHandle(Handle); extern void DrawPicture(PicHandle, const Rect*);
+            if (!tb->port || !CopyIn(&da, (uint64_t)a0, sizeof da)) return -1;
+            if (da.len < 10 || da.len > (long)sizeof pbuf || !CopyIn(pbuf, (uint64_t)da.pict, (size_t)da.len)) return -1;
+            Handle ph = NewHandle(da.len); if (!ph) return -1;
+            memcpy(*ph, pbuf, (size_t)da.len);
+            SetPort((GrafPtr)tb->port); PenNormal();
+            DrawPicture((PicHandle)ph, &da.dst);
+            DisposeHandle(ph);
+            return 0;
+        }
+        case UT_SYSFOLDER: {                               /* (&vRefNum, &dirID): where the System Folder is, as FindFolder(kSystemFolderType) tells it */
+            extern VRefNum VFS_GetBootVRef(void); CatEntry sf;
+            VRefNum v = VFS_GetBootVRef();
+            if (!VFS_Lookup(v, 2, "System Folder", &sf)) return -1;
+            int16_t vr = (int16_t)v; int64_t dir = (int64_t)sf.id;
+            return (CopyOut((uint64_t)a0, &vr, sizeof vr) && CopyOut((uint64_t)a1, &dir, sizeof dir)) ? 0 : -1;
         }
         case UT_STDPUTFORMAT: {                            /* (&args): Save dialog with a "Document format:" radio group; reply, labels (';'-separated Pascal string), selected in; the reply and the chosen index out */
             extern void StandardPutFile(const unsigned char*, const unsigned char*, StandardFileReply*);
