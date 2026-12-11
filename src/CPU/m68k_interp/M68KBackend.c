@@ -400,7 +400,7 @@ static OSErr M68K_WriteJumpTableSlot(CPUAddressSpace as, CPUAddr slotAddr,
      * The executable part starts at +2, exactly where the unloaded form's
      * does, so callers are unaffected by the change.
      */
-    extern void M68K_Write8(M68KAddressSpace* as, UInt32 addr, UInt8 value);
+
     M68K_Write8(mas, slotAddr + 0, (segID >> 8) & 0xFF);
     M68K_Write8(mas, slotAddr + 1, segID & 0xFF);
     M68K_Write8(mas, slotAddr + 2, 0x4E);
@@ -425,7 +425,7 @@ static OSErr M68K_MakeLazyJTStub(CPUAddressSpace as, CPUAddr slotAddr,
         return paramErr;
     }
 
-    extern void M68K_Write8(M68KAddressSpace* as, UInt32 addr, UInt8 value);
+
 
     /*
      * Unloaded form of a jump table entry:
@@ -695,7 +695,7 @@ static OSErr M68K_AllocateMemory(CPUAddressSpace as, Size size,
     }
 
     /* Zero memory */
-    for (Size i = 0; i < size; i++) { extern void M68K_Write8(M68KAddressSpace* as, UInt32 addr, UInt8 value); M68K_Write8(mas, addr + i, 0); }
+    for (Size i = 0; i < size; i++) {  M68K_Write8(mas, addr + i, 0); }
 
     *outAddr = addr;
 
@@ -716,7 +716,7 @@ static OSErr M68K_WriteMemory(CPUAddressSpace as, CPUAddr addr,
         return paramErr;
     }
 
-    { extern OSErr M68K_MemCopy(M68KAddressSpace* as, UInt32 addr, const void* src, Size len); return M68K_MemCopy(mas, addr, data, len); }
+    {  return M68K_MemCopy(mas, addr, data, len); }
     return noErr;
 }
 
@@ -732,7 +732,7 @@ static OSErr M68K_ReadMemory(CPUAddressSpace as, CPUAddr addr,
         return paramErr;
     }
 
-    { extern UInt8 M68K_Read8(M68KAddressSpace* as, UInt32 addr); for (Size i = 0; i < len; i++) { ((UInt8*)data)[i] = M68K_Read8(mas, addr + i); } }
+    {  for (Size i = 0; i < len; i++) { ((UInt8*)data)[i] = M68K_Read8(mas, addr + i); } }
     return noErr;
 }
 
@@ -1396,7 +1396,7 @@ static OSErr M68K_TestOtherTrapHandler(void* context, CPUAddr* pc, CPUAddr* regi
  */
 static void M68K_SelfTestTrap(const ICPUBackend* be, UInt32 base)
 {
-    extern void serial_puts(const char*);
+
 
     /* MOVEQ #7,D0 ; $A9FF ; $A8FF
      *
@@ -1447,7 +1447,7 @@ static void M68K_SelfTestTrap(const ICPUBackend* be, UInt32 base)
 
 void M68K_SelfTest(void)
 {
-    extern void serial_puts(const char*);
+
 
     const UInt32 base = 0x10000;
     const ICPUBackend* be = CPUBackend_GetDefault();

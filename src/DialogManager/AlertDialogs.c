@@ -27,6 +27,7 @@
 #include "SoundManager/SoundManagerBareMetal.h"
 #include "WindowManager/WindowDisplay.h"
 #include "WindowManager/WindowEvents.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* External dependencies */
 /* NewHandleClear, DisposeHandle, HLock, HUnlock now provided by MemoryManager.h */
@@ -727,7 +728,7 @@ static void PlayAlertSoundForStage(SInt16 alertType, SInt16 stage)
 {
     (void)alertType; (void)stage;
     /* the alert sound chosen in Monitors & Sound is the sound of every dialog box's alert, whatever its icon */
-    extern int SoundManager_GetAlertEffect(void);
+
     SoundEffects_Play((SoundEffectId)SoundManager_GetAlertEffect());
 }
 
@@ -805,13 +806,13 @@ static void __attribute__((unused)) DrawAlertIcon(DialogPtr alertDialog, SInt16 
      */
 
     /* Draw icon in standard location (left side of alert, typically 20x20 at 20,20) */
-    extern void SetPort(GrafPtr port);
-    extern void GetPort(GrafPtr *port);
-    extern void PaintRect(const Rect *r);
-    extern void FrameRect(const Rect *r);
-    extern void FrameOval(const Rect *r);
-    extern void MoveTo(SInt16 h, SInt16 v);
-    extern void LineTo(SInt16 h, SInt16 v);
+
+
+
+
+
+
+
 
     GrafPtr savePort;
     GetPort(&savePort);

@@ -14,6 +14,8 @@
 #include "FS/FSLogging.h"
 #include "FS/vfs.h"
 #include "FS/hfs_types.h"
+#include "FileManagerStubs.h"
+#include "OSUtils/DateTime.h"
 
 /* Forward declaration for POSIX stub */
 int sched_yield(void);
@@ -1585,7 +1587,7 @@ int sched_yield(void) {
  * shifted from the Mac epoch of 1904 to the Unix epoch of 1970.
  */
 time_t time(time_t* t) {
-    extern void GetDateTime(UInt32* secs);
+
     const UInt32 kMacToUnixEpoch = 2082844800UL;  /* 1904 -> 1970 */
 
     UInt32 macSecs = 0;

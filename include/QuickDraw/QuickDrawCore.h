@@ -20,4 +20,10 @@ extern void SetPort(GrafPtr port);
 extern void UpdateBackgroundPattern(const Pattern* pat);
 extern GrafPtr g_currentPort;
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void FrameOval(const Rect *r);
+extern void PaintRect(const Rect *r);
+extern void QD_GetLastInvertRect(short* left, short* right);
+
 #endif /* LAZARUS_QUICKDRAWCORE_H */

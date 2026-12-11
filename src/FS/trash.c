@@ -6,6 +6,8 @@
 #include "FS/vfs_ops.h"
 #include <string.h>
 #include "FS/FSLogging.h"
+#include "Finder/Icon/icon_system.h"
+#include "Finder/desktop_manager.h"
 
 #define TRASH_NAME "Trash"   /* classic 7.x name (hidden) */
 static TrashInfo gTrash[8];  /* small mount table (grow if needed) */
@@ -130,8 +132,8 @@ bool Trash_PutBack(VRefNum v, FileID id) {
         if (!VFS_Move(v, trashDir, id, g_orig[i].origin, unique)) return false;
         VFS_SetItemLocation(v, id, g_orig[i].locH, g_orig[i].locV);                  /* back in its own spot */
         {   /* back on the desktop: its icon returns where it sat */
-            extern DirID Desktop_FolderDir(VRefNum vref);
-            extern short Desktop_AddFileIcon(const char* name, Point position, FileID fileID, Boolean isFolder, UInt32 fileType, UInt32 creator);
+
+
             CatEntry pe;
             if (g_orig[i].origin == Desktop_FolderDir(v) && VFS_Lookup(v, g_orig[i].origin, unique, &pe)) {
                 Point pp; pp.h = g_orig[i].locH; pp.v = g_orig[i].locV;
@@ -245,8 +247,8 @@ bool Trash_OpenDesktopWindow(void) {
 __attribute__((unused))
 static const void* Trash_CurrentIcon(void) {
     /* Will be linked to icon system */
-    extern const void* IconSys_TrashEmpty(void);
-    extern const void* IconSys_TrashFull(void);
+
+
 
     return Trash_IsEmptyAll() ? IconSys_TrashEmpty() : IconSys_TrashFull();
 }

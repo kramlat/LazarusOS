@@ -12,4 +12,7 @@ extern void TextFont(short font);
 extern void TextSize(short size);
 extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
 
+
+/* Shared with other source files (formerly extern copies) */
+
 #endif /* LAZARUS_FONTMANAGERCORE_H */

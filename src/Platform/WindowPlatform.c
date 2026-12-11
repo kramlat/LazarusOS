@@ -17,6 +17,11 @@
 #include "Platform/PlatformLogging.h"
 #include "WindowManager/WindowPlatform.h"
 #include "main.h"
+#include "EventManager/ModernInput.h"
+#include "WindowManager/WindowPlatform.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "TimeManager/TimeBase.h"
+#include "EventManager/EventManager.h"
 
 /* External framebuffer and QuickDraw globals */
 
@@ -78,7 +83,7 @@ void Platform_CalculateWindowRegions(WindowPtr window) {
      *
      * This ensures contRgn excludes the title bar and borders.
      */
-    extern void WM_CalculateStandardWindowRegions(WindowPtr window, short varCode);
+
     WM_CalculateStandardWindowRegions(window, 0);
 }
 
@@ -165,7 +170,7 @@ Boolean Platform_InitializePort(GrafPtr port) {
     RectRgn(port->visRgn, &port->portRect);
 
     /* Initialize patterns - use memcpy to avoid struct assignment */
-    extern QDGlobals qd;
+
     memcpy(&port->bkPat, &qd.white, sizeof(Pattern));
     memcpy(&port->fillPat, &qd.black, sizeof(Pattern));
     port->pnLoc.h = 0;
@@ -183,7 +188,7 @@ void Platform_GetScreenBounds(Rect* bounds) {
     if (bounds) {
         /* The screen is the framebuffer. The old fixed 640x480 "logical" size made MoveWindow pull any window dragged past
          * x=590 back to 590 after a live drag had drawn it further right, leaving a stale copy of it on the desktop. */
-        extern uint32_t desk_width, desk_height;
+
         if (desk_width > 0 && desk_height > 0) SetRect(bounds, 0, 0, (short)desk_width, (short)desk_height);
         else SetRect(bounds, 0, 0, 640, 480);
     }
@@ -302,7 +307,7 @@ void Platform_EndWindowDraw([[maybe_unused]] WindowPtr window) {
 
 void Platform_PostWindowEvent(WindowPtr window, short eventType, long eventData) {
     if (!window) return;
-    extern OSErr PostEvent(short eventNum, long eventMsg);
+
     PostEvent(eventType, eventData);
 }
 
@@ -367,12 +372,12 @@ void Platform_BringNativeWindowToFront([[maybe_unused]] WindowPtr window) {
 
 /* Mouse and window tracking functions */
 Boolean Platform_IsMouseDown(void) {
-    extern Boolean Button(void);
+
     return Button();
 }
 
 void Platform_GetMousePosition(Point* pt) {
-    
+
     if (pt) {
         GetMouse(pt);
     }
@@ -395,7 +400,7 @@ short Platform_WindowHitTest(WindowPtr window, Point pt) {
     }
 
     /* Check the shade box (every window but a modal one) */
-    extern Boolean WM_WindowHasShadeBox(WindowPtr), WM_WindowHasZoomBox(WindowPtr);
+
     { Rect shadeBox; Platform_GetWindowShadeBoxRect(window, &shadeBox); if (WM_WindowHasShadeBox(window) && PtInRect(pt, &shadeBox)) return wInShade; }
 
     /* Check zoom box */
@@ -450,8 +455,8 @@ void Platform_GetWindowContentRect(WindowPtr window, Rect* rect) {
     Rect* strucRectPtr = &((**(window->strucRgn)).rgnBBox);
 
     if (window->refCon == 0x4449534b) {
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[GETCONTENT] DISK: strucRgn rgnBBox=(%d,%d,%d,%d)\n",
                 strucRectPtr->left, strucRectPtr->top, strucRectPtr->right, strucRectPtr->bottom);
@@ -523,8 +528,8 @@ void Platform_GetWindowFrameRect(WindowPtr window, Rect* rect) {
     }
 
     if (window->refCon == 0x4449534b) {
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         Rect* beforePtr = &((**(window->strucRgn)).rgnBBox);
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[GETFRAME] strucRgn->rgnBBox=(%d,%d,%d,%d)\n",
@@ -550,7 +555,7 @@ void Platform_HighlightWindowPart(WindowPtr window, short partCode, [[maybe_unus
      * issued against &window->port never appeared on screen. Chrome is drawn in
      * the Window Manager port, in global coordinates - the same port and space
      * the part rectangles below are computed in. */
-    extern void GetWMgrPort(GrafPtr* port);
+
     GrafPtr savePort, wmgrPort;
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
@@ -606,8 +611,8 @@ void Platform_HighlightWindowPart(WindowPtr window, short partCode, [[maybe_unus
 
 /* Wait functions */
 void Platform_WaitTicks(short ticks) {
-    extern UInt32 TickCount(void);
-    extern void ProcessModernInput(void);  /* Poll PS/2 controller for button updates */
+
+      /* Poll PS/2 controller for button updates */
 
     if (ticks <= 0) return;
 
@@ -635,12 +640,12 @@ void Platform_WaitTicks(short ticks) {
 
 /* Port management */
 GrafPtr Platform_GetCurrentPort(void) {
-    extern GrafPtr g_currentPort;
+
     return g_currentPort;
 }
 
 void Platform_SetCurrentPort(GrafPtr port) {
-    extern GrafPtr g_currentPort;
+
     g_currentPort = port;
 }
 
@@ -755,8 +760,8 @@ void Platform_MoveNativeWindow(WindowPtr window, [[maybe_unused]] short h, [[may
 void Platform_SizeNativeWindow(WindowPtr window, short width, short height) {
     if (window) {
         if (window->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[SIZENATIVE] DISK: width=%d height=%d oldPortRect=(%d,%d,%d,%d)\n",
                     width, height,
@@ -780,8 +785,8 @@ void Platform_SizeNativeWindow(WindowPtr window, short width, short height) {
          * not reset here. This ensures proper coordinate conversion with Global Framebuffer. */
 
         if (window->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[SIZENATIVE] DISK: newPortRect=(%d,%d,%d,%d)\n",
                     window->port.portRect.left, window->port.portRect.top,

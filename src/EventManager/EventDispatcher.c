@@ -38,6 +38,15 @@
 #include "EventManager/EventDispatcher.h"
 #include "MenuCommands.h"
 #include "MenuManager/MenuTrack.h"
+#include "Appearance/Appearance.h"
+#include "ControlPanels/cdev_monsound.h"
+#include "DeskManager/Notepad.h"
+#include "Finder/finder_main.h"
+#include "Finder/font_suitcase.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuBarServer.h"
+#include "WindowManager/WindowResizing.h"
+#include "main.h"
 
 /* External functions */
 
@@ -98,7 +107,7 @@ static void DiscardMenuTrackingClicks(void)
  */
 void InitEventDispatcher(void)
 {
-    extern void serial_puts(const char* s);
+
     serial_puts("[INIT_DISP] InitEventDispatcher ENTRY\n");
 
     /* Zero entire structure to prevent partial-init regressions */
@@ -121,9 +130,9 @@ Boolean DispatchEvent(EventRecord* event)
     { if (AppPalette_HandleEvent(event)) return true; }
 
     /* an event for a ring-3 process's window goes to that process's own queue */
-    { extern Boolean UserToolbox_RouteEvent(EventRecord* e); if (event && UserToolbox_RouteEvent(event)) return true; }
+    {  if (event && UserToolbox_RouteEvent(event)) return true; }
 
-    extern void serial_puts(const char* s);
+
 
     EVT_LOG_DEBUG("[DISP] >>> DispatchEvent ENTRY event=%p\n", event);
 
@@ -155,22 +164,22 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-    extern Boolean MonitorsSound_HandleEvent(EventRecord* event);
+
     if (MonitorsSound_HandleEvent(event)) {
         return true;
     }
 
-    extern Boolean ControlStripPanel_HandleEvent(EventRecord* event);
+
     if (ControlStripPanel_HandleEvent(event)) {
         return true;
     }
 
-    
+
     if (LabelsPanel_HandleEvent(event)) {
         return true;
     }
 
-    extern Boolean FontSuitcase_HandleEvent(EventRecord* event);
+
     if (FontSuitcase_HandleEvent(event)) {
         return true;
     }
@@ -181,9 +190,9 @@ Boolean DispatchEvent(EventRecord* event)
 
     /* Notepad event handling - selective interception */
     /* IMPORTANT: Allow menu bar clicks to bypass Notepad interception */
-    extern void Notepad_HandleEvent(EventRecord *event);
-    extern WindowPtr Notepad_GetWindow(void);
-    extern short FindWindow(Point thePoint, WindowPtr* theWindow);
+
+
+
 
     if (Notepad_GetWindow() != NULL) {
         /* For mouseDown events, check if click is on menu bar */
@@ -256,7 +265,7 @@ Boolean HandleNullEvent([[maybe_unused]] EventRecord* event)
     /* Check if we're tracking desktop drag */
     if (g_dispatcher.trackingDesktop) {
         /* Check if mouse button is still down */
-        extern Boolean Button(void);
+
         Boolean buttonDown = Button();
 
         /* Handle drag tracking */
@@ -291,13 +300,13 @@ Boolean HandleNullEvent([[maybe_unused]] EventRecord* event)
 /* The menu bar belongs to the kernel's menu bar server; whoever is in charge of it decides what is on it. */
 static void MenuBar_PrepareForTracking(void)
 {
-    extern void MenuBar_Update(void);
+
     MenuBar_Update();
 }
 
 static void MenuBar_DispatchChoice(long menuChoice)
 {
-    extern void MenuBar_Dispatch(long menuChoice);
+
     MenuBar_Dispatch(menuChoice);
 }
 
@@ -338,7 +347,7 @@ Boolean HandleMouseDown(EventRecord* event)
 
     switch (windowPart) {
         case inMenuBar:
-            { extern Boolean MenuAppIcon_GripHit(Point); extern void MenuAppIcon_TrackGrip(Point);
+            {  
               if (MenuAppIcon_GripHit(event->where)) { MenuAppIcon_TrackGrip(event->where); return true; } }   /* the Application menu's grip resizes it; it does not open it */
             MenuBar_PrepareForTracking();
             MenuBar_DispatchChoice(MenuSelect(event->where));
@@ -369,7 +378,7 @@ Boolean HandleMouseDown(EventRecord* event)
             EVT_LOG_DEBUG("HandleMouseDown: Window already front, handling content click\n");
 
             /* Route to centralized content click handler */
-            extern OSErr HandleContentClick(WindowPtr window, EventRecord* event);
+
 
             EVT_LOG_DEBUG("HandleMouseDown: Calling HandleContentClick for window=%p, refCon=0x%08x\n",
                          (void*)whichWindow, (unsigned int)whichWindow->refCon);
@@ -384,8 +393,8 @@ Boolean HandleMouseDown(EventRecord* event)
             /* Drag window */
             if (whichWindow) {
                 {   /* a double-click on the title bar collapses the window to it (Appearance Options), as the shade box does */
-                    extern Boolean Appearance_GetShadeOnDoubleClick(void);
-                    extern void WindowShade_Toggle(WindowPtr window);
+
+
                     UInt16 clicks = (event->message >> 16) & 0xFFFF;
                     if (clicks >= 2 && Appearance_GetShadeOnDoubleClick()) { SelectWindow(whichWindow); WindowShade_Toggle(whichWindow); return true; }
                 }
@@ -395,8 +404,8 @@ Boolean HandleMouseDown(EventRecord* event)
                              (void*)whichWindow);
 
                 /* Set up drag bounds (entire screen minus menu bar) */
-                extern QDGlobals qd;
-                extern uint32_t desk_width, desk_height;
+
+
                 dragBounds.top = 20;     /* Below menu bar */
                 dragBounds.left = qd.screenBits.bounds.left;
                 dragBounds.bottom = (SInt16)desk_height;
@@ -420,7 +429,7 @@ Boolean HandleMouseDown(EventRecord* event)
              * so we only need to call GrowWindow with size bounds. */
             if (whichWindow) {
                 EVT_LOG_DEBUG("Grow window %p\n", (void*)whichWindow);
-                extern long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox);
+
 
                 /* Set minimum/maximum size bounds for resize */
                 Rect sizeRect;
@@ -429,10 +438,10 @@ Boolean HandleMouseDown(EventRecord* event)
                 sizeRect.right = 2000; /* Max width */
                 sizeRect.bottom = 2000;/* Max height */
 
-                { extern Boolean AboutWindow_IsOurs(WindowPtr); 
+                {  
                   if (AboutWindow_IsOurs(whichWindow)) AboutWindow_SizeLimits(&sizeRect); }   /* vertical resize only */
                 GrowWindow(whichWindow, event->where, &sizeRect);
-                { extern Boolean AboutWindow_IsOurs(WindowPtr); 
+                {  
                   if (AboutWindow_IsOurs(whichWindow)) AboutWindow_Repaint(whichWindow); }   /* the grow's repaint of what is behind can nick its title bar */
                 { FolderWindow_SaveBounds(whichWindow); }
             }
@@ -441,8 +450,8 @@ Boolean HandleMouseDown(EventRecord* event)
         case inGoAway:
             /* Close box clicked. Option+click = close ALL windows (System 7 behavior) */
             if (whichWindow) {
-                extern Boolean IsFolderWindow(WindowPtr w);
-                extern OSErr CloseFinderWindow(WindowPtr w);
+
+
 
                 /* System 7 does not close on the press: TrackGoAway highlights
                  * the box while the button is held and returns false if the
@@ -475,8 +484,8 @@ Boolean HandleMouseDown(EventRecord* event)
         case inShade:
             /* Shade box clicked: collapse the window to its title bar, or open it again */
             if (whichWindow) {
-                extern Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode);
-                extern void WindowShade_Toggle(WindowPtr window);
+
+
                 if (TrackBox(whichWindow, event->where, inShade)) WindowShade_Toggle(whichWindow);
             }
             return true;
@@ -485,7 +494,7 @@ Boolean HandleMouseDown(EventRecord* event)
         case inZoomOut:
             /* Zoom box clicked */
             if (whichWindow) {
-                extern void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front);
+
                 EVT_LOG_DEBUG("Zoom window %p (partCode=%d)\n", (void*)whichWindow, windowPart);
                 ZoomWindow(whichWindow, windowPart, true);
             }
@@ -502,11 +511,11 @@ Boolean HandleMouseDown(EventRecord* event)
                              clickCount, doubleClick, event->where.h, event->where.v);
 
                 {   /* the Finder owns the desktop's icons: the click is its */
-                    
+
                     if (Desktop_FinderOwns()) { UserToolbox_PostDeskClick(event->where, clickCount, event->modifiers); return true; }
                 }
                 /* Check if click was on a desktop icon */
-                extern Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick);
+
                 if (HandleDesktopClick(event->where, doubleClick)) {
                     EVT_LOG_DEBUG("Desktop icon clicked (clickCount=%d), trackingDesktop=true\n", clickCount);
                     /* Start tracking for potential drag */
@@ -581,7 +590,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
         switch (key) {
             case 0x09:  /* Tab key */
                 {
-                    extern void SelectNextDesktopIcon(void);
+
                     SelectNextDesktopIcon();
                     EVT_LOG_DEBUG("Tab pressed - selecting next desktop icon\n");
                 }
@@ -589,7 +598,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
 
             case 0x0D:  /* Enter/Return key */
                 {
-                    extern void OpenSelectedDesktopIcon(void);
+
                     OpenSelectedDesktopIcon();
                     EVT_LOG_DEBUG("Enter pressed - opening selected icon\n");
                 }
@@ -605,7 +614,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
         /* Option-Command-W closes every Finder window, one after another. It has no menu item: the key alone does it
          * (as since System 6), so it is offered to the front Finder before MenuKey looks. */
         if ((event->modifiers & optionKey) && (key == 'w' || key == 'W')) {
-            
+
             if (UserToolbox_ForwardFinderCommand(0x636C616Cu /* 'clal' */)) return true;
         }
         MenuBar_PrepareForTracking();
@@ -665,7 +674,7 @@ Boolean HandleUpdate(EventRecord* event)
     if (updateWindow) {
         /* A queued update can outlive its window (a killed process's windows are
          * disposed behind the queue's back): drop it rather than touch freed memory. */
-        
+
         if (!WM_IsLiveWindow(updateWindow)) return true;
         if (SimpleText_HandleWindowUpdate(updateWindow)) {
             EVT_LOG_DEBUG("HandleUpdate: SimpleText handled update\n");
@@ -703,7 +712,7 @@ Boolean HandleUpdate(EventRecord* event)
          * IsFolderWindow and erased everything else, so About This Macintosh,
          * Get Info and Find opened and then had their contents wiped - each
          * has had a working draw handler all along with nothing calling it. */
-        extern Boolean Finder_DrawWindowContents(WindowPtr window);
+
         if (!Finder_DrawWindowContents(updateWindow)) {
             EVT_LOG_DEBUG("HandleUpdate: not a Finder window, erasing content\n");
             Rect r = updateWindow->port.portRect;
@@ -728,8 +737,8 @@ Boolean HandleUpdate(EventRecord* event)
     } else {
         /* NULL window = desktop/background update */
         EVT_LOG_DEBUG("HandleUpdate: NULL window, redrawing desktop\n");
-        extern void DrawDesktop(void);
-        extern void DrawVolumeIcon(void);
+
+
         DrawDesktop();
         DrawVolumeIcon();
     }
@@ -761,7 +770,7 @@ Boolean HandleActivate(EventRecord* event)
             WM_OnActivate(window);
 
             /* Update View menu checkmarks for the newly activated window */
-            extern void Finder_UpdateViewMenuForWindow(WindowPtr w);
+
             Finder_UpdateViewMenuForWindow(window);
         } else {
             /* Window is being deactivated */

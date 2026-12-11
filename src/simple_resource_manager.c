@@ -41,9 +41,9 @@ OSErr ResourceManagerInit(void) {
 
 /* Get a resource by type and ID from memory-based fork */
 Handle GetResource(ResType type, short id) {
-    extern Handle NewHandle(Size byteCount);
-    extern void serial_puts(const char* str);
-    
+
+
+
 
     serial_puts("[SRM] GetResource enter\n");
     uart_flush();

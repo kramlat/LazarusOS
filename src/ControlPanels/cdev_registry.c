@@ -12,6 +12,7 @@
 #include "ControlPanels/sound_cdev.h"
 #include "Datetime/datetime_cdev.h"
 #include "System71StdLib.h"
+#include "ControlPanels/cdev_registry.h"
 
 
 

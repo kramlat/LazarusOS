@@ -18,6 +18,7 @@
 #include "DeskManager/DeskManager.h"
 #include "DeskManager/DeskAccessory.h"
 #include "DeskManager/DeskManagerCore.h"
+#include "MenuManager/MenuManagerCore.h"
 
 
 /* Global Desk Manager State */
@@ -237,7 +238,7 @@ void SystemTask(void)
     }
 
     /* Update menu bar clock (lightweight - only redraws if minute changed) */
-    extern void MenuBar_UpdateClock(void);
+
     MenuBar_UpdateClock();
 
     /* Call idle routine for all open DAs */

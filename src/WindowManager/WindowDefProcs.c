@@ -92,7 +92,7 @@ static void ZF_DrawCorner(const Rect* f, Boolean active, Boolean grow) {
 static void WDEF0_DrawFrame(WindowPtr window, const Rect* f, int gapL, int gapR) {
     int W = f->right - f->left, H = f->bottom - f->top;
     Boolean active = window->hilited;
-    extern Boolean WM_WindowHasShadeBox(WindowPtr), WM_WindowHasZoomBox(WindowPtr);
+
     Boolean hasClose = window->goAwayFlag, hasShade = WM_WindowHasShadeBox(window), hasZoom = WM_WindowHasZoomBox(window);
     Boolean grow = (window->windowKind >= 0) && !WindowShade_IsShaded(window) && H >= ZF_BR_H + ZF_TOP;
     if (W < ZF_TL_W + ZF_TR_W + 8) return;                    /* narrower than the art's two corners: nothing sensible to draw */

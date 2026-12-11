@@ -23,6 +23,7 @@
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
 #include "FontManager/FontManager.h"
+#include "QuickDraw/ColorQuickDraw.h"
 
 /* External QuickDraw dependencies */
 void Dialog_EraseBackground(const Rect* r);
@@ -375,7 +376,7 @@ void DrawDialogEditText(const Rect* bounds, const unsigned char* text,
 
 /* Blank an area of a dialog: white, but a modal dialog's background is slate grey. */
 void Dialog_EraseBackground(const Rect* r) {
-    extern void RGBForeColor(const RGBColor*); extern void GetPort(GrafPtr*);
+
     GrafPtr p; GetPort(&p);
     short proc = p ? ((WindowPtr)p)->windowProcID : -1;
     if (proc == dBoxProc || proc == plainDBox || proc == altDBoxProc || proc == movableDBoxProc) {
@@ -395,9 +396,9 @@ void DrawDialogIcon(const Rect* bounds, SInt16 iconID, Boolean isEnabled) {
     /* The standard alert icons are ICON 0 (stop), 1 (note) and 2 (caution): the red octagon with the
      * hand, the speaking face, the yellow triangle. Anything else is not drawn yet. */
     if (iconID >= 0 && iconID <= 2) {
-        extern const IconFamily* IconSys_AlertStop(void);
-        extern const IconFamily* IconSys_AlertNote(void);
-        extern const IconFamily* IconSys_AlertCaution(void);
+
+
+
         IconHandle ih; memset(&ih, 0, sizeof ih);
         ih.fam = iconID == 0 ? IconSys_AlertStop() : iconID == 1 ? IconSys_AlertNote() : IconSys_AlertCaution();
         Dialog_EraseBackground(bounds);

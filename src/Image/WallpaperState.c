@@ -18,6 +18,7 @@
 #include "System71StdLib.h"
 #include "main.h"
 #include "Toolbox/rom_client.h"
+#include "Image/WallpaperState.h"
 
 
 static char gName[32]; static int gMode = -1; static int gFolderV; static long gFolderD;   /* gFolderD 0: the Desktop Pictures folder */                        /* gMode -1: none */

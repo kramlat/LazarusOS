@@ -22,6 +22,8 @@
 #include "MenuManager/MenuLogging.h"
 #include "MenuManager/MenuTypes.h"
 #include "MenuManager/MenuItems.h"
+#include "FontManager/FontManagerCore.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* External debug output */
 
@@ -807,7 +809,7 @@ void CalcMenuSize(MenuHandle theMenu) {
     MenuInfo* menu;
     short i, itemCount, maxWidth, totalHeight;
     short itemWidth;
-    extern short StringWidth(ConstStr255Param str);
+
 
     if (!theMenu || !*theMenu) return;
 
@@ -857,9 +859,9 @@ void CalcMenuSize(MenuHandle theMenu) {
  *  scriptFilter - Script filter (0 = all scripts, currently unused)
  */
 void InsertFontResMenu(MenuHandle theMenu, short afterItem, [[maybe_unused]] short scriptFilter) {
-    extern Handle GetIndResource(ResType theType, SInt16 index);
-    extern SInt16 CountResources(ResType theType);
-    extern void GetResInfo(Handle theResource, ResID *theID, ResType *theType, char* name);
+
+
+
 
     SInt16 fontCount;
     SInt16 i;
@@ -911,7 +913,7 @@ void InsertFontResMenu(MenuHandle theMenu, short afterItem, [[maybe_unused]] sho
  * All MenuExtData structures allocated via GetMenuExtData() are freed here.
  */
 void CleanupMenuExtData(void) {
-    extern void serial_puts(const char* str);
+
 
     serial_puts("CleanupMenuExtData: Freeing all menu extended data\n");
 

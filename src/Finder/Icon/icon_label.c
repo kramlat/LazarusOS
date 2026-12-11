@@ -18,6 +18,8 @@
 #endif
 
 #include "FontManager/UnicodeFont.h"
+#include "Appearance/Appearance.h"
+#include "main.h"
 
 /* Labels are UTF-8: each name is decoded into code points and drawn with Unifont. */
 
@@ -131,7 +133,7 @@ static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selecte
      * Nudging the label back inside is the lesser evil: slightly off-centre
      * beats truncated and unreadable. */
     {
-        extern QDGlobals qd;
+
         GrafPtr port = qd.thePort;
         if (port) {
             int minX = port->portRect.left + padding;
@@ -146,8 +148,8 @@ static void DrawLabelLine(const char* s, int len, int cx, int topY, bool selecte
     }
 
     /* Draw background rectangle behind text */
-    extern Boolean Appearance_IsMonochrome(void);
-    extern uint32_t Appearance_GetHighlightColor(void);
+
+
     uint32_t bgColor = selected ? (Appearance_IsMonochrome() ? 0xFF000000u : Appearance_GetHighlightColor())
                      : (Appearance_IsMonochrome() ? 0xFFFFFFFFu : gLabelBackground);
     uint32_t fgColor = selected ? 0xFFFFFFFF : 0xFF000000;  /* White text if selected, black otherwise */

@@ -6,4 +6,8 @@
 
 extern Boolean DispatchEvent(EventRecord* evt);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void InitEventDispatcher(void);
+
 #endif /* LAZARUS_EVENTDISPATCHER_H */

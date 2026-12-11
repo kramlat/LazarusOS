@@ -6,4 +6,9 @@
 
 extern const LoaderServices *g_loader_services;
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void SysError_SetDSAT(const void* data, uint32_t size);
+extern void SysError_SystemUp(void);
+
 #endif /* LAZARUS_CRASH_H */

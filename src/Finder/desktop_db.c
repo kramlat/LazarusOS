@@ -24,6 +24,7 @@
 
 #include "Finder/Icon/icon_resources.h"
 #include "System71StdLib.h"
+#include "FS/trash.h"
 
 
 
@@ -114,7 +115,7 @@ bool DT_FindApplication(uint32_t creator, int16_t* vref, uint32_t* fileID) {
     return false;
 }
 static void NoteApplication(int16_t vref, uint32_t fileID, uint32_t creator) {
-    extern bool Trash_IsInside(VRefNum, FileID);
+
     if (!creator || creator == 0x3F3F3F3F /* '\?\?\?\?' */ || gAppCount >= DT_MAXAPPS || DT_FindApplication(creator, 0, 0)) return;
     if (Trash_IsInside((VRefNum)vref, (FileID)fileID)) return;            /* an application in the Trash is not one the Finder can use */
     gApp[gAppCount].creator = creator; gApp[gAppCount].vref = vref; gApp[gAppCount].fileID = fileID; gAppCount++;

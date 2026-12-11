@@ -150,7 +150,7 @@ static void UpdateStyleMenu(void);
  * Menus are installed when the app's window becomes active, and removed when inactive.
  */
 void STMenu_Init(void) {
-    extern void serial_puts(const char*);
+
 
     serial_puts("[ST] STMenu_Init: Creating menus (not yet installing)\n");
 
@@ -303,7 +303,7 @@ static void STMenu_BarHandle(short menuID, short item) { STMenu_Handle(((long)me
 static const MenuBarOwner kSTMenuBarOwner = { "SimpleText", STMenu_IsInstalled, NULL, STMenu_Update, STMenu_BarHandle };
 
 void STMenu_Install(void) {
-    extern void serial_puts(const char*);
+
     MenuBar_RegisterOwner(&kSTMenuBarOwner, false);
 
     if (gSTMenusInstalled) {
@@ -350,7 +350,7 @@ void STMenu_Install(void) {
  * This allows Finder (or other apps) to show their own menus.
  */
 void STMenu_Remove(void) {
-    extern void serial_puts(const char*);
+
 
     if (!gSTMenusInstalled) {
         return;
@@ -383,7 +383,7 @@ void STMenu_Remove(void) {
      * would leave the bar empty - the Finder's menus were cleared when
      * SimpleText took over, and something has to put them back. */
     {
-        extern void MenuBar_InstallDefault(void);
+
         MenuBar_InstallDefault();
     }
 
@@ -543,8 +543,8 @@ static void HandleEditMenu(short item) {
 void STFind_ShowDialog(STDocument* doc) {
     if (!doc || !doc->hTE) return;
 
-    extern void ShowWindow(WindowPtr);
-    extern void SystemTask(void);
+
+
 
     /*
      * Built through DITLBuilder rather than by hand.
@@ -598,8 +598,8 @@ void STFind_ShowDialog(STDocument* doc) {
         SInt16 itemType;
         Handle itemH;
         Rect itemBox;
-        extern void GetDialogItem(DialogPtr, SInt16, SInt16*, Handle*, Rect*);
-        extern void GetDialogItemText(Handle, unsigned char*);
+
+
         GetDialogItem(dlg, 3, &itemType, &itemH, &itemBox);
         if (itemH) {
             unsigned char pstr[256];
@@ -698,7 +698,7 @@ void STFind_Again(STDocument* doc) {
         TESetSelect(foundPos, foundPos + searchLen, doc->hTE);
         g_ST.searchOffset = foundPos + searchLen;
         /* Scroll to show selection */
-        extern void TESelView(TEHandle hTE);
+
         TESelView(doc->hTE);
     } else {
         SysBeep(10);  /* Not found beep */

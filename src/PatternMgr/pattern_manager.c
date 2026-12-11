@@ -20,6 +20,7 @@
 #include "QuickDraw/QuickDrawCore.h"
 #include "WindowManager/WindowEvents.h"
 #include "main.h"
+#include "System71StdLib.h"
 
 /* Forward declarations */
 
@@ -91,7 +92,7 @@ void PM_SetBackPixPat(Handle pixPatHandle) {
     HLock(pixPatHandle);
     const uint8_t* data = (const uint8_t*)*pixPatHandle;
 
-    extern void serial_puts(const char* str);
+
     serial_puts("PM_SetBackPixPat: called\n");
 
     if (sz > 0 && DecodePixPat(data, (size_t)sz, gPM.colorPattern, &gPM.patW, &gPM.patH)) {
@@ -169,7 +170,7 @@ void PM_SaveDesktopPref(const DesktopPref *p) {
 }
 
 bool PM_ApplyDesktopPref(const DesktopPref *p) {
-    extern void serial_puts(const char* str);
+
     serial_puts("PM_ApplyDesktopPref called\n");
 
     if (!p) return false;

@@ -42,4 +42,8 @@ void DrawDialogItemByType(DialogPtr theDialog, SInt16 itemNo,
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void Dialog_EraseBackground(const Rect*);
+
 #endif /* DIALOG_DRAWING_H */

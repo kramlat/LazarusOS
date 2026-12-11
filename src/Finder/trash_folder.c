@@ -30,6 +30,8 @@
 #include "DialogManager/DITLBuilder.h"
 #include "sys71_stubs.h"
 #include "FS/hfs_types.h"
+#include "FS/vfs.h"
+#include "FS/vfs_ops.h"
 
 
 /* Trash Folder Constants */
@@ -123,7 +125,7 @@ OSErr EmptyTrash(Boolean force)
 
     /* Refresh trash icon on desktop to show empty state */
     {
-        extern void Desktop_RefreshTrashIcon(void);
+
         Desktop_RefreshTrashIcon();
     }
 
@@ -371,9 +373,9 @@ static OSErr CountTrashItems(UInt32 *itemCount, UInt32 *totalSize)
 static OSErr DeleteTrashItem(FSSpec *item)
 {
     /* Convert FSSpec name to C string for VFS lookup */
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
-    extern bool VFS_Delete(VRefNum vref, FileID id);
-    extern bool VFS_DeleteTree(VRefNum vref, DirID parent, FileID id);
+
+
+
 
     char cName[32];
     unsigned char len = item->name[0];
@@ -426,9 +428,9 @@ static Boolean IsItemLocked(FSSpec *item)
  */
 static OSErr ConfirmEmptyTrash(Boolean *confirmed)
 {
-    extern void ShowWindow(WindowPtr);
-    extern void SystemTask(void);
-    extern void EventPumpYield(void);
+
+
+
 
     if (!confirmed) return paramErr;
     *confirmed = false;

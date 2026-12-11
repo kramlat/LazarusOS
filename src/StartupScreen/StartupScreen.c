@@ -30,6 +30,7 @@
 #include "SoundManager/SoundEffects.h"
 #include "WindowManager/WindowPlatform.h"
 #include "main.h"
+#include "TimeManager/MicrosecondTimer.h"
 
 
 
@@ -86,7 +87,7 @@ static Point GetNextExtensionPosition(void);
  * Initialize startup screen system
  */
 OSErr InitStartupScreen(const StartupScreenConfig* config) {
-    extern void serial_puts(const char*);
+
     serial_puts("[STARTUP] InitStartupScreen enter\n");
     OSErr err = noErr;
 
@@ -207,7 +208,7 @@ OSErr InitStartupScreen(const StartupScreenConfig* config) {
  * Create startup window
  */
 static OSErr CreateStartupWindow(void) {
-    extern void serial_puts(const char*);
+
     serial_puts("[STARTUP] CreateStartupWindow enter\n");
 
     /* Use explicit field copy to avoid struct assignment on ARM64 */
@@ -244,8 +245,8 @@ static OSErr CreateStartupWindow(void) {
  * Show welcome screen
  */
 OSErr ShowWelcomeScreen(void) {
-    extern void serial_puts(const char*);
-    
+
+
 
     serial_puts("[WELCOME] enter\n");
     uart_flush();
@@ -291,7 +292,7 @@ OSErr ShowWelcomeScreen(void) {
     /* Show for configured duration using TSC-based delay (not Delay() which
      * depends on timer interrupt and hangs during early boot on some platforms) */
     if (gConfig.welcomeDuration > 0) {
-        extern OSErr MicrosecondDelay(UInt32 microseconds);
+
         /* Convert ticks (1/60s) to microseconds. Default is 180 ticks = 3 seconds */
         UInt32 usDelay = (UInt32)gConfig.welcomeDuration * 16667;  /* ~1/60 sec per tick */
         serial_puts("[WELCOME] Showing welcome screen...\n");

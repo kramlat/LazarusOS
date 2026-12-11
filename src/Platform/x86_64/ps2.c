@@ -82,6 +82,9 @@
 /* I/O port functions */
 #include "Platform/include/io.h"
 #include "main.h"
+#include "Finder/force_quit.h"
+#include "QuickDraw/Coordinates.h"
+#include "QuickDraw/QuickDraw.h"
 
 #define inb(port) hal_inb(port)
 #define outb(port, value) hal_outb(port, value)
@@ -486,7 +489,7 @@ static void process_keyboard_scancode(uint8_t scancode)
 
     if (isPressed && macCode == kScanEscape && (g_keyboardState.leftCommand || g_keyboardState.rightCommand) &&
         (g_keyboardState.leftOption || g_keyboardState.rightOption)) {            /* Command (Win) + Option (Alt) + Esc: Force Quit */
-        extern void ForceQuit_Request(void);
+
         ForceQuit_Request();
     }
 
@@ -559,7 +562,7 @@ static void process_mouse_packet(void) {
         if (dz != 0) {
             /* Post scroll as key events: up arrow for scroll-up, down for scroll-down */
             /* This integrates with the existing folder window arrow key handler */
-            
+
             UserToolbox_Wheel(-dz);   /* PS/2: a positive Z is the wheel rolled toward the user, i.e. down */
         }
     }
@@ -816,7 +819,7 @@ Boolean InitPS2Controller(void) {
 
 /* Poll for PS/2 input (call this regularly) */
 void PollPS2Input(void) {
-    extern void serial_puts(const char* str);
+
     if (!g_ps2Initialized) return;
 
     static int call_count = 0;
@@ -843,7 +846,7 @@ void PollPS2Input(void) {
                 static int ps2_discard_count = 0;
                 ps2_discard_count++;
                 if (ps2_discard_count <= 5 || (ps2_discard_count % 1000) == 0) {
-                    extern void serial_puts(const char* str);
+
                     serial_puts("[PS2] Discarding mouse byte (USB tablet active)\n");
                 }
                 continue;
@@ -902,7 +905,7 @@ void GetMouse(Point* mouseLoc) {
 
 /* Mouse position in the current port's coordinates. */
 void GetMouseLocal(Point* mouseLoc) {
-    extern void GlobalToLocal(Point* pt);
+
     if (!mouseLoc) return;
     GetMouse(mouseLoc);
     GlobalToLocal(mouseLoc);

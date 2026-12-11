@@ -17,6 +17,11 @@
 #include "sys71_stubs.h"
 #include "WindowManager/WindowDefProcs.h"
 #include "main.h"
+#include "EventManager/AppSwitcher.h"
+#include "Finder/folder_window.h"
+#include "FontManager/FontManagerCore.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "FontManager/FontManager.h"
 
 /* Color constants */
 #define blackColor 33
@@ -36,8 +41,8 @@ void CheckWindowsNeedingUpdate(void);
 /* Check windows for update events (called by GetNextEvent) */
 void CheckWindowsNeedingUpdate(void) {
     /* PostEvent declared in EventManager.h */
-    extern WindowPtr FrontWindow(void);
-    extern Boolean EmptyRgn(RgnHandle rgn);
+
+
 
     static int call_count = 0;
     call_count++;
@@ -107,7 +112,7 @@ static void WM_AccumulateUpdateRgn(WindowPtr window, RgnHandle rgn);
  * that window owns, and there is nothing left to defer.
  */
 Boolean WM_IsLiveWindow(WindowPtr w) {
-    extern WindowPtr FrontWindow(void);
+
     int guard = 0;
     for (WindowPtr p = FrontWindow(); p && guard++ < 256; p = p->nextWindow)
         if (p == w) return true;
@@ -115,8 +120,8 @@ Boolean WM_IsLiveWindow(WindowPtr w) {
 }
 
 WindowPtr WM_FindWindowNeedingUpdate(void) {
-    extern WindowPtr FrontWindow(void);
-    extern Boolean EmptyRgn(RgnHandle rgn);
+
+
 
     WindowPtr window = FrontWindow();
     int guard = 0;
@@ -139,7 +144,7 @@ WindowPtr WM_FindWindowNeedingUpdate(void) {
  * rgn is in global coordinates, matching contRgn and updateRgn.
  */
 static void WM_AccumulateUpdateRgn(WindowPtr window, RgnHandle rgn) {
-    extern void UnionRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn);
+
 
     if (!window || !rgn || !*rgn) return;
 
@@ -209,8 +214,8 @@ void WM_ChromePixel(int x, int y, uint32_t colour) {
         if (x >= 0 && y >= 0 && x < gChromeBufW && y < gChromeBufH) gChromeBuf[y * gChromeBufW + x] = colour;
         return;
     }
-    extern void* framebuffer;
-    extern uint32_t desk_width, desk_height, fb_pitch;
+
+
 
     if (!framebuffer) return;
     if (x < 0 || y < 0 || x >= (int)desk_width || y >= (int)desk_height) return;
@@ -236,9 +241,9 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
     /* where the title is, in each size (as DrawWindowFrame_Unclipped lays it out) */
     int tw = 0, oldL = 0, newL = 0, gapL = 0, gapR = 0;
     if (w->titleHandle && *w->titleHandle) {
-        extern short StringWidth(ConstStr255Param str);
-        extern void TextFace(short face);
-        GrafPtr save, wm; extern void GetWMgrPort(GrafPtr* port); GetPort(&save); GetWMgrPort(&wm); SetPort(wm);
+
+
+        GrafPtr save, wm;  GetPort(&save); GetWMgrPort(&wm); SetPort(wm);
         HLock((Handle)w->titleHandle);
         unsigned char* t = (unsigned char*)*w->titleHandle;
         if (t[0] > 0 && t[0] < 128) {
@@ -283,7 +288,7 @@ static void DrawWindowControls(WindowPtr window);
 
 /* A window's blank content: white, except a modal dialog's, which is slate grey. */
 static void FillWindowContent(WindowPtr window, RgnHandle rgn) {
-    extern void RGBForeColor(const RGBColor*); extern void PaintRgn(RgnHandle);
+
     short p = window->windowProcID;
     if (p == dBoxProc || p == plainDBox || p == altDBoxProc || p == movableDBoxProc) {
         const RGBColor slate = {0x7070, 0x8080, 0x9090};
@@ -303,7 +308,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     WM_LOG_TRACE("PaintOne: About to GetPort/SetPort\n");
 
     /* Save current port */
-    extern void GetWMgrPort(GrafPtr* port);
+
     GrafPtr savePort, wmgrPort;
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
@@ -314,7 +319,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     WM_LOG_TRACE("PaintOne: Switched to WMgr port for backfill\n");
 
     /* Reset clip in WMgr port */
-    extern void SetRectRgn(RgnHandle rgn, short left, short top, short right, short bottom);
+
     AutoRgnHandle fullClipWMgr = WM_NewAutoRgn();
     if (fullClipWMgr.rgn) {
         SetRectRgn(fullClipWMgr.rgn, -32768, -32768, 32767, 32767);
@@ -332,7 +337,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
      * NOTE: The refCon=0 check works because the desktop window is a special singleton
      * created with NewWindow(nil,...,0), using refCon to distinguish it from regular windows.
      * This is a standard Mac OS pattern; refCon values are application-specific window identifiers. */
-    extern void serial_puts(const char* str);
+
     static char dbgbuf[256];
     static int fill_log = 0;
 
@@ -351,12 +356,12 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
 
         /* Don't fill the desktop background window (refCon=0) */
         if (window->refCon != 0) {
-            extern void FillRgn(RgnHandle rgn, const Pattern* pat);
-            extern QDGlobals qd;
+
+
 
             if (window->refCon == 0x4449534b && window->contRgn && *(window->contRgn)) {
-                extern void serial_puts(const char *str);
-                extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
                 char filldbg[256];
                 /* Use pointer to avoid struct assignment on ARM64 */
                 Rect* fillBBoxPtr = &((*(window->contRgn))->rgnBBox);
@@ -365,10 +370,10 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
                 serial_puts(filldbg);
 
                 /* Log the current port state when filling */
-                extern QDGlobals qd;
+
                 GrafPtr currentPort = qd.thePort;
                 if (currentPort) {
-                    extern void* framebuffer;
+
                     uint8_t* fbStart = (uint8_t*)framebuffer;
                     uint8_t* baseAddr = (uint8_t*)currentPort->portBits.baseAddr;
                     int offset = baseAddr - fbStart;
@@ -388,7 +393,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
 
             if (clobberedRgn && *clobberedRgn) {
                 /* Calculate intersection of clobbered region with content region */
-                extern void SectRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn);
+
                 dirtyContent = WM_NewAutoRgn();
                 if (dirtyContent.rgn) {
                     SectRgn(clobberedRgn, window->contRgn, dirtyContent.rgn);
@@ -513,7 +518,7 @@ paint_windows:
         /* Phase 2: Paint content with proper clipping */
         if (w->contRgn) {
             WM_LOG_TRACE("[PaintBehind] Painting content for window %p\n", w);
-            extern void InvalRgn(RgnHandle badRgn);
+
             GrafPtr savePort;
             GetPort(&savePort);
             SetPort((GrafPtr)w);
@@ -642,7 +647,7 @@ void DrawNew(WindowPtr window, Boolean update) {
     WM_DEBUG("DrawNew: Drawing window");
 
     /* Save current port */
-    extern void GetWMgrPort(GrafPtr* port);
+
     GrafPtr savePort, wmgrPort;
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
@@ -702,7 +707,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     if (!window || !window->visible || !window->strucRgn || !*window->strucRgn) return;
 
     GrafPtr savePort, wmgrPort;
-    extern void GetWMgrPort(GrafPtr* port);
+
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
     SetPort(wmgrPort);
@@ -723,8 +728,8 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     unsigned char* titleStr = NULL; short textWidth = 0; short textLeft = 0;
     Boolean haveTitle = (window->titleHandle && *window->titleHandle);
     if (haveTitle) {
-        extern short StringWidth(ConstStr255Param str);
-        extern void TextFace(short face);
+
+
         HLock((Handle)window->titleHandle);
         titleStr = (unsigned char*)*window->titleHandle;
         if (titleStr[0] == 0 || titleStr[0] >= 128) haveTitle = false;
@@ -742,7 +747,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
     WDEF_ForWindow(window)->drawFrame(window, &frame, gapL, gapR);
 
     if (haveTitle && window->refCon != 0x54414254) {
-        extern void TextFace(short face);
+
         if (window->hilited) { PenPat(&qd.black); ForeColor(blackColor); }
         else                 { PenPat(&qd.gray);  ForeColor(8); }          /* a window behind has a grey title */
         MoveTo(textLeft, (short)(frame.top + 14));
@@ -758,7 +763,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
                 WM_ChromePixel(x, y, edge ? 0xFF000000u : dark);
             }
         if (haveTitle) {
-            extern void TextFace(short face);
+
             TextFace(0); ForeColor(30);
             MoveTo((short)(frame.left + 12), (short)(frame.top + 14));
             DrawString(titleStr);
@@ -784,7 +789,7 @@ static void DrawWindowControls(WindowPtr window) {
 }
 
 static void DrawWindowControls_Unclipped(WindowPtr window) {
-    
+
     serial_puts("[CONTROLS] enter\n");
     uart_flush();
     if (!window || !window->visible) return;
@@ -793,7 +798,7 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
     uart_flush();
 
     /* Set up WMgr port for global coordinate drawing */
-    extern void GetWMgrPort(GrafPtr* port);
+
     GrafPtr savePort, wmgrPort;
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
@@ -802,8 +807,8 @@ static void DrawWindowControls_Unclipped(WindowPtr window) {
     uart_flush();
 
     /* Set up pen for drawing black controls */
-    extern void PenNormal(void);
-    extern void PenSize(short width, short height);
+
+
     static const Pattern blackPat = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
     serial_puts("[CONTROLS] pen calls\n");
     uart_flush();
@@ -856,7 +861,7 @@ void DrawWindow(WindowPtr window) {
                   window->titleHandle ? (char*)*window->titleHandle : "Untitled");
 
     /* Save current port */
-    extern void GetWMgrPort(GrafPtr* port);
+
     GrafPtr savePort, wmgrPort;
     GetPort(&savePort);
     GetWMgrPort(&wmgrPort);
@@ -924,8 +929,8 @@ void DrawGrowIcon(WindowPtr window) {
 /*-----------------------------------------------------------------------*/
 
 void ShowWindow(WindowPtr window) {
-    extern void serial_puts(const char*);
-    
+
+
     serial_puts("[SHOWWIN] enter\n");
     uart_flush();
 
@@ -942,7 +947,7 @@ void ShowWindow(WindowPtr window) {
     /* Calculate window regions (structure and content) */
     serial_puts("[SHOWWIN] CalcStdRgns\n");
     uart_flush();
-    extern void WM_CalculateStandardWindowRegions(WindowPtr window, short varCode);
+
     WM_CalculateStandardWindowRegions(window, 0);
     serial_puts("[SHOWWIN] CalcStdRgns done\n");
     uart_flush();
@@ -956,7 +961,7 @@ void ShowWindow(WindowPtr window) {
 
     /* CRITICAL: Redraw desktop icons BEFORE painting window to ensure icons appear behind window */
     if (g_deskHook && window->strucRgn) {
-        extern void serial_puts(const char* str);
+
         serial_puts("[SHOWWIN] Redrawing desktop icons before window\n");
 
         /* Create region for area under window */
@@ -969,7 +974,7 @@ void ShowWindow(WindowPtr window) {
     }
 
     /* Paint the window */
-    extern void serial_puts(const char* str);
+
     serial_puts("[SHOWWIN] About to call PaintOne for chrome\n");
     WM_LOG_TRACE("ShowWindow: About to call PaintOne\n");
     PaintOne(window, NULL);
@@ -979,8 +984,8 @@ void ShowWindow(WindowPtr window) {
     /* Invalidate content region to generate update event for application to draw content */
     if (window->contRgn) {
         WM_LOG_TRACE("ShowWindow: Invalidating content region to trigger update event\n");
-        extern void InvalRgn(RgnHandle badRgn);
-        extern void SetPort(GrafPtr port);
+
+
 
         /* InvalRgn operates on current port, so set port to window first */
         GrafPtr savePort;
@@ -1001,7 +1006,7 @@ void ShowWindow(WindowPtr window) {
 
         /* WORKAROUND: Directly draw folder window content since update events may not flow yet */
         if (window->refCon == 0x4449534b || window->refCon == 0x54525348) {  /* 'DISK' or 'TRSH' */
-            extern void FolderWindow_Draw(WindowPtr window);
+
             FolderWindow_Draw(window);
         }
 
@@ -1022,7 +1027,7 @@ void ShowWindow(WindowPtr window) {
     {
         WindowManagerState* wmState = GetWindowManagerState();
         if (wmState && wmState->windowList == window) {
-            extern void WM_SetActiveWindow(WindowPtr w);
+
             WM_SetActiveWindow(window);
         }
     }
@@ -1034,8 +1039,8 @@ void ShowWindow(WindowPtr window) {
 /* Temporarily disable ALL WM logging to prevent heap corruption from variadic serial_logf */
 
 void HideWindow(WindowPtr window) {
-    extern void serial_puts(const char*);
-    
+
+
     serial_puts("[HIDEW] enter\n");
     uart_flush();
     WM_LOG_DEBUG("[WM] HideWindow: ENTRY\n");
@@ -1082,10 +1087,10 @@ void HideWindow(WindowPtr window) {
     uart_flush();
     WM_DEBUG("HideWindow: About to erase region, clobberedRgn=0x%08x", (unsigned int)P2UL(clobberedRgn.rgn));
     if (clobberedRgn.rgn) {
-        extern void EraseRgn(RgnHandle rgn);
-        extern void GetWMgrPort(GrafPtr* port);
-        extern void SetPort(GrafPtr port);
-        extern void GetPort(GrafPtr* port);
+
+
+
+
 
         GrafPtr savePort, wmPort;
         WM_DEBUG("HideWindow: Calling GetPort()");
@@ -1225,7 +1230,7 @@ void BringToFront(WindowPtr window) {
     if (prevFront == window) {
         WM_LOG_TRACE("[HILITE] Window already at front, ensuring hilited\n");
         serial_puts("[BTF] Already at front, calling HiliteWindow\n");
-        
+
         uart_flush();
         HiliteWindow(window, true);
         serial_puts("[BTF] HiliteWindow done, returning\n");
@@ -1267,7 +1272,7 @@ void BringToFront(WindowPtr window) {
     /* Now hilite and paint the new front window */
     MemoryManager_CheckSuspectBlock("BringToFront_pre_hilite_new");
     serial_puts("[BTF] HiliteWindow new\n");
-    
+
     uart_flush();
     HiliteWindow(window, true);
     serial_puts("[BTF] HiliteWindow done\n");
@@ -1378,10 +1383,8 @@ void SendBehind(WindowPtr window, WindowPtr behindWindow) {
  */
 void WM_SetActiveWindow(WindowPtr window)
 {
-    extern OSErr PostEventWithModifiers(EventMask what, unsigned long message,
-                                        UInt16 modifiers);
-    extern void WM_OnActivate(WindowPtr w);
-    extern void WM_OnDeactivate(WindowPtr w);
+
+
 
     WindowManagerState* wmState = GetWindowManagerState();
     if (!wmState) return;
@@ -1588,7 +1591,7 @@ void WM_Update(void) {
     /* Check if window count has changed */
     int currentWindowCount = 0;
     {
-        extern WindowPtr FrontWindow(void);
+
         WindowPtr w = FrontWindow();
         while (w) {
             currentWindowCount++;
@@ -1609,7 +1612,7 @@ void WM_Update(void) {
     GetPort(&savePort);
     QD_SetScreenPort();  /* the desktop is drawn in global coordinates */
 
-    extern uint32_t desk_width, desk_height;
+
     /* 1. Draw desktop pattern first */
     Rect desktopRect;
     SetRect(&desktopRect, 0, 20,
@@ -1622,7 +1625,7 @@ void WM_Update(void) {
         /* Create a region for the desktop */
         AutoRgnHandle desktopRgn = WM_NewAutoRgn();
         if (desktopRgn.rgn) {
-            extern void RectRgn(RgnHandle rgn, const Rect* r);
+
             RectRgn(desktopRgn.rgn, &desktopRect);
             g_deskHook(desktopRgn.rgn);
         }
@@ -1632,8 +1635,8 @@ void WM_Update(void) {
     /* 3. Draw all visible windows on top of desktop icons */
     /* Use Window Manager's PaintOne to properly render windows */
     {
-        extern WindowPtr FrontWindow(void);
-        extern void PaintOne(WindowPtr window, RgnHandle clobberedRgn);
+
+
 
         /* Build window list (back to front order) */
         WindowPtr window = FrontWindow();
@@ -1674,12 +1677,12 @@ void WM_Update(void) {
 
     /* Draw menu bar LAST to ensure clean pen position */
     MoveTo(0, 0);  /* Reset pen position before drawing menu bar */
-    extern void DrawMenuBar(void);
+
     DrawMenuBar();  /* Menu Manager draws the menu bar */
 
     /* Draw application switcher overlay if active */
-    extern Boolean AppSwitcher_IsActive(void);
-    extern void AppSwitcher_Draw(void);
+
+
     if (AppSwitcher_IsActive()) {
         AppSwitcher_Draw();
     }
@@ -1704,7 +1707,7 @@ void WM_UpdateWindowVisibility(WindowPtr window) {
     /* Update window visibility state */
     if (window->visible) {
         /* Ensure window is drawn */
-        extern void InvalRect(const Rect* rect);
+
         GrafPort* port = (GrafPort*)window;
         InvalRect(&port->portRect);
     }

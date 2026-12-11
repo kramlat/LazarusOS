@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "Finder/Icon/icon_types.h"
 #include "Resources/icons_generated.h"
+#include "Resources/icons_generated.h"
 
 /* Auto-generated. Do not edit manually. */
 
@@ -11580,7 +11581,7 @@ const int gIconGenCount = 155;
 
 bool IconGen_FindByID(int16_t id, IconFamily* out) {
     /* CRITICAL FIX: Use memcpy instead of struct assignment to avoid ARM64 hang */
-    
+
 
     for (int i=0;i<gIconGenCount;i++){
         if (gIconGenTable[i].id==id){

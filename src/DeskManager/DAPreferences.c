@@ -15,6 +15,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "DeskManager/DeskManager.h"
+#include "sys71_stubs.h"
 
 /* Preference Entry Structure */
 typedef struct PreferenceEntry {
@@ -138,9 +139,9 @@ int DA_SavePreferences(const char *daName)
     snprintf(filePath, sizeof(filePath), "Preferences/DA_%s.prefs", daName);
 
     /* Open file for writing */
-    extern FILE* fopen(const char*, const char*);
-    extern int fclose(FILE*);
-    extern int fprintf(FILE*, const char*, ...);
+
+
+
 
     FILE* fp = fopen(filePath, "w");
     if (!fp) {
@@ -169,9 +170,9 @@ int DA_LoadPreferences(const char *daName)
      * Each DA gets its own file: "DA_<name>.prefs"
      */
 
-    extern FILE* fopen(const char*, const char*);
-    extern int fclose(FILE*);
-    extern char* fgets(char*, int, FILE*);
+
+
+
 
     if (daName == NULL) {
         /* Load all preferences - not currently supported */

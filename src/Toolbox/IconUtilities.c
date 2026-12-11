@@ -168,8 +168,8 @@ void PlotIcon(const Rect* theRect, Handle theIcon) {
     }
 
     /* Draw icon pixel by pixel */
-    extern void MoveTo(short h, short v);
-    extern void LineTo(short h, short v);
+
+
     PenMode(patCopy);
 
     for (int row = 0; row < iconHeight; row++) {
@@ -276,7 +276,7 @@ Handle GetIcon(short iconID) {
     ICON_LOG("GetIcon: iconID=%d\n", iconID);
 
     /* Load icon from resources */
-    extern Handle GetResource(ResType theType, short theID);
+
     Handle iconHandle = GetResource(kIconResourceType, iconID);
 
     if (iconHandle == NULL) {
@@ -377,8 +377,8 @@ void PlotIconHandle(const Rect* theRect, IconAlignmentType align, IconTransformT
         short destTop = alignedRect.top;
 
         /* Set up drawing */
-        extern void MoveTo(short h, short v);
-        extern void LineTo(short h, short v);
+
+
         GrafPtr savePort;
         GetPort(&savePort);
         PenMode(patCopy);
@@ -566,7 +566,7 @@ OSErr DisposeIconSuite(Handle theIconSuite, Boolean disposeData) {
         for (int i = 0; i < 16; i++) {
             if (iconPtrs[i] != NULL) {
                 /* Release icon resource */
-                extern void ReleaseResource(Handle resource);
+
                 ReleaseResource((Handle)iconPtrs[i]);
                 iconPtrs[i] = NULL;
             }
@@ -576,7 +576,7 @@ OSErr DisposeIconSuite(Handle theIconSuite, Boolean disposeData) {
     }
 
     /* Dispose the suite structure itself */
-    extern void DisposeHandle(Handle h);
+
     DisposeHandle(theIconSuite);
 
     ICON_LOG("DisposeIconSuite: Suite disposed\n");

@@ -33,6 +33,9 @@
 #include "WindowManager/WMLogging.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowManagerCore.h"
+#include "Finder/folder_window.h"
+#include "FontManager/FontManagerCore.h"
+#include "main.h"
 
 /* ============================================================================
  * Global Window Manager State
@@ -72,7 +75,7 @@ static void DisposeAuxiliaryWindowRecord(AuxWinHandle auxWin);
  * ============================================================================ */
 
 void InitWindows(void) {
-    extern void serial_puts(const char*);
+
     serial_puts("[WM] InitWindows enter\n");
     if (g_wmState.initialized) {
         return; /* Already initialized */
@@ -219,7 +222,7 @@ WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
     }
 
     serial_puts("[NEWWIN] AddWindowToList\n");
-    
+
     uart_flush();
     /* Add window to the window list */
     AddWindowToList(window, behind);
@@ -403,8 +406,8 @@ WindowPtr GetNewCWindow([[maybe_unused]] short windowID, void* wStorage, WindowP
 /* Temporarily disable ALL WM logging to prevent heap corruption from variadic serial_logf */
 
 void CloseWindow(WindowPtr theWindow) {
-    extern void CleanupFolderWindow(WindowPtr w);
-    extern void WM_ReleaseWindowStateData(WindowPtr window);
+
+
     WM_ReleaseWindowStateData(theWindow);
 
     WM_LOG_DEBUG("CloseWindow: ENTRY, window=0x%08x\n", (unsigned int)P2UL(theWindow));
@@ -507,8 +510,8 @@ void CloseWindow(WindowPtr theWindow) {
 }
 
 void DisposeWindow(WindowPtr theWindow) {
-    extern void serial_puts(const char *str);
-    extern void WM_ReleaseWindowStateData(WindowPtr window);
+
+
     WM_ReleaseWindowStateData(theWindow);
 
     serial_puts("[WM] DisposeWindow: ENTRY\n");
@@ -719,7 +722,7 @@ static void InitializeDesktopPattern(void) {
 }
 
 static WindowPtr AllocateWindowRecord(Boolean isColorWindow) {
-    extern void serial_puts(const char *str);
+
 
     size_t recordSize = isColorWindow ? sizeof(CWindowRecord) : sizeof(WindowRecord);
     /* NO serial_printf - variadic funcs corrupt heap before calloc! */
@@ -739,8 +742,8 @@ static WindowPtr AllocateWindowRecord(Boolean isColorWindow) {
 }
 
 static void DeallocateWindowRecord(WindowPtr window) {
-    extern void serial_puts(const char *str);
-    extern void DisposePtr(void* p);  /* Direct call to MemoryManager */
+
+      /* Direct call to MemoryManager */
 
     serial_puts("[WM] DeallocateWindowRecord: ENTRY\n");
 
@@ -777,22 +780,22 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
         WM_LOG_ERROR("InitializeWindowRecord: Failed to allocate window regions\n");
         /* Clean up any regions that were successfully allocated */
         if (window->strucRgn) {
-            extern void DisposeRgn(RgnHandle rgn);
+
             DisposeRgn(window->strucRgn);
             window->strucRgn = NULL;
         }
         if (window->contRgn) {
-            extern void DisposeRgn(RgnHandle rgn);
+
             DisposeRgn(window->contRgn);
             window->contRgn = NULL;
         }
         if (window->updateRgn) {
-            extern void DisposeRgn(RgnHandle rgn);
+
             DisposeRgn(window->updateRgn);
             window->updateRgn = NULL;
         }
         if (window->visRgn) {
-            extern void DisposeRgn(RgnHandle rgn);
+
             DisposeRgn(window->visRgn);
             window->visRgn = NULL;
         }
@@ -875,8 +878,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
      */
 
     /* Calculate window's content position in global screen coordinates */
-    extern void* framebuffer;
-    extern uint32_t fb_pitch;
+
+
 
     SInt16 contentLeft = clampedBounds.left + fl;
     SInt16 contentTop = clampedBounds.top + ft;
@@ -905,8 +908,8 @@ static void InitializeWindowRecord(WindowPtr window, const Rect* bounds,
     window->port.portBits.rowBytes = fb_pitch | 0x8000;
 
     /* DEBUG: Log portBits initialization */
-    extern void serial_puts(const char* str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
     static int init_log = 0;
     if (init_log < 20) {
         char dbgbuf[256];
@@ -986,7 +989,7 @@ static void RemoveWindowFromList(WindowPtr window) {
      * window below rather than simply evaporating, or nothing is active and
      * no application owns the menu bar. */
     if (g_wmState.activeWindow == window) {
-        extern void WM_ActiveWindowClosed(void);
+
         WM_ActiveWindowClosed();
     }
 
@@ -1153,7 +1156,7 @@ void SetWTitle(WindowPtr window, ConstStr255Param title) {
                          window->titleHandle, *window->titleHandle);
 
             /* Calculate title width for title bar rendering (only if allocation succeeded) */
-            extern SInt16 StringWidth(ConstStr255Param s);
+
             window->titleWidth = StringWidth(title) + 40;  /* Add margins for close box and padding */
         } else {
             /* Allocation failed - handle error gracefully */

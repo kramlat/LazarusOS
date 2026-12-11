@@ -20,6 +20,7 @@
 #include "uhci.h"
 #include "Display/DisplayManager.h"
 #include "main.h"
+#include "Platform/x86_64/hal_boot.h"
 
 
 static volatile uint32_t g_irq0_ticks = 0;

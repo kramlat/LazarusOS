@@ -30,6 +30,13 @@
 #include "WindowManager/WindowManagerInternal.h"
 #include <math.h>
 #include "WindowManager/WindowDragging.h"
+#include "EventManager/ModernInput.h"
+#include "QuickDraw/QuickDrawPlatform.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowDisplay.h"
+#include "main.h"
+#include "EventManager/EventManager.h"
+#include "sys71_stubs.h"
 
 /* Forward declarations */
 Boolean WM_ValidateWindowPosition(WindowPtr window, const Rect* bounds);
@@ -70,8 +77,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
              hGlobal, vGlobal, front ? "true" : "false");
 
     if (theWindow->refCon == 0x4449534b) {
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[MOVECALL] hGlobal=%d vGlobal=%d\n", hGlobal, vGlobal);
         serial_puts(dbgbuf);
@@ -93,8 +100,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
     short deltaV = vGlobal - currentGlobalBounds.top;
 
     if (theWindow->refCon == 0x4449534b) {
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[MOVECALL] current bounds=(%d,%d,%d,%d) deltaH=%d deltaV=%d\n",
                 currentGlobalBounds.left, currentGlobalBounds.top,
@@ -139,8 +146,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
         }
 
         if (theWindow->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[MOVEWIN] Before offset: computed newBounds=(%d,%d,%d,%d)\n",
                     newBounds.left, newBounds.top, newBounds.right, newBounds.bottom);
@@ -149,28 +156,28 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
 
         /* Instead of offsetting the existing region, recalculate it properly */
         if (theWindow->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[MOVEWIN] Calling SetRectRgn with (%d,%d,%d,%d)\n",
                     newBounds.left, newBounds.top, newBounds.right, newBounds.bottom);
             serial_puts(dbgbuf);
         }
 
-        extern void SetRectRgn(RgnHandle rgn, SInt16 left, SInt16 top, SInt16 right, SInt16 bottom);
+
         SetRectRgn(theWindow->strucRgn, newBounds.left, newBounds.top, newBounds.right, newBounds.bottom);
 
         if (theWindow->refCon == 0x4449534b) {
             if (*(theWindow->strucRgn)) {
                 Rect afterUpdate = (*(theWindow->strucRgn))->rgnBBox;
-                extern void serial_puts(const char *str);
-                extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
                 char dbgbuf[256];
                 snprintf(dbgbuf, sizeof(dbgbuf), "[MOVEWIN] After SetRectRgn: strucRgn=(%d,%d,%d,%d)\n",
                         afterUpdate.left, afterUpdate.top, afterUpdate.right, afterUpdate.bottom);
                 serial_puts(dbgbuf);
             } else {
-                extern void serial_puts(const char *str);
+
                 serial_puts("[MOVEWIN] After SetRectRgn: strucRgn is NULL!\n");
             }
         }
@@ -184,7 +191,7 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
             newContBounds.top = newStrucBounds.top + 21;       /* 1px border + 20px title */
             newContBounds.right = newStrucBounds.right - 2;    /* 2px right border (1px border + 1px 3D highlight) */
             newContBounds.bottom = newStrucBounds.bottom - 2;  /* 2px bottom border (1px bottom + 1px padding) */
-            extern void RectRgn(RgnHandle rgn, const Rect* r);
+
             RectRgn(theWindow->contRgn, &newContBounds);
         }
     }
@@ -192,7 +199,7 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
         /* Update region should be recalculated, not offset */
         /* For now, just recalculate it to match content region */
         if (theWindow->contRgn) {
-            extern void CopyRgn(RgnHandle srcRgn, RgnHandle dstRgn);
+
             CopyRgn(theWindow->contRgn, theWindow->updateRgn);
         }
     }
@@ -203,8 +210,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
         Rect newContentBounds = (*(theWindow->contRgn))->rgnBBox;
 
         if (theWindow->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[MOVWIN] strucRgn was (%d,%d,%d,%d) contRgn new bounds=(%d,%d,%d,%d)\n",
                     (theWindow->strucRgn && *(theWindow->strucRgn)) ? (*(theWindow->strucRgn))->rgnBBox.left : -1,
@@ -221,8 +228,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
                 newContentBounds.right, newContentBounds.bottom);
 
         if (theWindow->refCon == 0x4449534b) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[MOVWIN] portBits.bounds updated to (%d,%d,%d,%d)\n",
                     theWindow->port.portBits.bounds.left, theWindow->port.portBits.bounds.top,
@@ -245,8 +252,8 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
     /* Invalidate old and new positions */
     if (theWindow->visible) {
         if (oldStrucRgn) {
-            extern void (*g_deskHook)(RgnHandle); if (g_deskHook) {                          /* what the window uncovered is desktop first, then the windows behind it */
-                GrafPtr sp; GetPort(&sp); GrafPtr wm; extern void GetWMgrPort(GrafPtr* port); GetWMgrPort(&wm);
+             if (g_deskHook) {                          /* what the window uncovered is desktop first, then the windows behind it */
+                GrafPtr sp; GetPort(&sp); GrafPtr wm;  GetWMgrPort(&wm);
                 if (wm) SetPort(wm);
                 SetClipGlobal(oldStrucRgn);
                 g_deskHook(oldStrucRgn);
@@ -277,7 +284,7 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
  * ============================================================================ */
 
 void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
-    extern void serial_puts(const char *str);
+
     serial_puts("[WM_DRAG] DragWindow ENTRY\n");
 
     if (theWindow == NULL) {
@@ -310,8 +317,8 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
     if (boundsRect) {
         dragBounds = *boundsRect;
     } else {
-        extern QDGlobals qd;
-        extern uint32_t desk_width, desk_height;
+
+
         dragBounds.top = 20;     /* menubar height */
         dragBounds.left = qd.screenBits.bounds.left;
         dragBounds.bottom = (SInt16)desk_height;
@@ -320,7 +327,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
     /* Callers pass the main screen (or the desk beneath its margins) as the limit; with an extra monitor the desktop is wider. */
     {
-        extern QDGlobals qd; extern uint32_t desk_width, desk_height;
+
         if (dragBounds.right >= qd.screenBits.bounds.right - 40 && (SInt16)desk_width > dragBounds.right) dragBounds.right = (SInt16)desk_width;
         if (dragBounds.bottom >= qd.screenBits.bounds.bottom - 80 && (SInt16)desk_height > dragBounds.bottom) dragBounds.bottom = (SInt16)desk_height;
     }
@@ -345,8 +352,8 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
     }
 
     /* System 7 modal drag loop using StillDown/GetMouse */
-    extern Boolean StillDown(void);
-    
+
+
 
     Point ptG;
     Point lastPos = startPt;
@@ -359,9 +366,9 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
     Boolean live = false, liveTried = false;      /* live drag: the window itself follows the mouse (LiveDrag.c) */
 
     /* QuickDraw functions for XOR outline */
-    extern void QDPlatform_FlushScreen(void);
-    extern void GetWMgrPort(GrafPtr* port);
-    extern void SetPort(GrafPtr port);
+
+
+
 
     /* Set graphics port to Window Manager port for XOR drawing */
     GrafPtr wmPort;
@@ -372,8 +379,8 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
     /* CRITICAL: Erase the window from its current position BEFORE starting XOR drag
      * This prevents leaving white artifacts where the title bar was */
-    extern void HideWindow(WindowPtr window);
-    extern void ShowWindow(WindowPtr window);
+
+
     /* Force cursor redraw */
     Boolean wasVisible = theWindow->visible;
     (void)wasVisible; /* Avoid unused warning; keep window visible during drag */
@@ -387,9 +394,9 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
     /* Main modal drag loop - System 7 idiom with XOR outline feedback
      * With safety timeout to prevent infinite loop if StillDown() gets stuck */
-    extern void EventPumpYield(void);
-    extern void UpdateCursorDisplay(void);
-    extern UInt32 TickCount(void);
+
+
+
 
     /* Every threshold here is measured in ticks (1/60 s) rather than loop
      * iterations.
@@ -433,7 +440,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
         /* Button state debouncing: check if button is released
          * Use StillDown() as primary check, but apply debouncing */
-        extern Boolean Button(void);
+
         Boolean isButtonDown = StillDown();
 
         if (!isButtonDown) {
@@ -541,7 +548,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
     /* Erase final outline before moving window (XOR erases by redrawing) */
     if (outlineDrawn) {
-        extern void InvertRect(const Rect* rect);
+
         WM_LOG_TRACE("DragWindow: Erasing final outline\n");
         WM_XorOutline(&dragOutline);
         QDPlatform_FlushScreen();  /* Force screen update */
@@ -554,12 +561,12 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         WM_LOG_DEBUG("DragWindow: Final MoveWindow to (%d,%d)\n", dragOutline.left, dragOutline.top);
 
         /* Create a region for the old window position to invalidate */
-        extern RgnHandle NewRgn(void);
-        extern void RectRgn(RgnHandle rgn, const Rect* r);
-        extern void DisposeRgn(RgnHandle rgn);
-        extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
-        extern void PaintOne(WindowPtr window, RgnHandle clobberedRgn);
-        extern void CalcVis(WindowPtr window);
+
+
+
+
+
+
 
         WM_LOG_DEBUG("DragWindow: About to call NewRgn()\n");
         serial_puts("[MEM] DragWindow before NewRgn(oldRgn)\n");
@@ -583,7 +590,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         CalcVis(theWindow);
 
         /* Calculate the uncovered desktop region: old position minus new position */
-        extern void DiffRgn(RgnHandle srcRgnA, RgnHandle srcRgnB, RgnHandle dstRgn);
+
         RgnHandle uncoveredRgn = NewRgn();
         MemoryManager_CheckSuspectBlock("post_NewRgn_uncovered");
         RgnHandle newRgn = NewRgn();
@@ -607,11 +614,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         WM_LOG_TRACE("DragWindow: Computed uncovered region\n");
 
         /* Paint the desktop pattern in the uncovered region FIRST */
-        extern void GetWMgrPort(GrafPtr* port);
-        extern void SetClip(RgnHandle rgn);
-        extern void SetClipGlobal(RgnHandle rgn);
-        typedef void (*DeskHookProc)(RgnHandle rgn);
-        extern DeskHookProc g_deskHook;  /* From sys71_stubs.c */
+
 
         GrafPtr savePort;
         GetPort(&savePort);
@@ -630,7 +633,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         }
 
         /* Reset clip */
-        extern void SetRectRgn(RgnHandle rgn, short left, short top, short right, short bottom);
+
         RgnHandle fullClip = NewRgn();
         if (fullClip) {
             SetRectRgn(fullClip, -32768, -32768, 32767, 32767);
@@ -656,7 +659,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
 
         /* Invalidate window content to trigger updateEvt for content redraw */
         if (theWindow->contRgn) {
-            extern void InvalRgn(RgnHandle badRgn);
+
             GrafPtr oldPort;
             GetPort(&oldPort);
             SetPort((GrafPtr)theWindow);
@@ -684,7 +687,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         WM_LOG_TRACE("DragWindow: DisposeRgn completed\n");
 
         /* Force screen update */
-        extern void QDPlatform_FlushScreen(void);
+
         QDPlatform_FlushScreen();
 
         if (wasVisible) {
@@ -696,7 +699,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         theWindow->visible = true;
         PaintOne(theWindow, NULL);
         if (theWindow->contRgn) {
-            extern void InvalRgn(RgnHandle badRgn);
+
             GrafPtr oldPort;
             GetPort(&oldPort);
             SetPort((GrafPtr)theWindow);
@@ -851,8 +854,8 @@ static void Local_InvalidateScreenRegion(RgnHandle rgn) {
 
     /* Repaint windows behind this region to erase the old window chrome/content
      * This is critical after a drag operation to remove the ghost image at the old position */
-    extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
-    extern WindowManagerState* GetWindowManagerState(void);
+
+
 
     WindowManagerState* wmState = GetWindowManagerState();
     if (wmState && wmState->windowList) {
@@ -876,7 +879,7 @@ static void Local_ApplyWindowSnap(WindowPtr draggedWindow, short* newLeft, short
                                    short windowWidth, short windowHeight) {
     if (!draggedWindow || !newLeft || !newTop) return;
 
-    extern WindowManagerState* GetWindowManagerState(void);
+
     WindowManagerState* wmState = GetWindowManagerState();
     if (!wmState || !wmState->windowList) return;
 

@@ -12,6 +12,7 @@
 #include "ResourceManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "PackageManager/TextEncodingUtils.h"
 
 /* Debug logging */
 #define LOCALE_DEBUG 1
@@ -611,8 +612,8 @@ void SetCurrentLocaleByID(SInt16 localeID) {
     }
 
     /* Update the text encoding system */
-    extern void SetStringPackageScript(ScriptCode script);
-    extern void SetStringPackageLanguage(LangCode language);
+
+
     SetStringPackageScript(gLocaleTable[localeID].locale.script);
     SetStringPackageLanguage(gLocaleTable[localeID].locale.language);
 }

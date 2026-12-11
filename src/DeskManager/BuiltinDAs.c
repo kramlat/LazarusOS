@@ -680,8 +680,8 @@ static int AlarmClock_DAIdle(DeskAccessory *da)
 
     /* Redraw clock display every idle cycle to keep time current */
     if (da->window) {
-        extern void GetPort(GrafPtr* port);
-        extern void SetPort(GrafPtr port);
+
+
         GrafPtr savePort;
         GetPort(&savePort);
         SetPort((GrafPtr)da->window);

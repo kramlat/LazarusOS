@@ -27,6 +27,7 @@
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "main.h"
+#include "QuickDraw/ColorQuickDraw.h"
 
 /* Picture recording hooks - from Pictures.c */
 
@@ -132,7 +133,7 @@ void QD_SetScreenPort(void) {
 }
 
 void InitGraf(void *globalPtr) {
-    extern void serial_puts(const char*);
+
     serial_puts("[QD] InitGraf enter\n");
     assert(globalPtr != NULL);
     serial_puts("[QD] InitGraf after assert\n");
@@ -176,10 +177,10 @@ void InitGraf(void *globalPtr) {
     serial_puts("[QD] Platform done\n");
 
     /* Set up screen bitmap with actual framebuffer */
-    extern void* framebuffer;
-    extern uint32_t fb_width;
-    extern uint32_t fb_height;
-    extern uint32_t fb_pitch;
+
+
+
+
 
     serial_puts("[QD] Setting screenBits\n");
     qd.screenBits.baseAddr = (Ptr)framebuffer;
@@ -221,7 +222,7 @@ void InitGraf(void *globalPtr) {
 }
 
 void InitPort(GrafPtr port) {
-    extern void serial_puts(const char*);
+
     serial_puts("[QD] InitPort enter\n");
     assert(port != NULL);
     assert(g_qdInitialized);
@@ -1043,7 +1044,7 @@ static void DrawPrimitive(GrafVerb verb, const Rect *shape, int shapeType,
     globalRect.right = drawRect.right;
 
     /* Check if this is a color port (CGrafPtr/GWorld) */
-    extern CGrafPtr g_currentCPort;  /* from ColorQuickDraw.c */
+      /* from ColorQuickDraw.c */
     Boolean isColorPort = (g_currentCPort != NULL && (GrafPtr)g_currentCPort == g_currentPort);
 
     if (isColorPort) {

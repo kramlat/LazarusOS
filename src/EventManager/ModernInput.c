@@ -266,7 +266,7 @@ void ProcessModernInput(void)
     /* For now, we'll use the global mouse state from PS2Controller */
     /* Latched variant: a press that was also released between two polls would
      * be invisible to level comparison and the click lost entirely. */
-    extern uint8_t GetMouseButtonsLatched(void);
+
 
     currentMousePos = g_mousePos;  /* Use file-scope extern */
     currentButtonState = GetMouseButtonsLatched();
@@ -279,7 +279,7 @@ void ProcessModernInput(void)
     }
 
     /* Update global button state for Button()/StillDown() */
-    extern volatile UInt8 gCurrentButtons;
+
     static int updateCount = 0;
     if (currentButtonState != gCurrentButtons) {
         EVT_LOG_TRACE("[MI] gCurrentButtons: 0x%02x -> 0x%02x (update #%d)\n",
@@ -313,8 +313,8 @@ void ProcessModernInput(void)
 
     /* Check for mouse button changes */
     if (currentButtonState != g_modernInput.lastButtonState) {
-        
-        extern void serial_puts(const char*);
+
+
         /* Simple debug: log button state changes */
         if (currentButtonState & 0x01) {
             serial_puts("[CLICK] Button DOWN\n");
@@ -326,7 +326,7 @@ void ProcessModernInput(void)
 
         if ((currentButtonState & 1) && !(g_modernInput.lastButtonState & 1)) {
             /* Mouse button pressed - down transition */
-            extern volatile Boolean gInMouseTracking;
+
 
 #if QEMU_JITTER_HACK
             /* QEMU PS/2 jitter: coalesce rapid downs in same tick AND same position */
@@ -391,8 +391,8 @@ void ProcessModernInput(void)
             if (!gInMouseTracking) {
                 SInt16 partCode = 0;  /* Desktop default; FindWindow may update later */
                 SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
-                
-                extern OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
+
+
                 UInt16 dm = ComputeModifiersFromKeyMap(currentKeyMap, currentButtonState);
                 if (MouseRightHeld()) dm |= controlKey;                  /* the right button: a Control-click */
                 PostEventWithModifiers(mouseDown, (unsigned long)message, dm);
@@ -466,7 +466,7 @@ void ProcessModernInput(void)
                      * in the next. Masking the char to 16 bits let it bleed
                      * into the key-code byte. */
                     SInt32 message = (SInt32)(charCode & 0xFF) | ((SInt32)(keyCode & 0xFF) << 8);
-                    extern OSErr PostEventWithModifiers(EventMask what, unsigned long message, UInt16 modifiers);
+
                     PostEventWithModifiers(isPressed ? keyDown : keyUp, message, modifiers);
                 }
             }

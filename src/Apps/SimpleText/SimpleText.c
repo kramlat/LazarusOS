@@ -19,6 +19,11 @@
 
 /* Debug logging */
 #include "System/SystemLogging.h"
+#include "Apps/SimpleText.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "DialogManager/AlertDialogs.h"
+#include "QuickDraw/Coordinates.h"
+#include "QuickDraw/CursorManager.h"
 #define ST_DEBUG 1
 
 #if ST_DEBUG
@@ -241,7 +246,7 @@ static void HandleMouseDown(EventRecord* event) {
                 Rect sizeRect = {80, 80, 480, 640};
                 long newSize = GrowWindow(window, event->where, &sizeRect);
                 if (newSize) {
-                    extern void serial_puts(const char *str);
+
                     serial_puts("[ST] >>> Calling SizeWindow from SimpleText (after GrowWindow)\n");
                     SizeWindow(window, LoWord(newSize), HiWord(newSize), true);
                     doc = STDoc_FindByWindow(window);
@@ -281,7 +286,7 @@ static void HandleKeyDown(EventRecord* event) {
         /* Regular key - pass to active document */
         if (g_ST.activeDoc) {
             /* Hide cursor while typing — classic Mac behavior */
-            extern void ObscureCursor(void);
+
             ObscureCursor();
 
             STView_Key(g_ST.activeDoc, event);
@@ -376,11 +381,11 @@ void SimpleText_Idle(void) {
     /* Adjust cursor: I-beam over text area, arrow elsewhere.
      * This is classic Mac behavior — the cursor changes shape based on context. */
     {
-        
-        extern void SetCursor(const Cursor* crsr);
-        extern void InitCursor(void);
-        extern const Cursor* CursorManager_GetIBeamCursor(void);
-        extern WindowPtr FrontWindow(void);
+
+
+
+
+
 
         WindowPtr front = FrontWindow();
         STDocument* doc = front ? STDoc_FindByWindow(front) : NULL;
@@ -390,7 +395,7 @@ void SimpleText_Idle(void) {
             GetMouse(&mouse);
 
             /* Convert global to local */
-            extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+
             GlobalToLocalWindow(front, &mouse);
 
             /* Check if mouse is in the text view rect */
@@ -617,12 +622,12 @@ void ST_Beep(void) {
 Boolean ST_ConfirmClose(STDocument* doc) {
     extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
                                WindowPtr, Boolean, SInt32, Handle);
-    extern void DisposeDialog(DialogPtr);
-    extern Boolean IsDialogEvent(const EventRecord*);
-    extern Boolean DialogSelect(const EventRecord*, DialogPtr*, short*);
-    extern void ShowWindow(WindowPtr);
-    extern Boolean GetNextEvent(unsigned int, EventRecord*);
-    extern void SystemTask(void);
+
+
+
+
+
+
 
     if (!doc) return true;
 
@@ -704,7 +709,7 @@ Boolean ST_ConfirmClose(STDocument* doc) {
     switch (itemHit) {
         case 2: {
             /* Save - save the document then proceed with close */
-            extern void STDoc_Save(STDocument* doc);
+
             STDoc_Save(doc);
             return true;  /* Proceed with close */
         }
@@ -726,12 +731,12 @@ Boolean ST_ConfirmClose(STDocument* doc) {
 void ST_ShowAbout(void) {
     extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
                                WindowPtr, Boolean, SInt32, Handle);
-    extern void DisposeDialog(DialogPtr);
-    extern Boolean IsDialogEvent(const EventRecord*);
-    extern Boolean DialogSelect(const EventRecord*, DialogPtr*, short*);
-    extern void ShowWindow(WindowPtr);
-    extern Boolean GetNextEvent(unsigned int, EventRecord*);
-    extern void SystemTask(void);
+
+
+
+
+
+
 
     /* Built through DITLBuilder: see ST_ConfirmClose for why nothing here lays
      * item bytes down by hand any more. */
@@ -787,7 +792,7 @@ void ST_ErrorAlert(const char* message) {
     /* Show a NoteAlert with the error message */
     extern void ParamText(const unsigned char*, const unsigned char*,
                           const unsigned char*, const unsigned char*);
-    extern void ClearParamText(void);
+
 
     /* Convert C string to Pascal string for ParamText */
     unsigned char pMsg[256];
@@ -803,7 +808,7 @@ void ST_ErrorAlert(const char* message) {
               (const unsigned char *)PSTR(" "),
               (const unsigned char *)PSTR(" "),
               (const unsigned char *)PSTR(" "));
-    extern SInt16 Alert(SInt16 alertID, ModalFilterProcPtr filterProc);
+
     Alert(130, NULL);
 }
 

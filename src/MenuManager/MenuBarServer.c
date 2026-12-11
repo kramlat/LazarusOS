@@ -82,7 +82,7 @@ static void MenuBarServer_ApplesOnly(void) {
 }
 
 void MenuBar_UnregisterOwner(const MenuBarOwner* owner) {
-    extern void ClearMenuBar(void);
+
     int i = 0;
     for (; i < g_count; i++) if (g_owner[i] == owner) break;
     if (i == g_count) return;

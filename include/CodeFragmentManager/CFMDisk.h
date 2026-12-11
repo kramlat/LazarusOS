@@ -23,4 +23,9 @@ int CFM_ExtensionPresent(const char* name, unsigned type);
 
 /* Shared with other source files (formerly extern copies) */
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void CFM_LoadExtensions(void);
+extern void CFM_SeedBootExtensions(void);
+
 #endif /* INCLUDE_CODEFRAGMENTMANAGER_CFMDISK_H */

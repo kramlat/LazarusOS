@@ -25,6 +25,14 @@
 #include "EventManager/EventTypes.h"  /* For mouse masks */
 #include "Finder/desktop_manager.h"
 #include "MenuManager/MenuItems.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "EventManager/ModernInput.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuTitleTracking.h"
+#include "MenuManager/menu_savebits.h"
+#include "Platform/x86_64/ps2.h"
+#include "QuickDraw/CursorManager.h"
+#include "TimeManager/TimeBase.h"
 
 /* Function declarations */
 
@@ -397,8 +405,8 @@ static void DrawMenuItemRow(MenuHandle theMenu, short i, short left, short itemT
 
 /* The chosen item flashes its highlight off and on three times (about 1/10 s a phase), ending highlighted. */
 static void BlinkMenuItem(MenuHandle theMenu, short item, short left, short itemTop, short menuWidth, short lineHeight) {
-    extern void SystemTask(void);
-    extern UInt32 TickCount(void); extern void EventPumpYield(void);
+
+
     if (CheckMenuItemSeparator(theMenu, item) || !CheckMenuItemEnabled(theMenu, item)) return;
     GrafPtr savePort; GetPort(&savePort);
     if (qd.thePort) QD_SetScreenPort();
@@ -512,7 +520,7 @@ long BeginTrackMenu(short menuID, Point *startPt) {
     short titleX = 0;
     short titleW = 30;
     {
-        extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
+
         Rect tr;
         if (GetMenuTitleRectByID(menuID, &tr)) {
             titleX = tr.left;
@@ -551,7 +559,7 @@ long BeginTrackMenu(short menuID, Point *startPt) {
  * the same way also keeps the selected title exactly as wide as the unselected one.
  */
 static void DrawInvertedText(const char* text, short x, short y, Boolean inverted) {
-    extern void QD_SetScreenPort(void);
+
     if (!text) return;
 
     GrafPtr keep;
@@ -575,10 +583,10 @@ static void DrawInvertedText(const char* text, short x, short y, Boolean inverte
 
 /* Draw rectangle with specified color */
 static void DrawHighlightRect(short left, short top, short right, short bottom, Boolean highlight) {
-    extern void* framebuffer;
-    extern uint32_t fb_width;
-    extern uint32_t fb_height;
-    extern uint32_t fb_pitch;
+
+
+
+
 
     if (!framebuffer) return;
 
@@ -657,7 +665,7 @@ void UpdateMenuTrackingNew(Point mousePt) {
 
     /* Update highlight if changed */
     if (newHighlight != g_menuTrackState.highlightedItem) {
-        
+
         CursorLift();                                /* redrawing rows under a drawn pointer leaves afterimages */
         MENU_LOG_TRACE("UpdateMenu: Highlight change from %d to %d\n",
                       g_menuTrackState.highlightedItem, newHighlight);
@@ -695,7 +703,7 @@ void UpdateMenuTrackingNew(Point mousePt) {
 
 /* End menu tracking and return selection */
 long EndMenuTrackingNew(void) {
-    extern void serial_printf(const char* fmt, ...);
+
     serial_printf("*** EndMenuTrackingNew: CALLED\n");
     serial_printf("***   isTracking=%d\n", g_menuTrackState.isTracking);
     serial_printf("***   menuID=%d\n", g_menuTrackState.menuID);
@@ -766,8 +774,8 @@ long TrackMenu(short menuID, Point *startPt) {
     long result = 0;
 
     /* External functions for event pumping */
-    extern void SystemTask(void);
-    extern void EventPumpYield(void);
+
+
 
     /* Save current port */
     GetPort(&savePort);
@@ -860,11 +868,11 @@ long TrackMenu(short menuID, Point *startPt) {
         return 0;
     }
 
-    extern Handle SaveMenuBits(const Rect *menuRect);
-    extern OSErr RestoreMenuBits(Handle bitsHandle);
-    extern OSErr DiscardMenuBits(Handle bitsHandle);
 
-    
+
+
+
+
     CursorLift();                                    /* the pointer off the screen: the saved bits must not hold a picture of it */
     savedBits = SaveMenuBits(&menuRect);
     serial_puts("TrackMenu: SaveMenuBits returned\n");
@@ -891,7 +899,7 @@ long TrackMenu(short menuID, Point *startPt) {
     DrawMenuOld(theMenu, left, top, itemCount, menuWidth, lineHeight);
     serial_puts("TrackMenu: DrawMenuOld returned\n");
     serial_puts("TrackMenu: Menu drawn, entering tracking loop\n");
-    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }   /* menu drawn: the pointer is visible for the whole track (lifted again around each highlight redraw) */
+    {  CursorManager_ForceVisible(); }   /* menu drawn: the pointer is visible for the whole track (lifted again around each highlight redraw) */
 
     /* Persistent menu tracking - menu stays open until user makes a selection or clicks outside */
     /* ADD SAFETY TIMEOUT: Prevent infinite tracking loop */
@@ -910,7 +918,7 @@ long TrackMenu(short menuID, Point *startPt) {
      * couple of seconds of real time - and on a faster machine, sooner - which
      * closed open menus out from under the user. Two minutes of wall time is a
      * genuine runaway; a fast loop is not. */
-    extern UInt32 TickCount(void);
+
     const UInt32 MAX_TRACKING_TICKS = 60 * 120;  /* 2 minutes */
     const UInt32 trackStartTick = TickCount();
     UInt32 releaseStartTick = 0;  /* 0 = button not currently released */
@@ -927,7 +935,7 @@ long TrackMenu(short menuID, Point *startPt) {
         updateCount++;
 
         /* Draw cursor (menu tracking has its own event loop that bypasses main loop) */
-        extern void UpdateCursorDisplay(void);
+
         UpdateCursorDisplay();
 
         /* Get current mouse position */
@@ -936,7 +944,7 @@ long TrackMenu(short menuID, Point *startPt) {
         /* Update menu highlighting based on mouse position */
         UpdateMenuTrackingNew(mousePt);
 
-        extern uint8_t GetMouseButtons(void);
+
         if (menuID == (short)0xBF97 && (GetMouseButtons() & 1) && mousePt.v > top + menuHeight + 6) { tearOff = true; result = 0; break; }
 
         /* Check button state.
@@ -952,7 +960,7 @@ long TrackMenu(short menuID, Point *startPt) {
          * random depending on where the pointer happened to sit.
          *
          * GetMouseButtons() is the accessor ps2.c exports for exactly this. */
-        extern uint8_t GetMouseButtons(void);
+
         Boolean buttonState = (GetMouseButtons() & 0x01) != 0;
 
         /* Debug output removed - was causing x86 build failure */
@@ -1132,12 +1140,12 @@ long TrackMenu(short menuID, Point *startPt) {
     if (savePort) SetPort(savePort);
 
     /* Invalidate cursor so it gets redrawn (menu operations corrupt cursor background) */
-    
+
     CursorDrop();
     InvalidateCursor();
 
     if (tearOff) {                                   /* the menu is closed; the palette takes the pointer from here */
-        extern void DrawMenuBar(void); 
+
         DrawMenuBar();
         AppPalette_TearOff(mousePt);
     }
@@ -1150,10 +1158,10 @@ long TrackMenu(short menuID, Point *startPt) {
 
 /* Draw inverted Apple icon for highlighted Apple menu */
 static void DrawInvertedAppleIcon(short x, short y) {
-    extern void* framebuffer;
-    extern uint32_t fb_width;
-    extern uint32_t fb_height;
-    extern uint32_t fb_pitch;
+
+
+
+
 
     if (!framebuffer) return;
 
@@ -1223,7 +1231,7 @@ void DrawMenuBarWithHighlight(short highlightMenuID) {
      * meant a translated build highlighted a region computed from English
      * widths, and drew English text into it.
      */
-    extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
+
     Rect titleRect;
     if (!GetMenuTitleRectByID(highlightMenuID, &titleRect)) {
         return;
@@ -1235,8 +1243,8 @@ void DrawMenuBarWithHighlight(short highlightMenuID) {
     DrawHighlightRect(titleX, 0, titleX + titleW, 19, true);
 
     if (highlightMenuID == (short)0xBF97) {   /* kApplicationMenuID: icon and name, white on purple */
-        extern short MenuAppIcon_Draw(struct GrafPort* port, short left, short top, Boolean highlighted);
-        extern void QD_SetScreenPort(void);
+
+
         GrafPtr keep;
         GetPort(&keep);
         QD_SetScreenPort();

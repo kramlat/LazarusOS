@@ -160,6 +160,9 @@ typedef struct JumpVector {
 
 /* Processor optimization levels */
 
+/* The real implementation, in MemoryManager.c */
+bool SetHandleSize_MemMgr(Handle h, UInt32 newSize);
+
 #endif /* MEMORY_MANAGER_TYPES_H */
 
 /*

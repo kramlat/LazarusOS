@@ -14,6 +14,7 @@
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
 #include "MenuManager/MenuItems.h"
+#include "Finder/finder_alias.h"
 
 #define kItemIconFlag 0x4000            /* an item icon id with this bit is a slot in the table below */
 #define kMaxItems 40
@@ -81,7 +82,7 @@ Boolean AppleMenuItems_Choose(short iconID) {
     int s = iconID & ~kItemIconFlag;
     if (!(iconID & kItemIconFlag) || s < 0 || s >= g_n) return false;
     if (g_ami[s].type == 0x616C6973u /* alis */) {                  /* an alias of a folder opens that folder */
-        extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*);
+
         CatEntry t;
         if (Finder_ResolveAlias(g_ami[s].vref, g_ami[s].id, &t)) {
             if (t.kind == kNodeDir) UserToolbox_PostFinderArg(0x616F706Eu, (long)t.id);

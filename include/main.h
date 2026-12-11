@@ -41,4 +41,9 @@ extern uint32_t g_total_memory_kb;  /* Actual detected RAM from multiboot2 */
 extern void kernel_main(uint32_t magic, uint32_t* mb2_info);
 extern QDGlobals qd;
 
+
+/* Shared with other source files (formerly extern copies) */
+extern const char userhello_pef[];
+extern const char userhello_pef_end[];
+
 #endif /* INCLUDE_MAIN_H */

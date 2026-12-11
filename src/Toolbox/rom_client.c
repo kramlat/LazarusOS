@@ -19,6 +19,7 @@
 #include "multiboot.h"
 #include "Appearance/Appearance.h"
 #include "main.h"
+#include "Platform/x86_64/crash.h"
 
 
 
@@ -69,7 +70,7 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     /* The loader's resident routines (the Sad Sun) for SadSun_Crash. */
     for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
         if (t->type == MB2_TAG_LOADER_SERVICES) {
-            extern const LoaderServices *g_loader_services;
+
             const LoaderServices *ls = (const LoaderServices *)(uintptr_t)*(uint64_t *)((uint8_t *)t + 8);
             if (ls && ls->magic == LOADER_SERVICES_MAGIC && ls->size >= sizeof *ls) g_loader_services = ls;
         }
@@ -119,8 +120,8 @@ void InitMemoryManager(void) {
 /* Tell the ROM where the display is (QuickDraw draws through it). Call after the
  * boot-info has been parsed and before anything draws. */
 void rom_client_sync_display(void) {
-    extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch, desk_width, desk_height;
+
+
     if (!desk_width || !desk_height) { desk_width = fb_width; desk_height = fb_height; }
     if (g_rom && g_rom->set_framebuffer) g_rom->set_framebuffer(framebuffer, fb_width, fb_height, fb_pitch, desk_width, desk_height);
 }

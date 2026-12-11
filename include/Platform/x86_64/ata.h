@@ -19,4 +19,9 @@ bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern int hal_storage_get_drive_count(void);
+extern OSErr hal_storage_init(void);
+
 #endif /* INCLUDE_PLATFORM_X86_64_ATA_H */

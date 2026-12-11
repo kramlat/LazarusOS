@@ -107,8 +107,8 @@ static void InitScrapIfNeeded(void)
 
     /* Register with Gestalt */
     /* 'scra' - bit0: present, bit1: TEXT supported, bit2: PICT supported */
-    extern OSErr NewGestalt(OSType selector, OSErr (*proc)(long *response));
-    extern OSErr ScrapGestaltProc(long *response);
+
+
 
     OSErr err = NewGestalt(FOURCC('s','c','r','a'), ScrapGestaltProc);
     if (err == noErr) {
@@ -188,7 +188,7 @@ void Scrap_Zero(void)
 
     /* Set owner to current process if ProcessMgr is available */
 #ifdef ENABLE_PROCESS_COOP
-    extern ProcessID Proc_GetCurrent(void);
+
     gScrap.owner = Proc_GetCurrent();
 #else
     gScrap.owner = 1;  /* Default process ID */
@@ -241,7 +241,7 @@ OSErr Scrap_Put(Size size, ResType type, const void* src)
     gScrap.changeCnt++;
     gScrap.dirty = true;
 #ifdef ENABLE_PROCESS_COOP
-    extern ProcessID Proc_GetCurrent(void);
+
     gScrap.owner = Proc_GetCurrent();
 #else
     gScrap.owner = 1;
@@ -797,7 +797,7 @@ long ScrapGetFlavorSize(OSType theType) {
  */
 void Scrap_RunSelfTest(void)
 {
-    extern void serial_puts(const char* str);
+
     serial_puts("[Scrap] Running self-test...\n");
 
     /* Test 1: Zero scrap */

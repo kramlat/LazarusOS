@@ -42,6 +42,8 @@
 #include "WindowManager/WindowManagerCore.h"
 #include "main.h"
 #include "FontManager/FontManager.h"
+#include "ControlManager/ControlDefProcs.h"
+#include "WindowManager/WindowResizing.h"
 
 /* External memory introspection - try to use real APIs if available */
 
@@ -266,7 +268,7 @@ static void AboutWindow_CreateIfNeeded(void)
     serial_puts("[ABOUT] CreateIfNeeded: NewWindow returned\n");
 
     if (sAboutWin) {
-        extern void WM_SetWindowStdStateProc(WindowPtr, Boolean (*)(WindowPtr, const Rect*, Rect*));
+
         WM_SetWindowStdStateProc(sAboutWin, About_StdState);
     }
 
@@ -415,7 +417,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     GrafPtr savedPort;
     MemSnapshot mem;
     UInt32 currentTicks;
-    extern UInt32 TickCount(void);
+
 
     if (!w || w != sAboutWin) {
         return 0;  /* false */
@@ -435,7 +437,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
     serial_puts("[ABOUT] UPDATE: After BeginUpdate\n");
 
     /* Debug: log port configuration */
-    extern void serial_printf(const char* fmt, ...);
+
     static int update_debug = 0;
     if (update_debug < 1) {
         serial_printf("[ABOUT-DEBUG] portRect=(%d,%d,%d,%d) portBits.bounds=(%d,%d,%d,%d)\n",
@@ -508,7 +510,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         /* the list stops short of the resize grip, and takes whatever height the window has */
         short nRows = (short)((contentRect.bottom - 12 - 211 - 2 * kListRing) / 22); if (nRows < 1) nRows = 1; if (nRows > 12) nRows = 12;
         Rect box; SetRect(&box, 12, 211, W - 12 - 16 - 16, 211 + nRows * 22 + 2 * kListRing);
-        { extern void CTL_DrawListBox(const Rect*, short, short, const short[], short, short, long);
+        { 
           CTL_DrawListBox(&box, 0, 0, NULL, -1, 22, 1); }           /* a headerless table: the frame and striped rows */
 
         /* a vertical scroll bar down the right of the list: the system's zinc scroll bar (the list fits, so it is disabled) */
@@ -532,7 +534,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
                 if (i < 0) ih.fam = IconSys_SystemFolder();
                 else if (strcmp(names[i], "Finder") == 0) ih.fam = IconSys_Finder();
                 else { FileKind fk; memset(&fk, 0, sizeof fk); fk.type = FOURCC('A','P','P','L'); IconHandle r; memset(&r, 0, sizeof r);
-                       { short av; long af; unsigned long ac; extern Boolean AppList_AppFile(const char*, short*, long*, unsigned long*); if (AppList_AppFile(names[i], &av, &af, &ac)) { fk.vref = av; fk.fileID = (uint32_t)af; fk.creator = (uint32_t)ac; } }
+                       { short av; long af; unsigned long ac;  if (AppList_AppFile(names[i], &av, &af, &ac)) { fk.vref = av; fk.fileID = (uint32_t)af; fk.creator = (uint32_t)ac; } }
                        if (Icon_ResolveForNode(&fk, &r) && r.fam) ih.fam = r.fam; }
                 Icon_Draw16(&ih, 18, top + 3);
             }
@@ -551,7 +553,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         ForeColor(33);
     }
 
-    { extern void DrawGrowIcon(WindowPtr window); DrawGrowIcon(w); }    /* the face above covers the frame's resize box: draw it again */
+    {  DrawGrowIcon(w); }    /* the face above covers the frame's resize box: draw it again */
 
     EndUpdate(w);
 
@@ -650,7 +652,7 @@ void AboutWindow_SizeLimits(Rect* r) {
 }
 
 void AboutWindow_Repaint(WindowPtr w) {
-    extern void PaintOne(WindowPtr, RgnHandle);
+
     PaintOne(w, NULL);
     AboutWindow_HandleUpdate(w);
 }

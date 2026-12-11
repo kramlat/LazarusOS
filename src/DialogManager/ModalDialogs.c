@@ -26,6 +26,8 @@
 #include "DeskManager/DeskManagerCore.h"
 #include "EventManager/event_manager.h"
 #include "sys71_stubs.h"
+#include "QuickDraw/CursorManager.h"
+#include "main.h"
 
 /* Event constants - matching Mac System 7.1 */
 #define kDialogEvent_Null         0
@@ -150,9 +152,9 @@ void ModalDialog(ModalFilterProcPtr filterProc, SInt16* itemHit)
     // DIALOG_LOG_DEBUG("ModalDialog: Starting modal loop for dialog %p\n", (void*)dlg);
 
     /* The dialog was just drawn over the screen: forget what the pointer saved beneath it. */
-    
-    extern void UpdateCursorDisplay(void);
-    extern void CursorManager_ForceVisible(void);
+
+
+
     CursorManager_ForceVisible();
 
     for (;;) {
@@ -434,7 +436,7 @@ Boolean HandleModalMouse(DialogPtr theDialog, EventRecord* theEvent, SInt16* ite
  */
 void BringModalToFront(DialogPtr theDialog)
 {
-    extern void SelectWindow(WindowPtr theWindow);
+
 
     if (!theDialog) {
         return;

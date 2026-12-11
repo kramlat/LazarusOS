@@ -1,4 +1,5 @@
 #include "MemoryMgr/MemoryManager.h"
+#include "QuickDraw/QuickDraw.h"
 #include "PS2Controller.h"
 #include "rom/rom_main.h"
 #include "MenuManager/menu_private.h"
@@ -30,6 +31,12 @@
 #include "MenuManager/MenuSelection.h"
 #include "SoundManager/SoundEffects.h"
 #include "MenuManager/MenuDisplay.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "QuickDraw/Regions.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowManagerCore.h"
+#include "EventManager/EventManager.h"
 
 /* Serial output functions */
 
@@ -138,9 +145,9 @@ long MenuSelect(Point startPt)
     /* CRITICAL: Menu drawing must use WMgrPort, NOT the current port!
      * If a window port is active, its portBits.bounds offset will cause menus to render offset.
      * The WMgrPort has portBits.bounds at screen coordinates (0,0,width,height). */
-    extern void GetPort(GrafPtr* port);
-    extern void SetPort(GrafPtr port);
-    extern void GetWMgrPort(GrafPtr* wmgrPort);
+
+
+
 
     /* Declare ALL local variables at function start to avoid mid-function stack issues */
     GrafPtr savedPort, wmgrPort;
@@ -177,14 +184,14 @@ long MenuSelect(Point startPt)
                      menuID, startPt.h, startPt.v);
 
         /* Highlight the menu title */
-        extern void HiliteMenu(short menuID);
+
         HiliteMenu(menuID);
         serial_puts("DEBUG: Returned from HiliteMenu\n");
         serial_puts("DEBUG: After HiliteMenu\n");
 
         /* Get the actual menu title position for proper dropdown placement */
 
-        extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
+
         serial_puts("DEBUG: About to call GetMenuTitleRectByID\n");
         if (GetMenuTitleRectByID(menuID, &titleRect)) {
             serial_puts("DEBUG: GetMenuTitleRectByID returned TRUE\n");
@@ -216,7 +223,7 @@ long MenuSelect(Point startPt)
         }
 
         /* Unhighlight the menu title */
-        extern void HiliteMenu(short menuID);
+
         HiliteMenu(0);
 
         gLastMenuChoice = result;
@@ -559,8 +566,8 @@ Boolean FindMenuCommand(short cmdChar, [[maybe_unused]] unsigned long modifiers,
     char searchChar;
 
     /* Forward declarations for internal query functions */
-    extern Boolean CheckMenuItemEnabled(MenuHandle theMenu, short item);
-    extern char GetMenuItemCmdKey(MenuHandle theMenu, short item);
+
+
 
     if (search == NULL) {
         return false;
@@ -574,7 +581,7 @@ Boolean FindMenuCommand(short cmdChar, [[maybe_unused]] unsigned long modifiers,
 
     /* Get menu bar. The list is a non-relocatable block, so there is nothing
      * to lock and nothing to dereference - see MenuMgr_GetMenuBarList. */
-    extern MenuBarList* MenuMgr_GetMenuBarList(void);
+
     menuBar = MenuMgr_GetMenuBarList();
     if (menuBar == NULL) {
         return false;
@@ -743,7 +750,7 @@ void FlashMenuSelection(short menuID, short item, short flashes)
     }
 
     /* Flash menu item AND title for complete feedback */
-    extern void FlashMenuItem(MenuHandle theMenu, short item, short flashes);
+
 
     /* Flash menu title in menu bar */
     for (short i = 0; i < flashes; i++) {
@@ -789,7 +796,7 @@ void AnimateMenuSelection(const MenuSelection* selection, short animation)
     }
 
     /* Flash the menu item itself (if menu is currently shown) */
-    extern void FlashMenuItem(MenuHandle theMenu, short item, short flashes);
+
     FlashMenuItem(theMenu, selection->itemID, flashes);
 }
 
@@ -875,8 +882,8 @@ Boolean WaitForMouseMove(unsigned long timeout)
  */
 void ConvertMenuPoint(Point* pt, Boolean fromGlobal)
 {
-    extern void GlobalToLocal(Point* pt);
-    extern void LocalToGlobal(Point* pt);
+
+
 
     if (pt == NULL) {
         return;
@@ -920,7 +927,7 @@ static void CleanupTrackingState(MenuTrackInfo* state)
 
     /* Clean up any allocated resources */
     if (state->savedRegion != NULL) {
-        extern void DisposeRgn(RgnHandle rgn);
+
         DisposeRgn((RgnHandle)state->savedRegion);
         state->savedRegion = NULL;
     }
@@ -974,7 +981,7 @@ static short FindMenuAtPoint(Point pt)
  */
 static short FindMenuItemAtPoint(MenuHandle theMenu, Point pt, const Rect* menuRect)
 {
-    extern short GetMenuItemHeight(MenuHandle theMenu, short item);
+
     short itemCount, i;
     short currentY;
 
@@ -1072,7 +1079,7 @@ static void ShowMenuAtPoint(short menuID, Point pt)
     Rect titleRect;
     Point menuLocation;
 
-    extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
+
     if (GetMenuTitleRectByID(menuID, &titleRect)) {
         /* Use the left edge of the menu title */
         menuLocation.h = titleRect.left;
@@ -1115,8 +1122,8 @@ static void FlashMenuFeedback(short menuID, short item)
  */
 static void GetCurrentMouseState(Point* mousePt, Boolean* buttonDown, unsigned long* modifiers)
 {
-    
-    extern Boolean Button(void);
+
+
 
     if (mousePt != NULL) {
         /* Get actual mouse position */
@@ -1138,8 +1145,8 @@ static void GetCurrentMouseState(Point* mousePt, Boolean* buttonDown, unsigned l
  */
 static Boolean WaitForMouseChange(unsigned long timeout)
 {
-    extern UInt32 TickCount(void);
-    extern void SystemTask(void);
+
+
 
     Point startPt, currentPt;
     Boolean startMouseDown, currentMouseDown;
@@ -1168,7 +1175,7 @@ static Boolean WaitForMouseChange(unsigned long timeout)
  */
 static unsigned long GetCurrentTime(void)
 {
-    extern UInt32 TickCount(void);
+
     return TickCount();
 }
 

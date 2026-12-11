@@ -16,6 +16,9 @@
 #include "DeskManager/AlarmClock.h"
 #include "DeskManager/DeskManager.h"
 #include "SoundManager/SoundEffects.h"
+#include "FontManager/FontManagerCore.h"
+#include "OSUtils/DateTime.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 static inline int ac_tolower(int c) {
     return (c >= 'A' && c <= 'Z') ? c + 32 : c;
@@ -357,13 +360,7 @@ void AlarmClock_GetCurrentTime(DateTime *dateTime)
     }
 
     /* Use Mac OS GetDateTime + Secs2Date instead of Unix time functions */
-    extern void GetDateTime(UInt32* secs);
-    typedef struct {
-        SInt16 year; SInt16 month; SInt16 day;
-        SInt16 hour; SInt16 minute; SInt16 second;
-        SInt16 dayOfWeek;
-    } DateTimeRec;
-    extern void Secs2Date(UInt32 secs, DateTimeRec *d);
+
 
     UInt32 macSecs;
     GetDateTime(&macSecs);
@@ -447,15 +444,15 @@ void AlarmClock_FlashMenuBar(int duration)
  */
 void AlarmClock_Draw(AlarmClock *clock, [[maybe_unused]] const Rect *updateRect)
 {
-    extern void MoveTo(short h, short v);
-    extern void LineTo(short h, short v);
-    extern void DrawText(const void* textBuf, short firstByte, short byteCount);
-    extern void EraseRect(const Rect* r);
-    extern void FrameRect(const Rect* r);
-    extern void FillRect(const Rect* r, const Pattern* pat);
-    extern void PenSize(short w, short h);
-    extern void TextFont(short font);
-    extern void TextSize(short size);
+
+
+
+
+
+
+
+
+
 
     if (!clock) {
         return;
@@ -560,12 +557,6 @@ SInt32 AlarmClock_DateTimeToTimestamp(const DateTime *dateTime)
     }
 
     /* Use Mac OS Date2Secs instead of Unix mktime */
-    typedef struct {
-        SInt16 year; SInt16 month; SInt16 day;
-        SInt16 hour; SInt16 minute; SInt16 second;
-        SInt16 dayOfWeek;
-    } DateTimeRec;
-    extern void Date2Secs(const DateTimeRec *d, UInt32 *secs);
 
     DateTimeRec rec;
     rec.year = (SInt16)dateTime->year;

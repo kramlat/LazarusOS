@@ -279,7 +279,7 @@ void InitResourceManager(void) {
     /* The loader read the System file's resource fork from the boot volume's blessed System
      * Folder and gave it to the ROM: that is the System resource file. */
     {
-        
+
         uint32_t forkSize = 0;
         const void *fork = rom_boot_system_fork(&forkSize);
         if (fork && forkSize >= sizeof(ResourceHeader)) {
@@ -348,8 +348,8 @@ void InitResourceManager(void) {
     }
 
     /* Fallback: use embedded resource data */
-    extern const unsigned char patterns_rsrc_data[];
-    extern const unsigned int patterns_rsrc_size;
+
+
 
     gResMgr.resFiles[0].data = (UInt8*)(uintptr_t)patterns_rsrc_data;
     gResMgr.resFiles[0].dataSize = patterns_rsrc_size;
@@ -752,7 +752,7 @@ Handle ResFile_LoadResource(ResFile* file, RefListEntry* ref) {
 
 /* Get resource by type and ID */
 Handle GetResource(ResType theType, ResID theID) {
-    extern void serial_puts(const char* str);
+
     int i;
     RefListEntry* ref = NULL;
     ResFile* file = NULL;

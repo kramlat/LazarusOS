@@ -125,8 +125,8 @@ static void FM_DrawUnderline(short x, short y, short width, [[maybe_unused]] uin
     FSS_LOG("DrawUnderline: from (%d,%d) width=%d\n", x, underlineY, width);
 
     /* Draw horizontal line using QuickDraw */
-    extern void MoveTo(SInt16 h, SInt16 v);
-    extern void LineTo(SInt16 h, SInt16 v);
+
+
 
     if (width > 0) {
         MoveTo(x, underlineY);
@@ -276,7 +276,7 @@ static void FM_SynthesizeStyledChar(short x, short y, unsigned char ch, Style fa
 short FM_GetStyledCharWidth(unsigned char ch, Style face) {
     /* Not CharWidth: that consults the port's style and would call straight
      * back here for any styled text, recursing until the stack gave out. */
-    extern short FM_GetPlainCharWidth(short ch);
+
     short width = FM_GetPlainCharWidth((short)(unsigned char)ch);
 
     /* Apply style modifiers */

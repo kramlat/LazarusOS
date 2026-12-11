@@ -23,4 +23,9 @@ const unsigned char* DialogManager_ParamString(int i);
 /* Shared with other source files (formerly extern copies) */
 extern void DrawDialog(DialogPtr theDialog);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern OSErr SetDialogCancelItem(DialogPtr theDialog, SInt16 newItem);
+extern OSErr SetDialogDefaultItem(DialogPtr theDialog, SInt16 newItem);
+
 #endif /* INCLUDE_DIALOGMANAGER_DIALOGMANAGERCORE_H */

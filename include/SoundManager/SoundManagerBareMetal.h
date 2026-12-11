@@ -11,4 +11,9 @@ extern OSErr SoundManager_PlayPCM(const uint8_t* data,
                                   uint8_t bitsPerSample);
 extern void SysBeep(SInt16 duration);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern OSErr SoundManagerInit(void);
+extern void SoundManager_SetAlertEffect(int);
+
 #endif /* LAZARUS_SOUNDMANAGERBAREMETAL_H */

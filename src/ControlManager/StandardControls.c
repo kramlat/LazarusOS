@@ -43,6 +43,7 @@
 #include "ControlManager/ControlPoint.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
+#include "QuickDraw/ColorQuickDraw.h"
 
 /* External QuickDraw functions */
 
@@ -64,7 +65,7 @@ static void GetFontInfo(FontInfo* info) {
 
     if (port) {
         /* Try to get actual metrics from Font Manager first */
-        extern void GetFontMetrics(FMetricRec *theMetrics);
+
         FMetricRec fmetrics;
         GetFontMetrics(&fmetrics);
 
@@ -441,7 +442,7 @@ void CTL_DrawPushButton(const Rect* bounds, const unsigned char* title,
 {
     /* LazarusOS push button: a flat, slightly dark Platinum - a rounded face (light grey) in a 2 px dark-grey border with a bold title;
      * the default button has a second, heavier ring around it with a grey gap between. */
-    extern void RGBForeColor(const RGBColor*);
+
     /* the colours belong to CDEF 0 (ControlDefProcs.c), which the System file's record overrides */
 #define RGB16(argb) { (unsigned short)((((argb) >> 16) & 0xFF) * 0x101), (unsigned short)((((argb) >> 8) & 0xFF) * 0x101), (unsigned short)(((argb) & 0xFF) * 0x101) }
     const CDEFPushButton* look = CDEF_PushButton();

@@ -60,6 +60,12 @@
 #include "EventManager/EventGlobals.h"
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
+#include "Apps/MacPaint/MacPaint_Main.h"
+#include "Apps/SimpleText.h"
+#include "Finder/font_suitcase.h"
+#include "QuickDraw/Coordinates.h"
+#include "WindowManager/WindowResizing.h"
+#include "FontManager/FontManager.h"
 /* PostEvent declared in EventManager.h */
 
 
@@ -160,7 +166,6 @@ static struct {
 } gFolderWindows[MAX_FOLDER_WINDOWS] = {0};
 
 /* Get or create state for a folder window */
-FolderWindowState* GetFolderState(WindowPtr w);
 static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vref, DirID dirID);
 static void FolderWindow_OpenFileNamed(FolderWindowState* state,
                                        const char* itemName, uint32_t itemType);
@@ -497,7 +502,7 @@ static Boolean FolderWindow_StdState(WindowPtr w, const Rect* work, Rect* wanted
     return true;
 }
 
-FolderWindowState* GetFolderState(WindowPtr w) {
+void* GetFolderState(WindowPtr w) {
         FINDER_LOG_DEBUG("GetFolderState: ENTRY\n");
     if (!w) {
         FINDER_LOG_DEBUG("GetFolderState: w is NULL\n");
@@ -624,7 +629,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         FINDER_LOG_DEBUG("InitializeFolderContentsEx: enumerating trash folder\n");
 
         /* Get trash directory ID using FindFolder */
-        extern OSErr FindFolder(SInt16 vRefNum, OSType folderType, Boolean createFolder, SInt16* foundVRefNum, SInt32* foundDirID);
+
         SInt16 trashVRefNum;
         SInt32 trashDirID;
         OSErr err = FindFolder(kOnSystemDisk, kTrashFolderType, kDontCreateFolder, &trashVRefNum, &trashDirID);
@@ -712,8 +717,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
 
     /* A font suitcase's window: one virtual 'tfil' item per style the family holds */
     if (((uint32_t)dirID & 0xFF000000u) == 0x40000000u) {
-        extern int FontSuitcase_ListStyles(short fontID, void* out, int max);
-        struct { char name[40]; unsigned styleMask; } entries[4];
+
+        FontSuitcaseEntry entries[4];
         int n = FontSuitcase_ListStyles((short)((uint32_t)dirID & 0xFFFFu), entries, 4);
         state->itemCount = n;
         state->items = n ? FW_AllocItems(n) : NULL;
@@ -920,7 +925,7 @@ void InitializeFolderContents(WindowPtr w, Boolean isTrash) {
 /* Where a folder's window is now (its frRect, in global coordinates) and its view, written to the folder's catalog record.
  * Called when the window is moved, resized or closed. A window rolled up to its title bar is not a size worth keeping. */
 void FolderWindow_SaveBounds(WindowPtr w) {
-    extern Boolean WindowShade_IsShaded(WindowPtr window);
+
     if (!w || !IsFolderWindow(w) || !w->strucRgn || !*w->strucRgn || WindowShade_IsShaded(w)) return;
     FolderWindowState* st = NULL;
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) if (gFolderWindows[i].window == w) { st = &gFolderWindows[i].state; break; }
@@ -952,7 +957,7 @@ Boolean FolderWindow_IsOpen(VRefNum vref, DirID dirID) { return FolderWindow_Fin
 
 /* The Trash is one window. It is found through the window list, since it exists before it has been drawn once. */
 WindowPtr FolderWindow_FindTrash(void) {
-    extern WindowPtr FrontWindow(void);
+
     for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)((WindowRecord*)w)->nextWindow)
         if (w->visible && w->refCon == FOURCC('T','R','S','H')) return w;
     return NULL;
@@ -962,8 +967,8 @@ Boolean FolderWindow_IsTrashOpen(void) { return FolderWindow_FindTrash() != NULL
 WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title) {
         extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
                                WindowPtr, Boolean, long);
-    extern void ShowWindow(WindowPtr);
-    extern void SelectWindow(WindowPtr);
+
+
 
     FINDER_LOG_DEBUG("FolderWindow_OpenFolder: vref=%d dirID=%d\n", (int)vref, (int)dirID);
 
@@ -983,7 +988,7 @@ WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param ti
      * new window offsets by 20px so they don't stack directly on top of each other (classic System 7 behavior). */
     static short sCascadeOffset = 0;
     static Rect r;
-    extern uint32_t fb_width, fb_height;
+
     Boolean placed = false;
     {
         CatEntry d;
@@ -1020,7 +1025,7 @@ WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param ti
         /* No folder window slots available — close the empty window and alert */
         FINDER_LOG_WARN("FolderWindow_OpenFolder: No window slots (limit=%d)\n",
                         MAX_FOLDER_WINDOWS);
-        extern void DisposeWindow(WindowPtr window);
+
         DisposeWindow(w);
         SysBeep(10);  /* Audible feedback */
         return NULL;
@@ -1064,8 +1069,8 @@ static void FW_RedrawNow(WindowPtr w);
 /* A click in the list view's scroll bar. The bar is the zinc scroll bar (ZincScrollBar_*) in rows: arrows step one row,
  * the track pages, the thumb drags; the action repeats while the button stays down. */
 static void FW_ListBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
-    extern void ProcessModernInput(void);
-    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+
+
     short top = (short)(w->port.portRect.top + kFWInfoH + kListHeaderHeight);
     short visibleRows = (short)((w->port.portRect.bottom - w->port.portRect.top - kFWInfoH - kListHeaderHeight) / kListRowHeight);
     if (visibleRows < 1) visibleRows = 1;
@@ -1205,8 +1210,8 @@ static short FW_IconAtPoint(WindowPtr w, Point localPt) {
             else                              sortMode = kViewByLabel;
 
             if (sortMode > 0) {
-                extern void FolderWindow_SortAndArrange(WindowPtr w, short sortType);
-                extern void Finder_UpdateViewMenuForWindow(WindowPtr w);
+
+
                 FolderWindow_SortAndArrange(w, sortMode);
                 Finder_UpdateViewMenuForWindow(w);
                 FINDER_LOG_DEBUG("FW: column header click -> sort mode %d\n", sortMode);
@@ -1282,15 +1287,15 @@ static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
  */
 /* The System Folder's own directory? (the "System Folder" directly under the volume root) */
 static Boolean FW_IsSystemFolderDir(VRefNum vref, DirID dir) {
-    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
+
     CatEntry e;
     return VFS_GetByID(vref, (FileID)dir, &e) && e.parent == 2 && strcmp(e.name, "System Folder") == 0;
 }
 
 static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirID targetDir) {
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
-    extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName);
-    extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
+
+
+
     if (!state || !state->items || targetDir == state->currentDir) return 0;
     Boolean dragSelected = state->items[draggedIndex].selected;
     int moved = 0;
@@ -1344,7 +1349,7 @@ static int FW_MoveSelectionTo(FolderWindowState* state, short draggedIndex, DirI
         }
         if (VFS_Move(state->vref, state->currentDir, it->fileID, dest, newName)) {
             moved++;
-            if (it->type == FOURCC('s','d','e','v')) { extern void ControlStrip_ModuleDropped(const char*); ControlStrip_ModuleDropped(newName ? newName : it->name); }   /* load it now */
+            if (it->type == FOURCC('s','d','e','v')) {  ControlStrip_ModuleDropped(newName ? newName : it->name); }   /* load it now */
         }
     }
     return moved;
@@ -1365,7 +1370,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
 
     /* Wait for drag threshold or button release */
     Point cur;
-    extern void ProcessModernInput(void);
+
 
     while ((gCurrentButtons & 1) != 0) {
         ProcessModernInput();  /* Update gCurrentButtons */
@@ -1452,7 +1457,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
             ClipRect(&qd.screenBits.bounds);
 
             /* Show initial ghost */
-            extern void Desktop_GhostShowAt(const Rect* r);
+
             Desktop_GhostShowAt(&ghost);
             FINDER_LOG_DEBUG("FW: Ghost visible, entering drag loop\n");
 
@@ -1474,7 +1479,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
 
                 /* Update ghost position if mouse moved */
                 if (cur.h != lastPos.h || cur.v != lastPos.v) {
-                    extern void OffsetRect(Rect* r, short dh, short dv);
+
                     FINDER_LOG_DEBUG("FW: Mouse moved, offsetting ghost by (%d,%d)\n",
                                  cur.h - lastPos.h, cur.v - lastPos.v);
                     OffsetRect(&ghost, cur.h - lastPos.h, cur.v - lastPos.v);
@@ -1484,7 +1489,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
             }
 
             /* Erase ghost before processing drop */
-            extern void Desktop_GhostEraseIf(void);
+
             Desktop_GhostEraseIf();
 
             /* Restore port */
@@ -1498,20 +1503,20 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                              item->name);
 
                 /* Move to Trash (not permanent delete) — matches System 7 behavior */
-                extern bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id);
+
                 bool moved = Trash_MoveNode(state->vref, state->currentDir, item->fileID);
 
                 if (moved) {
                     FINDER_LOG_DEBUG("FW: Moved to Trash successfully\n");
 
                     /* Record for Undo */
-                    extern void Finder_RecordTrashUndo(VRefNum vref, DirID parentDir, FileID fileID);
+
                     Finder_RecordTrashUndo(state->vref, state->currentDir, item->fileID);
 
                     /* Say the folder changed and let the one refresh handle
                      * it - this was a fourth place patching items[] by hand. */
                     FolderWindow_ContentsChanged(w);
-                    extern void Desktop_RefreshTrashIcon(void);
+
                     Desktop_RefreshTrashIcon();
                 } else {
                     FINDER_LOG_DEBUG("FW: ERROR: Trash_MoveNode failed\n");
@@ -1530,7 +1535,7 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                     /* The desktop is the volume's Desktop Folder: the item moves
                      * there (it used to leave the original and put an alias on
                      * the desktop, which is what the Option key is for). */
-                    
+
                     OSErr err = Desktop_AcceptDroppedItem(state->vref, state->currentDir, item->fileID,
                                                           item->name, cur, isFolder,
                                                           item->type, item->creator);
@@ -1542,12 +1547,12 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                     }
                 } else if (partCode == inContent && hitWindow && IsFolderWindow(hitWindow) &&
                            (hitWindow != w || (state->viewMode <= kViewByIcon &&
-                                               ({ Point lp = cur; extern void GlobalToLocalWindow(WindowPtr, Point*); GlobalToLocalWindow(w, &lp);
+                                               ({ Point lp = cur;  GlobalToLocalWindow(w, &lp);
                                                   short h = FW_IconAtPoint(w, lp); h >= 0 && h != itemIndex && state->items[h].isFolder; })))) {
                     /* Dropped on another folder window (into that folder), or on a folder icon: move the items there */
                     FolderWindowState* ts = GetFolderState(hitWindow);
                     DirID targetDir = 0;
-                    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+
                     Point lp = cur; GlobalToLocalWindow(hitWindow, &lp);
                     short over = (ts && ts->items && ts->viewMode <= kViewByIcon) ? FW_IconAtPoint(hitWindow, lp) : -1;
                     if (over >= 0 && ts->items[over].isFolder && !(hitWindow == w && ts->items[over].selected))
@@ -1660,7 +1665,7 @@ static void FW_ScrollInfo(WindowPtr w, const FolderWindowState* s, FWScrollInfo*
 }
 
 static void FW_RedrawNow(WindowPtr w) {
-    extern void FolderWindow_Draw(WindowPtr w);
+
     FolderWindow_Draw(w);
 }
 
@@ -1712,7 +1717,7 @@ static Boolean FW_HandleBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
     short part = ZincScrollBar_HitTest(bar, vertical, scroll, maxScroll, view, content, pt);
     if (part == 0) return true;                       /* nothing to scroll: the click is still the bar's */
 
-    extern void ProcessModernInput(void);
+
     long startScroll = scroll;
     long ratio = ZincScrollBar_DragRatio(bar, vertical, maxScroll, view, content);
     Point startPt = pt;
@@ -1726,7 +1731,7 @@ static Boolean FW_HandleBarClick(WindowPtr w, FolderWindowState* s, Point pt) {
         ProcessModernInput();
         Point cur;
         GetMouse(&cur);
-        extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+
         GlobalToLocalWindow(w, &cur);
 
         FW_ScrollInfo(w, s, &in);
@@ -1773,7 +1778,7 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
      * Use GlobalToLocalWindow which uses contRgn for actual conversion.
      */
     Point localPt = ev->where;  /* Start with global coords */
-    extern void GlobalToLocalWindow(WindowPtr window, Point *pt);
+
     GlobalToLocalWindow(w, &localPt);
 
     GrafPtr savePort;
@@ -1910,7 +1915,7 @@ Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleCl
                               localPt.v >= nameRect.top  && localPt.v < nameRect.bottom);
 
             if (oldSel == hitIndex && !shiftHeld && onName) {
-                extern void FolderWindow_RenameItem(WindowPtr w, short itemIndex);
+
                 FolderWindow_RenameItem(w, hitIndex);
             } else {
                 PostEvent(updateEvt, (unsigned long)(uintptr_t)w);
@@ -2077,7 +2082,7 @@ static short FW_ListColX(int col) {
 }
 
 static void FolderWindow_DrawListHeader(const Rect* portRect, short viewMode) {
-    extern void TextFace(short style);
+
     short y = portRect->top + kFWInfoH;
     short left = portRect->left;
 
@@ -2135,7 +2140,7 @@ static void FW_DrawTriangle(short x, short rowY, Boolean open) {
 
 /* Copies text into out, cut with an ellipsis (Mac Roman 0xC9) so it fits avail pixels. Returns the length. */
 static int FW_FitText(const char* text, short avail, char* out, int outsz) {
-    extern short CharWidth(short ch);
+
     int n = (int)strlen(text); if (n > outsz - 2) n = outsz - 2;
     short used = 0; int fit = 0;
     while (fit < n) { short cw = CharWidth((unsigned char)text[fit]); if (used + cw > avail) break; used += cw; fit++; }
@@ -2290,7 +2295,7 @@ void FolderWindow_DrawInfoText(const Rect* pr, VRefNum vref, short itemCount, sh
 
         uint64_t diskUsed = 0, diskFree = 0;
         {
-            extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
+
             VolumeControlBlock vcb;
             memset(&vcb, 0, sizeof(vcb));
             if (VFS_GetVolumeInfo(vref, &vcb)) {
@@ -2312,7 +2317,7 @@ void FolderWindow_DrawInfoText(const Rect* pr, VRefNum vref, short itemCount, sh
             snprintf(textR, sizeof textR, "%s available", size);
         }
 
-        extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+
         short baseline = (short)(top + 12);
         short lenL = (short)strlen(textL), lenM = (short)strlen(textM), lenR = (short)strlen(textR);
         /* In a narrow window the texts would run into each other: the middle one gives way first, then the right one. */
@@ -2352,8 +2357,8 @@ void FolderWindow_Draw(WindowPtr w) {
 
     /* Debug: log portBits bounds at draw time */
     if (w->refCon == 0x4449534b) {
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[FLDRAW] portBits.bounds at draw time: (%d,%d,%d,%d) portRect: (%d,%d,%d,%d)\n",
                 w->port.portBits.bounds.left, w->port.portBits.bounds.top,
@@ -2365,7 +2370,7 @@ void FolderWindow_Draw(WindowPtr w) {
 
     /* Fill with white background - pattern is 1-bit bitmap where 0=white, 1=black */
     {
-        
+
         Boolean listView = state && state->items && state->viewMode >= kViewByName;
         if (listView || !(state && !isTrash && FW_IsRealDir(w, state) && Wallpaper_FillRect(&w->port.portRect, state->vref, state->currentDir))) {   /* File > Finder Wallpaper: this folder's, in icon view only */
             Pattern whitePat;
@@ -2453,7 +2458,7 @@ void FolderWindow_Draw(WindowPtr w) {
 
         if (bars) {
             FW_DrawBars(w, state);
-            extern void DrawGrowIcon(WindowPtr window);
+
             DrawGrowIcon(w);
         }
     }
@@ -2823,7 +2828,7 @@ void FolderWindow_TypeAhead(WindowPtr w, char ch) {
  * Positive delta = scroll up, negative = scroll down (PS/2 convention).
  */
 void FolderWindow_ScrollWheel(int8_t delta) {
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr front = FrontWindow();
     if (!front || !IsFolderWindow(front)) return;
 
@@ -2881,10 +2886,10 @@ void FolderWindow_RenameItem(WindowPtr w, short itemIndex) {
 
     extern DialogPtr NewDialog(void*, const Rect*, const unsigned char*, Boolean, SInt16,
                                WindowPtr, Boolean, SInt32, Handle);
-    extern void DisposeDialog(DialogPtr);
-    extern void ShowWindow(WindowPtr);
-    extern void GetDialogItem(DialogPtr, SInt16, SInt16*, Handle*, Rect*);
-    extern void GetDialogItemText(Handle, unsigned char*);
+
+
+
+
 
     /* Build DITL: prompt(1), Rename(2), Cancel(3), edit text(4) */
     DITLBuilder ditlb;
@@ -2922,7 +2927,7 @@ void FolderWindow_RenameItem(WindowPtr w, short itemIndex) {
 
                 /* Only rename if name actually changed */
                 if (strcmp(newName, state->items[itemIndex].name) != 0) {
-                    extern bool VFS_Rename(VRefNum vref, FileID id, const char* newName);
+
                     if (VFS_Rename(state->vref,
                                    state->items[itemIndex].fileID, newName)) {
                         strncpy(state->items[itemIndex].name, newName, 255);
@@ -2938,8 +2943,8 @@ void FolderWindow_RenameItem(WindowPtr w, short itemIndex) {
 }
 
 void FolderWindow_DeleteSelected(WindowPtr w) {
-    extern void SetWatchCursor(void);
-    extern void InitCursor(void);
+
+
 
     if (!w || !IsFolderWindow(w)) return;
 
@@ -2949,8 +2954,8 @@ void FolderWindow_DeleteSelected(WindowPtr w) {
     FolderWindowState* state = GetFolderState(w);
     if (!state || !state->items) return;
 
-    extern bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id);
-    extern bool VFS_Delete(VRefNum vref, FileID id);
+
+
 
     /* Check if this window IS the trash - if so, permanently delete */
     Boolean isTrashWindow = (w->refCon == FOURCC('T','R','S','H'));
@@ -2980,7 +2985,7 @@ void FolderWindow_DeleteSelected(WindowPtr w) {
                 success = Trash_MoveNode(state->vref, state->currentDir, item->fileID);
                 if (success) {
                     /* Record for Undo */
-                    extern void Finder_RecordTrashUndo(VRefNum vref, DirID parentDir, FileID fileID);
+
                     Finder_RecordTrashUndo(state->vref, state->currentDir, item->fileID);
                 }
             }
@@ -3000,7 +3005,7 @@ void FolderWindow_DeleteSelected(WindowPtr w) {
 
     FolderWindow_ContentsChanged(w);
     {
-        extern void Desktop_RefreshTrashIcon(void);
+
         Desktop_RefreshTrashIcon();
     }
 }
@@ -3046,7 +3051,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
 
     /* An appe that is a fragment runs through the same loader path as an application. */
     if (itemType == FOURCC('a','p','p','e')) {
-        
+
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) return;
     }
     /* Files the system itself uses are not for opening. */
@@ -3056,8 +3061,8 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     }
     /* The System suitcase can only be opened when nothing else is running. */
     if (itemType == FOURCC('z','s','y','s')) {
-        
-        extern Boolean SimpleText_IsRunning(void);
+
+
         if (ProcessMgr_ApplicationsRunning() > 0 || SimpleText_IsRunning()) {
             Finder_Alert("You must exit all applications in order to open the System suitcase.");
         }
@@ -3066,7 +3071,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
 
     /* A paint document goes to MacPaint when that is an application on disk. */
     if (itemType == FOURCC('P','N','T','G')) {
-        
+
         if (Finder_OpenDocInFragment(FOURCC('M','P','N','T'), state->vref, state->currentDir, name)) return;
     }
 
@@ -3106,7 +3111,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         FINDER_LOG_DEBUG("FW: Opened text file \"%s\" in the SimpleText application\n", name);
     } else if (isTextFile) {
         FINDER_LOG_DEBUG("FW: Opening text file \"%s\" with SimpleText\n", name);
-        extern void SimpleText_OpenFile(const char* path);
+
 
         /* Not SimpleText_Launch first: launching with no document open makes
          * an empty Untitled one, and then opening the file makes a second.
@@ -3125,8 +3130,8 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         FINDER_LOG_DEBUG("FW: Opened file '%s' in SimpleText\n", name);
     } else if (itemType == FOURCC('F','F','I','L')) {
         /* Font suitcase: a container. It opens as a window of the fonts inside. */
-        extern bool FontSuitcase_FontID(const char* familyName, short* fontID);
-        extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID, ConstStr255Param title);
+
+
         short fontID;
         if (FontSuitcase_FontID(name, &fontID)) {
             Str255 pTitle;
@@ -3137,7 +3142,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         }
     } else if (itemType == FOURCC('t','f','i','l')) {
         /* One font inside a suitcase: show it */
-        extern bool FontSuitcase_Open(const char* familyName);
+
         FontSuitcase_Open(name);
     } else if ((itemType == FOURCC('A','P','P','C') || itemType == FOURCC('a','p','p','e')) && ({ Finder_LaunchFragment(state->vref, state->currentDir, name); })) {
         /* APPC that is a fragment on the volume: the same loader path as an application (ring-3 process) */
@@ -3147,40 +3152,40 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         FINDER_LOG_DEBUG("FW: Opened control panel '%s'\n", name);
     } else if (itemType == FOURCC('A','P','P','L')) {
         /* Application file: a fragment on the volume runs as a ring-3 process; the rest are still built into the kernel */
-        
+
         if (Finder_LaunchFragment(state->vref, state->currentDir, name)) {
             FINDER_LOG_DEBUG("FW: Launched %s as a ring-3 process\n", name);
         } else if (strcmp(name, "SimpleText") == 0) {
             FINDER_LOG_DEBUG("FW: Launching SimpleText application\n");
-            extern void SimpleText_Launch(void);
+
             SimpleText_Launch();
         } else if (strcmp(name, "MacPaint") == 0) {
             FINDER_LOG_DEBUG("FW: Launching MacPaint application\n");
-            extern void MacPaint_Launch(void);
+
             MacPaint_Launch();
         } else if (strcmp(name, "Appearance") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Desktop Patterns control panel\n");
-            extern void OpenDesktopCdev(void);
+
             OpenDesktopCdev();
         } else if (strcmp(name, "Date & Time") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Date & Time control panel\n");
-            extern void DateTimePanel_Open(void);
+
             DateTimePanel_Open();
         } else if (strcmp(name, "Sound") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Sound control panel\n");
-            extern void SoundPanel_Open(void);
+
             SoundPanel_Open();
         } else if (strcmp(name, "Mouse") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Mouse control panel\n");
-            extern void MousePanel_Open(void);
+
             MousePanel_Open();
         } else if (strcmp(name, "Keyboard") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Keyboard control panel\n");
-            extern void KeyboardPanel_Open(void);
+
             KeyboardPanel_Open();
         } else if (strcmp(name, "Control Strip") == 0) {
             FINDER_LOG_DEBUG("FW: Toggling Control Strip palette\n");
-            extern void ControlStrip_Toggle(void);
+
             ControlStrip_Toggle();
         } else {
             /* Generic app launch via LaunchApplication */
@@ -3225,9 +3230,9 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         }
         /* Unknown document type - try to open with SimpleText as fallback */
         FINDER_LOG_DEBUG("FW: Opening document \"%s\" with SimpleText (fallback)\n", name);
-        extern void SimpleText_Launch(void);
-        extern Boolean SimpleText_IsRunning(void);
-        extern void SimpleText_OpenFile(const char* path);
+
+
+
 
         if (!SimpleText_IsRunning()) {
             SimpleText_Launch();
@@ -3344,8 +3349,8 @@ void FolderWindow_OpenSelected(WindowPtr w) {
  * FolderWindow_DuplicateSelected - Duplicate selected items in current folder
  */
 void FolderWindow_DuplicateSelected(WindowPtr w) {
-    extern void SetWatchCursor(void);
-    extern void InitCursor(void);
+
+
 
     if (!w || !IsFolderWindow(w)) return;
 
@@ -3355,9 +3360,9 @@ void FolderWindow_DuplicateSelected(WindowPtr w) {
     /* Show watch cursor during duplication */
     SetWatchCursor();
 
-    extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
-    extern bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName, FileID* newID);
-    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* outEntry);
+
+
+
 
     FINDER_LOG_DEBUG("FolderWindow_DuplicateSelected: itemCount=%d\n", state->itemCount);
 
@@ -3778,7 +3783,7 @@ void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex) {
 
             /* Persist label to VFS overlay via Finder flags bits 1-3 */
             {
-                extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
+
                 extern bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                                                  uint32_t type, uint32_t creator, uint16_t flags);
                 CatEntry ce;
@@ -3883,7 +3888,7 @@ void FolderWindowProc(WindowPtr window, short message, long param)
  */
 static void GhostEraseIf(void) {
     /* Call the real ghost eraser from desktop_manager.c */
-    extern void Desktop_GhostEraseIf(void);
+
     Desktop_GhostEraseIf();
 }
 

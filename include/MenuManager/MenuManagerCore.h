@@ -26,4 +26,8 @@ extern void      DrawMenuBar(void);
 extern Handle MenuMgr_NewAppBar(Handle sysBar);
 extern Handle MenuMgr_SwapMenuBar(Handle newList);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void MenuBar_UpdateClock(void);
+
 #endif /* INCLUDE_MENUMANAGER_MENUMANAGERCORE_H */

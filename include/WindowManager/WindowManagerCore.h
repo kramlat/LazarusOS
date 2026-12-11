@@ -10,4 +10,9 @@ extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
                           short procID, WindowPtr behind, Boolean goAwayFlag,
                           long refCon);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void CloseWindow(WindowPtr window);
+extern void GetWMgrPort(GrafPtr* port);
+
 #endif /* LAZARUS_WINDOWMANAGERCORE_H */

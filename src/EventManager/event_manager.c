@@ -18,6 +18,7 @@
 #include "EventManager/EventLogging.h"
 #include "EventManager/event_manager.h"
 #include "Platform/x86_64/ps2.h"
+#include "DeskManager/DeskManagerCore.h"
 
 /* External serial print for debug logging */
 
@@ -84,7 +85,7 @@ Boolean GetNextEvent(short eventMask, EventRecord* theEvent) {
      * matches how Classic Mac OS reports update events. */
     if (g_eventQueue.count == 0) {
         if (eventMask & updateMask) {
-            extern WindowPtr WM_FindWindowNeedingUpdate(void);
+
             WindowPtr needy = WM_FindWindowNeedingUpdate();
             if (needy && theEvent) {
                 theEvent->what = updateEvt;
@@ -362,7 +363,7 @@ Boolean WaitNextEvent(short eventMask, EventRecord* theEvent, UInt32 sleep, RgnH
 
         /* Run system tasks (clock update, DA idle) during wait */
         {
-            extern void SystemTask(void);
+
             SystemTask();
         }
 

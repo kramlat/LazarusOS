@@ -264,7 +264,7 @@ void DM_SurfaceSetup(void) {
     fb_width = mw; fb_height = mh; fb_bpp = 32;
     fb_red_pos = 16; fb_red_size = 8; fb_green_pos = 8; fb_green_size = 8; fb_blue_pos = 0; fb_blue_size = 8;
     g_primary = 1; g_m2sc = 1; g_surface = 1;
-    { extern uint32_t desk_width, desk_height; desk_width = w; desk_height = h; }      /* the room it has; update_extent narrows it to the monitors actually present */
+    {  desk_width = w; desk_height = h; }      /* the room it has; update_extent narrows it to the monitors actually present */
     serial_puts("DM: virtio-gpu is the main display\n");
 }
 
@@ -300,7 +300,7 @@ static void update_extent(void) {
     }
     desk_width = w; desk_height = h;
     rom_client_sync_display();
-    if (g_ticked) { extern void DrawDesktop(void); DrawDesktop(); }      /* paint the new area */
+    if (g_ticked) {  DrawDesktop(); }      /* paint the new area */
 }
 
 /* Show monitor 2's part of the surface on the virtio-gpu. */

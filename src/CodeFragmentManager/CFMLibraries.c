@@ -10,6 +10,7 @@
 #include "FS/vfs.h"
 #include <string.h>
 #include "main.h"
+#include "CodeFragmentManager/CFMLibraries.h"
 
 void CFM_RegisterToolkitLibraries(void) {
     static const CFMSymbol appearance[] = {

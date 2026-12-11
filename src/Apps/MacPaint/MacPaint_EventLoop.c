@@ -22,6 +22,7 @@
 #include "sys71_stubs.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
+#include "ScrapManager/ScrapManager.h"
 
 /*
  * EVENT TYPE CONSTANTS (System 7.1 compatible)
@@ -77,7 +78,7 @@ OSErr MacPaint_CreateMainWindow(void)
     Rect bounds;
     extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
                               WindowPtr, Boolean, long);
-    extern void ShowWindow(WindowPtr);
+
 
     /* Create window bounds - centered on screen with reasonable size */
     bounds.left = 40;
@@ -118,7 +119,7 @@ void MacPaint_DrawPaintWindow(void)
         return;
     }
 
-    extern void MacPaint_RenderPaintBuffer(void);
+
     MacPaint_RenderPaintBuffer();
 }
 
@@ -885,7 +886,7 @@ void MacPaint_ProcessIdleTime(void)
  */
 int MacPaint_PasteFromSystemClipboard(void)
 {
-    extern long GetScrap(Handle hDest, OSType theType, long* offset);
+
 
     Handle h = NewHandle(0);
     if (!h) return 0;
@@ -908,8 +909,8 @@ int MacPaint_PasteFromSystemClipboard(void)
  */
 int MacPaint_CopyToSystemClipboard(void)
 {
-    extern void ZeroScrap(void);
-    extern void PutScrap(long byteCount, OSType theType, const void* sourcePtr);
+
+
 
     if (!MacPaint_IsSelectionActive()) return 0;
 
@@ -918,8 +919,8 @@ int MacPaint_CopyToSystemClipboard(void)
     if (err != noErr) return 0;
 
     /* Get the copied bitmap data and put on system scrap */
-    extern BitMap gPaintBuffer;
-    extern Rect gSelectionRect;
+
+
     int width = gSelectionRect.right - gSelectionRect.left;
     int height = gSelectionRect.bottom - gSelectionRect.top;
     int rowBytes = (width + 7) / 8;
@@ -969,8 +970,8 @@ void MacPaint_HandleError(OSErr err, const char *context)
     }
 
     /* Build error message and show alert */
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
-    extern void serial_puts(const char *str);
+
+
 
     char errorMsg[128];
     snprintf(errorMsg, sizeof(errorMsg), "MacPaint Error %d", (int)err);

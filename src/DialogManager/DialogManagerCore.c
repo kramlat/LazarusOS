@@ -25,6 +25,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <assert.h>
 #include "DialogManager/DialogLogging.h"
+#include "DialogManager/DialogDrawing.h"
 
 
 /* Global Dialog Manager state */
@@ -210,7 +211,7 @@ DialogPtr NewDialog(void* wStorage, const Rect* boundsRect, const unsigned char*
      * you can type straight into a rename or Find box; here nothing set focus
      * until the field was clicked, and even then the keys went to a stub. */
     {
-        extern void InitDialogEditTextFocus(DialogPtr theDialog);
+
         InitDialogEditTextFocus(dialog);
     }
 
@@ -392,7 +393,7 @@ void UpdateDialog(DialogPtr theDialog, [[maybe_unused]] RgnHandle updateRgn)
     BeginUpdate((WindowPtr)theDialog);
 
     /* Erase content region */
-    { extern void Dialog_EraseBackground(const Rect*); Dialog_EraseBackground(&((GrafPtr)theDialog)->portRect); }
+    {  Dialog_EraseBackground(&((GrafPtr)theDialog)->portRect); }
 
     /* Draw all visible items in order */
     itemCount = CountDITL(theDialog);

@@ -32,6 +32,7 @@
 #include "FS/hfs_types.h"
 #include "Finder/finder.h"
 #include "Finder/FinderLogging.h"
+#include "Finder/finder_alias.h"
 
 /* Finder flag marking a file as an alias, per Inside Macintosh. */
 #define kFinderIsAliasFlag  0x8000

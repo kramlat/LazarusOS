@@ -31,6 +31,8 @@
 #include "MenuManager/MenuAppIcon.h"
 #include "main.h"
 #include "sys71_stubs.h"
+#include "WindowManager/WindowPlatform.h"
+#include "Platform/x86_64/rtc.h"
 
 /* QuickDraw globals */
 
@@ -336,7 +338,7 @@ Handle GetNewMBar(short menuBarID)
     }
 
     /* Parse MBAR resource to get menu ID array */
-    extern short* ParseMBARResource(Handle resourceHandle, short* outMenuCount);
+
     short menuCount = 0;
     short* menuIDs = ParseMBARResource(mbarHandle, &menuCount);
 
@@ -525,8 +527,8 @@ static uint8_t g_lastClockMinute = 0xFF;
  */
 static void MenuBar_DrawClock(void) {
 #if defined(__x86_64__)
-    extern bool rtc_read_datetime(void *out);
-    struct { uint16_t year; uint8_t month, day, hour, minute, second; } rtcTime;
+
+    rtc_datetime_t rtcTime;
     if (!rtc_read_datetime(&rtcTime)) return;
 
     uint8_t hour = rtcTime.hour;
@@ -558,10 +560,10 @@ static void MenuBar_DrawClock(void) {
     }
 
     /* Right-align in menu bar (approx 7px per char, 8px right margin) */
-    extern short MenuAppIcon_Width(void);
+
     /* the clock sits left of the application menu, its text ending 4 pixels short of the grip: measured in the font it is drawn in */
     TextFont(0); TextSize(12); TextFace(bold);
-    extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
+
     short clockX = (short)(qd.screenBits.bounds.right - MenuAppIcon_Width() - 4 - TextWidth(clockBuf, 0, clockLen));
 
     /* Clear the clock area first to avoid overwriting */
@@ -593,8 +595,8 @@ void MenuBar_UpdateClock(void) {
 #if defined(__x86_64__)
     if (!gMenuMgrInitialized) return;
 
-    extern bool rtc_read_datetime(void *out);
-    struct { uint16_t year; uint8_t month, day, hour, minute, second; } rtcTime;
+
+    rtc_datetime_t rtcTime;
     if (!rtc_read_datetime(&rtcTime)) return;
 
     /* Only redraw if the minute has changed */
@@ -649,7 +651,7 @@ void DrawMenuBar(void)
     ForeColor(blackColor);
     PenNormal();
     ClipRect(&menuBarRect);
-    extern void MenuBar_PaintBackground(const Rect* r);
+
     MenuBar_PaintBackground(&menuBarRect);
 
     /* Set proper font for menu bar text */
@@ -658,8 +660,8 @@ void DrawMenuBar(void)
     TextFace(bold);   /* Menu text is Unifont bold */
 
     /* Initialize menu title tracking */
-    extern void InitMenuTitleTracking(void);
-    extern void AddMenuTitle(short menuID, short left, short width, const char* title);
+
+
     InitMenuTitleTracking();
 
     /* Draw menu titles */
@@ -833,7 +835,7 @@ void HiliteMenu(short menuID)
     MENU_LOG_TRACE("HiliteMenu: Current hilite=%d\n", gMenuMgrState->hiliteMenu);
     /* Unhighlight previous menu if any */
     if (gMenuMgrState->hiliteMenu != 0 && gMenuMgrState->hiliteMenu != menuID) {
-        extern void HiliteMenuTitle(short menuID, Boolean hilite);
+
         serial_puts("HiliteMenu: About to unhighlight previous\n");
         HiliteMenuTitle(gMenuMgrState->hiliteMenu, false);
         serial_puts("HiliteMenu: Unhighlighted previous\n");
@@ -844,7 +846,7 @@ void HiliteMenu(short menuID)
 
     /* Highlight new menu if not 0 */
     if (menuID != 0) {
-        extern void HiliteMenuTitle(short menuID, Boolean hilite);
+
         serial_puts("HiliteMenu: About to highlight new menu\n");
         HiliteMenuTitle(menuID, true);
         serial_puts("HiliteMenu: Highlighted new menu\n");
@@ -950,7 +952,7 @@ MenuHandle GetMenu(short resourceID)
     }
 
     /* Parse MENU resource to create menu */
-    extern MenuHandle ParseMENUResource(Handle resourceHandle);
+
     MenuHandle theMenu = ParseMENUResource(menuHandle);
 
     if (!theMenu) {
@@ -1165,7 +1167,7 @@ void FlashMenuBar([[maybe_unused]] short menuID)
     for (int i = 0; i < gMenuFlash; i++) {
         /* Get menu bar rectangle - standard Mac menu bar is full screen width, 20 pixels high */
         Rect menuBarRect;
-        extern void Platform_GetScreenBounds(Rect* bounds);
+
         Platform_GetScreenBounds(&menuBarRect);
         menuBarRect.bottom = menuBarRect.top + 20; /* Menu bar height */
 
@@ -1173,7 +1175,7 @@ void FlashMenuBar([[maybe_unused]] short menuID)
         InvertRect(&menuBarRect);
 
         /* Brief delay for visual effect */
-        extern void Platform_WaitTicks(short ticks);
+
         Platform_WaitTicks(2); /* ~33ms at 60 Hz */
 
         /* Invert back to restore */
@@ -1397,7 +1399,7 @@ static void UpdateMenuBarLayout(void)
 
     /* Position application (non-system) menus from left, system menus from right */
     short screenWidth = qd.screenBits.bounds.right;
-    extern short MenuAppIcon_Width(void);
+
     const short kClockReserve = 84;              /* the clock sits just left of the application menu */
     short appWidth = MenuAppIcon_Width();
     systemRight = (short)(screenWidth - appWidth - kClockReserve);   /* other system menus (Help) go left of the clock */

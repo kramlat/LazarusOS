@@ -45,6 +45,10 @@
 #include "WindowManager/WindowManager.h"
 #include "FS/trash.h"
 #include "sys71_stubs.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "EventManager/EventGlobals.h"
+#include "QuickDraw/QuickDrawPlatform.h"
+#include "SoundManager/SoundManagerBareMetal.h"
 
 /* HD Icon data - still needed by icon_system.c */
 
@@ -379,7 +383,7 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
      * desktop redraw the tablet boot never reaches, which is why the volume and
      * Trash icons were missing there and present with a tablet attached.
      */
-    extern GrafPtr QD_GetScreenPort(void);
+
     GrafPtr screenPort = QD_GetScreenPort();
     GrafPtr iconSavePort;
     RgnHandle iconSaveClip = NULL;
@@ -472,8 +476,8 @@ static void Desktop_DrawIconsCommon(RgnHandle clip)
         int labelOffset = Desktop_LabelOffsetForItem(&gDesktopIcons[i]);
 
         {   /* an icon whose window is open is a silhouette of grey checks until that window is closed */
-            
-            
+
+
             Boolean open = false;
             if (gDesktopIcons[i].type == kDesktopItemVolume)      open = FolderWindow_IsOpen(gBootVolumeRef, 2);
             else if (gDesktopIcons[i].type == kDesktopItemTrash)  open = FolderWindow_IsTrashOpen();
@@ -583,7 +587,7 @@ static Rect g_clipSave; static Boolean g_ringHidden;
 Boolean Desktop_FinderOwns(void) { return g_deskOwned; }
 
 static void Desk_AddDirty(const Rect* r) {
-    
+
     Rect n = *r;
     if (n.top < 20) n.top = 20;
     if (n.left >= n.right || n.top >= n.bottom) return;
@@ -605,8 +609,8 @@ posted:
 
 /* The Finder takes the icons: the backdrop is painted afresh over the kernel's own icons, and it is told to draw its own. */
 void Desktop_FinderTakes(void) {
-    
-    extern uint32_t fb_width, fb_height;
+
+
     g_deskOwned = true; g_dirtyN = 0; g_dupdPending = false;
     Rect all; SetRect(&all, 0, 20, (short)fb_width, (short)fb_height);
     RgnHandle rg = NewRgn();
@@ -628,8 +632,8 @@ static int Desk_Minus(const Rect* a, const Rect* b, Rect* out) {
 /* What the Finder is to draw its icons on: the repainted part of the backdrop, less every window over it, as rectangles.
  * Hides the cursor so its saved pixels do not come back over the icons; Desktop_RingEnd shows it again. */
 int Desktop_RingBegin(Rect* out, int max, const Rect* only, int noWindows) {
-    
-    extern GrafPtr QD_GetScreenPort(void);
+
+
     Rect pieces[64]; int n = 0;
     if (only) { pieces[n] = *only; if (pieces[n].top < 20) pieces[n].top = 20; if (pieces[n].left < pieces[n].right && pieces[n].top < pieces[n].bottom) n++; }   /* just this rectangle, no backdrop repainted */
     else { for (int i = 0; i < g_dirtyN && n < 60; i++) pieces[n++] = g_dirty[i];
@@ -656,13 +660,13 @@ void Desktop_RingClip(const Rect* r) { ClipRect(r); }
 
 /* The Finder moved or removed an icon: the backdrop is painted afresh where it was, and the Finder is asked to draw what is there. */
 void Desktop_RingInval(const Rect* r) {
-    
+
     RgnHandle rg = NewRgn();
     if (rg) { CursorLift(); RectRgn(rg, r); Finder_DeskHook(rg); DisposeRgn(rg); CursorDrop(); }
 }
 void Desktop_RingEnd(void) {
-    
-    extern uint32_t fb_width, fb_height;
+
+
     Rect all; SetRect(&all, 0, 0, (short)fb_width, (short)fb_height); ClipRect(&all);
     ShowCursor();
 }
@@ -722,8 +726,8 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
     /* Set the desktop background pattern from Pattern Manager before erasing.
      * PM_SetBackPat intentionally keeps port bkPat as white (for windows),
      * but the desktop needs the actual gray/custom pattern. */
-    extern void PM_GetBackPat(Pattern *pat);
-    extern void BackPat(const Pattern *pat);
+
+
     Pattern desktopPat;
     PM_GetBackPat(&desktopPat);
     BackPat(&desktopPat);
@@ -811,7 +815,7 @@ void Desktop_ScreenResized(int oldW, int oldH, int newW, int newH)
 /* Repaint a patch of the desktop (its pattern and the icons in it). A posted desktop updateEvt is dropped by the dispatcher, so
  * icon changes paint through the desk hook directly; the cursor is hidden so its saved-under pixels do not come back. */
 static void Desktop_RepaintRect(const Rect* r) {
-    extern void HideCursor(void); extern void ShowCursor(void);
+
     RgnHandle rg = NewRgn();
     if (!rg) return;
     HideCursor(); RectRgn(rg, r); Finder_DeskHook(rg); DisposeRgn(rg); ShowCursor();
@@ -1047,7 +1051,7 @@ OSErr InitializeDesktopDB(void)
 {
     OSErr err;
 
-    extern void serial_puts(const char* str);
+
     serial_puts("Desktop: InitializeDesktopDB called\n");
 
     /* Initialize Pattern Manager first */
@@ -1108,7 +1112,7 @@ OSErr InitializeDesktopDB(void)
 
     /* Show what is in the Desktop Folder */
     {
-        
+
         Desktop_SyncFromDesktopFolder();
     }
 
@@ -1147,7 +1151,7 @@ static OSErr AllocateDesktopIcons(void)
     gVolumeIconVisible = true;  /* Ensure trash renders even if volume add fails */
 
     {
-        extern void serial_puts(const char* str);
+
         static char dbg[256];
         snprintf(dbg, sizeof(dbg), "[DESKTOP_INIT] gDesktopIcons allocated at 0x%08X\n", (unsigned int)(uintptr_t)gDesktopIcons);
         serial_puts(dbg);
@@ -1181,7 +1185,7 @@ static OSErr AllocateDesktopIcons(void)
  */
 static Point SnapToGrid(Point p)
 {
-    extern QDGlobals qd;
+
 
     /* Round to nearest grid */
     p.h = ((p.h + kGridW / 2) / kGridW) * kGridW;
@@ -1270,8 +1274,8 @@ static Rect    sGhostRect   = {0,0,0,0};
 static void GhostXOR(const Rect* r)
 {
     /* Direct XOR rectangle drawing to framebuffer for immediate visibility */
-    extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
+
+
 
     if (!framebuffer || !r) return;
 
@@ -1326,7 +1330,7 @@ static void GhostXOR(const Rect* r)
     }
 
     /* Force immediate display update */
-    extern void QDPlatform_UpdateScreen(SInt32 left, SInt32 top, SInt32 right, SInt32 bottom);
+
     QDPlatform_UpdateScreen(left, top, right, bottom);
 
     FINDER_LOG_DEBUG("GhostXOR: Drew XOR rect (%d,%d,%d,%d)\n", left, top, right, bottom);
@@ -1345,7 +1349,7 @@ static inline void GhostEraseIf(void)
 
 /* The Finder's drag outline: the same XOR frame, drawn straight to the framebuffer and shown at once; the same call takes it away. */
 void Desktop_GhostToggle(const Rect* r) {
-    
+
     CursorLift(); GhostXOR(r); CursorDrop();       /* the pointer off the screen while the outline is drawn: its saved pixels must not come back over (or take away) the outline */
 }
 
@@ -1381,8 +1385,8 @@ static inline void GhostShowAt(const Rect* r)
  */
 static void DesktopYield(void)
 {
-    extern void SystemTask(void);
-    extern void ProcessModernInput(void);
+
+
     (void)0;  /* Yield debug removed - was causing x86 build failure */
 
     /* Don't call EventPumpYield() here - it can cause re-entrancy issues during drag.
@@ -1395,8 +1399,8 @@ static void DesktopYield(void)
 /* A disk dropped into a window, onto another disk or onto a folder: a new folder named for the disk, holding everything on it.
  * Returns true when the drop landed on such a target (and so the icon stays where it is). */
 static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
-    extern void SysBeep(short duration);
-    extern short FindWindow(Point thePoint, WindowPtr* theWindow);
+
+
     VRefNum dv = VFS_GetBootVRef(); DirID dd = 0;
     short other = IconAtPoint(dropPoint);
     if (other >= 0 && other < gDesktopIconCount && &gDesktopIcons[other] != vol) {
@@ -1415,16 +1419,16 @@ static Boolean Desktop_DropVolumeCopy(const DesktopItem* vol, Point dropPoint) {
     strncpy(base, vol->name, 31); base[31] = 0;
     if (!VFS_GenerateUniqueName(dv, dd, base, unique)) return true;
     FileID nid = 0;
-    { extern void serial_puts(const char*); serial_puts("Finder: copying a disk into a new folder\n"); }
-    if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); { extern void serial_puts(const char*); serial_puts("Finder: disk copy FAILED\n"); } }
-    else { extern void serial_puts(const char*); serial_puts("Finder: disk copy ok\n"); }
+    {  serial_puts("Finder: copying a disk into a new folder\n"); }
+    if (!VFS_CopyAcross(sv, 2, dv, dd, unique, &nid)) { SysBeep(1); {  serial_puts("Finder: disk copy FAILED\n"); } }
+    else {  serial_puts("Finder: disk copy ok\n"); }
     { UserToolbox_PostToFinder(0x72667368u /* rfsh */); }   /* open windows show the new folder */
     return true;
 }
 
 /* The Finder dropped a disk into a folder (or onto another disk): the same new folder, holding everything on it. */
 OSErr Desktop_CopyDiskInto(VRefNum sv, const char* diskName, VRefNum dv, DirID dd) {
-    extern void SysBeep(short duration);
+
     char base[32], unique[32];
     strncpy(base, diskName, 31); base[31] = 0;
     if (!VFS_GenerateUniqueName(dv, dd, base, unique)) return dupFNErr;
@@ -1446,8 +1450,8 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     Boolean didDrag = false;  /* Track if icon actually moved during drag */
     GrafPtr savePort;
 
-    extern Boolean StillDown(void);
-    
+
+
 
     if (iconIndex < 0 || iconIndex >= gDesktopIconCount) return;
 
@@ -1469,12 +1473,12 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     UInt32 loopCount = 0;
     /* A stuck button is caught by the clock, not by counting passes: the loop spins far faster than 60 Hz. */
     const UInt32 MAX_DRAG_ITERATIONS = 0xFFFFFFF0u;
-    extern UInt32 TickCount(void);
+
     UInt32 dragStart = TickCount();
 
     /* Threshold using current button state (PS/2/USB safe) */
     Point last = startPt, cur;
-    extern volatile UInt8 gCurrentButtons;
+
 
     while ((gCurrentButtons & 1) != 0 && loopCount < MAX_DRAG_ITERATIONS) {
         loopCount++;
@@ -1563,7 +1567,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     Boolean invalidDrop = false;
 
     /* Get modifier keys to determine action (option = alias, cmd = copy) */
-    extern void GetKeys(KeyMap theKeys);
+
     KeyMap keys;
     GetKeys(keys);
     /* Check for option key (0x3A = option key scancode, byte 7, bit 2) */
@@ -1586,8 +1590,8 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
         /* DROP TARGET: Trash - always move to trash folder with name conflict resolution */
         FINDER_LOG_DEBUG("TrackIconDragSync: Dropped on trash! Moving to trash folder\n");
 
-        extern bool Trash_MoveNode(VRefNum vref, DirID parent, FileID id);
-        extern VRefNum VFS_GetBootVRef(void);
+
+
 
         if (item->iconID != 0xFFFFFFFF) {
             VRefNum vref = VFS_GetBootVRef();
@@ -1615,12 +1619,12 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
         invalidDrop = true;
     } else {
         /* DROP TARGET: Desktop or folder window */
-        extern short FindWindow(Point thePoint, WindowPtr* theWindow);
-        extern VRefNum VFS_GetVRefByID(FileID id);
-        extern VRefNum VFS_GetBootVRef(void);
-        extern bool VFS_GetParentDir(VRefNum vref, FileID id, DirID* parentDir);
-        extern bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName, FileID* newID);
-        extern OSErr CreateAlias(FSSpec* target, FSSpec* aliasFile);
+
+
+
+
+
+
 
         WindowPtr hitWindow = NULL;
         short partCode = FindWindow(dropPoint, &hitWindow);
@@ -1687,7 +1691,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
             FINDER_LOG_DEBUG("TrackIconDragSync: Copying file (cmd=%d, crossVol=%d)\n", cmdKeyDown, crossVolume);
 
             char copyName[32];
-            extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
+
             VFS_GenerateUniqueName(vref, targetDir, item->name, copyName);
 
             FileID newID = 0;
@@ -1701,7 +1705,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
             /* No modifiers: default behavior (move on same volume or reposition desktop icon) */
             if (droppedOnFolder) {
                 /* Move to folder */
-                extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName);
+
                 if (VFS_Move(vref, sourceDir, item->iconID, targetDir, NULL)) {
                     FINDER_LOG_DEBUG("TrackIconDragSync: Moved to folder\n");
                     /* Remove from desktop */
@@ -1731,7 +1735,7 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     if (invalidDrop) {
         /* Invalid drop: beep and restore to original position */
         FINDER_LOG_DEBUG("TrackIconDragSync: Invalid drop - would beep here\n");
-        extern void SysBeep(short duration);
+
         SysBeep(1);  /* System beep */
         /* Icon position already unchanged for invalid drops */
     }
@@ -2087,7 +2091,7 @@ OSErr InitializeVolumeIcon(void)
  * Returns: OSErr (noErr on success)
  */
 OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref) {
-    extern uint32_t fb_width, fb_height;
+
     if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }
 
     if (!name || gDesktopIconCount >= kMaxDesktopIcons) {
@@ -2125,7 +2129,7 @@ OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref) {
                   name, vref, gDesktopIconCount, item->position.h, item->position.v);
 
     {
-        extern void serial_puts(const char* str);
+
         static char dbg[256];
         snprintf(dbg, sizeof(dbg), "[DESKTOP_INIT] Added volume icon: name='%s' pos=(%d,%d) index=%d\n",
                item->name, item->position.h, item->position.v, gDesktopIconCount);
@@ -2195,8 +2199,8 @@ Boolean Desktop_SelectedEjectableVolume(VRefNum* vref) {
 /* Eject a disk (also: safely remove a USB drive): everything is on the medium once VFS_Unmount returns, then the icon goes.
  * The boot volume refuses. */
 OSErr Desktop_EjectVolume(VRefNum vref) {
-    extern bool VFS_Unmount(VRefNum vref);
-    extern bool Trash_OnVolumeUnmount(VRefNum vref);
+
+
     if (vref == VFS_GetBootVRef()) return -47;   /* fBsyErr */
     Rect gone = {0, 0, 0, 0};
     for (int i = 0; i < gDesktopIconCount; i++)
@@ -2204,16 +2208,16 @@ OSErr Desktop_EjectVolume(VRefNum vref) {
             short ix = gDesktopIcons[i].position.h, iy = gDesktopIcons[i].position.v;
             SetRect(&gone, ix - 24, iy - 6, ix + 56, iy + 70);
         }
-    if (g_deskOwned) { extern uint32_t fb_width, fb_height; SetRect(&gone, 0, 20, (short)fb_width, (short)fb_height); }   /* the Finder moved the icon: repaint it all */
+    if (g_deskOwned) {  SetRect(&gone, 0, 20, (short)fb_width, (short)fb_height); }   /* the Finder moved the icon: repaint it all */
     Trash_OnVolumeUnmount(vref);
     if (!VFS_Unmount(vref)) return -35;   /* nsvErr */
     Desktop_RemoveVolumeIcon(vref);
     gSelectedIcon = -1;
-    extern void serial_puts(const char*);
+
     serial_puts("Finder: volume ejected, safe to remove\n");
     {   /* a posted desktop update is dropped by the dispatcher: the desk hook repaints what the icon covered (and the icons left) */
         RgnHandle r = NewRgn();
-        extern void HideCursor(void); extern void ShowCursor(void);
+
         if (r) { HideCursor(); RectRgn(r, &gone); Finder_DeskHook(r); DisposeRgn(r); ShowCursor(); }
         else DrawDesktop();
     }
@@ -2235,7 +2239,7 @@ Boolean Desktop_SelectedAliasable(void) {
 /* Make Alias on the selected desktop icon: a file, a folder, another alias or a disk. The alias is a file in the Desktop Folder
  * and gets an icon of its own on the desktop. */
 OSErr Desktop_MakeAliasOfSelected(void) {
-    extern Boolean Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+
     if (!Desktop_SelectedAliasable()) return paramErr;
     VRefNum boot = VFS_GetBootVRef();
     DirID dir = Desktop_FolderDir(boot);
@@ -2486,8 +2490,8 @@ Boolean Desktop_IsOverTrash(Point where) {
  */
 void DrawVolumeIcon(void)
 {
-    extern void serial_puts(const char* str);
-    
+
+
     static Boolean gInVolumeIconPaint = false;
     GrafPtr savePort;
     RgnHandle savedClip = NULL;
@@ -2583,7 +2587,7 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
     short hitIcon;
     WindowPtr whichWindow;
 
-    extern short FindWindow(Point thePoint, WindowPtr* theWindow);
+
 
     FINDER_LOG_DEBUG("HandleDesktopClick: click at (%d,%d), doubleClick=%d\n",
                   clickPoint.h, clickPoint.v, doubleClick);
@@ -2597,7 +2601,7 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
     }
 
     /* Ensure we're in screen port for global coordinate hit testing */
-    extern QDGlobals qd;
+
     GrafPtr savePort;
     GetPort(&savePort);
     QD_SetScreenPort();
@@ -2618,8 +2622,8 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
     }
 
     /* Check for double-click ourselves using time threshold (ignore broken event flag) */
-    extern UInt32 TickCount(void);
-    extern UInt32 GetDblTime(void);
+
+
     UInt32 currentTicks = TickCount();
     UInt32 timeSinceLastClick = currentTicks - sLastClickTicks;
     Boolean isDoubleClick = (hitIcon == sLastClickIcon && timeSinceLastClick <= GetDblTime());
@@ -2631,7 +2635,7 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
     /* Double-click on SAME icon: open immediately, never drag */
     if (isDoubleClick && hitIcon >= 0 && hitIcon < gDesktopIconCount) {
         FINDER_LOG_DEBUG("[DBLCLK SAME ICON] Opening icon %d\n", hitIcon);
-        extern WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title);
+
         DesktopItem *it = &gDesktopIcons[hitIcon];
 
         /* Ensure any ghost from prior drag is erased */
@@ -2665,7 +2669,7 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
         gSelectedIcon = hitIcon;
 
         /* Update same-icon tracking for next potential double-click */
-        extern UInt32 TickCount(void);
+
         sLastClickIcon = hitIcon;
         sLastClickTicks = TickCount();
 
@@ -2673,7 +2677,7 @@ Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick)
 
         FINDER_LOG_DEBUG("Single-click: icon %d selected, sLastClickIcon=%d\n", hitIcon, sLastClickIcon);
 
-        extern volatile UInt8 gCurrentButtons;
+
         if ((gCurrentButtons & 1) != 0) {  /* mouse still down? arm drag */
             FINDER_LOG_DEBUG("Single-click: button still down, starting drag tracking\n");
             SetPort(savePort);
@@ -2801,7 +2805,7 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening volume window\n");
 
         /* The volume's window is its root folder's window: one per folder, so an open one is brought forward. */
-        
+
         if (UserToolbox_PostToFinder(0x6F766F6Cu /* ovol */)) return;
         VolumeControlBlock vcbSel;
         memset(&vcbSel, 0, sizeof vcbSel);
@@ -2822,9 +2826,9 @@ void OpenSelectedDesktopIcon(void)
         FINDER_LOG_DEBUG("OpenSelectedDesktopIcon: Opening trash window\n");
 
         /* There is one Trash window: an open one is brought forward instead of a second being made. */
-        
+
         if (UserToolbox_PostToFinder(0x6F747273u /* otrs */)) return;
-        
+
         WindowPtr existingTrash = FolderWindow_FindTrash();
         if (existingTrash) { SelectWindow(existingTrash); return; }
 
@@ -2897,7 +2901,7 @@ Boolean Desktop_GetSelectedIconInfo(VRefNum* outVref, FileID* outFileID) {
     if (gSelectedIcon < 0 || gSelectedIcon >= gDesktopIconCount) return false;
     if (!outVref || !outFileID) return false;
 
-    extern VRefNum VFS_GetBootVRef(void);
+
     *outVref = VFS_GetBootVRef();
     *outFileID = gDesktopIcons[gSelectedIcon].iconID;
 
@@ -2949,7 +2953,7 @@ void Desktop_OpenSelectedIcon(void) {
     switch (itemType) {
         case kDesktopItemVolume: {
             /* Open the volume (disk) window */
-            extern WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title);
+
             unsigned char pTitle[256];
             int len = 0;
             while (icon->name[len] && len < 255) len++;
@@ -2960,7 +2964,7 @@ void Desktop_OpenSelectedIcon(void) {
         }
         case kDesktopItemTrash: {
             /* Open the Trash window */
-            extern WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title);
+
             static Str255 trashTitle;
             c2pstrcpy(trashTitle, "Trash");
             Finder_OpenDesktopItem(true, trashTitle);

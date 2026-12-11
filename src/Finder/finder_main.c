@@ -45,6 +45,14 @@
 #include "MenuManager/MenuBarServer.h"
 #include "Finder/FinderLogging.h"
 #include "Finder/finder_main.h"
+#include "FS/vfs_ops.h"
+#include "Finder/GetInfo.h"
+#include "Finder/desktop_db.h"
+#include "Finder/finder_menus.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "SoundManager/SoundManagerBareMetal.h"
+#include "TimeManager/MicrosecondTimer.h"
+#include "main.h"
 
 /* External globals */
 
@@ -64,7 +72,7 @@ static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpec
 static void Finder_LabelsChanged(void)
 {
     if (gLabelMenu) {
-        extern void SetMenuItemText(MenuHandle theMenu, short item, ConstStr255Param itemString);
+
         for (int i = 1; i < kFinderLabelCount; i++) {
             Str255 ps; const char* nm = FinderLabel_Name(i);
             size_t n = strlen(nm); if (n > 255) n = 255;
@@ -129,7 +137,7 @@ static OSErr InitializeWindowManager(void)
  */
 void OnVolumeMount(VRefNum vref, const char* volName)
 {
-    extern OSErr Desktop_AddVolumeIcon(const char* name, VRefNum vref);
+
 
     FINDER_LOG_DEBUG("Finder: Volume '%s' (vRef %d) mounted - adding desktop icon\n", volName, vref);
 
@@ -164,12 +172,12 @@ OSErr InitializeFinder(void)
 
     /* Initialize Desk Manager so DAs are registered before menu setup */
     {
-        extern int DeskManager_Initialize(void);
+
         DeskManager_Initialize();
     }
 
     /* Set up menus - Evidence: Menu structure from string analysis */
-    extern void serial_puts(const char* str);
+
     MenuBar_RegisterOwner(&kFinderMenuBarOwner, true);
     serial_puts("Finder: Before SetupMenus\n");
     err = SetupMenus();
@@ -189,15 +197,15 @@ OSErr InitializeFinder(void)
      * is the classic "rebuild the desktop file" key: it asks for the rebuild by name (the database is in memory for now, so it
      * is rebuilt either way; once Desktop DB / Desktop DF are files this is where the held key forces a purge). */
     {
-        
-        extern void DT_Rebuild(int16_t vref);
+
+
         if (BootKeys_RebuildDesktopHeld()) serial_puts("Finder: Alt+Win held - rebuilding the desktop file\n");
         DT_Rebuild(0);
     }
 
     /* Set up volume mount callback */
-    extern void VFS_SetMountCallback(void (*callback)(VRefNum, const char*));
-    extern void OnVolumeMount(VRefNum vref, const char* volName);
+
+
     VFS_SetMountCallback(OnVolumeMount);
     serial_puts("Finder: Volume mount callback registered\n");
 
@@ -266,7 +274,7 @@ static OSErr SetupMenus(void)
      * Note: Do NOT insert into menu bar - keep as submenu only */
 
     /* File, Edit, View, Label and Special come from the Finder's 'fmn2' resources: items carry command IDs. */
-    extern MenuHandle FinderMenu_Load(short id);
+
     gFileMenu = FinderMenu_Load(129);
 
     gEditMenu = FinderMenu_Load(130);
@@ -317,13 +325,13 @@ static OSErr SetupMenus(void)
     /* Keep open folder windows honest about changes made outside the Finder. */
     FolderWindow_ListenForVolumeChanges();
 
-    extern void serial_puts(const char* str);
+
     serial_puts("Finder: About to call DrawMenuBar\n");
     DrawMenuBar();
     serial_puts("Finder: DrawMenuBar returned\n");
 
     /* Temporary fallback: only run if the application menu didn't stick */
-    extern void SetupDefaultMenus(void);
+
     MenuHandle existingAppMenu = GetMenuHandle((short)0xBF97);
     if (existingAppMenu == NULL) {
         serial_puts("Finder: App menu handle missing, invoking SetupDefaultMenus\n");
@@ -345,18 +353,18 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
 {
     extern WindowPtr NewWindow(void *, const Rect *, ConstStr255Param, Boolean, short,
                                WindowPtr, Boolean, long);
-    extern void ShowWindow(WindowPtr);
-    extern void SelectWindow(WindowPtr);
+
+
 
     {   /* the ring-3 Finder owns the folder windows once it runs */
-        
+
         if (UserToolbox_PostToFinder(isTrash ? 0x6F747273u /* otrs */ : 0x6F766F6Cu /* ovol */)) return NULL;
     }
 
     /* One window per folder, and one Trash: an open one is brought forward. */
     {
-        
-        
+
+
         WindowPtr existing = isTrash ? FolderWindow_FindTrash() : FolderWindow_FindOpen(VFS_GetBootVRef(), 2);
         if (existing) { SelectWindow(existing); return existing; }
     }
@@ -409,7 +417,7 @@ WindowPtr Finder_OpenDesktopItem(Boolean isTrash, ConstStr255Param title)
 
     /* Initialize folder state and populate contents from VFS */
     /* GetFolderState creates the state and calls InitializeFolderContents internally */
-    extern void* GetFolderState(WindowPtr w);  /* Returns FolderWindowState* */
+      /* Returns FolderWindowState* */
     FINDER_LOG_DEBUG("[WIN_OPEN] Calling GetFolderState to initialize contents\n");
     (void)GetFolderState(w);
     FINDER_LOG_DEBUG("[WIN_OPEN] GetFolderState returned\n");
@@ -505,17 +513,17 @@ void HandleKeyDown(EventRecord* event) {
     if (event->modifiers & cmdKey) {
         /* Cmd+Shift+3 = Screenshot (classic Mac shortcut, FKEY 3) */
         if (charCode == '3' && (event->modifiers & shiftKey)) {
-            extern void SysBeep(short duration);
-            extern void InvertRect(const Rect* r);
-            extern QDGlobals qd;
-            extern void hal_framebuffer_present(void);
+
+
+
+
 
             /* Flash the screen white (visual feedback for screenshot) */
             InvertRect(&qd.screenBits.bounds);
             hal_framebuffer_present();
 
             /* Brief pause for visual effect */
-            extern OSErr MicrosecondDelay(UInt32 microseconds);
+
             MicrosecondDelay(100000);  /* 100ms flash */
 
             /* Restore screen */
@@ -531,10 +539,10 @@ void HandleKeyDown(EventRecord* event) {
         /* Cmd+Delete = Move selected to Trash */
         if (charCode == kDeleteKey) {
             if (event->modifiers & shiftKey) {
-                extern OSErr EmptyTrash(Boolean force);
+
                 EmptyTrash(false);  /* false = show confirmation dialog */
             } else {
-                extern void Finder_Clear(void);
+
                 Finder_Clear();
             }
             return;
@@ -543,22 +551,22 @@ void HandleKeyDown(EventRecord* event) {
         /* Cmd+Up Arrow = Navigate to parent folder */
         /* Cmd+Down Arrow = Open selected item */
         if (charCode == 0x1E || charCode == 0x1F) {
-            extern WindowPtr FrontWindow(void);
-            extern Boolean IsFolderWindow(WindowPtr w);
+
+
 
             WindowPtr front = FrontWindow();
             if (front && IsFolderWindow(front)) {
                 if (charCode == 0x1F) {
                     /* Cmd+Down = Open selected (same as Return/Enter) */
-                    extern void FolderWindow_OpenSelected(WindowPtr w);
+
                     FolderWindow_OpenSelected(front);
                 } else {
                     /* Cmd+Up = Navigate to parent folder */
-                    extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
-                    extern VRefNum FolderWindow_GetVRef(WindowPtr w);
+
+
                     extern WindowPtr FolderWindow_OpenFolder(VRefNum vref, DirID dirID,
                                                               ConstStr255Param title);
-                    extern bool VFS_GetParentDir(VRefNum vref, DirID dirID, DirID* parentID);
+
 
                     VRefNum vref = FolderWindow_GetVRef(front);
                     DirID currentDir = FolderWindow_GetCurrentDir(front);
@@ -567,7 +575,7 @@ void HandleKeyDown(EventRecord* event) {
                         DirID parentDir = 0;
                         if (VFS_GetParentDir(vref, currentDir, &parentDir) && parentDir >= 2) {
                             /* Build parent folder title */
-                            extern const char* VFS_GetNameByID(VRefNum vref, DirID dir, FileID id);
+
                             const char* parentName = VFS_GetNameByID(vref, parentDir, parentDir);
                             unsigned char pTitle[256];
                             if (parentName) {
@@ -582,7 +590,7 @@ void HandleKeyDown(EventRecord* event) {
                             FolderWindow_OpenFolder(vref, parentDir, pTitle);
                         }
                     } else {
-                        extern void SysBeep(short duration);
+
                         SysBeep(1);  /* Already at root */
                     }
                 }
@@ -592,9 +600,9 @@ void HandleKeyDown(EventRecord* event) {
 
         /* Cmd+Option+W = Close all windows (power-user shortcut) */
         if ((charCode == 'w' || charCode == 'W') && (event->modifiers & optionKey)) {
-            extern WindowPtr FrontWindow(void);
-            extern OSErr CloseFinderWindow(WindowPtr w);
-            extern Boolean IsFolderWindow(WindowPtr w);
+
+
+
 
             /* Close all folder windows */
             WindowPtr w;
@@ -607,9 +615,9 @@ void HandleKeyDown(EventRecord* event) {
 
         /* Cmd+` = Cycle to next window (standard Mac OS shortcut) */
         if (charCode == '`' || charCode == '~') {
-            extern WindowPtr FrontWindow(void);
-            extern void SelectWindow(WindowPtr w);
-            extern void SendBehind(WindowPtr window, WindowPtr behindWindow);
+
+
+
 
             WindowPtr front = FrontWindow();
             if (front && front->nextWindow) {
@@ -624,10 +632,10 @@ void HandleKeyDown(EventRecord* event) {
         }
 
         /* Adjust menu states before MenuKey so disabled items don't trigger */
-        extern void Finder_AdjustMenus(void);
+
         Finder_AdjustMenus();
 
-        extern long MenuKey(short ch);
+
 
         /* Convert to uppercase for menu matching */
         char menuChar = charCode;
@@ -651,14 +659,14 @@ void HandleKeyDown(EventRecord* event) {
     if (!(event->modifiers & cmdKey)) {
         /* Delete key - delete selected items */
         if (charCode == kDeleteKey) {
-            extern void Finder_Clear(void);
+
             Finder_Clear();
             return;
         }
 
         /* Return/Enter - open selected items */
         if (charCode == kReturnKey || charCode == kEnterKey) {
-            extern void OpenSelectedItems(void);
+
             OpenSelectedItems();
             return;
         }
@@ -666,10 +674,10 @@ void HandleKeyDown(EventRecord* event) {
         /* Arrow keys - navigate selection in folder windows.
          * Shift+arrow extends selection (System 7 behavior). */
         if (charCode >= 0x1C && charCode <= 0x1F) {
-            extern WindowPtr FrontWindow(void);
-            extern Boolean IsFolderWindow(WindowPtr w);
-            extern void FolderWindow_ArrowKey(WindowPtr w, Boolean isDown, Boolean extend);
-            extern void FolderWindow_ArrowKeyLR(WindowPtr w, Boolean isRight);
+
+
+
+
 
             WindowPtr front = FrontWindow();
             Boolean shiftExtend = (event->modifiers & shiftKey) != 0;
@@ -685,9 +693,9 @@ void HandleKeyDown(EventRecord* event) {
 
         /* Tab/Shift+Tab - cycle selection to next/previous item */
         if (charCode == 0x09) {  /* Tab */
-            extern WindowPtr FrontWindow(void);
-            extern Boolean IsFolderWindow(WindowPtr w);
-            extern void FolderWindow_TabKey(WindowPtr w, Boolean reverse);
+
+
+
 
             WindowPtr front = FrontWindow();
             if (front && IsFolderWindow(front)) {
@@ -698,9 +706,9 @@ void HandleKeyDown(EventRecord* event) {
 
         /* Type-ahead selection: typing letters jumps to matching file */
         if (charCode >= 0x20 && charCode <= 0x7E) {
-            extern WindowPtr FrontWindow(void);
-            extern Boolean IsFolderWindow(WindowPtr w);
-            extern void FolderWindow_TypeAhead(WindowPtr w, char ch);
+
+
+
 
             WindowPtr front = FrontWindow();
             if (front && IsFolderWindow(front)) {
@@ -722,8 +730,8 @@ OSErr HandleContentClick(WindowPtr window, EventRecord* event) {
     }
 
     /* Check if this is a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern Boolean HandleFolderWindowClick(WindowPtr w, EventRecord *ev, Boolean isDoubleClick);
+
+
 
     if (IsFolderWindow(window)) {
         /* Extract double-click flag from event message */
@@ -749,11 +757,11 @@ OSErr CloseFinderWindow(WindowPtr window) {
     }
 
     /* Try to close special windows first */
-    extern Boolean AboutWindow_CloseIf(WindowPtr w);
-    extern Boolean GetInfo_CloseIf(WindowPtr w);
-    extern Boolean Find_CloseIf(WindowPtr w);
-    extern void CleanupFolderWindow(WindowPtr w);
-    extern Boolean IsFolderWindow(WindowPtr w);
+
+
+
+
+
 
     /* Each of these disposes the window itself when it owns it, so the first
      * one that claims it ends the sequence - falling through to the dispose
@@ -792,11 +800,11 @@ OSErr CloseFinderWindow(WindowPtr window) {
 Boolean Finder_DrawWindowContents(WindowPtr window) {
     if (!window) return false;
 
-    extern Boolean AboutWindow_HandleUpdate(WindowPtr w);
-    extern Boolean GetInfo_HandleUpdate(WindowPtr w);
-    extern Boolean Find_HandleUpdate(WindowPtr w);
-    extern void FolderWindow_Draw(WindowPtr w);
-    extern Boolean IsFolderWindow(WindowPtr w);
+
+
+
+
+
 
     if (AboutWindow_HandleUpdate(window)) return true;
     if (GetInfo_HandleUpdate(window))     return true;
@@ -837,8 +845,8 @@ OSErr CleanUpWindow(WindowPtr window, SInt16 cleanupType) {
     if (!window) return paramErr;
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+
+
 
     if (IsFolderWindow(window)) {
         /* cleanupType: 0 = all items, 1 = selected only */

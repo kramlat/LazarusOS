@@ -19,6 +19,8 @@
 #include "DialogManager/DialogLogging.h"
 #include "DialogManager/DialogHelpers.h"
 #include "Platform/x86_64/ps2.h"
+#include "WindowManager/WindowDragging.h"
+#include "main.h"
 
 /* DialogGlobals and DialogManagerState are now defined in DialogManagerInternal.h */
 
@@ -177,7 +179,7 @@ void DialogTrackButton(DialogPtr theDialog, SInt16 itemNo, [[maybe_unused]] Poin
 /* Toggle checkbox state */
 void ToggleDialogCheckbox([[maybe_unused]] DialogPtr theDialog, [[maybe_unused]] SInt16 itemNo) {
     /* Get current item to access refCon */
-    extern DialogItemEx* GetDialogItemEx(DialogPtr theDialog, SInt16 itemNo);
+
     /* For now, use a simple approach via the cache */
 
     // DIALOG_LOG_DEBUG("Dialog: Toggle checkbox %d\n", itemNo);
@@ -265,7 +267,7 @@ Boolean DialogEditKey(DialogPtr theDialog, [[maybe_unused]] char ch) {
 DialogPtr FrontDialog(void) {
     /* In full implementation, walk window list and find first dialog */
     /* For now, return the front modal dialog from state */
-    extern DialogManagerState* GetDialogManagerState(void);
+
     DialogManagerState* state = GetDialogManagerState();
 
     if (state) {
@@ -297,7 +299,7 @@ void CenterDialogOnScreen(DialogPtr theDialog) {
 
     /* Get screen bounds */
     /* the main screen (the desktop may extend onto another monitor, but a dialog opens where the menu bar is) */
-    { extern QDGlobals qd; screenBounds = qd.screenBits.bounds; }
+    {  screenBounds = qd.screenBits.bounds; }
 
     /* Account for menu bar at top (20 pixels) */
     screenBounds.top += 20;
@@ -327,6 +329,6 @@ void CenterDialogOnScreen(DialogPtr theDialog) {
     }
 
     /* Move the dialog window */
-    extern void MoveWindow(WindowPtr window, short hGlobal, short vGlobal, Boolean front);
+
     MoveWindow(window, newLeft, newTop, false);
 }

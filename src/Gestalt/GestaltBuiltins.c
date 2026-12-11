@@ -7,6 +7,7 @@
 #include "SystemTypes.h"
 #include "Gestalt/Gestalt.h"
 #include "Gestalt/GestaltPriv.h"
+#include "Gestalt/GestaltBuiltins.h"
 
 
 /* Define selector constants using canonical FOURCC. The ROM stored these as

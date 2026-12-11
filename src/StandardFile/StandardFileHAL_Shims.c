@@ -32,6 +32,8 @@
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/menu_private.h"
 #include "StandardFile/StandardFileHAL_Shims.h"
+#include "QuickDraw/CursorManager.h"
+#include "main.h"
 
 /* Debug logging */
 #ifdef SF_HAL_DEBUG
@@ -78,7 +80,7 @@ static short SF_SelectedRow(void)
     Cell cell;
 
     if (gFileListHandle) {
-        extern void LResetSelect(ListHandle lh);
+
         /* LGetSelect walks from an iterator, so start it at the top. */
         LResetSelect(gFileListHandle);
         if (LGetSelect(gFileListHandle, &cell)) {
@@ -567,12 +569,12 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
     for (short i = 0; i < gFmtCount; i++) {                       /* the chosen format's radio button is on (the controls exist once the window is up) */
         SetDialogItemRefCon(dialog, (SInt16)(kFmtFirstItem + 1 + i), i == gFmtSel ? 1 : 0);
     }
-    if (gFmtCount > 0) { extern void DrawControls(WindowPtr); SetPort((GrafPtr)dialog); DrawControls((WindowPtr)dialog); }
+    if (gFmtCount > 0) {  SetPort((GrafPtr)dialog); DrawControls((WindowPtr)dialog); }
 
     /* Modal event loop: this loop owns the pointer, so it draws it (without this the arrow
      * smears across the dialog as it moves) */
-    extern void UpdateCursorDisplay(void);
-    extern void CursorManager_ForceVisible(void);
+
+
     CursorManager_ForceVisible();
     gListRowIconHook = SF_RowIcon;
     while (!done) {
@@ -766,7 +768,7 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
     }
 
     gListRowIconHook = NULL;
-    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }   /* whatever hid the pointer during the dialog must not outlive it */
+    {  CursorManager_ForceVisible(); }   /* whatever hid the pointer during the dialog must not outlive it */
     SF_HAL_LOG_DEBUG("StandardFile HAL: RunDialog exiting with item %d\n", *itemHit);
 }
 

@@ -41,7 +41,7 @@ static GDHandle g_currentGDevice = NULL;
 OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
                 const Rect *boundsRect, [[maybe_unused]] CTabHandle cTable,
                 [[maybe_unused]] GDHandle aGDevice, [[maybe_unused]] GWorldFlags flags) {
-    extern void serial_puts(const char*);
+
     serial_puts("[GWORLD] enter\n");
 
     if (!offscreenGWorld || !boundsRect) {
@@ -160,7 +160,7 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
     /* Unlock pmHandle now that we're done initializing it */
     HUnlock((Handle)pmHandle);
     serial_puts("[GWORLD] pixmap done\n");
-    
+
     uart_flush();
 
     /* Initialize regions */
@@ -226,7 +226,7 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
  * DisposeGWorld - Dispose of offscreen graphics world
  */
 void DisposeGWorld(GWorldPtr offscreenGWorld) {
-    extern void serial_puts(const char* str);
+
     serial_puts("[GWORLD] DisposeGWorld ENTRY\n");
 
     if (!offscreenGWorld) {
@@ -342,7 +342,7 @@ void SetGWorld(CGrafPtr port, GDHandle gdh) {
 
     /* Also set as current port for QuickDraw */
     if (port) {
-        extern CGrafPtr g_currentCPort;  /* from ColorQuickDraw.c */
+          /* from ColorQuickDraw.c */
         g_currentPort = (GrafPtr)port;
         g_currentCPort = port;  /* CRITICAL: Set color port for port type detection */
     }

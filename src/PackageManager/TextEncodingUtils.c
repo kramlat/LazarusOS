@@ -10,6 +10,7 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "PackageManager/TextEncodingUtils.h"
 
 /* Forward declarations */
 SInt32 TextEncodingToScript(SInt32 encoding);

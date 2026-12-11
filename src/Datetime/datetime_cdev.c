@@ -21,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 #include "main.h"
+#include "OSUtils/DateTime.h"
 
 
 /* ----------------------------------------------------------------------------
@@ -108,7 +109,7 @@ static UInt32 current_mac_time(void)
 {
     /* Ask the system clock directly. Going out to Unix time and back only
      * added a conversion either side of the same answer. */
-    extern void GetDateTime(UInt32* secs);
+
     UInt32 secs = 0;
     GetDateTime(&secs);
     return secs;

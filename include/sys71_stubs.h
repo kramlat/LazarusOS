@@ -130,4 +130,13 @@ OSErr ScanDirectoryForDesktopEntries(SInt16 vRefNum, SInt32 dirID, SInt16 databa
 /* Shared with other source files (formerly extern copies) */
 extern void Delay(UInt32 numTicks, UInt32* finalTicks);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void InitRegistryIfNeeded(void);
+extern void ReleaseResource(Handle theResource);
+extern char* fgets(char*, int, void*);
+extern size_t fread(void* ptr, size_t size, size_t nmemb, void* stream);
+extern int fseek(void* stream, long offset, int whence);
+extern long ftell(void* stream);
+
 #endif /* SYS71_STUBS_H */

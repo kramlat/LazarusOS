@@ -13,6 +13,7 @@
 #include "MenuManager/menu_private.h"
 #include "MenuManager/MenuLogging.h"
 #include "MenuManager/MenuTypes.h"
+#include "MenuManager/MenuTitleTracking.h"
 
 /* Menu title tracking structure */
 typedef struct {
@@ -184,7 +185,7 @@ MenuHandle GetMenuTitleByIndex(SInt16 index)
 
     /* Get the menu by ID - this requires GetMenuHandle which is in MenuList.c */
     /* For now, return NULL as we don't have access to the menu list here */
-    extern MenuHandle GetMenuHandle(short menuID);
+
 
     MenuTitleSlot* slot = &gMenuTitles[index];
     return GetMenuHandle(slot->menuID);

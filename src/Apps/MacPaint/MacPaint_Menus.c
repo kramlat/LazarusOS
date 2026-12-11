@@ -18,6 +18,7 @@
 #include "WindowManager/WindowManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "Apps/MacPaint/MacPaint_Core.h"
 
 /*
  * MENU CONSTANTS AND DEFINITIONS
@@ -263,7 +264,7 @@ void MacPaint_FileQuit(void)
     }
 
     /* Close the paint window to signal exit */
-    extern WindowPtr gPaintWindow;
+
     if (gPaintWindow) {
         DisposeWindow(gPaintWindow);
         gPaintWindow = NULL;
@@ -365,7 +366,7 @@ void MacPaint_EditInvert(void)
 {
     if (gMenuState.selectionActive) {
         /* Invert pixels within selection rectangle */
-        extern Rect gSelectionRect;
+
         unsigned char *bits = (unsigned char *)gPaintBuffer.baseAddr;
         int rowBytes = gPaintBuffer.rowBytes;
 
@@ -391,8 +392,8 @@ void MacPaint_EditFill(void)
 {
     if (gMenuState.selectionActive) {
         /* Fill selection rectangle with current pattern */
-        extern Rect gSelectionRect;
-        extern Pattern gCurrentPattern;
+
+
         unsigned char *bits = (unsigned char *)gPaintBuffer.baseAddr;
         int rowBytes = gPaintBuffer.rowBytes;
 

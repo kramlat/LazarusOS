@@ -41,6 +41,15 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_types.h"
 #include "MenuCommands.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "FS/trash.h"
+#include "FS/vfs_ops.h"
+#include "Finder/app_list.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "ScrapManager/ScrapManager.h"
+#include "WindowManager/WindowDisplay.h"
+#include "WindowManager/WindowManagerCore.h"
+#include "main.h"
 
 #define MENU_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleMenu, kLogLevelDebug, "[MENU] " fmt, ##__VA_ARGS__)
 #define MENU_LOG_WARN(fmt, ...)  serial_logf(kLogModuleMenu, kLogLevelWarn,  "[MENU] " fmt, ##__VA_ARGS__)
@@ -101,11 +110,11 @@ static short ItemOf(short menuID, unsigned cmd) {
 /* The classic "safe to switch off" box on a black screen, with a generic power-symbol icon. */
 static void perform_restart(void);
 static void show_safe_to_switch_off(void) {
-    extern void hal_framebuffer_present(void);
-    extern QDGlobals qd;
+
+
     /* Draw on the screen itself: the current port is whichever window the menu command came from, and filling that port
      * only blackened one window. */
-    { extern void GetWMgrPort(GrafPtr* port); GrafPtr wp = NULL; GetWMgrPort(&wp); if (wp) SetPort(wp); }
+    {  GrafPtr wp = NULL; GetWMgrPort(&wp); if (wp) SetPort(wp); }
     ClipRect(&qd.screenBits.bounds);
     FillRect(&qd.screenBits.bounds, &qd.black);
 
@@ -118,7 +127,7 @@ static void show_safe_to_switch_off(void) {
     Rect inner = box; InsetRect(&inner, 3, 3); FrameRect(&inner);
 
     {   /* the Note alert icon (alert_note.svg) */
-        extern const IconFamily* IconSys_AlertNote(void);
+
         IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = IconSys_AlertNote();
         Icon_Draw32(&ih, box.left + 20, box.top + 20, false);
     }
@@ -142,12 +151,12 @@ static void show_safe_to_switch_off(void) {
         if (GetNextEvent(mDownMask | keyDownMask, &ev)) {
             if (ev.what == mouseDown && PtInRect(ev.where, &btn)) {
                 /* track the button like any other: inverted while the pointer is inside, fires on release inside */
-                
-                extern Boolean StillDown(void);
+
+
                 Boolean inside = true, hit = false;
                 InvertRoundRect(&btn, 10, 10); hal_framebuffer_present();
                 for (;;) {
-                    { extern void SystemTask(void); extern void EventPumpYield(void); extern void UpdateCursorDisplay(void);
+                    {   
                       SystemTask(); EventPumpYield(); UpdateCursorDisplay(); }   /* the button state only changes when the events are pumped */
                     Point m; GetMouse(&m);
                     Boolean now = PtInRect(m, &btn);
@@ -204,20 +213,20 @@ static void HandleControlPanelsMenu(short item);
 /* Main menu command dispatcher */
 void DoMenuCommand(short menuID, short item)
 {
-    extern void serial_printf(const char* fmt, ...);
+
     serial_printf("*** DoMenuCommand: CALLED with menu=%d, item=%d\n", menuID, item);
     {   /* a menu a ring-3 application made: the application carries the choice out */
-        
+
         if (UserToolbox_PostMenuChoice(menuID, item)) return;
     }
     MENU_LOG_DEBUG("DoMenuCommand: menu=%d, item=%d\n", menuID, item);
 
     {   /* Put Away and Eject on a selected disk icon on the desktop: unmount it, safe to remove (the boot volume has none of this) */
-        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref); extern OSErr Desktop_EjectVolume(VRefNum vref);
-        
+
+
         unsigned c = (menuID == 129 || menuID == 133) ? FinderMenu_Command(menuID, item) : 0;
         short winSel = 0; VRefNum dv;
-        
+
         if (c == kCmdMakeAlias && Desktop_SelectedAliasable() && !(UserToolbox_FrontFinderState(&winSel) && winSel > 0)) {
             Desktop_MakeAliasOfSelected();
             return;
@@ -229,7 +238,7 @@ void DoMenuCommand(short menuID, short item)
     }
 
     {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
-        
+
         if (menuID >= 129 && menuID <= 136) {
             unsigned c = FinderMenu_Command(menuID, item);
             if (c && UserToolbox_ForwardFinderCommand(c)) return;
@@ -263,7 +272,7 @@ void DoMenuCommand(short menuID, short item)
             break;
 
         case (short)0xBF97: {   /* the Application menu: switch to the application chosen */
-            extern void AppList_Choose(short item);
+
             AppList_Choose(item);
             break;
         }
@@ -303,22 +312,22 @@ void DoMenuCommand(short menuID, short item)
  */
 static void UpdateViewMenuCheckmarks(short activeViewMode);
 void Finder_AdjustMenus(void) {
-    { extern void AppList_UpdateMenu(void); AppList_UpdateMenu(); }   /* the Application menu lists what is running */
-    extern WindowPtr FrontWindow(void);
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern MenuHandle GetMenuHandle(short menuID);
-    extern void EnableItem(MenuHandle theMenu, short item);
-    extern void DisableItem(MenuHandle theMenu, short item);
+    {  AppList_UpdateMenu(); }   /* the Application menu lists what is running */
+
+
+
+
+
 
     WindowPtr front = FrontWindow();
     Boolean hasFolderWindow = (front && IsFolderWindow(front));
     Boolean hasSelection = false;
     short ring3Sel = 0;
-    
+
     Boolean ring3Finder = UserToolbox_FrontFinderState(&ring3Sel);   /* a ring-3 Finder window in front: it says what is selected */
     if (ring3Finder) {
         hasFolderWindow = true;
-        
+
         static const short modeOfView[3] = { 1, 2, 7 };            /* icons, list, buttons */
         short fv = UserToolbox_FrontFinderView(), popup = (short)((fv >> 3) & 1); fv &= 7; if (fv < 0 || fv > 2) fv = 0;
         {   /* as Window / as Pop-up Window: one or the other */
@@ -327,7 +336,7 @@ void Finder_AdjustMenus(void) {
         }
         UpdateViewMenuCheckmarks(modeOfView[fv]);
         {   /* Arrange: a list window's sort column is ticked; an icon window arranges once and keeps no mode */
-            
+
             short sc = UserToolbox_FrontFinderSort(); MenuHandle arr = GetMenuHandle(136);
             for (short i = 1; arr && i <= 8; i++) {
                 unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : 0;
@@ -341,16 +350,16 @@ void Finder_AdjustMenus(void) {
     if (ring3Finder) {
         hasSelection = ring3Sel > 0;
     } else if (hasFolderWindow) {
-        extern Boolean FolderWindow_HasSelection(WindowPtr w);
+
         hasSelection = FolderWindow_HasSelection(front);
     } else {
         /* Check for selected desktop icon */
-        extern Boolean Desktop_HasSelectedIcon(void);
+
         hasSelection = Desktop_HasSelectedIcon();
     }
 
     {   /* File > Finder Wallpaper: ticked for the front folder, and nothing to choose without one */
-        
+
         MenuHandle fileMenu = GetMenuHandle(129);
         Boolean can = Wallpaper_AdjustMenu();
         if (fileMenu) { if (can) EnableItem(fileMenu, ItemOf(129, kCmdWallpaper)); else DisableItem(fileMenu, ItemOf(129, kCmdWallpaper)); }
@@ -365,8 +374,8 @@ void Finder_AdjustMenus(void) {
         /* Dynamic Undo text based on undo state.
          * g_finderUndo is defined later in this file — use extern-like access
          * via a helper to avoid forward-reference issues. */
-        extern short Finder_GetUndoType(void);
-        
+
+
         Boolean canUndo = ring3Finder ? ((UserToolbox_FrontFinderFlags() & 1) != 0) : (Finder_GetUndoType() == 1 /* kFinderUndoTrash */);
         Str255 undoStr;
 
@@ -399,7 +408,7 @@ void Finder_AdjustMenus(void) {
          * offering it when the front window is not somewhere files can go.
          * Passing no destination handle asks GetScrap for the size only. */
         {
-            extern long GetScrap(Handle hDest, OSType theType, long* offset);
+
             long fileListSize = GetScrap(NULL, FOURCC('f','S','S','p'), NULL);
             Boolean canPaste = hasFolderWindow &&
                                fileListSize > (long)(sizeof(SInt16) + sizeof(UInt8));
@@ -446,16 +455,16 @@ void Finder_AdjustMenus(void) {
         DisableItem(fileMenu, kPrintItem);
         /* Put Away: only enabled in Trash window with items selected.
          * In System 7, Put Away restores items from Trash to original location. */
-        
+
         Boolean r3Trash = ring3Finder && (UserToolbox_FrontFinderFlags() & 2);
-        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
+
         if (((isTrashWindow || r3Trash) && hasSelection) || Desktop_SelectedEjectableVolume(NULL)) {
             EnableItem(fileMenu, kPutAwayItem);
         } else {
             DisableItem(fileMenu, kPutAwayItem);
         }
         {   /* Show Original: one alias selected in a ring-3 Finder window */
-            
+
             if (ring3Finder && (UserToolbox_FrontFinderFlags() & 4)) EnableItem(fileMenu, ItemOf(129, kCmdShowOriginal)); else DisableItem(fileMenu, ItemOf(129, kCmdShowOriginal));
         }
         /* Close: enabled when a window is front, text changes based on context.
@@ -476,12 +485,12 @@ void Finder_AdjustMenus(void) {
     /* Adjust Label menu — checkmark the selected item's label */
     MenuHandle labelMenu = GetMenuHandle(kLabelMenuID);
     if (labelMenu) {
-        extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
+
         short activeLabel = -1;
 
         /* Get the label of the first selected item */
         if (hasFolderWindow && hasSelection) {
-            extern short FolderWindow_GetSelectedLabel(WindowPtr w);
+
             activeLabel = FolderWindow_GetSelectedLabel(front);
         }
 
@@ -515,14 +524,14 @@ void Finder_AdjustMenus(void) {
           if (viewMenu && cu) SetMenuItemText(viewMenu, cu, cleanUpStr); }      /* Clean Up lives in View now */
 
         /* Empty Trash grayed when trash is empty */
-        extern bool Trash_IsEmptyAll(void);
+
         if (Trash_IsEmptyAll()) {
             DisableItem(specialMenu, ItemOf(133, kCmdEmptyTrash));
         } else {
             EnableItem(specialMenu, ItemOf(133, kCmdEmptyTrash));
         }
         /* Eject: a disk other than the boot volume is selected on the desktop. Erase Disk stays off. */
-        extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
+
         if (Desktop_SelectedEjectableVolume(NULL)) EnableItem(specialMenu, ItemOf(133, kCmdEject));
         else DisableItem(specialMenu, ItemOf(133, kCmdEject));
         DisableItem(specialMenu, ItemOf(133, kCmdEraseDisk));
@@ -558,7 +567,7 @@ static void HandleAppleMenu(short item)
 {
     char itemName[256];
     {   /* an entry of the Apple Menu Items folder */
-        extern void GetItemIcon(MenuHandle, short, short*); 
+
         short ic = 0; GetItemIcon(GetMenuHandle(kAppleMenuID), item, &ic);
         if (AppleMenuItems_Choose(ic)) return;
     }
@@ -569,7 +578,7 @@ static void HandleAppleMenu(short item)
 
     if (strcmp(itemName, "About This Computer") == 0) {
         MENU_LOG_DEBUG("About This Computer...\n");
-        extern void AboutWindow_ShowOrToggle(void);
+
         AboutWindow_ShowOrToggle();
         return;
     }
@@ -625,7 +634,7 @@ static void HandleAppleMenu(short item)
      * This handles Calculator, Key Caps, Alarm Clock, and any
      * other DAs registered with the Desk Manager. */
     {
-        extern SInt16 OpenDeskAcc(const char* name);
+
         SInt16 refNum = OpenDeskAcc(itemName);
         if (refNum >= 0) {
             MENU_LOG_DEBUG("Apple Menu: Opened DA '%s' (refNum=%d)\n", itemName, refNum);
@@ -687,19 +696,19 @@ static void HandleControlPanelsMenu(short item)
 /* File Menu Handler - Finder specific */
 static void HandleFileMenu(short item)
 {
-    extern WindowPtr FrontWindow(void);
-    extern void DrawDesktop(void);
+
+
 
     unsigned cmd = FinderMenu_Command(129, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
     switch (cmd) {
         case kCmdNewFolder: {
             MENU_LOG_INFO("File > New Folder\n");
             /* Create new folder in current window or desktop */
-            extern bool VFS_CreateFolder(VRefNum vref, DirID parent, const char* name, DirID* newID);
-            extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
-            extern Boolean IsFolderWindow(WindowPtr w);
-            extern VRefNum FolderWindow_GetVRef(WindowPtr w);
-            extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
+
+
+
+
+
 
             WindowPtr front = FrontWindow();
             VRefNum targetVRef = 0;
@@ -734,9 +743,9 @@ static void HandleFileMenu(short item)
                     /* Select the new folder and initiate rename.
                      * In System 7, New Folder creates the item selected
                      * with its name ready for editing. */
-                    extern void FolderWindow_SelectByName(WindowPtr w, const char* name);
-                    extern void FolderWindow_RenameItem(WindowPtr w, short itemIndex);
-                    extern short FolderWindow_FindItemByName(WindowPtr w, const char* name);
+
+
+
                     FolderWindow_SelectByName(front, folderName);
                     short newIdx = FolderWindow_FindItemByName(front, folderName);
                     if (newIdx >= 0) {
@@ -756,7 +765,7 @@ static void HandleFileMenu(short item)
         case kCmdOpen: {
             MENU_LOG_INFO("File > Open\n");
             /* Open selected item in Finder window - or open front window's selected item */
-            extern void OpenSelectedItems(void);
+
             OpenSelectedItems();
             break;
         }
@@ -771,7 +780,7 @@ static void HandleFileMenu(short item)
         case kCmdClose: {
             MENU_LOG_INFO("File > Close\n");
             /* Close current window - standard close operation */
-            extern void CloseWindow(WindowPtr window);
+
             WindowPtr front = FrontWindow();
             if (front && front->visible) {
                 MENU_LOG_DEBUG("Closing front window 0x%08x\n", (unsigned int)P2UL(front));
@@ -783,7 +792,7 @@ static void HandleFileMenu(short item)
         case kCmdGetInfo: {
             MENU_LOG_INFO("File > Get Info\n");
             /* Show Get Info for selected item — works from folder windows and desktop */
-            extern void ShowGetInfoDialog(WindowPtr w);
+
             ShowGetInfoDialog(FrontWindow());  /* NULL = desktop selection */
             break;
         }
@@ -798,7 +807,7 @@ static void HandleFileMenu(short item)
         case kCmdDuplicate: {
             MENU_LOG_INFO("File > Duplicate\n");
             /* Duplicate selected items in Finder */
-            extern void DuplicateSelectedItems(WindowPtr w);
+
             WindowPtr front = FrontWindow();
             if (front) {
                 DuplicateSelectedItems(front);
@@ -809,7 +818,7 @@ static void HandleFileMenu(short item)
         case kCmdMakeAlias: {
             MENU_LOG_INFO("File > Make Alias\n");
             /* Create alias of selected items */
-            extern void MakeAliasOfSelectedItems(WindowPtr w);
+
             WindowPtr front = FrontWindow();
             if (front) {
                 MakeAliasOfSelectedItems(front);
@@ -820,7 +829,7 @@ static void HandleFileMenu(short item)
         case kCmdPutAway: {
             MENU_LOG_INFO("File > Put Away\n");
             /* Put away selected item - move to trash or eject volume */
-            extern void PutAwaySelectedItems(WindowPtr w);
+
             WindowPtr front = FrontWindow();
             if (front) {
                 PutAwaySelectedItems(front);
@@ -831,7 +840,7 @@ static void HandleFileMenu(short item)
         case kCmdFind: {
             MENU_LOG_INFO("File > Find...\n");
             /* Show Find dialog to search for files */
-            extern OSErr ShowFind(void);
+
             OSErr err = ShowFind();
             if (err != noErr) {
                 MENU_LOG_DEBUG("ShowFind failed with error %d\n", err);
@@ -842,7 +851,7 @@ static void HandleFileMenu(short item)
         case kCmdFindAgain: {
             MENU_LOG_INFO("File > Find Again\n");
             /* Repeat the last find operation */
-            extern OSErr FindAgain(void);
+
             OSErr err = FindAgain();
             if (err != noErr) {
                 MENU_LOG_DEBUG("FindAgain failed with error %d\n", err);
@@ -859,8 +868,8 @@ static void HandleFileMenu(short item)
 /* Edit Menu Handler - System 7.1 standard */
 static void HandleEditMenu(short item)
 {
-    extern WindowPtr FrontWindow(void);
-    extern Boolean SystemEdit(SInt16 editCmd);
+
+
 
     /*
      * System 7 Edit menu routing: Always call SystemEdit() first.
@@ -882,42 +891,42 @@ static void HandleEditMenu(short item)
     switch (cmd) {
         case kCmdUndo: {
             MENU_LOG_INFO("Edit > Undo\n");
-            extern void Finder_Undo(void);
+
             Finder_Undo();
             break;
         }
 
         case kCmdCut: {
             MENU_LOG_INFO("Edit > Cut\n");
-            extern void Finder_Cut(void);
+
             Finder_Cut();
             break;
         }
 
         case kCmdCopy: {
             MENU_LOG_INFO("Edit > Copy\n");
-            extern void Finder_Copy(void);
+
             Finder_Copy();
             break;
         }
 
         case kCmdPaste: {
             MENU_LOG_INFO("Edit > Paste\n");
-            extern void Finder_Paste(void);
+
             Finder_Paste();
             break;
         }
 
         case kCmdClear: {
             MENU_LOG_INFO("Edit > Clear\n");
-            extern void Finder_Clear(void);
+
             Finder_Clear();
             break;
         }
 
         case kCmdSelectAll: {
             MENU_LOG_INFO("Edit > Select All\n");
-            extern void Finder_SelectAll(void);
+
             Finder_SelectAll();
             break;
         }
@@ -947,8 +956,8 @@ static short ViewModeOfCmd(unsigned cmd) {              /* the folder-window vie
 }
 
 static void UpdateViewMenuCheckmarks(short activeViewMode) {
-    extern MenuHandle GetMenuHandle(short menuID);
-    extern void CheckItem(MenuHandle theMenu, short item, Boolean checked);
+
+
 
     /* View: "as Icons" is mode 1, "as List" any list mode; Arrange marks the list's sort. Found by command, not position. */
     MenuHandle viewMenu = GetMenuHandle(kViewMenuID);
@@ -966,12 +975,12 @@ static void UpdateViewMenuCheckmarks(short activeViewMode) {
 }
 
 static void CleanUpFrontWindow(void) {                  /* View > Clean Up: the window's selection or all of it, or the desktop */
-    extern void ArrangeDesktopIcons(void);
-    extern WindowPtr FrontWindow(void);
+
+
     WindowPtr front = FrontWindow();
     if (front && IsFolderWindow(front)) {
-        extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
-        extern Boolean FolderWindow_GetSelectedItem(WindowPtr w, VRefNum* outVref, FileID* outFileID);
+
+
         VRefNum vref; FileID fid;
         FolderWindow_CleanUp(front, FolderWindow_GetSelectedItem(front, &vref, &fid));
     } else {
@@ -982,8 +991,8 @@ static void CleanUpFrontWindow(void) {                  /* View > Clean Up: the 
 /* View (131) and its Arrange submenu (136): both resolve the item to a command first. */
 static void HandleViewMenuFor(short menuID, short item)
 {
-    extern WindowPtr FrontWindow(void);
-    extern void SetWindowViewMode(WindowPtr w, short viewMode);
+
+
     WindowPtr front = FrontWindow();
     unsigned cmd = FinderMenu_Command(menuID, item);
     if (cmd == kCmdCleanUp) { MENU_LOG_INFO("View > Clean Up\n"); CleanUpFrontWindow(); return; }
@@ -1001,8 +1010,8 @@ static void HandleViewMenu(short item) { HandleViewMenuFor(131, item); }
 
 static void HandleInfoMenu(short item)                  /* File > Get Info > General Information, Sharing, Memory */
 {
-    extern WindowPtr FrontWindow(void);
-    extern void ShowGetInfoDialog(WindowPtr w);
+
+
     if (FinderMenu_Command(135, item) == kCmdGetInfoGeneral) ShowGetInfoDialog(FrontWindow());
 }
 
@@ -1011,8 +1020,8 @@ static void HandleInfoMenu(short item)                  /* File > Get Info > Gen
  * Called when a window becomes frontmost (window activation).
  */
 void Finder_UpdateViewMenuForWindow(WindowPtr w) {
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern short FolderWindow_GetViewMode(WindowPtr w);
+
+
 
     if (w && IsFolderWindow(w)) {
         short mode = FolderWindow_GetViewMode(w);
@@ -1025,8 +1034,8 @@ void Finder_UpdateViewMenuForWindow(WindowPtr w) {
 /* Label Menu Handler - System 7.1 label colors */
 static void HandleLabelMenu(short item)
 {
-    extern WindowPtr FrontWindow(void);
-    extern void ApplyLabelToSelection(WindowPtr w, short labelIndex);
+
+
 
     const char* labelNames[] = {
         "None",
@@ -1060,8 +1069,8 @@ static void HandleLabelMenu(short item)
 /* Special Menu Handler - System 7.1 Special menu */
 static void HandleSpecialMenu(short item)
 {
-    extern void ArrangeDesktopIcons(void);
-    extern OSErr EmptyTrash(Boolean force);
+
+
 
     unsigned cmd = FinderMenu_Command(133, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
     switch (cmd) {
@@ -1070,7 +1079,7 @@ static void HandleSpecialMenu(short item)
             OSErr err = EmptyTrash(false);
             if (err == noErr) {
                 MENU_LOG_DEBUG("Trash emptied successfully\n");
-                extern void Desktop_RefreshTrashIcon(void);
+
                 UserToolbox_PostToFinder(0x72667368u /* rfsh */);        /* a Trash window empties */
                 Desktop_RefreshTrashIcon();                               /* and the can on the desktop is empty again */
             } else {
@@ -1137,19 +1146,19 @@ void OpenSelectedItems(void) {
     MENU_LOG_DEBUG("OpenSelectedItems called\n");
 
     /* Get front window */
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr frontWin = FrontWindow();
 
     /* If no folder window is front, try to open the selected desktop icon */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!frontWin || !IsFolderWindow(frontWin)) {
-        extern void Desktop_OpenSelectedIcon(void);
+
         Desktop_OpenSelectedIcon();
         return;
     }
 
     /* Call folder window open helper - simulates double-click on selected item */
-    extern void FolderWindow_OpenSelected(WindowPtr w);
+
     FolderWindow_OpenSelected(frontWin);
     MENU_LOG_DEBUG("OpenSelectedItems: Opened selected item\n");
 }
@@ -1157,9 +1166,9 @@ void OpenSelectedItems(void) {
 void ShowGetInfoDialog(WindowPtr w) {
     MENU_LOG_DEBUG("ShowGetInfoDialog called\n");
 
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern Boolean FolderWindow_GetSelectedItem(WindowPtr w, VRefNum* outVref, FileID* outFileID);
-    extern void GetInfo_Show(VRefNum vref, FileID fileID);
+
+
+
 
     VRefNum vref;
     FileID fileID;
@@ -1172,7 +1181,7 @@ void ShowGetInfoDialog(WindowPtr w) {
         }
     } else {
         /* Try desktop icon selection */
-        extern Boolean Desktop_GetSelectedIconInfo(VRefNum* vref, FileID* fileID);
+
         if (!Desktop_GetSelectedIconInfo(&vref, &fileID)) {
             MENU_LOG_DEBUG("ShowGetInfoDialog: No desktop icon selected\n");
             return;
@@ -1188,7 +1197,7 @@ void DuplicateSelectedItems(WindowPtr w) {
 
     if (!w) {
         /* Get front window if not specified */
-        extern WindowPtr FrontWindow(void);
+
         w = FrontWindow();
     }
 
@@ -1198,14 +1207,14 @@ void DuplicateSelectedItems(WindowPtr w) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(w)) {
         MENU_LOG_DEBUG("DuplicateSelectedItems: Window is not a folder window\n");
         return;
     }
 
     /* Call folder window duplicate helper */
-    extern void FolderWindow_DuplicateSelected(WindowPtr w);
+
     FolderWindow_DuplicateSelected(w);
     MENU_LOG_DEBUG("DuplicateSelectedItems: Duplicated selected items\n");
 }
@@ -1215,7 +1224,7 @@ void MakeAliasOfSelectedItems(WindowPtr w) {
 
     if (!w) {
         /* Get front window if not specified */
-        extern WindowPtr FrontWindow(void);
+
         w = FrontWindow();
     }
 
@@ -1225,14 +1234,14 @@ void MakeAliasOfSelectedItems(WindowPtr w) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(w)) {
         MENU_LOG_DEBUG("MakeAliasOfSelectedItems: Window is not a folder window\n");
         return;
     }
 
     /* Get selected items as FSSpec array */
-    extern short FolderWindow_GetSelectedAsSpecs(WindowPtr w, FSSpec** outSpecs);
+
     FSSpec* specs = NULL;
     short count = FolderWindow_GetSelectedAsSpecs(w, &specs);
 
@@ -1244,8 +1253,8 @@ void MakeAliasOfSelectedItems(WindowPtr w) {
     MENU_LOG_DEBUG("MakeAliasOfSelectedItems: Creating aliases for %d items\n", count);
 
     /* Get current folder location */
-    extern VRefNum FolderWindow_GetVRef(WindowPtr w);
-    extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
+
+
     VRefNum vref = FolderWindow_GetVRef(w);
     DirID dirID = FolderWindow_GetCurrentDir(w);
 
@@ -1256,8 +1265,8 @@ void MakeAliasOfSelectedItems(WindowPtr w) {
      * FSMakeFSSpec returned nsvErr before an alias was ever attempted and the
      * command silently did nothing. Aliases are created on the VFS now, like
      * every other Finder operation that works. */
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
-    extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
+
+
 
     for (short i = 0; i < count; i++) {
         unsigned char nameLen = specs[i].name[0];
@@ -1300,13 +1309,13 @@ void PutAwaySelectedItems(WindowPtr w) {
 
     /* Put Away restores selected items from Trash to their original location.
      * This mirrors Finder_Undo's trash restore logic. */
-    extern WindowPtr FrontWindow(void);
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern bool Trash_GetDir(VRefNum vref, DirID* trashDir);
+
+
+
     extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id,
                          DirID toDir, const char* newName);
-    extern bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry);
-    extern VRefNum VFS_GetBootVRef(void);
+
+
 
     if (!w) w = FrontWindow();
     if (!w || !IsFolderWindow(w)) return;
@@ -1317,8 +1326,8 @@ void PutAwaySelectedItems(WindowPtr w) {
         return;
     }
 
-    extern VRefNum FolderWindow_GetVRef(WindowPtr w);
-    extern void FolderWindow_GetSelectedFileIDs(WindowPtr w, FileID* ids, short* count);
+
+
 
     VRefNum vref = FolderWindow_GetVRef(w);
     if (vref == 0) vref = VFS_GetBootVRef();
@@ -1397,7 +1406,7 @@ void Finder_RecordTrashUndo(VRefNum vref, DirID parentDir, FileID fileID) {
 
 /* Edit Operations */
 void Finder_Undo(void) {
-    extern void SysBeep(short duration);
+
 
     if (g_finderUndo.type == kFinderUndoNone || g_finderUndo.count == 0) {
         SysBeep(1);  /* Nothing to undo */
@@ -1406,10 +1415,10 @@ void Finder_Undo(void) {
 
     if (g_finderUndo.type == kFinderUndoTrash) {
         /* Undo Move to Trash: move items back from Trash to original location */
-        extern bool Trash_GetDir(VRefNum vref, DirID* trashDir);
+
         extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id,
                              DirID toDir, const char* newName);
-        extern const char* VFS_GetNameByID(VRefNum vref, DirID dir, FileID id);
+
 
         DirID trashDir = 0;
         if (!Trash_GetDir(g_finderUndo.vref, &trashDir)) {
@@ -1432,15 +1441,15 @@ void Finder_Undo(void) {
                       restored, g_finderUndo.count);
 
         /* Refresh the front window to show restored items */
-        extern WindowPtr FrontWindow(void);
-        extern Boolean IsFolderWindow(WindowPtr w);
+
+
         WindowPtr front = FrontWindow();
         if (front && IsFolderWindow(front)) {
             FolderWindow_ContentsChanged(front);
         }
 
         /* Refresh trash icon */
-        extern void Desktop_RefreshTrashIcon(void);
+
         Desktop_RefreshTrashIcon();
 
         /* Clear undo state */
@@ -1453,7 +1462,7 @@ void Finder_Cut(void) {
     MENU_LOG_DEBUG("Finder_Cut called\n");
 
     /* Get front window */
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr frontWin = FrontWindow();
     if (!frontWin) {
         MENU_LOG_DEBUG("Finder_Cut: No front window\n");
@@ -1461,14 +1470,14 @@ void Finder_Cut(void) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(frontWin)) {
         MENU_LOG_DEBUG("Finder_Cut: Front window is not a folder window\n");
         return;
     }
 
     /* Get selected items as FSSpec array */
-    extern short FolderWindow_GetSelectedAsSpecs(WindowPtr w, FSSpec** outSpecs);
+
     FSSpec* specs = NULL;
     short count = FolderWindow_GetSelectedAsSpecs(frontWin, &specs);
 
@@ -1481,8 +1490,8 @@ void Finder_Cut(void) {
 
     /* Copy to clipboard with CUT flag set */
     /* Format: [count:2 bytes][cutMode:1 byte][FSSpec array] */
-    extern void ZeroScrap(void);
-    extern void PutScrap(long byteCount, OSType theType, const void* sourcePtr);
+
+
 
     ZeroScrap();  /* Clear clipboard */
 
@@ -1520,7 +1529,7 @@ void Finder_Copy(void) {
     MENU_LOG_DEBUG("Finder_Copy called\n");
 
     /* Get front window */
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr frontWin = FrontWindow();
     if (!frontWin) {
         MENU_LOG_DEBUG("Finder_Copy: No front window\n");
@@ -1528,14 +1537,14 @@ void Finder_Copy(void) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(frontWin)) {
         MENU_LOG_DEBUG("Finder_Copy: Front window is not a folder window\n");
         return;
     }
 
     /* Get selected items as FSSpec array */
-    extern short FolderWindow_GetSelectedAsSpecs(WindowPtr w, FSSpec** outSpecs);
+
     FSSpec* specs = NULL;
     short count = FolderWindow_GetSelectedAsSpecs(frontWin, &specs);
 
@@ -1548,8 +1557,8 @@ void Finder_Copy(void) {
 
     /* Copy to clipboard using basic Scrap Manager */
     /* Format: [count:2 bytes][cutMode:1 byte][FSSpec array] */
-    extern void ZeroScrap(void);
-    extern void PutScrap(long byteCount, OSType theType, const void* sourcePtr);
+
+
 
     ZeroScrap();  /* Clear clipboard */
 
@@ -1587,7 +1596,7 @@ void Finder_Paste(void) {
     MENU_LOG_DEBUG("Finder_Paste called\n");
 
     /* Get front window */
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr frontWin = FrontWindow();
     if (!frontWin) {
         MENU_LOG_DEBUG("Finder_Paste: No front window\n");
@@ -1595,14 +1604,14 @@ void Finder_Paste(void) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(frontWin)) {
         MENU_LOG_DEBUG("Finder_Paste: Front window is not a folder window\n");
         return;
     }
 
     /* Get files from clipboard using basic Scrap Manager */
-    extern long GetScrap(Handle hDest, OSType theType, long* offset);
+
     /* NewHandle, DisposeHandle now provided by MemoryManager.h */
 
     Handle scrapHandle = NewHandle(0);
@@ -1633,8 +1642,8 @@ void Finder_Paste(void) {
     MENU_LOG_DEBUG("Finder_Paste: Pasting %d items from clipboard (cutMode=%d)\n", sourceCount, cutMode);
 
     /* Get destination folder info */
-    extern VRefNum FolderWindow_GetVRef(WindowPtr w);
-    extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
+
+
     VRefNum destVRef = FolderWindow_GetVRef(frontWin);
     DirID destDir = FolderWindow_GetCurrentDir(frontWin);
 
@@ -1649,9 +1658,9 @@ void Finder_Paste(void) {
     }
 
     /* Copy each file to the destination folder */
-    extern bool VFS_GenerateUniqueName(VRefNum vref, DirID dir, const char* base, char* out);
-    extern bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName, FileID* newID);
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
+
+
+
 
     /* Names of what actually landed, so the selection can be put on them
      * after the reload below. */
@@ -1712,7 +1721,7 @@ void Finder_Paste(void) {
     if (cutMode == 1) {
         MENU_LOG_DEBUG("Finder_Paste: Cut mode - deleting source files\n");
 
-        extern bool VFS_Delete(VRefNum vref, FileID id);
+
 
         for (SInt16 i = 0; i < sourceCount; i++) {
             FSSpec* src = &sourceSpecs[i];
@@ -1741,7 +1750,7 @@ void Finder_Paste(void) {
         }
 
         /* Clear the clipboard after cut/paste */
-        extern void ZeroScrap(void);
+
         ZeroScrap();
     }
 
@@ -1775,7 +1784,7 @@ void Finder_Clear(void) {
     MENU_LOG_DEBUG("Finder_Clear called\n");
 
     /* Get front window */
-    extern WindowPtr FrontWindow(void);
+
     WindowPtr frontWin = FrontWindow();
     if (!frontWin) {
         MENU_LOG_DEBUG("Finder_Clear: No front window\n");
@@ -1783,14 +1792,14 @@ void Finder_Clear(void) {
     }
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(frontWin)) {
         MENU_LOG_DEBUG("Finder_Clear: Front window is not a folder window\n");
         return;
     }
 
     /* Call folder window delete helper */
-    extern void FolderWindow_DeleteSelected(WindowPtr w);
+
     FolderWindow_DeleteSelected(frontWin);
     MENU_LOG_DEBUG("Finder_Clear: Deleted selected items\n");
 }
@@ -1798,19 +1807,19 @@ void Finder_Clear(void) {
 void Finder_SelectAll(void) {
     MENU_LOG_DEBUG("Finder_SelectAll called\n");
 
-    extern WindowPtr FrontWindow(void);
-    extern Boolean IsFolderWindow(WindowPtr w);
+
+
 
     WindowPtr frontWin = FrontWindow();
 
     if (frontWin && IsFolderWindow(frontWin)) {
         /* Select all items in the folder window */
-        extern void FolderWindow_SelectAll(WindowPtr w);
+
         FolderWindow_SelectAll(frontWin);
         MENU_LOG_DEBUG("Finder_SelectAll: Selected all items in folder window\n");
     } else {
         /* No folder window front — select all desktop icons */
-        extern void Desktop_SelectAllIcons(void);
+
         Desktop_SelectAllIcons();
         MENU_LOG_DEBUG("Finder_SelectAll: Selected all desktop icons\n");
     }
@@ -1823,8 +1832,8 @@ void SetWindowViewMode(WindowPtr w, short viewMode) {
     MENU_LOG_DEBUG("SetWindowViewMode called with mode=%d\n", viewMode);
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
-    extern void FolderWindow_SortAndArrange(WindowPtr w, short sortType);
+
+
 
     if (IsFolderWindow(w)) {
         /* viewMode: 1=by Icon, 2=by Name, 3=by Size, 4=by Kind, 5=by Label, 6=by Date */
@@ -1842,14 +1851,14 @@ void ApplyLabelToSelection(WindowPtr w, short labelIndex) {
     MENU_LOG_DEBUG("ApplyLabelToSelection called with label=%d\n", labelIndex);
 
     /* Check if it's a folder window */
-    extern Boolean IsFolderWindow(WindowPtr w);
+
     if (!IsFolderWindow(w)) {
         MENU_LOG_DEBUG("ApplyLabelToSelection: Window is not a folder window\n");
         return;
     }
 
     /* Apply label to selected items */
-    extern void FolderWindow_SetLabelOnSelected(WindowPtr w, short labelIndex);
+
     FolderWindow_SetLabelOnSelected(w, labelIndex);
 
     MENU_LOG_DEBUG("ApplyLabelToSelection: Applied label %d to selected items\n", labelIndex);

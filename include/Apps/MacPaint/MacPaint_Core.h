@@ -9,4 +9,8 @@ extern WindowPtr gPaintWindow;
 extern int gUndoAvailable;
 extern unsigned char gUndoBufferData[];
 
+
+/* Shared with other source files (formerly extern copies) */
+extern Pattern gCurrentPattern;
+
 #endif /* LAZARUS_MACPAINT_CORE_H */

@@ -500,8 +500,8 @@ void MacPaint_ToolSpray(int x, int y, int down)
  */
 void MacPaint_ToolRectSelect(int x, int y, int down)
 {
-    extern Rect gSelectionRect;
-    extern int gSelectionActive;
+
+
 
     if (down) {
         gToolState.isDrawing = 1;
@@ -537,8 +537,8 @@ static struct {
  */
 void MacPaint_ToolLasso(int x, int y, int down)
 {
-    extern Rect gSelectionRect;
-    extern int gSelectionActive;
+
+
 
     if (down) {
         if (!gLassoState.tracking) {
@@ -592,8 +592,8 @@ static struct {
  */
 void MacPaint_ToolGrabber(int x, int y, int down)
 {
-    extern Rect gSelectionRect;
-    extern int gSelectionActive;
+
+
 
     if (!gSelectionActive) return;
 
@@ -691,7 +691,7 @@ void MacPaint_ToolGrabber(int x, int y, int down)
             gGrabberState.savedBits = NULL;
             gGrabberState.dragging = 0;
 
-            extern int gDocDirty;
+
             gDocDirty = 1;
         }
     }
@@ -858,7 +858,7 @@ void MacPaint_RenderTextAtPosition(const char *text, int x, int y)
         penX += UF_Advance(cp);
     }
 
-    extern int gDocDirty;
+
     gDocDirty = 1;
 }
 

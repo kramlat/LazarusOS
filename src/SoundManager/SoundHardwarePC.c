@@ -103,7 +103,7 @@ void PCSpkr_Beep(uint32_t frequency, uint32_t duration_ms) {
  * Returns 0 on success
  */
 int PCSpkr_Init(void) {
-    extern void serial_puts(const char* str);
+
 
     /* Ensure speaker is off */
     PCSpkr_SetFrequency(0);

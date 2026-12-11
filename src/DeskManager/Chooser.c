@@ -16,9 +16,10 @@
 
 #include "DeskManager/Chooser.h"
 #include "DeskManager/DeskManager.h"
+#include "OSUtils/DateTime.h"
 
 static SInt32 Chooser_GetTime(void) {
-    extern void GetDateTime(UInt32* secs);
+
     UInt32 now; GetDateTime(&now);
     return (SInt32)now;
 }

@@ -5,6 +5,7 @@
 #include "SystemInternal.h"
 
 #include <stdbool.h>
+#include "runtime_stubs.h"
 
 /* Forward declarations for character classification functions */
 int tolower(int c);
@@ -200,7 +201,7 @@ void exit([[maybe_unused]] int status) {
 }
 
 void abort(void) {
-    extern void serial_puts(const char* s);
+
     serial_puts("ABORT: Program terminated abnormally\n");
     while (1) {}
 }
@@ -233,7 +234,7 @@ int setenv(const char* name, const char* value, int overwrite) {
             if (!overwrite) return 0;
 
             /* Free old value and set new one */
-            extern void free(void* ptr);
+
             if (env_vars[i].value) free(env_vars[i].value);
             env_vars[i].value = strdup(value);
             return env_vars[i].value ? 0 : -1;
@@ -255,7 +256,7 @@ int setenv(const char* name, const char* value, int overwrite) {
 int unsetenv(const char* name) {
     if (!name) return -1;
 
-    extern void free(void* ptr);
+
     for (int i = 0; i < env_count; i++) {
         if (env_vars[i].name && strcmp(env_vars[i].name, name) == 0) {
             /* Free name and value */
@@ -300,8 +301,8 @@ int getopt(int argc, char* const argv[], const char* optstring) {
     /* Check for invalid option */
     if (c == ':' || (cp = strchr(optstring, c)) == NULL) {
         if (opterr && optstring[0] != ':') {
-            extern void serial_puts(const char* s);
-            extern void serial_putchar(char c);
+
+
             serial_puts("Unknown option: -");
             serial_putchar(c);
             serial_puts("\n");
@@ -321,8 +322,8 @@ int getopt(int argc, char* const argv[], const char* optstring) {
         } else if (++optind >= argc) {
             /* Missing argument */
             if (opterr && optstring[0] != ':') {
-                extern void serial_puts(const char* s);
-                extern void serial_putchar(char c);
+
+
                 serial_puts("Option requires an argument: -");
                 serial_putchar(c);
                 serial_puts("\n");
@@ -391,8 +392,8 @@ const char* sys71_strerror(int errnum) {
 }
 
 void perror(const char* s) {
-    extern void serial_puts(const char* str);
-    extern int errno;
+
+
 
     if (s && *s) {
         serial_puts(s);
@@ -407,7 +408,7 @@ int open(const char* pathname, int flags, ...) {
     /* Stub: no file system in bare-metal */
     (void)pathname;
     (void)flags;
-    extern int errno;
+
     errno = 2;  /* ENOENT */
     return -1;
 }
@@ -415,7 +416,7 @@ int open(const char* pathname, int flags, ...) {
 int close(int fd) {
     /* Stub: no file descriptors */
     (void)fd;
-    extern int errno;
+
     errno = 9;  /* EBADF */
     return -1;
 }
@@ -425,7 +426,7 @@ ssize_t read(int fd, void* buf, size_t count) {
     (void)fd;
     (void)buf;
     (void)count;
-    extern int errno;
+
     errno = 9;  /* EBADF */
     return -1;
 }
@@ -443,7 +444,7 @@ ssize_t write(int fd, const void* buf, size_t count) {
 
     /* Other file descriptors not supported */
     (void)buf;
-    extern int errno;
+
     errno = 9;  /* EBADF */
     return -1;
 }
@@ -451,7 +452,7 @@ ssize_t write(int fd, const void* buf, size_t count) {
 /* Time and delay functions */
 unsigned int sleep(unsigned int seconds) {
     /* Simple busy-wait sleep (not accurate, cooperative) */
-    extern void Delay(UInt32 numTicks, UInt32* finalTicks);
+
 
     /* Mac ticks are ~60Hz, so multiply by 60 to get approximate seconds */
     UInt32 ticks = seconds * 60;
@@ -463,7 +464,7 @@ unsigned int sleep(unsigned int seconds) {
 
 int usleep(unsigned int usec) {
     /* Microsecond sleep - convert to ticks (1 tick ≈ 16667 μs at 60Hz) */
-    extern void Delay(UInt32 numTicks, UInt32* finalTicks);
+
 
     UInt32 ticks = (usec + 16666) / 16667;  /* Round up */
     if (ticks == 0) ticks = 1;  /* At least 1 tick */
@@ -697,7 +698,7 @@ char* strdup(const char* s) {
     /* Duplicate string (allocates memory) */
     if (!s) return NULL;
 
-    extern void* malloc(size_t size);
+
     size_t len = strlen(s) + 1;
     char* dup = (char*)malloc(len);
     if (dup) {
@@ -710,7 +711,7 @@ char* strndup(const char* s, size_t n) {
     /* Duplicate at most n characters of string (allocates memory) */
     if (!s) return NULL;
 
-    extern void* malloc(size_t size);
+
     size_t len = strlen(s);
     if (len > n) len = n;
 
@@ -1715,7 +1716,7 @@ void serial_puts(const char* str) {
     if (!str) return;
 #if defined(__aarch64__)
     /* ARM/ARM64: use UART driver */
-    extern void uart_puts(const char *s);
+
     uart_puts(str);
 #else
     /* Bounded per-byte wait - see serial_putchar for why this must not spin

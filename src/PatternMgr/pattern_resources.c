@@ -95,7 +95,7 @@ static uint16_t ReadBE16(const uint8_t* p) {
 
 /* Decode native Mac ppat format */
 static bool DecodeNativePPAT(const uint8_t* data, size_t size, uint32_t outRGBA[64]) {
-    extern void serial_puts(const char* str);
+
     char msg[128];
     snprintf(msg, sizeof(msg), "DecodeNativePPAT: called with size %d (0x%x)\n", (int)size, (int)size);
     serial_puts(msg);
@@ -250,7 +250,7 @@ bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uin
 
 /* Decode PPAT8 format into RGBA pixels */
 bool DecodePPAT8(const uint8_t* p, size_t n, uint32_t outRGBA[64]) {
-    extern void serial_puts(const char* str);
+
     char msg[128];
     snprintf(msg, sizeof(msg), "DecodePPAT8: called with size %d\n", (int)n);
     serial_puts(msg);
@@ -332,8 +332,8 @@ bool DecodePPAT8(const uint8_t* p, size_t n, uint32_t outRGBA[64]) {
 }
 
 Handle LoadPPATResource(int16_t id) {
-    extern void serial_puts(const char* str);
-    
+
+
 
     /* CRITICAL FIX: Use serial_puts instead of sprintf to avoid ARM64 hang */
     serial_puts("LoadPPATResource: Loading ppat\n");

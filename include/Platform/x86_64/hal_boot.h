@@ -4,6 +4,6 @@
 
 #include "SystemTypes.h"
 
-extern void hal_framebuffer_present(void);
+extern int hal_framebuffer_present(void);
 
 #endif /* LAZARUS_HAL_BOOT_H */

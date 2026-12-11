@@ -27,6 +27,8 @@
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowEvents.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* External logging function */
 
@@ -156,7 +158,7 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
         case inZoomIn:
         case inZoomOut:
             /* Check if window has zoom box */
-            extern Boolean WM_WindowHasZoomBox(WindowPtr window);
+
             if (WM_WindowHasZoomBox(theWindow)) {
                 Platform_GetWindowZoomBoxRect(theWindow, &partRect);
                 validPart = true;
@@ -164,7 +166,7 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
             break;
         case inGrow:
             /* Check if window has grow box (resize capability) */
-            extern Boolean WM_WindowHasGrowBox(WindowPtr window);
+
             if (WM_WindowHasGrowBox(theWindow)) {
                 Platform_GetWindowGrowBoxRect(theWindow, &partRect);
                 validPart = true;
@@ -189,9 +191,9 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
     /* Hide cursor before tracking to prevent cursor save-under from capturing
      * ghost pixels from InvertRect highlighting. We'll show it again after
      * tracking completes and the window/title bar has been redrawn. */
-    extern void HideCursor(void);
-    extern void ShowCursor(void);
-    extern void UpdateCursorDisplay(void);
+
+
+
 
     HideCursor();
 
@@ -216,13 +218,13 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
      * how long the user is given to make up their mind - the same mistake the
      * drag loop in WindowDragging.c was carrying. This is a safety stop for a
      * button release we never observe, not a limit anyone should reach. */
-    extern UInt32 TickCount(void);
+
     const UInt32 kMaxTrackTicks = 60 * 30;   /* 30 seconds */
     const UInt32 trackStartTick = TickCount();
 
     /* Process input ONCE before checking button state to ensure gCurrentButtons
      * is up-to-date with the latest PS/2 events */
-    extern void ProcessModernInput(void);
+
     ProcessModernInput();
 
     while (buttonDown && (TickCount() - trackStartTick) < kMaxTrackTicks) {
@@ -263,7 +265,7 @@ Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode) {
     /* The pointer has usually moved while hidden, so the background saved at
      * the press point is stale and must not be written back over the new
      * location. */
-    
+
     InvalidateCursor();
     ShowCursor();
     UpdateCursorDisplay();
@@ -454,8 +456,8 @@ void BeginUpdate(WindowPtr theWindow) {
      * portBits.bounds maps local coords to global screen position. */
 
     /* DEBUG: Log portBits.bounds for control panel windows */
-    extern void serial_puts(const char* str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
     static int beginupd_log = 0;
     if (beginupd_log < 20) {
         char dbgbuf[256];
@@ -498,7 +500,7 @@ void BeginUpdate(WindowPtr theWindow) {
             Platform_IntersectRgn(theWindow->contRgn, theWindow->updateRgn, updateClip);
             if (theWindow->offscreenGWorld) {
                 /* Check if current port's clipRgn is valid before calling SetClip */
-                extern GrafPtr g_currentPort;
+
                 if (g_currentPort && g_currentPort->clipRgn) {
                     /* SetClip copies the region, so we can safely dispose after */
                     SetClipGlobal(updateClip);
@@ -523,7 +525,7 @@ void BeginUpdate(WindowPtr theWindow) {
     } else if (theWindow->contRgn) {
         /* If no updateRgn, just use contRgn to prevent overdrawing chrome */
         if (theWindow->offscreenGWorld) {
-            extern GrafPtr g_currentPort;
+
             if (g_currentPort && g_currentPort->clipRgn) {
                 SetClipGlobal(theWindow->contRgn);
             }
@@ -568,9 +570,9 @@ void BeginUpdate(WindowPtr theWindow) {
          * of the entire framebuffer, we must use global coordinates when writing.
          */
         if (theWindow->port.portBits.baseAddr && theWindow->updateRgn) {
-            extern uint32_t fb_pitch;
-            extern uint32_t desk_width;
-            extern uint32_t desk_height;
+
+
+
             uint32_t bytes_per_pixel = 4;
 
             /* Get window position and bounds */
@@ -606,9 +608,9 @@ void BeginUpdate(WindowPtr theWindow) {
             }
         } else if (theWindow->port.portBits.baseAddr) {
             /* No updateRgn - erase entire window content area as fallback */
-            extern uint32_t fb_pitch;
-            extern uint32_t desk_width;
-            extern uint32_t desk_height;
+
+
+
             uint32_t bytes_per_pixel = 4;
 
             /* Get window's global position */
@@ -672,10 +674,10 @@ void EndUpdate(WindowPtr theWindow) {
                 /* CRITICAL: Create a proper PixMap for the framebuffer destination
                  * The window's portBits is a BitMap, but the framebuffer is actually 32-bit ARGB.
                  * We need to create a temporary PixMap to describe it properly for CopyBits. */
-                extern void* framebuffer;
-                extern uint32_t desk_width;
-                extern uint32_t fb_pitch;
-                extern uint32_t desk_height;
+
+
+
+
 
                 /* Clamp destination rectangle to visible framebuffer region and adjust source accordingly */
                 Rect clippedDst = dstRect;
@@ -729,7 +731,7 @@ void EndUpdate(WindowPtr theWindow) {
                     /* Recompute rather than trust: the visible region is
                      * only as good as the last time something recalculated
                      * it, and this is the moment it has to be right. */
-                    extern void CalcVis(WindowPtr window);
+
                     CalcVis(theWindow);
 
                     /* "No region" and "an empty region" are different
@@ -1034,7 +1036,7 @@ Boolean WM_TrackWindowPart(WindowPtr window, Point startPt, short part) {
         case inGrow:
             /* Grow tracking - returns new size as long (width << 16 | height) */
             {
-                extern long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox);
+
                 /* Use default screen bounds for grow limits */
                 long newSize = GrowWindow(window, startPt, NULL);
                 /* Return true if window was actually resized */
@@ -1043,7 +1045,7 @@ Boolean WM_TrackWindowPart(WindowPtr window, Point startPt, short part) {
         case inDrag:
             /* Drag tracking - moves window to new position */
             {
-                extern void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect);
+
                 /* Use default screen bounds for drag limits */
                 DragWindow(window, startPt, NULL);
                 /* DragWindow is void, but tracking completed successfully */
@@ -1062,14 +1064,14 @@ Boolean WM_TrackWindowPart(WindowPtr window, Point startPt, short part) {
 /* These functions would be implemented by the platform layer */
 
 static Boolean WM_IsMouseDown(void) {
-    extern Boolean Button(void);
+
     return Button();
 }
 
 /* [WM-050] Platform_* functions removed - implemented in WindowPlatform.c */
 
 static GrafPtr WM_GetCurrentPort(void) {
-    extern void GetPort(GrafPtr* port);
+
     GrafPtr currentPort;
     GetPort(&currentPort);
     return currentPort;
@@ -1085,7 +1087,7 @@ static GrafPtr WM_GetCurrentPort(void) {
 /* [WM-050] Platform_SetClipRgn removed - stub only */
 
 static Boolean WM_EmptyRgn(RgnHandle rgn) {
-    extern Boolean EmptyRgn(RgnHandle rgn);
+
     if (rgn == NULL) {
         return true;
     }

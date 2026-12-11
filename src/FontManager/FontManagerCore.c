@@ -19,6 +19,11 @@
 #include "FontManager/FontManagerCore.h"
 #include "QuickDraw/QuickDrawCore.h"
 #include "main.h"
+#include "FontManager/FontStyleSynthesis.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "QuickDraw/QuickDrawPlatform.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "sys71_stubs.h"
 
 /* Debug logging */
 #define FM_DEBUG 1
@@ -433,10 +438,10 @@ void GetFNum(ConstStr255Param name, short *familyID) {
 
 /* Load a font strike from FOND/NFNT resources */
 static FontStrike* FM_LoadFontStrike(short fontNum, short size, Style face) {
-    extern Handle GetResource(ResType theType, short theID);
-    extern void ReleaseResource(Handle theResource);
-    extern Ptr NewPtr(Size byteCount);
-    extern void DisposePtr(Ptr p);
+
+
+
+
 
     FM_LOG("FM_LoadFontStrike: Loading font %d size %d face 0x%02X\n", fontNum, size, face);
 
@@ -681,7 +686,7 @@ void TextFont(short font) {
      * Once, not per call: TextFont runs for every run of text drawn.
      */
     {
-        extern void serial_puts(const char* str);
+
         static Boolean toldAboutFontFallback = false;
         if (!toldAboutFontFallback && font != chicagoFont) {
             toldAboutFontFallback = true;
@@ -840,7 +845,7 @@ short CharWidth(short ch) {
         return FM_PortAdvance(UF_MacRomanToUnicode((unsigned char)ch));
     }
     if (g_currentPort && g_currentPort->txFace != normal) {
-        extern short FM_GetStyledCharWidth(unsigned char ch, Style face);
+
         return FM_GetStyledCharWidth((unsigned char)ch, g_currentPort->txFace);
     }
 
@@ -951,7 +956,7 @@ void DrawChar(short ch) {
 
     /* A classic font ID that names an outline font: draw from its TrueType file */
     if (OF_Select(g_currentPort->txFont, g_currentPort->txSize, face)) {
-        extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+
         short px, py;
         QD_LocalToPixel(g_currentPort->pnLoc.h, g_currentPort->pnLoc.v, &px, &py);
         uint32_t cp = UF_MacRomanToUnicode((unsigned char)ch);
@@ -973,7 +978,7 @@ void DrawChar(short ch) {
     /* Check if strike has valid bitmap data */
     if (!strike || !strike->locTable || !strike->bitmapData) {
         /* Fallback to Chicago bitmap (direct framebuffer drawing) */
-        extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+
         /* Use explicit field copy to avoid struct assignment on ARM64 */
         Point pen;
         pen.h = g_currentPort->pnLoc.h;
@@ -1001,7 +1006,7 @@ void DrawChar(short ch) {
     }
 
     /* Get foreground color from port */
-    extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+
     UInt32 color = QDPlatform_MapQDColor(g_currentPort->fgColor);
 
     /* Calculate glyph position (baseline - ascent) */
@@ -1013,8 +1018,6 @@ void DrawChar(short ch) {
     short glyphY = pen.v - strike->ascent;
 
     /* Draw the glyph using platform layer */
-    extern SInt16 QDPlatform_DrawGlyph(FontStrike *strike, UInt8 ch, SInt16 x, SInt16 y,
-                                       GrafPtr port, UInt32 color);
 
     if (hasBold) {
         /* Bold: draw twice with 1 pixel offset */
@@ -1349,7 +1352,7 @@ void getfontname(short familyID, char *theName) {
  * Basic Multilingual Plane character Unifont has is drawn; the rest show U+FFFD. */
 void DrawTextUTF8(const char* utf8, short byteCount) {
     if (!utf8 || byteCount <= 0 || !g_currentPort) return;
-    extern UInt32 QDPlatform_MapQDColor(SInt32 qdColor);
+
     UInt32 color = QDPlatform_MapQDColor(g_currentPort->fgColor);
     Boolean hasBold = (g_currentPort->txFace & bold) != 0;
     int i = 0;

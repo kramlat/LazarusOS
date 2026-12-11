@@ -20,6 +20,8 @@
 #include "QuickDraw/QuickDraw.h"
 #include "SystemInternal.h"
 #include "QuickDraw/CursorManager.h"
+#include "Appearance/Appearance.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Standard cursor definitions */
 static const Cursor* gArrowCursor = NULL;
@@ -245,7 +247,7 @@ static void CursorManager_UseWatchColor(int frame) {
 
 /* The colour image of the current cursor, or NULL to draw the 1-bit cursor. */
 const uint32_t* CursorManager_GetCurrentColorImage(void) {
-    extern Boolean Appearance_IsMonochrome(void);   /* kernel service: monochrome draws the CURS */
+       /* kernel service: monochrome draws the CURS */
     return (gCursorState.hasColor && !Appearance_IsMonochrome()) ? gCursorState.colorImage : NULL;
 }
 
@@ -321,7 +323,7 @@ void SetWatchCursor(void) {
 /* Get cursor from resource */
 CursHandle GetCursor(short cursorID) {
     /* Load CURS resource from Resource Manager */
-    extern Handle GetResource(ResType theType, ResID theID);
+
 
     /* CURS resource type is 'CURS' = 0x43555253 */
     return (CursHandle)GetResource(0x43555253, cursorID);

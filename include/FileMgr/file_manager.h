@@ -171,4 +171,9 @@ OSErr PBSetCatInfoSync(void *paramBlock);
 OSErr HGetFInfo(short vRefNum, long dirID, ConstStr255Param fileName, FInfo *fndrInfo);
 OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID);
 
+OSErr FSOpen(const unsigned char* fileName, short vRefNum, short* refNum);
+OSErr FSDelete(const unsigned char* fileName, short vRefNum);
+OSErr FSSetEOF(short refNum, UInt32 eof);
+OSErr FSGetEOF(short refNum, UInt32* eof);
+
 #endif /* FILE_MANAGER_H */

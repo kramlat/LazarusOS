@@ -18,6 +18,7 @@
 #include "Finder/GetInfo.h"
 #include "EventManager/EventManager.h"
 #include "LocaleManager/StringIDs.h"
+#include "LocaleManager/LocaleManager.h"
 
 /* Forward declarations */
 
@@ -116,7 +117,7 @@ static void FormatOSType(uint32_t type, char* out) {
 static const char* GetInfo_Label(SInt16 which)
 {
     static Str255 buf;
-    extern void GetLocalizedString(unsigned char* out, SInt16 listID, SInt16 index);
+
     static char cstr[256];
 
     GetLocalizedString(buf, kSTRListFinderGetInfo, which);
@@ -313,7 +314,7 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
         /* For folders, show item count */
         extern bool VFS_Enumerate(VRefNum vref, DirID dirID,
                                   CatEntry* entries, int maxEntries, int* count);
-        extern VRefNum VFS_GetBootVRef(void);
+
         CatEntry countEntries[128];
         int folderItemCount = 0;
         VFS_Enumerate(VFS_GetBootVRef(), sCurrentEntry.id, countEntries, 128, &folderItemCount);
@@ -333,7 +334,7 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
     {
         VolumeControlBlock vcb;
         const char* volName = "";
-        extern VRefNum VFS_GetBootVRef(void);
+
         if (VFS_GetVolumeInfo(VFS_GetBootVRef(), &vcb)) {
             volName = vcb.name;
         }

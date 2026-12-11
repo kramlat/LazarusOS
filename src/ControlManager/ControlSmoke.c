@@ -156,7 +156,7 @@ void CreateControlSmokeWindow(void) {
 
     /* Set initial keyboard focus to OK button */
     if (gOKButton) {
-        extern void DM_SetKeyboardFocus(WindowPtr window, ControlHandle newFocus);
+
         DM_SetKeyboardFocus(gTestWindow, gOKButton);
         CTRL_SMOKE_LOG("Initial focus set to OK button\n");
     }
@@ -249,7 +249,7 @@ static void ControlGallery_Draw(void) {
  * updates, so the gallery is simply redrawn every half second */
 void ControlGallery_Tick(void);
 void ControlGallery_Tick(void) {
-    extern UInt32 TickCount(void);
+
     static UInt32 last = 0;
     UInt32 now = TickCount();
     if (!gGalleryWindow || now - last < 30) return;

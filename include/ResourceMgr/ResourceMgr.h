@@ -77,4 +77,9 @@ SInt16 Count1Types(void);
 SInt16 UniqueID(ResType theType);
 SInt16 Unique1ID(ResType theType);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern const unsigned char patterns_rsrc_data[];
+extern const unsigned int patterns_rsrc_size;
+
 #endif /* RESOURCE_MGR_H */

@@ -14,6 +14,7 @@
  */
 #include "MenuManager/MenuManager.h"
 #include "SystemTypes.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Forward declarations */
 void AddResMenu(MenuHandle theMenu, ResType theType);
@@ -34,9 +35,9 @@ void AddResMenu(MenuHandle theMenu, ResType theType) {
     if (!theMenu) return;
 
     /* Resource Manager functions - declared in ResourceManager.h */
-    extern SInt16 Count1Resources(ResType theType);
-    extern Handle Get1IndResource(ResType theType, SInt16 index);
-    extern void GetResInfo(Handle theResource, ResID* theID, ResType* theType, char* name);
+
+
+
     /* AppendMenu is declared in MenuManager.h */
 
     /* Count resources of specified type */
@@ -74,9 +75,9 @@ void InsertResMenu(MenuHandle theMenu, ResType theType, short afterItem) {
     if (!theMenu) return;
 
     /* Resource Manager functions - declared in ResourceManager.h */
-    extern SInt16 Count1Resources(ResType theType);
-    extern Handle Get1IndResource(ResType theType, SInt16 index);
-    extern void GetResInfo(Handle theResource, ResID* theID, ResType* theType, char* name);
+
+
+
     /* InsertMenuItem is declared in MenuManager.h */
 
     /* Count resources of specified type */

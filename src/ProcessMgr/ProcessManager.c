@@ -67,7 +67,7 @@ OSErr ProcessManager_Initialize(void)
     if (err == noErr) {
         /* Nothing runs 68K code yet, so this is what notices if the
          * interpreter stops working. Silent unless it fails. */
-        extern void M68K_SelfTest(void);
+
         M68K_SelfTest();
     }
     if (err != noErr) {
@@ -502,7 +502,7 @@ ProcessSerialNumber ProcessManager_GetFrontProcess(void) {
  * Set front process - bring app to front (used by AppSwitcher)
  */
 OSErr ProcessManager_SetFrontProcess(ProcessSerialNumber psn) {
-    extern UInt32 TickCount(void);
+
     ProcessControlBlock* oldFrontProcess;
     ProcessControlBlock* newFrontProcess;
 
@@ -545,12 +545,12 @@ OSErr ProcessManager_SetFrontProcess(ProcessSerialNumber psn) {
     /* Send deactivate event to old front process if it exists */
     if (oldFrontProcess) {
         /* Post deactivate event */
-        extern OSErr Proc_PostEvent(EventMask what, unsigned long message);
+
         Proc_PostEvent(activateEvt, 0);  /* message=0 means deactivate */
     }
 
     /* Send activate event to new front process */
-    extern OSErr Proc_PostEvent(EventMask what, unsigned long message);
+
     Proc_PostEvent(activateEvt, 1);  /* message=1 means activate */
 
     serial_printf("[ProcessManager] Switched to front process: signature=%c%c%c%c\n",

@@ -19,6 +19,7 @@
 #include "Appearance/Appearance.h"
 #include "EventManager/EventManager.h"
 #include <string.h>
+#include "MenuManager/MenuManagerCore.h"
 
 #define kAppIconSize   16
 #define kAppMenuGap    4     /* icon to label */
@@ -122,11 +123,11 @@ Boolean MenuAppIcon_GripHit(Point where) {
 /* Drag the grip: left slides the name out, right slides it back in. The menu bar is redrawn as the width changes, which
  * moves the grip under the pointer, so the drag is measured from where the last change happened. */
 void MenuAppIcon_TrackGrip(Point where) {
-    extern void DrawMenuBar(void);
-    
-    extern void ProcessModernInput(void);
-    extern void UpdateCursorDisplay(void);
-    
+
+
+
+
+
     Point start = where, cur;
     for (;;) {
         ProcessModernInput();                       /* the mouse is polled, not interrupt-driven: without this the release is never seen */

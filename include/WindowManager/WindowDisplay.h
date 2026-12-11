@@ -27,4 +27,11 @@ extern WindowPtr FrontWindow(void);
 extern void SelectWindow(WindowPtr window);
 extern void ShowWindow(WindowPtr window);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void DrawGrowIcon(WindowPtr window);
+extern void PaintOne(WindowPtr, RgnHandle);
+extern WindowPtr WM_FindWindowNeedingUpdate(void);
+extern void (*g_deskHook)(RgnHandle);
+
 #endif /* INCLUDE_WINDOWMANAGER_WINDOWDISPLAY_H */

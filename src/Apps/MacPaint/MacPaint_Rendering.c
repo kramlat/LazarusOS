@@ -657,8 +657,8 @@ void MacPaint_DrawStatusBar(void)
     DrawString(pStr);
 
     /* Draw coordinates */
-    extern int gDocDirty;
-    extern char gDocName[64];
+
+
     MoveTo(statusRect.left + 120, statusRect.bottom - 5);
     int nameLen = 0;
     while (gDocName[nameLen] && nameLen < 40) nameLen++;

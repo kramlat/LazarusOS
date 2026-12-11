@@ -24,6 +24,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include "ControlManager/ControlDefProcs.h"
+#include "WindowManager/WindowEvents.h"
 
 /* External QuickDraw functions */
 
@@ -371,7 +372,7 @@ short TrackScrollbar(ControlHandle c, [[maybe_unused]] Point startLocal, short s
                 CalcThumbRectForValue(c, newValue, &newThumbRect);
 
                 /* Get union of old and new thumb rectangles */
-                extern void UnionRect(const Rect* src1, const Rect* src2, Rect* dstRect);
+
                 UnionRect(&oldThumbRect, &newThumbRect, &updateRect);
 
                 /* Update the control value without full redraw */
@@ -379,7 +380,7 @@ short TrackScrollbar(ControlHandle c, [[maybe_unused]] Point startLocal, short s
 
                 /* Invalidate only the affected region for efficient redraw */
                 if ((*c)->contrlOwner) {
-                    extern void InvalRect(const Rect* badRect);
+
                     InvalRect(&updateRect);
                 }
 
@@ -686,7 +687,7 @@ static const char kZincArrowUp[9][10] = {
 static void DrawScrollbarArrow(GrafPtr port, const Rect* r, short direction, Boolean hilite)
 {
     /* Disabled bars (nothing to scroll) draw their arrows light. */
-    extern Boolean gZincScrollbarDisabled;
+
     UInt32 ink = gZincScrollbarDisabled ? ZSB_ARROW_OFF : ZSB_ARROW;
 
     /* Dark frame fills the whole button; the white box sits inside it. */

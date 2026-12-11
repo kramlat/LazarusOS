@@ -22,6 +22,8 @@
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/x86_64/ps2.h"
 #include "main.h"
+#include "Finder/desktop_manager.h"
+#include "MenuManager/MenuItems.h"
 
 
 
@@ -70,12 +72,12 @@ static void strip_rect(Rect* r) { int x0 = strip_x0(); SetRect(r, (short)x0, (sh
 void Screen_RepaintUnder(const Rect* r);
 static void repaint_under(const Rect* r) { Screen_RepaintUnder(r); }
 void Screen_RepaintUnder(const Rect* r) {
-    extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
-    extern WindowPtr FrontWindow(void);
-    extern RgnHandle NewRgn(void);
-    extern void RectRgn(RgnHandle, const Rect*);
-    extern void DisposeRgn(RgnHandle);
-    extern void DrawDesktop(void);
+
+
+
+
+
+
     /* The desktop first - its pattern and icons, clipped to the rectangle - since PaintBehind paints
      * windows and leaves uncovered desktop white; then every window that reaches the rectangle. */
     GrafPtr keep; GetPort(&keep); QD_SetScreenPort();
@@ -400,9 +402,9 @@ void SBShowHelpString(const Rect* statusRect, ConstStr255Param helpString) {
 }
 
 int16_t SBTrackPopupMenu(const Rect* statusRect, MenuHandle theMenu) {
-    extern short CountMenuItems(MenuHandle);
-    extern void GetMenuItemText(MenuHandle, short, Str255);
-    extern Boolean CheckMenuItemEnabled(MenuHandle, short);
+
+
+
     if (!statusRect || !theMenu) return 0;
     PopItem items[24]; static char texts[24][64];
     int n = CountMenuItems(theMenu); if (n > 24) n = 24;

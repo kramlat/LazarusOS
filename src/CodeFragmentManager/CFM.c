@@ -13,6 +13,7 @@
 #ifdef CFM_HOST
 #include <stdlib.h>
 #include <sys/mman.h>
+#include "CodeFragmentManager/CFM.h"
 /* the host test runs the loaded code, so fragment memory is executable */
 static void* cfm_host_alloc(size_t n) {
     size_t total = n + 16;

@@ -52,7 +52,7 @@ typedef struct {
  * Falls back to dynamic allocation if pool unavailable.
  */
 Handle SaveBits(const Rect *bounds, SInt16 mode) {
-    extern void serial_puts(const char* str);
+
     char buf[256];
 
     SAVEBITS_LOG("[SAVEBITS] SaveBits: ENTRY\n");
@@ -73,7 +73,7 @@ Handle SaveBits(const Rect *bounds, SInt16 mode) {
     }
 
     /* Reduced debug output - was causing slowdown */
-    
+
     SAVEBITS_LOG("[SAVEBITS] Allocating...\n");
     uart_flush();
 
@@ -222,7 +222,7 @@ Handle SaveBits(const Rect *bounds, SInt16 mode) {
  * RestoreBits - Restore saved screen bits
  */
 OSErr RestoreBits(Handle bitsHandle) {
-    extern void serial_logf(SystemLogModule module, SystemLogLevel level, const char* fmt, ...);
+
 
     serial_logf((SystemLogModule)3, (SystemLogLevel)2, "[SAVEBITS] RestoreBits: ENTRY bitsHandle=%p\n", bitsHandle);
 
@@ -292,7 +292,7 @@ OSErr RestoreBits(Handle bitsHandle) {
  * Otherwise uses normal disposal for dynamically allocated buffers.
  */
 OSErr DiscardBits(Handle bitsHandle) {
-    extern void serial_puts(const char* str);
+
     char buf[256];
 
     SAVEBITS_LOG("[SAVEBITS] DiscardBits: ENTRY\n");

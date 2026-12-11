@@ -10,6 +10,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "FS/FSLogging.h"
+#include "sys71_stubs.h"
 #if !defined(__aarch64__) && !defined(HFS_DISABLE_ATA)
 
 #endif
@@ -35,11 +36,11 @@ bool HFS_BD_InitMemory(HFS_BlockDev* bd, void* buffer, uint64_t size) {
 }
 
 bool HFS_BD_InitFile(HFS_BlockDev* bd, const char* path, bool readonly) {
-    extern FILE* fopen(const char* filename, const char* mode);
-    extern int fclose(FILE* stream);
-    extern int fseek(FILE* stream, long offset, int whence);
-    extern long ftell(FILE* stream);
-    extern size_t fread(void* ptr, size_t size, size_t nmemb, FILE* stream);
+
+
+
+
+
     FILE* file = NULL;
     long fileSize;
     size_t bytesRead;

@@ -51,8 +51,8 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
     TextFont(0); TextSize(12); TextFace(0); ForeColor(blackColor);
     draw_message(msg);
     {   /* the Note alert icon: this dialog informs and offers, it does not warn */
-        extern const IconFamily* IconSys_AlertNote(void);
-        extern const IconFamily* IconSys_AlertStop(void);
+
+
         IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = g_confirmStop ? IconSys_AlertStop() : IconSys_AlertNote();
         Icon_Draw32(&ih, 18, 18, false);
     }

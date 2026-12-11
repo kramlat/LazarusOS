@@ -12,6 +12,7 @@
 #include "FontManager/FontManagerCore.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowEvents.h"
+#include "main.h"
 
 #ifndef LAZARUS_MONO
 #define LAZARUS_MONO 0          /* build with LAZARUS_MONO=1 to start in monochrome */
@@ -115,7 +116,7 @@ uint32_t Appearance_MonoPixel(uint32_t argb, int x, int y) {
 }
 
 void Appearance_PaintRectRGB(const Rect* r, uint32_t argb) {
-    extern QDGlobals qd;
+
     GrafPtr port;
     GetPort(&port);
     if (!port || !r) return;

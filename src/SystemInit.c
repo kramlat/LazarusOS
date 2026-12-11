@@ -32,6 +32,8 @@
 #elif defined(__linux__) || defined(__APPLE__)
     #include <signal.h>
     #include <unistd.h>
+#include "Platform/x86_64/ata.h"
+#include "SoundManager/SoundManagerBareMetal.h"
 #endif
 
 /* Extended System Globals Structure */
@@ -426,7 +428,7 @@ static SystemError LoadSystemResources(void) {
  * ============================================================================ */
 
 static SystemError InitializeInputSystem(void) {
-    extern OSErr SoundManagerInit(void);
+
 
     /* Initialize keyboard emulation */
     /* In the portable version, we map modern keyboard/mouse events
@@ -452,7 +454,7 @@ static SystemError InitializeInputSystem(void) {
  * ============================================================================ */
 
 static SystemError InitializeFileSystem(void) {
-    extern OSErr hal_storage_init(void);
+
 
     /* Initialize storage subsystem */
     serial_puts("SystemInit: Initializing storage subsystem\n");

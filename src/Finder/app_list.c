@@ -122,7 +122,7 @@ void AppList_UpdateMenu(void) {
     /* the palette's items, then the tear-off bar: a dashed line at the foot of the menu. Drag from the menu past it and the
      * list comes away as a palette. */
     {
-        
+
         const char* t[3] = { AppPalette_IsVisible() ? "Hide Application Palette" : "Show Application Palette",
                              AppPalette_IsVertical() ? "Palette as Row" : "Palette as Column",
                              AppPalette_IsBig() ? "Small Palette Icons" : "Large Palette Icons" };
@@ -144,8 +144,8 @@ void AppList_Choose(short item) {
     int idx = item - 4;
     if (idx >= 0 && idx < n && open[idx]->activate) { g_ctx = open[idx]->ctx; open[idx]->activate(); return; }
     {   /* the palette's items, after the applications and a rule */
-        
-        
+
+
         int k = item - (5 + n);
         if (k == 0) { if (AppPalette_IsVisible()) AppPalette_Hide(); else AppPalette_Show(); }
         else if (k == 1) AppPalette_ToggleOrientation();
@@ -174,8 +174,8 @@ void AppList_Tick(void) {
 
 /* Force Quit for an application that lives in the kernel: its windows are closed. Returns true if it was running. */
 Boolean AppList_ForceQuit(const char* name) {
-    extern WindowPtr FrontWindow(void);
-    extern void DisposeWindow(WindowPtr w);
+
+
     Boolean any = false;
     for (int i = 0; i < g_count; i++) {
         if (strcmp(g_apps[i]->name, name) != 0 || !g_apps[i]->ownsWindow) continue;

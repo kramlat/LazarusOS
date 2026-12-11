@@ -22,6 +22,8 @@
 #include "DialogManager/DialogManager.h"
 #include "SystemTypes.h"
 #include "ControlManager/ControlPoint.h"
+#include "Platform/x86_64/ps2.h"
+#include "System71StdLib.h"
 
 
 /* Tracking state */
@@ -115,11 +117,11 @@ SInt16 TrackControl(ControlHandle theControl, Point thePoint,
     /* Track until mouse up - with safety timeout */
     const UInt32 MAX_TRACK_TICKS = 300;     /* Safety limit: 5 seconds of real time (the loop spins far faster than 1 ms a pass) */
     const UInt32 trackStartTicks = TickCount();
-    extern void serial_puts(const char* str);
+
 
     while (StillDown() && (TickCount() - trackStartTicks) < MAX_TRACK_TICKS) {
         {   /* the control tests points in its window's coordinates; GetMouse is global */
-            extern void GetMouseLocal(Point* mouseLoc);
+
             GrafPtr savePort; GetPort(&savePort);
             if ((*theControl)->contrlOwner) SetPort((GrafPtr)(*theControl)->contrlOwner);
             GetMouseLocal(&currentPt);

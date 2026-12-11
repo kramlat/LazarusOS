@@ -13,6 +13,7 @@
 #include "SoundManager/SoundManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "TimeManager/TimeBase.h"
 
 /* Debug logging */
 #define NM_DEBUG 1
@@ -71,7 +72,7 @@ void InitNotificationManager(void) {
  * than NOTIFICATION_TIMEOUT_TICKS to prevent resource leaks.
  */
 static void CleanupExpiredNotifications(void) {
-    extern UInt32 TickCount(void);
+
     UInt32 currentTime = TickCount();
     NotificationQueueEntry* prev = NULL;
     NotificationQueueEntry* current = gNMState.queueHead;
@@ -120,7 +121,7 @@ static void CleanupExpiredNotifications(void) {
  * the settings in the NMRec structure.
  */
 OSErr NMInstall(NMRecPtr nmReqPtr) {
-    extern UInt32 TickCount(void);
+
     NotificationQueueEntry* entry;
 
     if (!gNMState.initialized) {
@@ -168,7 +169,7 @@ OSErr NMInstall(NMRecPtr nmReqPtr) {
     /* Play notification sound if specified */
     if (nmReqPtr->nmSound != NULL) {
         /* Simple beep for now - could be enhanced to play actual sound handle */
-        extern void SysBeep(SInt16 duration);
+
         SysBeep(10);
         NM_LOG("NMInstall: Played notification sound\n");
     }

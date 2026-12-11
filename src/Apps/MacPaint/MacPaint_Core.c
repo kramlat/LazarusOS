@@ -460,7 +460,7 @@ void MacPaint_Render(void)
         return;
     }
 
-    extern void MacPaint_RenderPaintBuffer(void);
+
     MacPaint_RenderPaintBuffer();
 }
 

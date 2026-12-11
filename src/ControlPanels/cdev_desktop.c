@@ -466,7 +466,7 @@ static void set_desktop_pattern(void) {
     if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
     PM_SaveDesktopPref(&pref);
     PM_ApplyDesktopPref(&pref);
-    { extern void WM_InvalidateDisplay_Public(void); WM_InvalidateDisplay_Public(); }      /* PM invalidates in the current (window-local) port; this repaints the real desktop */
+    {  WM_InvalidateDisplay_Public(); }      /* PM invalidates in the current (window-local) port; this repaints the real desktop */
     gPref = pref;
 }
 
@@ -475,7 +475,7 @@ static Boolean track_button(const Hit* h) {
     Boolean inside = true;
     ThemeButtonDrawInfo info = { kThemeStatePressed, kThemeButtonOff, 0 };
     DrawThemeButton(&h->r, kThemePushButton, &info, NULL, NULL, NULL, 0);
-    while (StillDown()) { extern void EventPumpYield(void); EventPumpYield(); Point m; GetMouse(&m); inside = PtInRect(m, &h->r); }
+    while (StillDown()) {  EventPumpYield(); Point m; GetMouse(&m); inside = PtInRect(m, &h->r); }
     return inside;
 }
 
@@ -485,13 +485,13 @@ static Boolean track_button(const Hit* h) {
 static int drop_down(const Hit* h, const char* const names[], int count, int current) {
     Point p; p.v = h->r.top; p.h = h->r.left;
     GrafPtr save; GetPort(&save); SetPort((GrafPtr)gWin); LocalToGlobal(&p); SetPort(save);
-    
+
     return PopUpList_Choose(p.h, (short)(p.v + 20), (short)(h->r.right - h->r.left), names, count, current);
 }
 
 /* the wallpaper changed (a new picture, a new position, or none): repaint the desktop, and the panel's own preview and buttons */
 static void wallpaper_changed(void) {
-    extern void WM_InvalidateDisplay_Public(void);
+
     WM_InvalidateDisplay_Public();
     SetPort((GrafPtr)gWin);
     draw_all();

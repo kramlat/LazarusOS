@@ -44,6 +44,10 @@
 #include "../include/Finder/finder.h"
 #include "../include/FS/hfs_types.h"
 #include "sys71_stubs.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "FS/vfs.h"
+#include "FS/vfs_ops.h"
+#include "FileMgr/file_manager.h"
 
 /* DeskHook type definition if not in headers */
 typedef void (*DeskHookProc)(RgnHandle invalidRgn);
@@ -166,7 +170,7 @@ void InitListManager(void) {
      *
      * After this call, applications can use LNew() to create lists.
      */
-    extern void InitRegistryIfNeeded(void);
+
 
     /* Set up internal registry for dialog-attached lists */
     InitRegistryIfNeeded();
@@ -303,10 +307,10 @@ void ExpandMemDump(void) {
      * Useful for debugging system initialization and state issues
      */
 
-    extern ExpandMemRec* ExpandMemGet(void);
+
     /* extern void ExpandMemDump(const ExpandMemRec* em, void (*output_func)(const char* text)); */
     /* Removed: causes recursive call issue - function calls itself */
-    extern void serial_puts(const char* s);
+
 
     ExpandMemRec* em = ExpandMemGet();
     if (!em) {
@@ -332,7 +336,7 @@ Boolean ExpandMemValidate(void) {
      * Returns: true if ExpandMem is valid, false otherwise
      */
 
-    extern ExpandMemRec* ExpandMemGet(void);
+
     /* extern Boolean ExpandMemValidate(const ExpandMemRec* em); */
     /* Removed: causes recursive call issue - function calls itself */
 
@@ -367,7 +371,7 @@ void FinderEventLoop(void) {
 
     extern Boolean WaitNextEvent(SInt16 eventMask, EventRecord* theEvent,
                                  UInt32 sleep, RgnHandle mouseRgn);
-    extern void DoBackgroundTasks(void);
+
 
     EventRecord event;
     Boolean gotEvent;
@@ -464,7 +468,7 @@ void ReleaseResource(Handle theResource) {
     /* Release a resource handle loaded from resource fork */
     /* Marks the resource as purgeable so Memory Manager can free it if needed */
 
-    extern void HPurge(Handle h);
+
 
     /* Make the resource purgeable */
     HPurge(theResource);
@@ -527,7 +531,7 @@ OSErr FSpOpenDF(const FSSpec* spec, [[maybe_unused]] SInt16 permission, SInt16* 
 
     /* Use FSOpen which takes fileName + vRefNum and routes through PBOpenSync.
      * FSOpen is the classic File Manager open that works with our VFS. */
-    extern OSErr FSOpen(const unsigned char* fileName, SInt16 vRefNum, SInt16* refNum);
+
     return FSOpen(spec->name, spec->vRefNum, refNum);
 }
 
@@ -564,7 +568,7 @@ OSErr FSpDelete(const FSSpec* spec) {
     }
 
     /* Route through FSDelete which removes the file via File Manager */
-    extern OSErr FSDelete(const unsigned char* fileName, SInt16 vRefNum);
+
     return FSDelete(spec->name, spec->vRefNum);
 }
 
@@ -579,7 +583,7 @@ OSErr FSpSetFInfo(const FSSpec* spec, const FInfo* fndrInfo) {
     if (!spec || !fndrInfo) return paramErr;
 
     /* Look up the file in VFS to update its type/creator in the overlay */
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
+
     extern bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                                      uint32_t type, uint32_t creator, uint16_t flags);
 
@@ -603,8 +607,8 @@ OSErr FSpDirDelete(const FSSpec* spec) {
     if (!spec) return paramErr;
 
     /* Resolve FSSpec to FileID via VFS_Lookup, then recursively delete */
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
-    extern bool VFS_DeleteTree(VRefNum vref, DirID parent, FileID id);
+
+
 
     char cName[32];
     unsigned char len = spec->name[0];
@@ -632,8 +636,8 @@ OSErr FSpCatMove(const FSSpec* source, const FSSpec* dest) {
         return paramErr;
     }
 
-    extern bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry);
-    extern bool VFS_Move(VRefNum vref, DirID fromDir, FileID id, DirID toDir, const char* newName);
+
+
 
     /* Convert source Pascal name to C string */
     CatEntry srcEntry;
@@ -684,7 +688,7 @@ OSErr PBHGetVInfoSync(void *paramBlock) {
     HParamBlockRec* pb = (HParamBlockRec*)paramBlock;
 
     /* Try to get real volume info from VFS */
-    extern bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);
+
     VolumeControlBlock vcb;
     VRefNum vref = pb->ioVRefNum;
 
@@ -708,7 +712,7 @@ OSErr SetEOF(short refNum, long logEOF) {
     if (logEOF < 0) return paramErr;
 
     /* Route to real File Manager implementation */
-    extern OSErr FSSetEOF(short refNum, UInt32 eof);
+
     return FSSetEOF(refNum, (UInt32)logEOF);
 }
 
@@ -716,7 +720,7 @@ OSErr GetEOF(short refNum, long* logEOF) {
     if (refNum <= 0 || !logEOF) return paramErr;
 
     /* Route to real File Manager implementation */
-    extern OSErr FSGetEOF(short refNum, UInt32* eof);
+
     UInt32 eof;
     OSErr err = FSGetEOF(refNum, &eof);
     if (err == noErr) *logEOF = (long)eof;
@@ -729,7 +733,7 @@ OSErr GetEOF(short refNum, long* logEOF) {
 
 #ifndef ENABLE_RESOURCES
 Handle Get1Resource(ResType theType, SInt16 theID) {
-    extern Handle GetResource(ResType type, short id);
+
     return GetResource(theType, theID);
 }
 
@@ -748,7 +752,7 @@ void AddResource(Handle theData, ResType theType, SInt16 theID, ConstStr255Param
      */
 
     /* For now, just mark the handle as a resource */
-    extern void HNoPurge(Handle h);
+
     HNoPurge(theData); /* Make resource non-purgeable */
 
     (void)theType;
@@ -770,7 +774,7 @@ void RemoveResource(Handle theResource) {
      */
 
     /* Make the handle purgeable since it's no longer a resource */
-    extern void HPurge(Handle h);
+
     HPurge(theResource);
 }
 
@@ -789,7 +793,7 @@ void WriteResource(Handle theResource) {
      */
 
     /* For now, just mark the handle as not purgeable to ensure data is preserved */
-    extern void HNoPurge(Handle h);
+
     HNoPurge(theResource);
 }
 
@@ -849,7 +853,7 @@ OSErr ResError(void) {
 
 OSErr InitializeWindowManager(void) {
     /* Initialize the Window Manager */
-    extern void InitWindows(void);
+
 
     /* Set up Window Manager port, desktop pattern, and internal structures */
     InitWindows();
@@ -861,8 +865,8 @@ OSErr InitializeWindowManager(void) {
 
 OSErr HandleGetInfo(void) {
     /* Show Get Info dialog for selected items in front window */
-    extern WindowPtr FrontWindow(void);
-    extern OSErr ShowGetInfo(FSSpec *items, short count);
+
+
 
     WindowPtr window = FrontWindow();
     if (!window) {
@@ -951,8 +955,8 @@ OSErr HandleGrowWindow(WindowPtr window, EventRecord* event) {
     }
 
     /* Call GrowWindow to let user resize the window */
-    extern long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox);
-    extern void SizeWindow(WindowPtr theWindow, SInt16 w, SInt16 h, Boolean fUpdate);
+
+
     /* extern SInt16 HiWord(long x); */
     /* extern SInt16 LoWord(long x); */
     /* Removed: HiWord and LoWord declared in System71StdLib.c */
@@ -1005,7 +1009,7 @@ void DoActivate(WindowPtr window, Boolean activate) {
     if (!window) return;
 
     /* Hilite or unhilite all controls in the window */
-    extern void HiliteControl(ControlHandle theControl, SInt16 hiliteState);
+
 
     ControlHandle control = window->controlList;
     while (control) {
@@ -1018,7 +1022,7 @@ void DoActivate(WindowPtr window, Boolean activate) {
     }
 
     /* Redraw controls to show new hilite state */
-    extern void DrawControls(WindowPtr theWindow);
+
     DrawControls(window);
 }
 
@@ -1045,7 +1049,7 @@ void DoBackgroundTasks(void) {
      * This is critical for cooperative multitasking - without calling
      * DoBackgroundTasks(), desk accessories and system tasks won't run.
      */
-    extern void SystemTask(void);
+
     SystemTask();
 }
 
@@ -1150,8 +1154,8 @@ OSErr CloseAllWindows(void) {
      *
      * Returns noErr always (doesn't report which windows failed to close)
      */
-    extern WindowPtr FrontWindow(void);
-    extern void CloseWindow(WindowPtr theWindow);
+
+
 
     WindowPtr window;
     while ((window = FrontWindow()) != NULL) {
@@ -1207,7 +1211,7 @@ OSErr CleanUpSelection(WindowPtr window) {
     }
 
     /* For now, just invalidate the window to trigger redraw */
-    extern void InvalRect(const Rect* badRect);
+
 
     /* Rect windowRect = window->portRect; */
     /* InvalRect(&windowRect); */
@@ -1267,7 +1271,7 @@ OSErr CleanUpBy(WindowPtr window, SInt16 sortType) {
     }
 
     /* For now, just invalidate the window to trigger redraw */
-    extern void InvalRect(const Rect* badRect);
+
 
     /* Rect windowRect = window->portRect; */
     /* InvalRect(&windowRect); */
@@ -1974,8 +1978,8 @@ void Delay(UInt32 numTicks, UInt32* finalTicks) {
      * Note: Not suitable for precise timing due to cooperative scheduling
      * overhead. For animations, use actual elapsed time calculations.
      */
-    extern UInt32 TickCount(void);
-    extern void SystemTask(void);
+
+
 
     UInt32 startTicks = TickCount();
     UInt32 targetTicks = startTicks + numTicks;
@@ -1991,7 +1995,7 @@ void Delay(UInt32 numTicks, UInt32* finalTicks) {
         /* If TickCount isn't advancing after many iterations, break out */
         if (iterations > 100 && TickCount() == startTicks) {
             /* Timer not working - just exit to prevent hang */
-            extern void serial_printf(const char* fmt, ...);
+
             serial_printf("[Delay] WARNING: TickCount not advancing, exiting early (iterations=%u)\n", iterations);
             break;
         }

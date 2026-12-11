@@ -216,6 +216,7 @@ void InvalMenuBar(void);
  *   menuID - ID of menu to highlight (0 to unhighlight all)
  */
 void HiliteMenu(short menuID);
+void HiliteMenuTitle(short menuID, Boolean hilite);
 
 /*
  * GetMBarHeight - Get menu bar height

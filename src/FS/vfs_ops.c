@@ -323,7 +323,7 @@ const char* VFS_GetNameByID(VRefNum vref, [[maybe_unused]] DirID parent, FileID 
 }
 
 VRefNum VFS_GetVRefByID([[maybe_unused]] FileID id) {
-    extern VRefNum VFS_GetBootVRef(void);
+
     return VFS_GetBootVRef();
 }
 

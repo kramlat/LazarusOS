@@ -17,6 +17,8 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "FileManagerTypes.h"
 #include <string.h>
+#include "Apps/MacPaint/MacPaint_Core.h"
+#include "TimeManager/TimeBase.h"
 
 /*
  * UNDO/REDO SYSTEM - Circular Buffer Implementation
@@ -124,7 +126,7 @@ OSErr MacPaint_SaveUndoState(const char *description)
     frame->dataSize = compressedSize;
 
     /* Get current tick count for undo frame timestamp */
-    extern UInt32 TickCount(void);
+
     frame->timestamp = TickCount();
 
     if (description) {
@@ -481,7 +483,7 @@ OSErr MacPaint_OpenPatternEditor(void)
     }
 
     /* Copy current pattern into editor for editing */
-    extern Pattern gCurrentPattern;
+
     gPatternEditor.editPattern = gCurrentPattern;
     gPatternEditor.open = 1;
 
@@ -501,7 +503,7 @@ void MacPaint_ClosePatternEditor(void)
 {
     if (gPatternEditor.open) {
         /* Apply edited pattern as current pattern */
-        extern Pattern gCurrentPattern;
+
         gCurrentPattern = gPatternEditor.editPattern;
     }
     gPatternEditor.open = 0;
@@ -515,7 +517,7 @@ void MacPaint_SetPatternEditorPattern(int patternIndex)
     if (patternIndex >= 0 && patternIndex < 38) {
         gPatternEditor.selectedPattern = patternIndex;
         /* Load the current active pattern into editor */
-        extern Pattern gCurrentPattern;
+
         gPatternEditor.editPattern = gCurrentPattern;
     }
 }
@@ -588,7 +590,7 @@ void MacPaint_CloseBrushEditor(void)
 {
     if (gBrushEditor.open) {
         /* Apply selected brush size to the line size */
-        extern void MacPaint_SetLineSize(int size);
+
         MacPaint_SetLineSize(gBrushEditor.brushSize);
     }
     gBrushEditor.open = 0;
@@ -988,7 +990,7 @@ OSErr MacPaint_FillSelectionWithPattern(void)
         return paramErr;
     }
 
-    extern Pattern gCurrentPattern;
+
     unsigned char *bits = (unsigned char *)gPaintBuffer.baseAddr;
     int rowBytes = gPaintBuffer.rowBytes;
     int width = gSelection.bounds.right - gSelection.bounds.left;

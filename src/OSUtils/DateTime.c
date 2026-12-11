@@ -15,6 +15,7 @@
 #if defined(__x86_64__)
 #include "Platform/x86_64/rtc.h"
 #include "FileManager.h"
+#include "OSUtils/DateTime.h"
 #endif
 
 /* Debug logging */
@@ -140,19 +141,6 @@ void InitDateTime(void) {
     }
 #endif
 }
-
-/*
- * DateTimeRec structure (matches Inside Macintosh)
- */
-typedef struct {
-    SInt16 year;
-    SInt16 month;
-    SInt16 day;
-    SInt16 hour;
-    SInt16 minute;
-    SInt16 second;
-    SInt16 dayOfWeek;
-} DateTimeRec;
 
 /* Forward declarations */
 void Secs2Date(UInt32 secs, DateTimeRec *d);

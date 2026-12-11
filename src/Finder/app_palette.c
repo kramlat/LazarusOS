@@ -57,7 +57,7 @@ static char    g_seen[256];           /* what was drawn, to notice a change */
 static const IconFamily* FamilyFor(const char* name) {
     if (strcmp(name, "Finder") == 0) return IconSys_Finder();
     FileKind fk; memset(&fk, 0, sizeof fk); fk.type = FOURCC('A','P','P','L');
-    { short av; long af; unsigned long ac; extern Boolean AppList_AppFile(const char*, short*, long*, unsigned long*); if (AppList_AppFile(name, &av, &af, &ac)) { fk.vref = av; fk.fileID = (uint32_t)af; fk.creator = (uint32_t)ac; } }
+    { short av; long af; unsigned long ac;  if (AppList_AppFile(name, &av, &af, &ac)) { fk.vref = av; fk.fileID = (uint32_t)af; fk.creator = (uint32_t)ac; } }
     IconHandle r; memset(&r, 0, sizeof r);
     if (Icon_ResolveForNode(&fk, &r) && r.fam) return r.fam;
     return IconSys_Finder();

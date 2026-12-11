@@ -23,4 +23,8 @@ int ProcessMgr_ApplicationsRunning(void);
 /* Shared with other source files (formerly extern copies) */
 extern OSErr LaunchApplication(LaunchParamBlockRec* launchParams);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern OSErr ProcessManager_Initialize(void);
+
 #endif /* INCLUDE_PROCESSMGR_PROCESSMANAGER_H */

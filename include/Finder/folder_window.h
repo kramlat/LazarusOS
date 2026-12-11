@@ -32,4 +32,14 @@ Boolean FolderWindow_IsTrashOpen(void);
 extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
 extern VRefNum FolderWindow_GetVRef(WindowPtr w);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void CleanupFolderWindow(WindowPtr w);
+extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+extern void FolderWindow_Draw(WindowPtr window);
+extern short FolderWindow_GetViewMode(WindowPtr w);
+extern void FolderWindow_ScrollWheel(int8_t delta);
+extern void* GetFolderState(WindowPtr w);
+extern Boolean IsFolderWindow(WindowPtr w);
+
 #endif /* INCLUDE_FINDER_FOLDER_WINDOW_H */

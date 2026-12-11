@@ -34,6 +34,22 @@
 #include "DeskManager/DeskManagerCore.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "TextEdit/textedit.h"
+#include "ControlManager/ControlDefProcs.h"
+#include "FS/trash.h"
+#include "Finder/GetInfo.h"
+#include "Finder/app_list.h"
+#include "Finder/finder_alias.h"
+#include "Finder/finder_confirm.h"
+#include "Finder/finder_main.h"
+#include "Finder/force_quit.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "Platform/x86_64/ps2.h"
+#include "ProcessMgr/AppLauncher.h"
+#include "QuickDraw/CursorManager.h"
+#include "ScrapManager/ScrapManager.h"
+#include "StandardFile/StandardFile.h"
+#include "StandardFile/StandardFileHAL_Shims.h"
+#include "WindowManager/WindowResizing.h"
 
 
 const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
@@ -190,7 +206,7 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
 static int OwnsMenuID(UserToolbox* tb, short id);
 Boolean UserToolbox_PostMenuChoice(short menuID, short item) {
     {   /* the Apple menu's second item is the front application's own "About <it>": the OS leases that slot, the application answers it */
-        
+
         UserToolbox* bo = UserToolbox_BarOwner();
         if (menuID == 128 && item == 2 && bo && !bo->isFinder) {
             EventRecord ev; memset(&ev, 0, sizeof ev);
@@ -240,7 +256,7 @@ Boolean UserToolbox_PostDeskClick(Point where, unsigned clicks, unsigned mods) {
         UserToolbox* tb = UserMode_ToolboxOfPid(p);
         if (!tb || !tb->isFinder || !tb->deskOwner) continue;
         EventRecord ev; memset(&ev, 0, sizeof ev);
-        extern UInt32 TickCount(void);
+
         ev.what = 15; ev.message = 0x64636C6Bu /* dclk */; ev.where = where; ev.modifiers = (UInt16)mods; ev.when = TickCount();
         (void)clicks;
         Post(tb, &ev);
@@ -277,10 +293,10 @@ static Handle       g_sysBar;        /* the system's menu list while a user proc
 
 /* The Apple and Application menus name the application in front. */
 static void NameFrontApplication(UserToolbox* owner) {
-    
-    extern void Finder_SetFrontApplication(const char* name);
+
+
     Finder_SetFrontApplication(owner ? UserMode_NameOfToolbox(owner) : NULL);
-    { extern void MenuAppIcon_SetApplicationFile(short, long, unsigned long);
+    { 
       if (owner && !owner->isFinder && owner->appFileID) MenuAppIcon_SetApplicationFile(owner->appVRef, owner->appFileID, owner->appCreator);
       else MenuAppIcon_SetApplicationFile(0, 0, 0); }
 }
@@ -324,7 +340,7 @@ static void WheelDrain(WindowPtr front) {
         e.what = 15; e.message = 0xFB000000u | ((UInt32)d & 0xFFFFu); e.when = TickCount();
         Post(tb, &e);
     } else {
-        extern void FolderWindow_ScrollWheel(int8_t delta);
+
         while (d) { int step = d > 0 ? 1 : -1; FolderWindow_ScrollWheel((int8_t)step); d -= step; }
     }
 }
@@ -333,18 +349,18 @@ void UserToolbox_SyncMenuBar(void) {
     WindowPtr front = FrontWindow();
     if (!front) return;
     { UserMode_ReportQuits(); }      /* an application that quit on a fault: tell the user */
-    { extern void ForceQuit_Tick(void); ForceQuit_Tick(); }        /* Command-Option-Esc was pressed */
+    {  ForceQuit_Tick(); }        /* Command-Option-Esc was pressed */
     WheelDrain(front);
     if (g_openReq.have) {                                   /* a file a ring-3 Finder asked to open */
-        
-        extern VRefNum VFS_GetBootVRef(void);
+
+
         char nm[64]; memcpy(nm, g_openReq.name, sizeof nm);
         long dir = g_openReq.dir, id = g_openReq.id; uint32_t type = g_openReq.type;
         g_openReq.have = 0;
         FolderWindow_OpenFileAt(VFS_GetBootVRef(), (DirID)dir, nm, type, (FileID)id);
     }
     if (g_dropReq.have) {                                   /* a document dropped on an application */
-        extern Boolean Finder_OpenDocWithApp(VRefNum, DirID, const char*, VRefNum, DirID, const char*);
+
         CatEntry app; VRefNum dv = g_dropReq.vref; long appID = g_dropReq.appID, docDir = g_dropReq.docDir;
         char doc[64]; memcpy(doc, g_dropReq.docName, sizeof doc);
         g_dropReq.have = 0;
@@ -356,7 +372,7 @@ void UserToolbox_SyncMenuBar(void) {
         UserToolbox* nm = (owner && !owner->isFinder) ? owner : NULL;
         if (!namedOnce || nm != named) { if (namedOnce || nm) {
                 if (nm) NameFrontApplication(nm);
-                else { extern const char* AppList_FrontmostName(void); extern void Finder_SetFrontApplication(const char*); extern void MenuAppIcon_SetApplicationFile(short, long, unsigned long);
+                else {   
                        MenuAppIcon_SetApplicationFile(0, 0, 0); Finder_SetFrontApplication(AppList_FrontmostName()); }   /* a kernel application, or the Finder */
                 DrawMenuBar(); } named = nm; namedOnce = 1; }
     }
@@ -700,7 +716,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return 0;
         }
         case UT_FOLDERHEADER: {   /* (vRefNum, itemCount, selectedCount, selectedBytes): the info header across the top of the window, as the kernel's own folder windows have it */
-            
+
             if (!tb->port) return -1;
             VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
             SetPort((GrafPtr)tb->port);
@@ -708,23 +724,23 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return 0;
         }
         case UT_TRACKBOX: {    /* (window, start point packed, part): follow the box until the button comes up; true if released inside it */
-            extern Boolean TrackBox(WindowPtr theWindow, Point thePt, short partCode);
+
             WindowPtr w = Resolve(tb, a0); Point st;
             if (!w) return 0;
             st.v = (short)(a1 & 0xFFFF); st.h = (short)((a1 >> 16) & 0xFFFF);
             return TrackBox(w, st, (short)a2) ? 1 : 0;
         }
         case UT_ZOOMWINDOW: {  /* (window, part, front): between the user's size and the standard size */
-            extern void ZoomWindow(WindowPtr theWindow, short partCode, Boolean front);
+
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             ZoomWindow(w, (short)a1, (Boolean)(a2 & 0xFF)); return 0;
         }
         case UT_SHADEWINDOW: { /* (window): collapse to the title bar, or open again */
-            extern void WindowShade_Toggle(WindowPtr window);
+
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             WindowShade_Toggle(w); return 0;
         }
-        case UT_GETINFO: { extern void GetInfo_Show(VRefNum vref, FileID fileID); VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef(); GetInfo_Show(v, (FileID)a1); return 0; }   /* (vRefNum, fileID): the Get Info window for an item */
+        case UT_GETINFO: {  VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef(); GetInfo_Show(v, (FileID)a1); return 0; }   /* (vRefNum, fileID): the Get Info window for an item */
         case UT_TABLOOK: {                                /* (window, on): a pop-up window's title bar is a flat dark tab with no boxes */
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             if (a1) { w->refCon = 0x54414254; w->goAwayFlag = 0; w->spareFlag = 0; }
@@ -737,8 +753,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_CONTEXTMENU: {                             /* (items, h, v): a contextual menu - AppendMenu text, items separated by ';' - at the global point; the item chosen, from 1, or 0 */
             unsigned char it[256]; if (!CopyInPString(it, (uint64_t)a0)) return 0;
-            
-            
+
+
             static const short kCtxID = 0x7C01;
             MenuHandle m = NewMenu(kCtxID, (ConstStr255Param)"\1c");
             if (!m) return 0;
@@ -752,15 +768,15 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash, 17 a document dropped on an application */
             VRefNum v; DirID d; CatEntry e;
             {   /* ops that name no item: 8 the Trash's folder, 11 a mark in the Trash's history, 12 put back everything trashed since the mark in a1 */
-                extern uint32_t Trash_Sequence(void); extern int Trash_PutBackSince(VRefNum, uint32_t); extern bool Trash_GetDir(VRefNum, DirID*);
+
                 if (a3 == 8) { DirID td = 0; return Trash_GetDir((VRefNum)a0, &td) ? (long)td : -35; }
-                if (a3 == 15) { extern OSErr Desktop_EjectVolume(VRefNum); return Desktop_EjectVolume((VRefNum)a0); }   /* eject (put away) a disk */
-                if (a3 == 14) { extern DirID Desktop_FolderDir(VRefNum); return (long)Desktop_FolderDir((VRefNum)(a0 ? a0 : VFS_GetBootVRef())); }   /* the Desktop Folder */
+                if (a3 == 15) {  return Desktop_EjectVolume((VRefNum)a0); }   /* eject (put away) a disk */
+                if (a3 == 14) {  return (long)Desktop_FolderDir((VRefNum)(a0 ? a0 : VFS_GetBootVRef())); }   /* the Desktop Folder */
                 if (a3 == 11) return (long)Trash_Sequence();
                 if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
             }
             if ((a3 & 0xFF) == 16) {                       /* (disk, destination dir, disk's name, 16 | destination volume << 8): the disk's contents, in a new folder named for it */
-                
+
                 unsigned char nm[256]; char c[40];
                 if (!a2 || !CopyInPString(nm, (uint64_t)a2)) return kParamErr;
                 memcpy(c, nm + 1, nm[0] > 31 ? 31 : nm[0]); c[nm[0] > 31 ? 31 : nm[0]] = 0;
@@ -774,14 +790,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 return 0;
             }
             {   /* 5, 6: an alias's target (its folder, its ID); 7: put one item in the Trash back where it came from */
-                extern Boolean Finder_ResolveAlias(VRefNum, FileID, CatEntry*); extern bool Trash_PutBack(VRefNum, FileID);
+
                 if (a3 == 5 || a3 == 6) { CatEntry t; if (!Finder_ResolveAlias(v, e.id, &t)) return -43; return a3 == 5 ? (long)t.parent : (long)t.id; }
-                if (a3 == 7) { extern void Desktop_RefreshTrashIcon(void); if (!Trash_PutBack(v, e.id)) return -43; Desktop_RefreshTrashIcon(); return 0; }
+                if (a3 == 7) {  if (!Trash_PutBack(v, e.id)) return -43; Desktop_RefreshTrashIcon(); return 0; }
             }
-            extern bool VFS_GenerateUniqueName(VRefNum, DirID, const char*, char*);
-            extern bool VFS_Copy(VRefNum, DirID, FileID, DirID, const char*, FileID*);
-            extern bool Trash_MoveNode(VRefNum, DirID, FileID);
-            extern Boolean Finder_CreateAliasFile(VRefNum, DirID, const char*, const CatEntry*, void*);
+
+
+
+
             unsigned char nm[256]; if (!CopyInPString(nm, (uint64_t)a2)) return kParamErr;
             char base[300], out[300]; int n = nm[0] > 27 ? 27 : nm[0]; memcpy(base, nm + 1, n); base[n] = 0;
             if (a3 == 1) {
@@ -801,11 +817,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 FileID nid = 0; return VFS_Copy(v, d, e.id, to, nn, &nid) ? 0 : -36;
             }
             if ((a3 & 0xFF) == 13) {                                      /* onto the desktop, at the global point (h, v): into the Desktop Folder */
-                
+
                 Point wp; wp.h = (short)((a3 >> 8) & 0xFFFF); wp.v = (short)((a3 >> 24) & 0xFFFF);
                 return Desktop_AcceptDroppedItem(v, d, e.id, e.name, wp, e.kind == kNodeDir, e.type, e.creator);
             }
-            if (a3 == 3) { extern void Desktop_RefreshTrashIcon(void); if (!Trash_MoveNode(v, d, e.id)) return -45; Desktop_RefreshTrashIcon(); return 0; }
+            if (a3 == 3) {  if (!Trash_MoveNode(v, d, e.id)) return -45; Desktop_RefreshTrashIcon(); return 0; }
             return kParamErr;
         }
         case UT_DRAG: case UT_SCRAP: {                    /* (op, DragCall*): the Drag Manager and the Scrap Manager, through one parameter block */
@@ -814,7 +830,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             unsigned char buf[kDragMaxFlavorData]; long r = 0;
             if (nr == UT_SCRAP) {
                 static unsigned char sbuf[128 * 1024];           /* a Clipboard item may be a picture: more than a drag flavor's few bytes */
-                extern void ZeroScrap(void); extern void PutScrap(long, OSType, const void*); extern long GetScrap(Handle, OSType, long*);
+
                 if (a0 == 1) { ZeroScrap(); return 0; }
                 if (a0 == 2) { if (c.size < 0 || c.size > (long)sizeof sbuf || !CopyIn(sbuf, c.data, (size_t)c.size)) return -1; PutScrap(c.size, (OSType)c.type, sbuf); return 0; }
                 if (a0 == 3) {                                   /* type -> data (up to size bytes); the length, or -1 */
@@ -862,20 +878,20 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return total < want ? -34 /* dskFulErr */ : 0;
         }
         case UT_DESKHIT: {                                                                      /* (h, v) global: 1 over the desktop's Trash icon, 2 over the volume's, else 0 */
-            extern Boolean Desktop_IsOverTrash(Point where);
+
             Point pt; pt.h = (short)a0; pt.v = (short)a1;
             return Desktop_IsOverTrash(pt) ? 1 : 0;
         }
         case UT_DESKOWN: {                                                                      /* the Finder takes the desktop's icons: the kernel paints only the backdrop */
-            
+
             tb->isFinder = 1; tb->deskOwner = 1; Desktop_FinderTakes(); return 0;
         }
         case UT_DESKBEGIN: {                                                                    /* (Rect* out, max, only): the pieces of repainted backdrop no window covers (or, with only, of the rectangle in out[0]); the screen port is current */
-            
+
             Rect out[32]; Rect one; int max = (int)a1; if (max > 32) max = 32; if (max < 1) max = 1;
             if (a2 && !CopyIn(&one, (uint64_t)a0, sizeof one)) return 0;
             int n = Desktop_RingBegin(out, max, a2 ? &one : NULL, a2 == 2);
-            { extern GrafPtr QD_GetScreenPort(void); tb->port = (WindowPtr)QD_GetScreenPort(); }          /* the drawing calls draw on the screen, in global coordinates */
+            {  tb->port = (WindowPtr)QD_GetScreenPort(); }          /* the drawing calls draw on the screen, in global coordinates */
             return (n && !CopyOut((uint64_t)a0, out, sizeof(Rect) * (size_t)n)) ? 0 : n;
         }
         case UT_DESKCLIP: { Rect r; if (!CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; Desktop_RingClip(&r); return 0; }   /* clip the screen port to one of the pieces */
@@ -883,8 +899,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_DESKGHOST: { Rect r; if (!CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; Desktop_GhostToggle(&r); return 0; }   /* draw or erase the drag outline (XOR) */
         case UT_DESKEND: { Desktop_RingEnd(); tb->port = NULL; return 0; }
         case UT_PLOTDESK: {                                                                     /* (kind 0 disk / 1 Trash, centerX, topY, flags, name): a special desktop icon with its label */
-            
-            extern GrafPtr QD_GetScreenPort(void);
+
+
             unsigned char nm[256]; char c[64];
             if (!a4 || !CopyInPString(nm, (uint64_t)a4)) return kParamErr;
             memcpy(c, nm + 1, nm[0] > 62 ? 62 : nm[0]); c[nm[0] > 62 ? 62 : nm[0]] = 0;
@@ -893,7 +909,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return 0;
         }
         case UT_DESKVOL: {                                                                      /* (index, long out[3]): the index'th mounted volume's vRefNum and where its icon sits; -1 past the last */
-            
+
             VRefNum v;
             if (a0 == -4) { Point gp; GetMouse(&gp); return CopyOut((uint64_t)a1, &gp, sizeof gp) ? 0 : kParamErr; }   /* -4: the pointer, in global coordinates */
             if (a0 == -3) { long o[3]; if (!CopyIn(o, (uint64_t)a1, sizeof o)) return kParamErr; return VFS_SetItemLocation((VRefNum)o[0], 2, (int16_t)o[1], (int16_t)o[2]) ? 0 : -1; }   /* -3: this volume's icon now sits at (h, v) */
@@ -962,7 +978,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         /* ---- Standard File: the kernel's dialogs, run while this process waits; the reply is the classic StandardFileReply ---- */
         case UT_STDGETFILE: {                              /* (typeList*, numTypes, reply*): a file to open; types are OSTypes, up to 4 */
-            extern void StandardGetFile(void*, short, const OSType*, StandardFileReply*);
+
             OSType types[4] = { 0, 0, 0, 0 }; StandardFileReply r; memset(&r, 0, sizeof r);
             long n = a1 < 0 ? 0 : (a1 > 4 ? 4 : a1);
             if (n && (!a0 || !CopyIn(types, (uint64_t)a0, (size_t)n * sizeof(OSType)))) return -1;
@@ -970,7 +986,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return CopyOut((uint64_t)a2, &r, sizeof r) ? 0 : -1;
         }
         case UT_STDPUTFILE: {                              /* (prompt, defaultName, reply*): a name to save under */
-            extern void StandardPutFile(const unsigned char*, const unsigned char*, StandardFileReply*);
+
             unsigned char pr[256], dn[256]; StandardFileReply r; memset(&r, 0, sizeof r);
             if (!a0 || !CopyInPString(pr, (uint64_t)a0)) pr[0] = 0;
             if (!a1 || !CopyInPString(dn, (uint64_t)a1)) dn[0] = 0;
@@ -982,12 +998,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             (*h)->txFont = (SInt16)a1; (*h)->txSize = (SInt16)a2; (*h)->txFace = (UInt8)a3; TeEnter(tb, a0); TECalText(h); return 0;
         }
         case UT_CONFIRM3: {                                /* (message, default 0/1/2): "Save / Cancel / Don't Save" alert -> 1 Save, 2 Cancel, 3 Don't Save */
-            
+
             unsigned char m[256]; if (!a0 || !CopyInPString(m, (uint64_t)a0)) m[0] = 0;
             return LZ_ConfirmSaveAlert(m);
         }
         case UT_CONFIRM: {                                 /* (message, OK label, Cancel label: Pascal strings): the Finder's two-button alert; 1 for OK, 0 for Cancel */
-            extern Boolean Finder_Confirm(const char* message, const char* okLabel, const char* cancelLabel);
+
             unsigned char m[256], o[256], c[256];
             if (!a0 || !CopyInPString(m, (uint64_t)a0)) m[0] = 0;
             if (!a1 || !CopyInPString(o, (uint64_t)a1)) o[0] = 0;
@@ -1038,7 +1054,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_DRAWPICT: {                                /* (&args): a PICT held in the process's memory drawn, scaled, into the current window's rectangle */
             struct { const void* pict; long len; Rect dst; } da;
             static unsigned char pbuf[256 * 1024];
-            extern void DrawPicture(PicHandle, const Rect*);
+
             if (!tb->port || !CopyIn(&da, (uint64_t)a0, sizeof da)) return -1;
             if (da.len < 10 || da.len > (long)sizeof pbuf || !CopyIn(pbuf, (uint64_t)da.pict, (size_t)da.len)) return -1;
             Handle ph = NewHandle(da.len); if (!ph) return -1;
@@ -1086,15 +1102,15 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return 0;
         }
         case UT_SYSFOLDER: {                               /* (&vRefNum, &dirID): where the System Folder is, as FindFolder(kSystemFolderType) tells it */
-            extern VRefNum VFS_GetBootVRef(void); CatEntry sf;
+             CatEntry sf;
             VRefNum v = VFS_GetBootVRef();
             if (!VFS_Lookup(v, 2, "System Folder", &sf)) return -1;
             int16_t vr = (int16_t)v; int64_t dir = (int64_t)sf.id;
             return (CopyOut((uint64_t)a0, &vr, sizeof vr) && CopyOut((uint64_t)a1, &dir, sizeof dir)) ? 0 : -1;
         }
         case UT_STDPUTFORMAT: {                            /* (&args): Save dialog with a "Document format:" radio group; reply, labels (';'-separated Pascal string), selected in; the reply and the chosen index out */
-            extern void StandardPutFile(const unsigned char*, const unsigned char*, StandardFileReply*);
-            extern void StandardFile_SetPutFormats(const char*, const char*, short); extern short StandardFile_GetPutFormat(void); extern void StandardFile_ClearPutFormats(void);
+
+
             struct { const unsigned char* prompt; const unsigned char* name; StandardFileReply* reply; const unsigned char* labels; long selected; long chosen; } ca;
             unsigned char pr[256], dn[256], lb[256]; StandardFileReply r; memset(&r, 0, sizeof r);
             if (!CopyIn(&ca, (uint64_t)a0, sizeof ca)) return -1;
@@ -1124,10 +1140,10 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (pos > (long)VFS_GetFileSize(file)) return -39 /* eofErr */;
             return VFS_SeekFile(file, (uint32_t)pos) ? 0 : -40;
         }
-        case UT_SCREENSIZE: { extern QDGlobals qd; return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
+        case UT_SCREENSIZE: {  return (long)((((uint32_t)(qd.screenBits.bounds.right - qd.screenBits.bounds.left)) << 16) | ((uint32_t)(qd.screenBits.bounds.bottom - qd.screenBits.bounds.top) & 0xFFFF)); }   /* the main screen: width << 16 | height (the desktop may span more monitors) */
         case UT_SHADEPREF: return Appearance_GetShadeOnDoubleClick();   /* 1 when a double-click on a title bar should collapse the window */
         case UT_WALLPAPER: {   /* (Rect*, dirID): paint that folder's Finder Wallpaper there if it has one; 1 when painted, 0 when the caller should paint white */
-            
+
             Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return 0;
             SetPort((GrafPtr)tb->port);
             return Wallpaper_FillRect(&r, VFS_GetBootVRef(), (DirID)a1) ? 1 : 0;
@@ -1141,7 +1157,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_LISTBOX: {   /* (&ListBoxArgs): the table control - frame, header cells, striped rows - in the current port */
             struct { Rect r; short headerH, nCols, selCol, rowH; long firstRow; short colRight[8]; } la;
-            extern void CTL_DrawListBox(const Rect* r, short headerH, short nCols, const short colRight[], short selCol, short rowH, long firstRow);
+
             if (!tb->port || !CopyIn(&la, (uint64_t)a0, sizeof la)) return -1;
             if (la.nCols < 0 || la.nCols > 8) return -1;
             SetPort((GrafPtr)tb->port);
@@ -1149,7 +1165,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             return 0;
         }
         case UT_DISCLOSURE: {   /* (left, top, open): the disclosure triangle, 12 x 12 */
-            extern void CTL_DrawDisclosure(short left, short top, Boolean open, Boolean enabled, Boolean pressed);
+
             if (!tb->port) return -1;
             SetPort((GrafPtr)tb->port);
             CTL_DrawDisclosure((short)a0, (short)a1, a2 != 0, true, false);
@@ -1157,7 +1173,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_SMALLICON: {   /* (vRefNum, dirID, name, x, y, flags): an item's 16 x 16 icon at (x, y), no label */
             unsigned char nm[256]; CatEntry e; char c[34];
-            extern void Icon_Draw16(const IconHandle* h, int x, int y);
+
             if (!tb->port || !a2 || !CopyInPString(nm, (uint64_t)a2)) return kParamErr;
             VRefNum v = (VRefNum)a0; if (v == 0) v = VFS_GetBootVRef();
             DirID dir = (DirID)a1; if (dir == 0) dir = 2;
@@ -1199,7 +1215,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_FINDERSTATE: tb->isFinder = 1; tb->finderSel = (short)(a0 & 0xFF); tb->finderView = (short)((a0 >> 8) & 0xFF); tb->finderFlags = (short)((a0 >> 16) & 0xFF); return 0;   /* (selected): what the Finder's menus need to know */
         case UT_SETSTDSIZE: {  /* (window, width, height): the content size that shows everything - what the zoom box goes to */
-            extern void WM_SetWindowStdStateProc(WindowPtr window, Boolean (*proc)(WindowPtr, const Rect*, Rect*));
+
             WindowPtr w = Resolve(tb, a0); if (!w) return -1;
             int slot = -1;
             for (int i = 0; i < UT_FOLDER_SLOTS; i++) { if (g_winStd[i].w == w) { slot = i; break; } if (slot < 0 && (!g_winStd[i].w || !WM_IsLiveWindow(g_winStd[i].w))) slot = i; }
@@ -1208,7 +1224,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             WM_SetWindowStdStateProc(w, RingStdState); return 0;
         }
         case UT_INVERTRECT: { Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1; SetPort((GrafPtr)tb->port); InvertRect(&r); return 0; }
-        case UT_GETMOUSE: { Point p; extern void GetMouseLocal(Point*); if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
+        case UT_GETMOUSE: { Point p;  if (tb->port) SetPort((GrafPtr)tb->port); GetMouseLocal(&p); return CopyOut((uint64_t)a0, &p, sizeof p) ? 0 : -1; }
         case UT_BUTTON:    return Button();
         case UT_STILLDOWN: return StillDown();
         case UT_INITCURSOR: InitCursor(); return 0;
@@ -1225,8 +1241,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (slot < 0) return 0;
             ControlHandle c;
             if (((SInt16)more[1] & 0xFFF0) == 16) {              /* a scroll bar needs its orientation set up: tall = vertical */
-                extern ControlHandle NewVScrollBar(WindowPtr, const Rect*, short, short, short);
-                extern ControlHandle NewHScrollBar(WindowPtr, const Rect*, short, short, short);
+
+
                 c = (r.bottom - r.top) >= (r.right - r.left) ? NewVScrollBar(w, &r, (short)a5, (short)more[0], (short)a4)
                                                              : NewHScrollBar(w, &r, (short)a5, (short)more[0], (short)a4);
             } else
@@ -1243,7 +1259,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_SETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlValue(c, (SInt16)a1); return 0; }
         case UT_GETCONTROLVALUE:{ ControlHandle c = CtlOf(tb, a0); return c ? GetControlValue(c) : -1; }
         case UT_SETCONTROLMAXIMUM: { ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetControlMaximum(c, (SInt16)a1); return 0; }
-        case UT_SETPAGESIZE: { extern void SetScrollBarPageSize(ControlHandle, SInt16); ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetScrollBarPageSize(c, (SInt16)a1); return 0; }   /* a scroll bar's visible span: sizes its thumb */
+        case UT_SETPAGESIZE: {  ControlHandle c = CtlOf(tb, a0); if (!c) return -1; SetScrollBarPageSize(c, (SInt16)a1); return 0; }   /* a scroll bar's visible span: sizes its thumb */
         case UT_OPENFILE: {   /* (dirID, name, fileID, type): only queued - opening may run an animation or a dialog, which must not happen inside a call */
             unsigned char nm[256];
             if (g_openReq.have || !CopyInPString(nm, (uint64_t)a1)) return -1;
@@ -1395,7 +1411,7 @@ short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Canc
     if (!dlg) { DisposeHandle(ditl); return 2; }
     ShowWindow((WindowPtr)dlg);
     short hit = 0;
-    extern void UpdateCursorDisplay(void); extern void CursorManager_ForceVisible(void);
+
     CursorManager_ForceVisible();
     while (!hit) {
         EventRecord ev;
@@ -1413,7 +1429,7 @@ short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Canc
         SystemTask();
     }
     DisposeDialog(dlg);
-    { extern void CursorManager_ForceVisible(void); CursorManager_ForceVisible(); }
+    {  CursorManager_ForceVisible(); }
     return hit == 2 ? 1 : hit == 3 ? 2 : 3;
 }
 

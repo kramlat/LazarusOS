@@ -23,6 +23,7 @@
 #include "Platform/include/io.h"
 #include "LoaderServices.h"
 #include "Platform/x86_64/crash.h"
+#include "Platform/x86_64/rtc.h"
 
 #define CMOS_ADDR 0x70
 #define CMOS_DATA 0x71

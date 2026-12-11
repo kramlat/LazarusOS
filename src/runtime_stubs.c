@@ -1,4 +1,6 @@
 #include <signal.h>
+#include "System71StdLib.h"
+#include "runtime_stubs.h"
 
 /* Stack protection stubs - provided by GCC runtime */
 void __stack_chk_fail(void);
@@ -12,28 +14,28 @@ int raise(int signum) {
     switch (signum) {
         case SIGABRT:
             /* Abnormal termination - halt system */
-            extern void serial_puts(const char* s);
+
             serial_puts("ABORT: Process raised SIGABRT\n");
             while (1) {}  /* Halt */
             break;
 
         case SIGFPE:
             /* Floating point exception */
-            extern void serial_puts(const char* s);
+
             serial_puts("ERROR: Floating point exception (SIGFPE)\n");
             while (1) {}  /* Halt */
             break;
 
         case SIGSEGV:
             /* Segmentation fault */
-            extern void serial_puts(const char* s);
+
             serial_puts("ERROR: Segmentation fault (SIGSEGV)\n");
             while (1) {}  /* Halt */
             break;
 
         case SIGILL:
             /* Illegal instruction */
-            extern void serial_puts(const char* s);
+
             serial_puts("ERROR: Illegal instruction (SIGILL)\n");
             while (1) {}  /* Halt */
             break;

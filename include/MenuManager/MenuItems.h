@@ -8,4 +8,8 @@ extern Boolean CheckMenuItemEnabled(MenuHandle theMenu, short item);
 extern Boolean CheckMenuItemSeparator(MenuHandle theMenu, short item);
 extern short CountMenuItems(MenuHandle);
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void GetMenuItemText(MenuHandle, short, Str255);
+
 #endif /* LAZARUS_MENUITEMS_H */

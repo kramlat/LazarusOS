@@ -8,6 +8,11 @@
 #include "../../include/MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include "FS/FSLogging.h"
+#include "FS/vfs.h"
+#include "FileManagerStubs.h"
+#include "Finder/finder_alias.h"
+#include "OSUtils/DateTime.h"
+#include "FontManager/OutlineFont.h"
 
 /* Serial debug output */
 
@@ -146,7 +151,7 @@ static VFSOverlayEntry* VFS_AllocOverlay(VFSVolume* vol) {
  */
 static void VFS_FinishMount(VFSVolume* vol)
 {
-    extern void FM_RegisterVFSVolume(SInt16 vref, const char* name);
+
     FM_RegisterVFSVolume((SInt16)vol->vref, vol->name);
 }
 
@@ -196,8 +201,8 @@ void VFS_Shutdown(void) {
 }
 
 bool VFS_MountBootVolume(const char* volName) {
-    extern void serial_puts(const char* str);
-    
+
+
 
     serial_puts("[VFS] MountBootVolume enter\n");
     uart_flush();
@@ -279,7 +284,7 @@ bool VFS_MountBootVolume(const char* volName) {
 
 /* Format an ATA disk with HFS filesystem - REQUIRES EXPLICIT CALL */
 bool VFS_FormatATA(int ata_device_index, const char* volName) {
-    extern bool HFS_FormatVolume(HFS_BlockDev* bd, const char* volName);
+
 
     if (!g_vfs.initialized) {
         FS_LOG_DEBUG("VFS: Not initialized\n");
@@ -445,7 +450,7 @@ bool VFS_MountATA(int ata_device_index, const char* volName, VRefNum* vref) {
 
 /* Format an SDHCI SD card with HFS filesystem - REQUIRES EXPLICIT CALL */
 bool VFS_FormatSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const char* volName) {
-    extern bool HFS_FormatVolume(HFS_BlockDev* bd, const char* volName);
+
 
     if (!g_vfs.initialized) {
         FS_LOG_DEBUG("VFS: Not initialized\n");
@@ -840,7 +845,7 @@ bool VFS_PopulateSystemFolder(void) {
             VFS_CreateFile(vref, systemID, "Finder", FOURCC('F','N','D','R'), FOURCC('M','A','C','S'), &madeID);
         }
         {   /* the Scrapbook File: its resource fork holds the pictures and texts the Scrapbook shows */
-            extern const unsigned char scrapbook_file[], scrapbook_file_end[];
+
             FileID sbID = 0;
             if (VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) sbID = existing.id;
             else VFS_CreateFile(vref, systemID, "Scrapbook File", FOURCC('s','b','k','t'), FOURCC('s','b','k','t'), &sbID);
@@ -852,13 +857,13 @@ bool VFS_PopulateSystemFolder(void) {
     {
         CatEntry apps;
         if (VFS_Lookup(vref, 2, "Applications", &apps)) {
-            extern const unsigned char simpletext_rsrc[], simpletext_rsrc_end[], simpletext_pef[], simpletext_pef_end[];
-            extern const unsigned char macpaint_rsrc[], macpaint_rsrc_end[], macpaint_pef[], macpaint_pef_end[];
+
+
             SeedApplication(vref, apps.id, "SimpleText", FOURCC('t','t','x','t'), simpletext_pef, simpletext_pef_end, simpletext_rsrc, simpletext_rsrc_end);
             SeedApplication(vref, apps.id, "MacPaint", FOURCC('M','P','N','T'), macpaint_pef, macpaint_pef_end, macpaint_rsrc, macpaint_rsrc_end);
 #ifdef SEED_HELLO
             {   /* the launcher's proof: a ring-3 application whose data fork is its fragment */
-                extern const unsigned char hellowin_pef[], hellowin_pef_end[];
+
                 CatEntry existing;
                 FileID hid = 0;
                 if (!VFS_Lookup(vref, apps.id, "HelloWin", &existing) && VFS_CreateFile(vref, apps.id, "HelloWin", FOURCC('A','P','P','L'), FOURCC('H','E','L','O'), &hid)) {
@@ -873,17 +878,17 @@ bool VFS_PopulateSystemFolder(void) {
     /* The Scrapbook is an application, but it lives in Apple Menu Items itself, not in Applications with an alias: it began
      * as a desk accessory file (type DFIL), and the Apple menu is where it has always been found. */
     if (appleItemsID) {
-        extern const unsigned char scrapbook_rsrc[], scrapbook_rsrc_end[], scrapbook_pef[], scrapbook_pef_end[];
+
         SeedApplication(vref, appleItemsID, "Scrapbook", FOURCC('s','b','k','t'), scrapbook_pef, scrapbook_pef_end, scrapbook_rsrc, scrapbook_rsrc_end);
         /* The Jigsaw Puzzle is the sliding-tile puzzle desk accessory's successor, so it lives here as well. */
-        extern const unsigned char jigsaw_rsrc[], jigsaw_rsrc_end[], jigsaw_pef[], jigsaw_pef_end[];
+
         SeedApplication(vref, appleItemsID, "Jigsaw Puzzle", FOURCC('j','i','g','z'), jigsaw_pef, jigsaw_pef_end, jigsaw_rsrc, jigsaw_rsrc_end);
     }
 
     /* ... and aliases to the applications, so they are one Apple-menu choice away. */
     if (appleItemsID) {
         CatEntry apps, existing, target;
-        extern bool Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+
         if (VFS_Lookup(vref, 2, "Applications", &apps)) {
             static const char* kApps[] = { "SimpleText", "MacPaint" };
             for (size_t i = 0; i < sizeof kApps / sizeof kApps[0]; i++) {
@@ -898,7 +903,7 @@ bool VFS_PopulateSystemFolder(void) {
     /* The Apple menu lists this folder: an alias to the Control Panels folder is in it, as in System 7. */
     if (appleItemsID && controlPanelsID) {
         CatEntry existing, target;
-        extern bool Finder_CreateAliasFileTo(VRefNum, DirID, const char*, VRefNum, const CatEntry*, FileID*);
+
         if (!VFS_Lookup(vref, appleItemsID, "Control Panels", &existing) && VFS_Lookup(vref, systemID, "Control Panels", &target)) {
             FileID aliasID = 0;
             Finder_CreateAliasFileTo(vref, appleItemsID, "Control Panels", vref, &target, &aliasID);
@@ -918,15 +923,14 @@ bool VFS_PopulateSystemFolder(void) {
     /* One font suitcase per family the Toolbox ROM carries: type 'FFIL', creator 'DMOV'.
      * Opening one shows the family (see Finder/font_suitcase.h). */
     if (fontsID) {
-        extern short OF_FamilyCount(void);
-        extern const struct OutlineFamilyInfo* OF_FamilyAt(short index);
-        struct OutlineFamilyInfo { short id; const char* name; };
+
+
         CatEntry existing; FileID madeID = 0;
         if (!VFS_Lookup(vref, fontsID, "System", &existing)) {
             VFS_CreateFile(vref, fontsID, "System", FOURCC('F','F','I','L'), FOURCC('D','M','O','V'), &madeID);
         }
         for (short i = 0; i < OF_FamilyCount(); i++) {
-            const struct OutlineFamilyInfo* f = OF_FamilyAt(i);
+            const OutlineFamilyInfo* f = OF_FamilyAt(i);
             if (f && !VFS_Lookup(vref, fontsID, f->name, &existing)) {
                 VFS_CreateFile(vref, fontsID, f->name, FOURCC('F','F','I','L'), FOURCC('D','M','O','V'), &madeID);
             }
@@ -1263,7 +1267,7 @@ void VFS_CloseFile(VFSFile* file) {
                     oe->fileDataSize = file->memSize;
                     /* Update CatEntry size and modification time */
                     oe->entry.size = file->memSize;
-                    extern void GetDateTime(uint32_t* secs);
+
                     uint32_t now = 0;
                     GetDateTime(&now);
                     if (now != 0) {
@@ -1464,7 +1468,7 @@ bool VFS_CreateFolder(VRefNum vref, DirID parent, const char* name, DirID* newID
     if (!oe) return false;
 
     /* Get current time for timestamps */
-    extern void GetDateTime(uint32_t* secs);
+
     uint32_t now = 0;
     GetDateTime(&now);
 
@@ -1498,7 +1502,7 @@ bool VFS_CreateFile(VRefNum vref, DirID parent, const char* name,
     if (!oe) return false;
 
     /* Get current time for timestamps */
-    extern void GetDateTime(uint32_t* secs);
+
     uint32_t now = 0;
     GetDateTime(&now);
 

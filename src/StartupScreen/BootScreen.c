@@ -17,6 +17,8 @@
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/x86_64/crash.h"
 #include "main.h"
+#include "Appearance/Appearance.h"
+#include "PatternMgr/pattern_manager.h"
 
 
 
@@ -26,7 +28,7 @@ static int g_active, g_percent, g_extOff;
 static void card_fb(BootCardFB* f) {
     f->fb = (uint8_t*)framebuffer; f->pitch = fb_pitch; f->w = fb_width; f->h = fb_height; f->pack = pack_color;
     /* the progress bar is drawn in the chosen Appearance variation: the periwinkle of the default look, turned to its hue */
-    extern uint32_t Appearance_Accent(uint32_t argb);
+
     f->fillRGB = Appearance_Accent(0xFF9D99D6u) & 0xFFFFFFu;
     f->fillHiRGB = Appearance_Accent(0xFFC4C1EAu) & 0xFFFFFFu;
 }
@@ -98,7 +100,7 @@ void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX) {
  * parameter RAM are up the kernel loads the saved picture and redraws the whole screen over it - the same wallpaper the
  * desktop is about to show, so the startup screen flows into it. */
 void BootScreen_ShowWallpaper(void) {
-    extern _Bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h);
+
     const uint32_t* wp = 0; int w = 0, h = 0;
     if (!g_active || !PM_GetWallpaper(&wp, &w, &h)) return;
     BootCardFB f; card_fb(&f);

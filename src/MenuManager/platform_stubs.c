@@ -13,6 +13,8 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <stdlib.h>
 #include <string.h>
+#include "EventManager/MouseEvents.h"
+#include "main.h"
 
 /* Screen bits buffer structure for saving/restoring menu drawing */
 typedef struct ScreenBits {
@@ -30,8 +32,8 @@ typedef struct ScreenBits {
  */
 void* Platform_SaveScreenBits_Impl(const Rect* rect)
 {
-    extern void* framebuffer;
-    extern uint32_t fb_width, fb_height, fb_pitch;
+
+
 
     if (!rect || !framebuffer) {
         return NULL;
@@ -82,8 +84,8 @@ void* Platform_SaveScreenBits_Impl(const Rect* rect)
  */
 void Platform_RestoreScreenBits(Handle bits, const Rect* rect)
 {
-    extern void* framebuffer;
-    extern uint32_t fb_pitch;
+
+
 
     if (!bits || !rect || !framebuffer) {
         return;
@@ -174,8 +176,8 @@ Boolean Platform_TrackMouse(Point* mousePt, Boolean* isMouseDown)
     }
 
     /* Get current mouse state from system */
-    
-    extern Boolean Button(void);
+
+
 
     GetMouse(mousePt);
     *isMouseDown = Button();
@@ -194,7 +196,7 @@ Boolean Platform_GetKeyModifiers(unsigned long* modifiers)
     }
 
     /* Get current modifier key state from PS2 controller */
-    extern UInt16 GetPS2Modifiers(void);
+
     *modifiers = (unsigned long)GetPS2Modifiers();
     return true;
 }

@@ -89,3 +89,24 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags);
 /* ---- internal declarations (were defined without a prototype) ---- */
 int VFS_VolumeAt(int index, VRefNum* vref);
+
+
+/* Shared with other source files (formerly extern copies) */
+extern const unsigned char jigsaw_pef[];
+extern const unsigned char jigsaw_pef_end[];
+extern const unsigned char jigsaw_rsrc[];
+extern const unsigned char jigsaw_rsrc_end[];
+extern const unsigned char macpaint_pef[];
+extern const unsigned char macpaint_pef_end[];
+extern const unsigned char macpaint_rsrc[];
+extern const unsigned char macpaint_rsrc_end[];
+extern const unsigned char scrapbook_file[];
+extern const unsigned char scrapbook_file_end[];
+extern const unsigned char scrapbook_pef[];
+extern const unsigned char scrapbook_pef_end[];
+extern const unsigned char scrapbook_rsrc[];
+extern const unsigned char scrapbook_rsrc_end[];
+extern const unsigned char simpletext_pef[];
+extern const unsigned char simpletext_pef_end[];
+extern const unsigned char simpletext_rsrc[];
+extern const unsigned char simpletext_rsrc_end[];

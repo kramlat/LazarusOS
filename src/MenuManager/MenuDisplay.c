@@ -32,6 +32,13 @@
 
 #include <math.h>
 #include "main.h"
+#include "Appearance/Appearance.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuAppleIcon.h"
+#include "WindowManager/WindowPlatform.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "TimeManager/TimeBase.h"
 
 
 /* Serial output */
@@ -130,7 +137,7 @@ void EraseMenuBar(const Rect* menuBarRect)
     /* MENU_LOG_TRACE("Erasing menu bar rect (%d,%d,%d,%d)\n",
            eraseRect.left, eraseRect.top, eraseRect.right, eraseRect.bottom); */
 
-    extern void MenuBar_PaintBackground(const Rect* r);
+
     MenuBar_PaintBackground(&eraseRect);
 }
 
@@ -141,11 +148,11 @@ void HiliteMenuTitle(short menuID, Boolean hilite)
 {
     Rect titleRect;
 
-    extern void serial_puts(const char* str);
+
     serial_puts("HiliteMenuTitle ENTRY\n");
 
     /* Get menu title rectangle using the tracking system */
-    extern Boolean GetMenuTitleRectByID(short menuID, Rect* outRect);
+
     Boolean gotRect = GetMenuTitleRectByID(menuID, &titleRect);
 
     if (gotRect) {
@@ -181,7 +188,7 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
      * titleRect is in screen/global coordinates, so we need WMgrPort which has
      * portBits.bounds=(0,0,width,height) to avoid coordinate offset issues */
     GetPort(&savePort);
-    extern QDGlobals qd;
+
     QD_SetScreenPort();  /* bounds (0,0,w,h), matching the global titleRect */
 
     /*
@@ -193,7 +200,7 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
      * entirely. The title kept its black highlight even though DrawMenuTitle
      * had dutifully filled it white (MENU-002).
      */
-    extern GrafPtr QD_GetScreenPort(void);
+
     GrafPtr menuPort = QD_GetScreenPort();
     RgnHandle saveClip = NULL;
     if (menuPort) {
@@ -227,7 +234,7 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
     /* Use titleRect directly - DrawMenuItemTextInternal will add its own padding */
     textRect = *titleRect;
 
-    extern void serial_puts(const char* str);
+
     if (hilited) {
         serial_puts("[DRAWTITLE] HIGHLIGHTED menu title\n");
     } else {
@@ -236,8 +243,8 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
 
     /* Debug: Log coordinates being used */
     static char debugBuf[256];
-    extern int snprintf(char*, size_t, const char*, ...);
-    extern GrafPtr g_currentPort;
+
+
     snprintf(debugBuf, sizeof(debugBuf), "[DRAWTITLE] titleRect=(%d,%d,%d,%d) bounds=(%d,%d,%d,%d) width=%d\n",
              titleRect->left, titleRect->top, titleRect->right, titleRect->bottom,
              g_currentPort->portBits.bounds.left, g_currentPort->portBits.bounds.top,
@@ -251,9 +258,9 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
      *
      * Use FillRect with white to erase, which goes through QuickDraw's
      * coordinate system and respects the port's clipping region. */
-    extern void serial_puts(const char* str);
+
     serial_puts("[DRAW-TITLE] About to call FillRect\n");
-    extern void MenuBar_PaintBackground(const Rect* r);
+
     MenuBar_PaintBackground(titleRect);
     serial_puts("[DRAW-TITLE] FillRect returned\n");
 
@@ -264,7 +271,7 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
          * but InvertRect must use the original titleRect to ensure text is
          * positioned correctly within the inverted area */
         serial_puts("[DRAW-TITLE] About to call InvertRect\n");
-        { extern void Appearance_PaintRectRGB(const Rect*, uint32_t); extern uint32_t Appearance_Accent(uint32_t);
+        {  
           Appearance_PaintRectRGB(titleRect, Appearance_Accent(0xFF7E43FFu)); }   /* the control tint, like the menu's own selection */
         serial_puts("[DRAW-TITLE] InvertRect returned\n");
 
@@ -275,10 +282,10 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
     }
 
     /* Draw the title text */
-    extern void serial_puts(const char* str);
-    extern GrafPtr g_currentPort;
+
+
     static char pnLocBuf[256];
-    extern int snprintf(char*, size_t, const char*, ...);
+
 
     snprintf(pnLocBuf, sizeof(pnLocBuf), "[MENU-PNLOC-BEFORE] pnLoc=(%d,%d) titleRect.left=%d\n",
              g_currentPort->pnLoc.h, g_currentPort->pnLoc.v, titleRect->left);
@@ -291,10 +298,10 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
      * outside the ASCII strike anyway. Selecting the Apple menu and then
      * another one used to leave a blank gap where the apple had been.
      */
-    extern short MenuAppleIcon_Draw(GrafPtr port, short x, short y, Boolean inverted);
-    extern short MenuAppIcon_Draw(GrafPtr port, short x, short y, Boolean inverted);
 
-    extern Boolean MenuIsAppleMenu(short menuID);
+
+
+
 
     if (MenuIsAppleMenu(menuID)) {
         MenuAppleIcon_Draw(menuPort, titleRect->left, titleRect->top, hilited);
@@ -316,7 +323,7 @@ void DrawMenuTitle(short menuID, const Rect* titleRect, Boolean hilited)
 
     /* Check what InvertRect actually did */
     if (hilited) {
-        extern void QD_GetLastInvertRect(short* left, short* right);
+
         short invLeft, invRight;
         QD_GetLastInvertRect(&invLeft, &invRight);
         static char invBuf[256];
@@ -434,8 +441,8 @@ void HideMenu(void)
     } else {
         /* CRITICAL: Manually erase menu rect if SaveBits failed
          * This happens when memory is low and SaveBits couldn't allocate */
-        extern void* framebuffer;
-        extern uint32_t fb_pitch;
+
+
 
         if (framebuffer) {
             uint32_t bytes_per_pixel = 4;
@@ -851,7 +858,7 @@ void MeasureMenuText(ConstStr255Param text, Style textStyle, short textSize,
  */
 short GetMenuItemHeight(MenuHandle theMenu, short item)
 {
-    extern Boolean CheckMenuItemSeparator(MenuHandle theMenu, short item);
+
 
     if (theMenu == NULL || item < 1) {
         return 0;
@@ -931,14 +938,14 @@ void FlashMenuItem(MenuHandle theMenu, short item, short flashes)
     itemDrawInfo.textStyle = tempStyle;
 
     /* Check if item is disabled */
-    extern Boolean CheckMenuItemEnabled(MenuHandle theMenu, short item);
+
     if (!CheckMenuItemEnabled(theMenu, item)) {
         itemDrawInfo.itemFlags |= kMenuItemDisabled;
     }
 
     /* Flash multiple times by redrawing item with highlight toggled */
-    extern UInt32 TickCount(void);
-    extern void SystemTask(void);
+
+
 
     for (short i = 0; i < flashes; i++) {
         /* Draw highlighted */
@@ -1000,7 +1007,7 @@ void AnimateMenuShow(MenuHandle theMenu, const Rect* startRect,
             FrameRect(&currentRect);
 
             /* Brief delay */
-            extern void Platform_WaitTicks(short ticks);
+
             Platform_WaitTicks(1);
 
             /* Erase the frame (redraw background or invert again) */
@@ -1044,7 +1051,7 @@ void AnimateMenuHide(MenuHandle theMenu, const Rect* startRect,
             FrameRect(&currentRect);
 
             /* Brief delay */
-            extern void Platform_WaitTicks(short ticks);
+
             Platform_WaitTicks(1);
 
             /* Erase the frame */
@@ -1118,7 +1125,7 @@ void GetMenuColors(short menuID, short itemID, [[maybe_unused]] short componentI
     }
 
     /* Look up colors in menu color table if available */
-    extern MCEntryPtr GetMCEntry(short menuID, short menuItem);
+
     MCEntryPtr colorEntry = GetMCEntry(menuID, itemID);
     if (colorEntry != NULL) {
         /* Apply custom colors from menu color table */
@@ -1232,7 +1239,7 @@ static void DrawMenuItemTextInternal(const Rect* itemRect, ConstStr255Param item
     /* Set text color based on selected and enabled state */
     if (selected) {
         /* CRITICAL: When menu is highlighted (inverted background), draw WHITE text */
-        extern void serial_puts(const char* str);
+
         serial_puts("[HILITE-TEXT] Drawing highlighted text - setting ForeColor WHITE\n");
         ForeColor(whiteColor);  /* White text on black (inverted) background */
     } else if (!enabled) {
@@ -1253,25 +1260,25 @@ static void DrawMenuItemTextInternal(const Rect* itemRect, ConstStr255Param item
 
     /* Move to drawing position */
     if (selected) {
-        extern void serial_puts(const char* str);
+
         static char moveBuf[256];
-        extern int snprintf(char*, size_t, const char*, ...);
+
         snprintf(moveBuf, sizeof(moveBuf), "[HILITE-TEXT] About to MoveTo(%d,%d), itemRect.left=%d+4 padding\n",
                  textX, textY, itemRect->left);
         serial_puts(moveBuf);
     }
     MoveTo(textX, textY);
     if (selected) {
-        extern void serial_puts(const char* str);
-        extern GrafPtr g_currentPort;
+
+
         static char afterMoveBuf[256];
-        extern int snprintf(char*, size_t, const char*, ...);
+
         snprintf(afterMoveBuf, sizeof(afterMoveBuf), "[HILITE-TEXT] After MoveTo, pnLoc=(%d,%d)\n",
                  g_currentPort->pnLoc.h, g_currentPort->pnLoc.v);
         serial_puts(afterMoveBuf);
     }
     if (selected) {
-        extern void serial_puts(const char* str);
+
         serial_puts("[HILITE-TEXT] MoveTo completed\n");
     }
 

@@ -13,6 +13,7 @@
 #include "Finder/finder.h"
 #include <string.h>
 #include "Apps/MacPaint/MacPaint_Main.h"
+#include "DialogManager/AlertDialogs.h"
 
 /*
  * APPLICATION STARTUP
@@ -148,8 +149,8 @@ OSErr MacPaint_LoadResources(void)
  */
 OSErr MacPaint_PromptSave(void)
 {
-    extern int gDocDirty;
-    extern char gDocName[64];
+
+
 
     if (!gDocDirty) {
         return noErr;  /* Document not modified */
@@ -158,7 +159,7 @@ OSErr MacPaint_PromptSave(void)
     /* Show "Save changes?" alert using CautionAlert */
     extern void ParamText(const unsigned char*, const unsigned char*,
                           const unsigned char*, const unsigned char*);
-    extern short CautionAlert(short alertID, void *filterProc);
+
 
     unsigned char msg[] = "\x30Save changes to the current document before closing?";
     unsigned char empty[] = "\x00";
@@ -188,8 +189,8 @@ OSErr MacPaint_PromptSave(void)
  */
 void MacPaint_CheckMemory(void)
 {
-    extern void serial_puts(const char *str);
-    extern int snprintf(char *buf, size_t size, const char *fmt, ...);
+
+
 
     Size freeBytes = FreeMem();
     char buf[80];

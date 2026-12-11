@@ -11,6 +11,7 @@
 #include "FS/vfs.h"
 #include <stddef.h>
 #include <string.h>
+#include "System71StdLib.h"
 
 /* Icon cache for performance */
 #define ICON_CACHE_SIZE 32
@@ -353,7 +354,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
          * not. Said once, because the alternative is a line per icon per
          * redraw.
          */
-        extern void serial_puts(const char* s);
+
         static bool toldAboutMissingIcon = false;
         if (!toldAboutMissingIcon) {
             toldAboutMissingIcon = true;

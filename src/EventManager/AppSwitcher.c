@@ -18,6 +18,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "TimeManager/TimeBase.h"
+#include "Resources/icons_generated.h"
 
 /*---------------------------------------------------------------------------
  * Global State
@@ -112,7 +113,7 @@ static SInt16 __attribute__((unused)) GetAppAtPoint(Point pt, const Rect* window
  * Initialize application switcher
  */
 OSErr AppSwitcher_Init(void) {
-    extern void serial_puts(const char*);
+
     serial_puts("[AppSwitcher] Initializing\n");
 
     if (gSwitcherInitialized) {
@@ -200,7 +201,7 @@ Boolean AppSwitcher_ShowWindow(void) {
     gSwitcherState.activationTime = TickCount();
 
     /* Mark display as needing update so WM_Update will render the switcher */
-    extern void WM_InvalidateDisplay_Public(void);
+
     WM_InvalidateDisplay_Public();
 
     serial_printf("[AppSwitcher] Window shown with %d apps\n", gSwitcherState.appCount);
@@ -219,7 +220,7 @@ void AppSwitcher_HideWindow(void) {
     gHideTimeout = 0;
 
     /* Mark display as needing update so switcher gets erased */
-    extern void WM_InvalidateDisplay_Public(void);
+
     WM_InvalidateDisplay_Public();
 
     serial_printf("[AppSwitcher] Window hidden\n");
@@ -405,7 +406,7 @@ void AppSwitcher_Draw(void) {
         Boolean iconRendered = false;
         if (app->iconID > 0) {
             /* Load icon on-demand (temporary, not persistent) */
-            extern bool IconGen_FindByID(int16_t id, IconFamily* out);
+
             IconFamily tempIcon = {0};
 
             if (IconGen_FindByID(app->iconID, &tempIcon) &&

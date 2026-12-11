@@ -209,4 +209,11 @@ OSErr SetScrapHandle(Handle scrapHandle);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern long GetScrap(Handle hDest, OSType theType, long* offset);
+extern void PutScrap(long byteCount, OSType theType, const void* sourcePtr);
+extern void Scrap_Zero(void);
+extern void ZeroScrap(void);
+
 #endif /* SCRAP_MANAGER_H */

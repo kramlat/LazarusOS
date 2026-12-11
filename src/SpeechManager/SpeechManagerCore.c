@@ -23,6 +23,7 @@
 #include "SpeechManager/TextToSpeech.h"
 #include "SpeechManager/SpeechSynthesis.h"
 #include "SpeechManager/SpeechOutput.h"
+#include "SpeechManager/SpeechManagerCore.h"
 
 
 /* ===== Global Variables ===== */

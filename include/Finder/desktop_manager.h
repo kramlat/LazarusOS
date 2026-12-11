@@ -40,4 +40,16 @@ extern void DrawDesktop(void);
 extern void DrawVolumeIcon(void);
 extern volatile Boolean gInMouseTracking;
 
+
+/* Shared with other source files (formerly extern copies) */
+extern short Desktop_AddFileIcon(const char* name, Point position, FileID fileID, Boolean isFolder, UInt32 fileType, UInt32 creator);
+extern OSErr Desktop_EjectVolume(VRefNum vref);
+extern DirID Desktop_FolderDir(VRefNum vref);
+extern Boolean Desktop_IsOverTrash(Point where);
+extern void Desktop_RefreshTrashIcon(void);
+extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
+extern Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick);
+extern void OpenSelectedDesktopIcon(void);
+extern void SelectNextDesktopIcon(void);
+
 #endif /* INCLUDE_FINDER_DESKTOP_MANAGER_H */

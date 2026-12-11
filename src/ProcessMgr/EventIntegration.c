@@ -12,6 +12,7 @@
 #include "ProcessMgr/ProcessMgr.h"
 #include "ProcessMgr/ProcessLogging.h"
 #include "EventManager/KeyboardEvents.h"
+#include "WindowManager/WindowDisplay.h"
 
 /* Event queue - ring buffer */
 #define EVENT_QUEUE_SIZE 64
@@ -63,7 +64,7 @@ Boolean Proc_GetNextEvent(EventMask mask, EventRecord* evt) {
      * ProcessModernInput is edge-triggered on device state, so calling it
      * from here as well as from the main loop cannot double-report anything. */
     {
-        extern void ProcessModernInput(void);
+
         ProcessModernInput();
     }
 
@@ -115,7 +116,7 @@ Boolean Proc_EventAvail(EventMask mask, EventRecord* evt) {
         if ((1 << qEvt->what) & mask) {
             /* Found matching event - copy but don't remove */
             /* Use memcpy to avoid struct assignment on ARM64 */
-            
+
             memcpy(evt, qEvt, sizeof(EventRecord));
             return true;
         }
@@ -165,7 +166,7 @@ OSErr Proc_PostEventWithModifiers(EventMask what, unsigned long message, UInt16 
     evt.modifiers = modifiers;
 
     /* Add to queue - use memcpy to avoid struct assignment on ARM64 */
-    
+
     memcpy(&gEventQueue[gQueueTail], &evt, sizeof(EventRecord));
     gQueueTail = (gQueueTail + 1) % EVENT_QUEUE_SIZE;
     gQueueCount++;
@@ -215,7 +216,7 @@ static void Proc_FlushEvents(EventMask whichMask, EventMask stopMask) {
         if (!(evtBit & whichMask)) {
             if (writeIdx != readIdx) {
                 /* Use memcpy to avoid struct assignment on ARM64 */
-                
+
                 memcpy(&gEventQueue[writeIdx], evt, sizeof(EventRecord));
             }
             writeIdx = (writeIdx + 1) % EVENT_QUEUE_SIZE;
@@ -252,7 +253,7 @@ static Boolean DequeueEvent(EventMask mask, EventRecord* evt) {
         if ((1 << headEvt->what) & mask) {
             /* Found match at head - dequeue it */
             /* Use memcpy to avoid struct assignment on ARM64 */
-            
+
             memcpy(evt, headEvt, sizeof(EventRecord));
             gQueueHead = (gQueueHead + 1) % EVENT_QUEUE_SIZE;
             gQueueCount--;
@@ -263,7 +264,7 @@ static Boolean DequeueEvent(EventMask mask, EventRecord* evt) {
 
         /* No match - rotate this event to back */
         /* Use memcpy to avoid struct assignment on ARM64 */
-        
+
         memcpy(&gEventQueue[gQueueTail], headEvt, sizeof(EventRecord));
         gQueueHead = (gQueueHead + 1) % EVENT_QUEUE_SIZE;
         gQueueTail = (gQueueTail + 1) % EVENT_QUEUE_SIZE;
@@ -310,8 +311,8 @@ static Boolean CheckSystemEvents(EventMask mask, EventRecord* evt) {
      * unconditionally whenever nullEvent is in the mask and would starve the
      * update forever. */
     if (mask & updateMask) {
-        extern WindowPtr WM_FindWindowNeedingUpdate(void);
-        extern UInt32 TickCount(void);
+
+
 
         WindowPtr needy = WM_FindWindowNeedingUpdate();
         if (needy) {
@@ -327,8 +328,8 @@ static Boolean CheckSystemEvents(EventMask mask, EventRecord* evt) {
     /* Generate null/idle events when no other events are pending */
     /* Null events allow applications to perform background tasks */
     if (mask & nullEvent) {
-        
-        extern UInt32 TickCount(void);
+
+
 
         /* Fill in null event */
         evt->what = nullEvent;

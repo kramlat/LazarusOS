@@ -97,7 +97,7 @@ void InitCPort(CGrafPtr port) {
     if (!port->portPixMap) return;
 
     /* Initialize port rectangle to actual screen bounds */
-    port->portRect = qd.screenBits.bounds; { extern uint32_t desk_width, desk_height; port->portRect.right = (SInt16)desk_width; port->portRect.bottom = (SInt16)desk_height; }
+    port->portRect = qd.screenBits.bounds; {  port->portRect.right = (SInt16)desk_width; port->portRect.bottom = (SInt16)desk_height; }
 
     /* Create regions */
     port->visRgn = NewRgn();
@@ -903,7 +903,7 @@ void DisposeCCursor(CCrsrHandle cCrsr) {
 
 CIconHandle GetCIcon(SInt16 iconID) {
     /* Load color icon from resources. Try 'cicn' first, fall back to 'ICN#' */
-    extern Handle GetResource(ResType theType, ResID theID);
+
 
     Handle h = GetResource(FOURCC('c','i','c','n'), iconID);
     if (!h) {
@@ -921,7 +921,7 @@ void PlotCIcon(const Rect *theRect, CIconHandle theIcon) {
 
     /* For ICN# resources: 32x32 1-bit icon (128 bytes image + 128 bytes mask)
      * Render to current port using direct pixel setting */
-    extern QDGlobals qd;
+
     GrafPtr port = qd.thePort;
     if (!port) return;
 
@@ -955,7 +955,7 @@ void PlotCIcon(const Rect *theRect, CIconHandle theIcon) {
 
 void DisposeCIcon(CIconHandle theIcon) {
     if (theIcon) {
-        extern void ReleaseResource(Handle h);
+
         ReleaseResource((Handle)theIcon);
     }
 }

@@ -129,4 +129,8 @@ UInt32 GetLocaleResourceSize(SInt16 localeID);
 extern const unsigned char strings_en_rsrc_data[];
 extern const unsigned int  strings_en_rsrc_size;
 
+
+/* Shared with other source files (formerly extern copies) */
+extern const char* g_boot_cmdline;
+
 #endif /* LOCALE_MANAGER_H */

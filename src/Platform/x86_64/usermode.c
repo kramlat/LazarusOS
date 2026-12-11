@@ -18,6 +18,7 @@
 #include "System71StdLib.h"
 #include "TimeManager/TimeBase.h"
 #include "main.h"
+#include "Finder/finder_confirm.h"
 
 
 #define USER_BASE   0x0000008000000000ull
@@ -192,8 +193,8 @@ static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {
     g_quitN = i + 1;
 }
 void UserMode_ReportQuits(void) {
-    extern Boolean Finder_ErrorAlert(const char*);
-    extern int snprintf(char*, unsigned long, const char*, ...);
+
+
     while (g_quitN > 0) {
         char msg[160];
         int i = 0;

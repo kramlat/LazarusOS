@@ -30,6 +30,13 @@
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include <math.h>
+#include "EventManager/ModernInput.h"
+#include "Finder/folder_window.h"
+#include "QuickDraw/QuickDrawPlatform.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowResizing.h"
+#include "main.h"
+#include "EventManager/EventManager.h"
 
 /* [WM-017] Forward declarations for file-local helpers */
 /* Provenance: Standard C practice for static functions called before definition */
@@ -45,7 +52,6 @@ static void Local_AddSnapSize(short width, short height);
 static void Local_StartResizeFeedback(void);
 /* static void Local_UpdateResizeFeedback(long newSize); */
 static void Local_EndResizeFeedback(void);
-WindowStateData* WM_GetWindowStateData(WindowPtr window);
 static void WM_UpdateWindowUserState(WindowPtr window);
 static void Local_UpdateStateChecksum(WindowStateData* stateData);
 static long Local_CalculateStateChecksum(WindowStateData* stateData);
@@ -123,7 +129,7 @@ Boolean WindowShade_IsShaded(WindowPtr window) {
 }
 
 void WindowShade_Toggle(WindowPtr window) {
-    extern Boolean WM_WindowHasShadeBox(WindowPtr);
+
     if (!window || !WM_WindowHasShadeBox(window)) return;   /* a modal window cannot be shaded */
     short w = window->port.portRect.right - window->port.portRect.left;
     short h = window->port.portRect.bottom - window->port.portRect.top;
@@ -165,8 +171,8 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
     short currentHeight = currentBounds.bottom - currentBounds.top;
 
     /* Log detailed info for debugging caller */
-    extern void serial_puts(const char *str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
     char dbgbuf[256];
     unsigned long refCon = (unsigned long)theWindow->refCon;
     /* Format refCon as printable ASCII or hex to avoid null byte truncation */
@@ -241,7 +247,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
         newContRect.bottom = contentTop + h;
 
         /* Update regions */
-        extern void Platform_SetRectRgn(RgnHandle rgn, const Rect* rect);
+
         Platform_SetRectRgn(theWindow->strucRgn, &newStrucRect);
         Platform_SetRectRgn(theWindow->contRgn, &newContRect);
     }
@@ -320,10 +326,10 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
 
                 /* CRITICAL: Erase the exposed desktop area with desktop pattern BEFORE repainting */
                 /* This is the same approach used in HideWindow */
-                extern void EraseRgn(RgnHandle rgn);
-                extern void GetWMgrPort(GrafPtr* port);
-                extern void SetPort(GrafPtr port);
-                extern void GetPort(GrafPtr* port);
+
+
+
+
 
                 GrafPtr savePort, wmPort;
                 GetPort(&savePort);
@@ -360,7 +366,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
          * PaintOne draws the frame and erases the content area under it; the
          * update events just queued then fill the content back in.
          */
-        extern void PaintOne(WindowPtr window, RgnHandle clobberedRgn);
+
         PaintOne(theWindow, theWindow->strucRgn);
     }
 
@@ -382,8 +388,8 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
  * erases it. Drawn on the screen through the Window Manager port, in global coordinates. (This used to InvertRect the whole
  * rectangle - a filled inversion of the window and everything under it, not an outline.) */
 void WM_XorOutline(const Rect* global) {
-    extern void* framebuffer;
-    extern uint32_t desk_width, desk_height, fb_pitch;
+
+
     if (!framebuffer || !global) return;
     uint32_t* fb = (uint32_t*)framebuffer;
     int stride = (int)(fb_pitch / 4);
@@ -412,7 +418,7 @@ void WM_XorOutline(const Rect* global) {
  * ============================================================================ */
 
 long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
-    extern void serial_puts(const char* str);
+
     serial_puts("[GW] GrowWindow ENTRY\n");
 
     if (theWindow == NULL) {
@@ -475,7 +481,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     int loopCount = 0;
     /* The tracking loop runs for as long as the button is held. It was capped at a million iterations - a second or so - after
      * which the resize was applied while the button was still down; a time limit (like DragWindow's) is the safety stop. */
-    extern UInt32 TickCount(void);
+
     const UInt32 growStart = TickCount();
     const UInt32 MAX_GROW_TICKS = 60 * 60;
 
@@ -483,12 +489,12 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
         loopCount++;
 
         /* Poll hardware for new input events (like DragWindow) */
-        extern void EventPumpYield(void);
+
         EventPumpYield();
 
         /* Get current mouse state using same method as DragWindow */
-        
-        extern Boolean StillDown(void);
+
+
         GetMouse(&currentPt);  /* Returns GLOBAL coords */
         resizeContinues = StillDown();
 
@@ -532,10 +538,10 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
             if (!liveTried) { liveTried = true; live = LiveDrag_Begin(theWindow); }
             if (live) {
                 LiveDrag_Resize((short)newWidth, (short)newHeight);
-                
+
                 InvalidateCursor();                         /* the cursor was drawn over by the window's pixels */
             } else {
-                extern void QDPlatform_FlushScreen(void);
+
                 if (outlineDrawn) { WM_XorOutline(&outlineRect); QDPlatform_FlushScreen(); }
                 WM_XorOutline(&newOutline);
                 QDPlatform_FlushScreen();
@@ -556,8 +562,8 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
 
     /* Erase the outline by XOR-ing one more time */
     if (outlineDrawn) {
-        extern void InvertRect(const Rect* rect);
-        extern void QDPlatform_FlushScreen(void);
+
+
         WM_XorOutline(&outlineRect);
         QDPlatform_FlushScreen();
         serial_puts("[GW] Outline erased\n");
@@ -596,8 +602,8 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
     short actualHeight = theWindow->port.portRect.bottom - theWindow->port.portRect.top;
 
     /* Log the size comparison for debugging */
-    extern void serial_puts(const char *str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
     char dbgbuf[256];
     snprintf(dbgbuf, sizeof(dbgbuf), "[GW] Size check: final=%dx%d actual=%dx%d original=%dx%d\n",
             finalWidth, finalHeight, actualWidth, actualHeight, originalWidth, originalHeight);
@@ -617,16 +623,16 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
 
         /* Force complete window redraw - MUST redraw frame/chrome AND content */
         /* PaintBehind is designed to repaint windows after structural changes */
-        extern void PaintBehind(WindowPtr startWindow, RgnHandle clobberedRgn);
-        extern void FolderWindow_Draw(WindowPtr w);
-        extern void BeginUpdate(WindowPtr window);
-        extern void EndUpdate(WindowPtr window);
+
+
+
+
 
         serial_puts("[GW] Starting window redraw\n");
 
         /* CRITICAL: Explicitly redraw window chrome (frame and title bar)
          * PaintBehind doesn't necessarily repaint the chrome of the resized window itself */
-        extern void PaintOne(WindowPtr window, RgnHandle clobberedRgn);
+
         serial_puts("[GW] Calling PaintOne to redraw window chrome\n");
         PaintOne(theWindow, NULL);
         serial_puts("[GW] PaintOne completed - chrome redrawn\n");
@@ -643,8 +649,8 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
 
         if (isFolderWindow) {
             /* Rearrange icons to fit new window width (icon view only) */
-            extern short FolderWindow_GetViewMode(WindowPtr w);
-            extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+
+
             if (FolderWindow_GetViewMode(theWindow) <= 1) {
                 FolderWindow_CleanUp(theWindow, false);
             }
@@ -657,7 +663,7 @@ long GrowWindow(WindowPtr theWindow, Point startPt, const Rect* bBox) {
         }
 
         /* Flush screen to ensure all updates are visible */
-        extern void QDPlatform_FlushScreen(void);
+
         QDPlatform_FlushScreen();
         serial_puts("[GW] Screen flushed\n");
 
@@ -688,7 +694,7 @@ static void Local_ZoomWorkArea(Rect* work) {
     /* The framebuffer is the screen. Platform_GetScreenBounds reports a fixed
      * 640x480 "logical" size, which on a 1024x768 display left zoomed windows
      * filling only the top-left corner. */
-    extern uint32_t desk_width, desk_height;
+
     Rect screen;
     if (desk_width > 0 && desk_height > 0) {
         SetRect(&screen, 0, 0, (short)desk_width, (short)desk_height);
@@ -743,8 +749,8 @@ void WM_GetWindowChromeSize(WindowPtr window, short* dw, short* dh) {
 static void Local_ReflowAfterResize(WindowPtr theWindow) {
     Boolean isFolderWindow = (theWindow->refCon == 0x4449534b || theWindow->refCon == 0x54525348);  /* 'DISK' or 'TRSH' */
     if (isFolderWindow) {
-        extern short FolderWindow_GetViewMode(WindowPtr w);
-        extern void FolderWindow_CleanUp(WindowPtr w, Boolean selectedOnly);
+
+
         if (FolderWindow_GetViewMode(theWindow) <= 1) {
             FolderWindow_CleanUp(theWindow, false);
         }
@@ -956,7 +962,7 @@ static struct {
     WindowStateData data;
 } g_zoomStates[MAX_ZOOM_STATES];
 
-WindowStateData* WM_GetWindowStateData(WindowPtr window) {
+void* WM_GetWindowStateData(WindowPtr window) {
     if (window == NULL) return NULL;
 
     for (int i = 0; i < MAX_ZOOM_STATES; i++) {

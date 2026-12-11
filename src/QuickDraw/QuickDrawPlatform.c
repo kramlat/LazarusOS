@@ -13,6 +13,9 @@
 #include <math.h>
 #include "QuickDraw/QDLogging.h"
 #include "main.h"
+#include "PatternMgr/pattern_manager.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* Define M_PI if not defined */
 #ifndef M_PI
@@ -245,8 +248,8 @@ void QDPlatform_FlushScreen(void) {
 
 /* Set a pixel */
 void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
-    extern GrafPtr g_currentPort;
-    extern CGrafPtr g_currentCPort;  /* from ColorQuickDraw.c */
+
+      /* from ColorQuickDraw.c */
 
     if (!g_currentPort) {
         /* No port - draw to framebuffer */
@@ -304,7 +307,7 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
             static Boolean logged = false;
             if (!logged && baseAddr != (Ptr)framebuffer) {
                 logged = true;
-                extern void serial_printf(const char* fmt, ...);
+
                 serial_printf("[QDP-PIX] First pixel x=%d y=%d localX=%d localY=%d portWidth=%d portHeight=%d\n",
                              (int)x, (int)y, (int)localX, (int)localY, (int)portWidth, (int)portHeight);
                 serial_printf("[QDP-PIX] baseAddr=%p boundsLeft=%d boundsTop=%d rowBytes=%d\n",
@@ -341,8 +344,8 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
  * of icon labels in a black bar.
  */
 UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
-    extern GrafPtr g_currentPort;
-    extern CGrafPtr g_currentCPort;  /* from ColorQuickDraw.c */
+
+      /* from ColorQuickDraw.c */
 
     if (!g_currentPort) {
         if (!framebuffer) return 0;
@@ -1006,7 +1009,7 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
      * The window's baseAddr already points to the window's content area,
      * so we need to use LOCAL coordinates (0,0,width,height) for pixel calcs.
      */
-    extern QDGlobals qd;
+
     GrafPtr port = qd.thePort;
     int isDirectFB = 0;
     if (port && port->portBits.baseAddr != (Ptr)framebuffer) {
@@ -1024,12 +1027,12 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
         int byteOffset = fbPtr - fbStart;
 
         /* Calculate global position from byte offset */
-        extern uint32_t fb_pitch;
+
         int globalY = byteOffset / fb_pitch;
         int globalX = (byteOffset % fb_pitch) / 4;  /* 4 bytes per pixel */
 
-        extern void serial_puts(const char *str);
-        extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[QDRAW-COORD] BEFORE: global_region=(%d,%d,%d,%d) window_at=(%d,%d) local_size=%dx%d\n",
                 r.left, r.top, r.right, r.bottom, globalX, globalY, localWidth, localHeight);
@@ -1065,8 +1068,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             }
         }
         if (allWhite) {
-            extern void serial_puts(const char *str);
-            extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
             char dbgbuf[256];
             snprintf(dbgbuf, sizeof(dbgbuf), "[QDRAW-FILL] Filling region at bbox=(%d,%d,%d,%d) white pattern\n",
                     r.left, r.top, r.right, r.bottom);
@@ -1076,7 +1079,7 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
 
     /* Handle erase mode with Pattern Manager color patterns */
     if (mode == erase) {                                  /* a wallpaper, if one is set, is painted by screen position */
-        extern bool PM_GetWallpaper(const uint32_t** pixels, int* w, int* h);
+
         const uint32_t* wp = NULL; int wpW = 0, wpH = 0;
         if (PM_GetWallpaper(&wp, &wpW, &wpH)) {
             int left = (r.left < 0) ? 0 : r.left, top = (r.top < 0) ? 0 : r.top;
@@ -1092,7 +1095,7 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
         }
     }
     if (mode == erase) {
-        extern bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h);
+
         uint32_t* colorPattern = NULL;
         uint16_t patW = 8, patH = 8;
 
@@ -1125,7 +1128,7 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
 
     /* For other modes or if pattern not available, use simple rect operations */
     if (mode == erase) {
-        extern void EraseRect(const Rect* r);
+
         EraseRect(&r);
     } else if (mode == paint && pat) {
         /* Simple paint with pattern using port colors */
@@ -1239,7 +1242,7 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
     SInt16 pixelY = y;
 
     /* Check if this is a color port (CGrafPtr) by checking current color port global */
-    extern CGrafPtr g_currentCPort;  /* from ColorQuickDraw.c */
+      /* from ColorQuickDraw.c */
     Boolean isColorPort = (g_currentCPort != NULL && (GrafPtr)g_currentCPort == port);
 
     if (isColorPort) {
@@ -1353,8 +1356,8 @@ void QDPlatform_DrawGlyphBitmap(GrafPtr port, Point pen,
 
     /* Debug first few calls */
     if (call_count < 30) {
-        extern void serial_printf(const char* fmt, ...);
-        extern void* framebuffer;
+
+
         long baseOffset = (char*)destBits->baseAddr - (char*)framebuffer;
         serial_printf("[GLYPH] pen=(%d,%d) bounds=(%d,%d,%d,%d) dest=(%d,%d) fbOffset=%ld\n",
                      pen.h, pen.v,

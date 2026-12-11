@@ -35,6 +35,7 @@
 #define blackColor 33
 #define whiteColor 30
 #include "WindowManager/WMLogging.h"
+#include "WindowManager/WindowResizing.h"
 
 /* QuickDraw drawing primitives used by window chrome */
 
@@ -547,8 +548,8 @@ void WM_DrawGrowImage(WindowPtr window) {
  * ============================================================================ */
 
 void WM_CalculateStandardWindowRegions(WindowPtr window, [[maybe_unused]] short varCode) {
-    extern void serial_puts(const char *str);
-    
+
+
     serial_puts("[CALCSTD] enter\n");
     uart_flush();
 
@@ -557,7 +558,7 @@ void WM_CalculateStandardWindowRegions(WindowPtr window, [[maybe_unused]] short 
     serial_puts("[CALCSTD] GetFrameRect\n");
     uart_flush();
 
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
     if (window->refCon == 0x4449534b) {  /* DISK window */
         char dbgbuf[256];
         snprintf(dbgbuf, sizeof(dbgbuf), "[CALCRGN-CALLER] Called from caller - about to recalculate regions\n");
@@ -602,8 +603,8 @@ void WM_CalculateStandardWindowRegions(WindowPtr window, [[maybe_unused]] short 
     uart_flush();
 
     /* DEBUG: Log detailed state before changing contRgn */
-    extern void serial_puts(const char* str);
-    extern int snprintf(char* buf, size_t size, const char* fmt, ...);
+
+
     static int calc_log = 0;
     if (calc_log < 30 && window->refCon == 0x4449534b) {
         char dbgbuf[256];
@@ -739,7 +740,7 @@ Boolean WM_WindowIsZoomed(WindowPtr window) {
     if (window == NULL) return false;
 
     /* Get window state data from WindowResizing module */
-    extern void* WM_GetWindowStateData(WindowPtr window);
+
     void* statePtr = WM_GetWindowStateData(window);
     if (statePtr == NULL) {
         return false;
