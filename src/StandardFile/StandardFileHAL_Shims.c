@@ -26,6 +26,11 @@
 #include "ToolboxCompat.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
+#include "Appearance/Appearance.h"
+#include "FontManager/FontManager.h"
+#include "QuickDrawConstants.h"
+#include "MenuManager/MenuManager.h"
+#include "MenuManager/menu_private.h"
 extern void Icon_Draw16(const IconHandle* h, int x, int y);
 
 /* Debug logging */
@@ -100,6 +105,10 @@ static Boolean gNavigationRequested = false;
  * Rects are {top, left, bottom, right}. */
 static const Rect kOpenListBox = {42, 40, 158, 260};
 static Rect kSaveListBox = {42, 12, 132, 300};          /* shorter when the dialog carries a format group */
+static const Rect kOpenPopupRect  = {8, 40, 30, 200};   /* the folder pop-up */
+static const Rect kSavePopupRect  = {8, 98, 30, 232};
+static const Rect kOpenVolumeRect = {40, 290, 58, 395};  /* drive icon and volume name */
+static const Rect kSaveVolumeRect = {40, 322, 58, 435};
 
 /* A Save dialog can carry a group of radio buttons under the name (MacPaint's "Document format:"): the caller sets the
  * labels before the dialog is made and reads the choice after it closes. */
@@ -143,6 +152,115 @@ static short SF_RowIcon(short row, const Rect* cell) {
     if (!Icon_ResolveForNode(&fk, &ih) || !ih.fam) ih.fam = e->isFolder ? IconSys_DefaultFolder() : IconSys_DefaultDoc();
     Icon_Draw16(&ih, cell->left + 2, cell->top);
     return 20;
+}
+
+
+/* The name shown at the right of the dialog: the volume whose files are listed. */
+static const char* SF_VolumeName(void) {
+    static char name[40];
+    VolumeControlBlock vcb;
+    VRefNum v = VFS_GetBootVRef();
+    if (VFS_GetVolumeInfo(v, &vcb) && vcb.name[0]) { strncpy(name, vcb.name, sizeof name - 1); name[sizeof name - 1] = 0; }
+    else strcpy(name, "Disk");
+    return name;
+}
+
+/* ---- the folder pop-up and the drive name ----
+ *
+ * The pop-up at the top left shows the folder being listed and, pressed, drops the
+ * path up to the volume; the volume name at the right has its drive icon beside it
+ * and is cut short with "..." when it does not fit. Both are user items drawn here.
+ * Where they are is kept in the file-scope Rects below; which folder is shown is
+ * told by StandardFile_HAL_SetLocation, so there is one record of it, the caller's.
+ */
+static Rect  gPopupRect, gVolumeRect;
+static short gLocVRef;
+static long  gLocDirID = fsRtDirID;
+
+/* Name and parent of a directory; the volume root answers with the volume's name. */
+static Boolean SF_DirInfo(short vRef, long dirID, char* name, size_t cap, long* parent) {
+    if (parent) *parent = 0;
+    if (dirID == fsRtDirID) {
+        strncpy(name, SF_VolumeName(), cap - 1); name[cap - 1] = 0;
+        return true;
+    }
+    CInfoPBRec pb; Str255 nm;
+    memset(&pb, 0, sizeof pb);
+    nm[0] = 0;
+    pb.ioNamePtr = nm;
+    pb.ioVRefNum = vRef;
+    pb.u.dirInfo.ioDrDirID = dirID;
+    pb.u.hFileInfo.ioFDirIndex = -1;
+    if (PBGetCatInfoSync(&pb) != noErr) return false;
+    size_t n = nm[0]; if (n > cap - 1) n = cap - 1;
+    memcpy(name, nm + 1, n); name[n] = 0;
+    if (parent) *parent = pb.u.dirInfo.ioDrParID;
+    return true;
+}
+
+/* Draw text cut to fit `avail` pixels, ending in "..." when it had to be shortened. */
+static void SF_DrawFitted(const char* text, short avail) {
+    char buf[96]; size_t n = strlen(text);
+    if (n > sizeof buf - 4) n = sizeof buf - 4;
+    memcpy(buf, text, n);
+    if (TextWidth(buf, 0, (short)n) > avail) {
+        while (n > 0 && TextWidth(buf, 0, (short)n) + TextWidth("...", 0, 3) > avail) n--;
+        memcpy(buf + n, "...", 3); n += 3;
+    }
+    DrawText(buf, 0, (short)n);
+}
+
+static void SF_DrawFolderPopup(WindowPtr w, SInt16 item) {
+    (void)item;
+    GrafPtr save; GetPort(&save); SetPort((GrafPtr)w);
+    Rect r = gPopupRect, inner = r;
+    char name[64];
+    if (!SF_DirInfo(gLocVRef, gLocDirID, name, sizeof name, NULL)) strcpy(name, "?");
+
+    inner.right -= 1; inner.bottom -= 1;
+    Appearance_PaintRectRGB(&inner, Appearance_BrushRGB(kThemeBrushListViewBackground));
+    ForeColor(blackColor);
+    PenNormal();
+    FrameRect(&inner);
+    MoveTo(r.left + 2, r.bottom - 1); LineTo(r.right - 1, r.bottom - 1); LineTo(r.right - 1, r.top + 2);   /* the pop-up's drop shadow */
+
+    Icon_Init();
+    IconHandle ih; memset(&ih, 0, sizeof ih);
+    ih.fam = (gLocDirID == fsRtDirID) ? IconSys_HardDisk() : IconSys_DefaultFolder();
+    Icon_Draw16(&ih, r.left + 4, r.top + (r.bottom - r.top - 16) / 2);
+
+    MoveTo(r.left + 24, r.top + (r.bottom - r.top) / 2 + 4);
+    SF_DrawFitted(name, (short)(r.right - r.left - 24 - 20));
+
+    short tx = r.right - 16, ty = r.top + (r.bottom - r.top) / 2 - 2;   /* the little down-pointing triangle */
+    for (short i = 0; i < 4; i++) { MoveTo(tx + i, ty + i); LineTo(tx + 8 - i, ty + i); }
+    SetPort(save);
+}
+
+static void SF_DrawVolume(WindowPtr w, SInt16 item) {
+    (void)item;
+    GrafPtr save; GetPort(&save); SetPort((GrafPtr)w);
+    Rect r = gVolumeRect;
+    Icon_Init();
+    IconHandle ih; memset(&ih, 0, sizeof ih);
+    ih.fam = IconSys_HardDisk();
+    Icon_Draw16(&ih, r.left, r.top);
+    ForeColor(blackColor);
+    MoveTo(r.left + 20, r.top + 12);
+    SF_DrawFitted(SF_VolumeName(), (short)(r.right - r.left - 20));
+    SetPort(save);
+}
+
+/* Hook the two user items up once the dialog exists. */
+static void SF_InstallItems(DialogPtr dialog, const Rect* popup, const Rect* volume) {
+    gPopupRect = *popup; gVolumeRect = *volume;
+    SetDialogItem(dialog, 8, userItem, (Handle)SF_DrawFolderPopup, &gPopupRect);
+    SetDialogItem(dialog, 4, userItem + itemDisable, (Handle)SF_DrawVolume, &gVolumeRect);
+}
+
+void StandardFile_HAL_SetLocation(DialogPtr dialog, short vRefNum, long dirID) {
+    gLocVRef = vRefNum; gLocDirID = dirID;
+    if (dialog) InvalDialogItem(dialog, 8);
 }
 
 /*
@@ -209,16 +327,6 @@ OSErr StandardFile_HAL_Init(void) {
     return noErr;
 }
 
-/* The name shown at the right of the dialog: the volume whose files are listed. */
-static const char* SF_VolumeName(void) {
-    static char name[40];
-    VolumeControlBlock vcb;
-    VRefNum v = VFS_GetBootVRef();
-    if (VFS_GetVolumeInfo(v, &vcb) && vcb.name[0]) { strncpy(name, vcb.name, sizeof name - 1); name[sizeof name - 1] = 0; }
-    else strcpy(name, "Disk");
-    return name;
-}
-
 /*
  * BuildOpenDITL - Build a binary DITL (Dialog Item List) for the Open dialog.
  *
@@ -230,9 +338,6 @@ static const char* SF_VolumeName(void) {
  *        7=file list user item, 11=prompt static text.
  */
 static Handle BuildOpenDITL(ConstStr255Param prompt) {
-    Handle h = NewHandleClear(512);
-    if (!h) return NULL;
-
     /*
      * Built through DITLBuilder rather than by hand.
      *
@@ -249,11 +354,11 @@ static Handle BuildOpenDITL(ConstStr255Param prompt) {
     DITL_AddButton(&b, 146, 300, 166, 380, "Open");
     DITL_AddButton(&b, 118, 300, 138, 380, "Cancel");
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
-    DITL_AddText(&b, 44, 290, 60, 395, SF_VolumeName());                                    /* 4 volume name */
+    DITL_AddItem(&b, userItem + itemDisable, &kOpenVolumeRect, NULL);               /* 4 volume name */
     DITL_AddButton(&b, 68, 300, 88, 380, "Eject");                                 /* 5 */
     DITL_AddButton(&b, 94, 300, 114, 380, "Desktop");                              /* 6 */
     DITL_AddItem(&b, userItem, &kOpenListBox, NULL);                               /* 7 file list */
-    DITL_AddItem(&b, userItem, &(Rect){8, 40, 30, 200}, NULL);                     /* 8 folder popup */
+    DITL_AddItem(&b, userItem, &kOpenPopupRect, NULL);                             /* 8 folder popup */
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 9 divider */
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 10 */
     if (prompt && prompt[0] > 0) {
@@ -264,7 +369,6 @@ static Handle BuildOpenDITL(ConstStr255Param prompt) {
 
     Handle built = DITL_Finish(&b);
     if (!built) return NULL;
-    DisposeHandle(h);
     return built;
 }
 
@@ -294,6 +398,8 @@ OSErr StandardFile_HAL_CreateOpenDialog(DialogPtr *outDialog, ConstStr255Param p
         return memFullErr;
     }
 
+    SF_InstallItems(*outDialog, &kOpenPopupRect, &kOpenVolumeRect);
+
     /* Create list control in the dialog */
     OSErr err = StandardFile_HAL_CreateListControl(*outDialog, &gFileListHandle,
                                                   &kOpenListBox);
@@ -317,9 +423,6 @@ OSErr StandardFile_HAL_CreateOpenDialog(DialogPtr *outDialog, ConstStr255Param p
  * for the filename.
  */
 static Handle BuildSaveDITL(ConstStr255Param prompt, ConstStr255Param defaultName) {
-    Handle h = NewHandleClear(512);
-    if (!h) return NULL;
-
     /*
      * Built through DITLBuilder rather than by hand. The filename field is
      * pre-filled with a caller-supplied name, and the "Save as:" prompt comes
@@ -333,11 +436,11 @@ static Handle BuildSaveDITL(ConstStr255Param prompt, ConstStr255Param defaultNam
     DITL_AddButton(&b, 146, 325, 166, 405, "Save");
     DITL_AddButton(&b, 174, 325, 194, 405, "Cancel");
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 3 balloon help */
-    DITL_AddText(&b, 44, 322, 60, 435, SF_VolumeName());                                    /* 4 volume name */
+    DITL_AddItem(&b, userItem + itemDisable, &kSaveVolumeRect, NULL);               /* 4 volume name */
     DITL_AddButton(&b, 68, 322, 88, 405, "Eject");                                 /* 5 */
     DITL_AddButton(&b, 94, 322, 114, 405, "Desktop");                              /* 6 */
     DITL_AddItem(&b, userItem, &kSaveListBox, NULL);                               /* 7 file list */
-    DITL_AddItem(&b, userItem, &(Rect){8, 98, 30, 232}, NULL);                     /* 8 folder popup */
+    DITL_AddItem(&b, userItem, &kSavePopupRect, NULL);                             /* 8 folder popup */
     DITL_AddItem(&b, userItem + itemDisable, &(Rect){0, 0, 0, 0}, NULL);          /* 9 divider */
     if (defaultName && defaultName[0] > 0) {
         DITL_AddItemPascal(&b, editText, &(Rect){168, 12, 188, 300}, defaultName);
@@ -357,9 +460,7 @@ static Handle BuildSaveDITL(ConstStr255Param prompt, ConstStr255Param defaultNam
     }
     Handle built = DITL_Finish(&b);
     if (!built) return NULL;
-    DisposeHandle(h);
     return built;
-    return h;
 }
 
 /*
@@ -389,6 +490,8 @@ OSErr StandardFile_HAL_CreateSaveDialog(DialogPtr *outDialog, ConstStr255Param p
         SF_HAL_LOG_WARN("StandardFile HAL: NewDialog returned NULL for save\n");
         return memFullErr;
     }
+
+    SF_InstallItems(*outDialog, &kSavePopupRect, &kSaveVolumeRect);
 
     /* Create list control in the dialog */
     OSErr err = StandardFile_HAL_CreateListControl(*outDialog, &gFileListHandle,
@@ -994,54 +1097,55 @@ static void StandardFile_HAL_NavigateToFolder(const FSSpec *folderSpec) {
 }
 
 /*
- * StandardFile_HAL_HandleDirPopup - Handle directory popup menu
- * For now, implements simple Desktop and Parent navigation
- */
-/*
- * StandardFile_HAL_HandleDirPopup - leave the current folder for its parent
+ * StandardFile_HAL_HandleDirPopup - the folder pop-up: drop the path from the folder
+ * being shown up to its volume and go to the one chosen.
  *
- * selectedDir is in and out: the caller passes the folder being shown and
- * gets its parent back.
- *
- * It used to read a gCurrentDirID and gCurrentVRefNum kept here instead. Those
- * were a second record of which folder the dialog is showing, and the one that
- * actually drives the list is the caller's - descending into a folder updates
- * that and never these, so this read a directory ID of zero, the lookup
- * failed, and going up silently did nothing. Both come from the caller now, so
- * there is one record of them. Passing only the directory and still reading
- * the volume from here would have left exactly half the bug in place.
+ * selectedDir is in and out: the caller passes the folder being shown and gets the
+ * chosen one back; the return value is true when that is a different folder. Both
+ * the volume and the folder come from the caller - one record of where the dialog is.
  */
+enum { kMaxPathMenu = 16, kPathMenuID = 32100 };
+
 Boolean StandardFile_HAL_HandleDirPopup(DialogPtr dialog, short vRefNum,
                                         long *selectedDir) {
-    CInfoPBRec pb;
-    Str255 dirName;
+    long dirs[kMaxPathMenu];
+    char names[kMaxPathMenu][64];
+    short count = 0;
 
-    (void)dialog;
-    if (!selectedDir) return false;
+    if (!dialog || !selectedDir) return false;
 
-    SF_HAL_LOG_DEBUG("StandardFile HAL: HandleDirPopup from dirID=%ld\n", *selectedDir);
-
-    if (*selectedDir == fsRtDirID) {
-        return false;  /* already at the volume's root */
+    /* the folder itself, then each parent in turn, up to the volume root */
+    long dir = *selectedDir;
+    while (count < kMaxPathMenu) {
+        long parent = 0;
+        if (!SF_DirInfo(vRefNum, dir, names[count], sizeof names[count], &parent)) break;
+        dirs[count++] = dir;
+        if (dir == fsRtDirID || parent == 0 || parent == dir) break;
+        dir = parent;
     }
+    if (count < 2) return false;                                  /* already at the top: nothing to choose */
 
-    memset(&pb, 0, sizeof(pb));
-    dirName[0] = 0;  /* empty name: ask about the directory itself */
-    pb.ioNamePtr = dirName;
-    pb.ioVRefNum = vRefNum;
-    pb.u.dirInfo.ioDrDirID = *selectedDir;
-    pb.u.hFileInfo.ioFDirIndex = -1;
-
-    if (PBGetCatInfoSync(&pb) != noErr) {
-        return false;
+    MenuHandle menu = NewMenu(kPathMenuID, "\1p");
+    if (!menu) return false;
+    for (short i = 0; i < count; i++) {
+        AppendMenu(menu, "\1x");                                  /* the name goes in as text, so characters like ; and ( stay literal */
+        Str255 pn; size_t n = strlen(names[i]);
+        pn[0] = (unsigned char)n; memcpy(pn + 1, names[i], n);
+        SetMenuItemText(menu, (short)(i + 1), pn);
     }
+    InsertMenu(menu, -1);
 
-    /* A directory that is its own parent, or has none, is the top. */
-    if (pb.u.dirInfo.ioDrParID == 0 || pb.u.dirInfo.ioDrParID == *selectedDir) {
-        return false;
-    }
+    GrafPtr save; GetPort(&save); SetPort((GrafPtr)dialog);
+    Point at; at.v = gPopupRect.top; at.h = gPopupRect.left;
+    LocalToGlobal(&at);
+    long choice = TrackMenu(kPathMenuID, &at);
+    SetPort(save);
 
-    *selectedDir = pb.u.dirInfo.ioDrParID;
-    SF_HAL_LOG_DEBUG("StandardFile HAL: Navigated to parent dirID=%ld\n", *selectedDir);
+    DeleteMenu(kPathMenuID);
+    DisposeMenu(menu);
+
+    short picked = (short)(choice & 0xFFFF);
+    if (picked < 2 || picked > count) return false;               /* none, or the folder already shown */
+    *selectedDir = dirs[picked - 1];
     return true;
 }

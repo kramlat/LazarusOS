@@ -47,6 +47,14 @@ Boolean StandardFile_HAL_GetNewFolderName(Str255 folderName);
 OSErr StandardFile_HAL_GetDefaultLocation(short *vRefNum, long *dirID);
 OSErr StandardFile_HAL_EjectVolume(short vRefNum);
 OSErr StandardFile_HAL_NavigateToDesktop(short *vRefNum, long *dirID);
+/* A Save dialog can carry a group of radio buttons under the name (MacPaint's "Document format:"):
+ * the caller sets the labels (';'-separated) before the dialog is made and reads the choice after it closes. */
+void StandardFile_SetPutFormats(const char* heading, const char* labels, short selected);
+short StandardFile_GetPutFormat(void);
+void StandardFile_ClearPutFormats(void);
+
+/* Tell the dialog which folder it is showing (the pop-up and drive name draw from it). */
+void StandardFile_HAL_SetLocation(DialogPtr dialog, short vRefNum, long dirID);
 Boolean StandardFile_HAL_HandleDirPopup(DialogPtr dialog, short vRefNum,
                                         long *selectedDir);
 

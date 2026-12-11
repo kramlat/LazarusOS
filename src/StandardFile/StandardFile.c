@@ -595,6 +595,7 @@ static void SF_PopulateFileList(void) {
 
     /* Clear file list in dialog */
     StandardFile_HAL_ClearFileList(gSFState.dialog);
+    StandardFile_HAL_SetLocation(gSFState.dialog, gSFState.vRefNum, gSFState.dirID);
 
     /* Enumerate files in current directory */
     while (true) {
