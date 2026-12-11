@@ -51,35 +51,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential \
-            gcc-multilib \
-            grub-pc-bin \
-            grub-efi-amd64-bin \
+            gcc-mingw-w64-x86-64 \
             mtools \
-            xorriso \
-            python3 \
-            vim-common
+            dosfstools \
+            perl \
+            python3
 
-      - name: Build per-language artifacts
+      - name: Build per-language disk images
         run: |
           for lang in en es fr de zh tw; do
             echo "Building $lang..."
             make clean
             if [[ "$lang" == "en" ]]; then
-              make PLATFORM=x86
+              make -j"$(nproc)" build/disk.img
             else
               LANG_UPPER=$(echo "$lang" | tr '[:lower:]' '[:upper:]')
-              make PLATFORM=x86 "LOCALE_${LANG_UPPER}=1"
+              make -j"$(nproc)" build/disk.img "LOCALE_${LANG_UPPER}=1"
             fi
-            make iso
-            cp kernel.elf "kernel-${lang}.elf"
-            cp system71.iso "system71-${lang}.iso"
+            cp build/disk.img "lazarusos-${lang}.img"
           done
           echo "Building all-languages..."
           make clean
-          make PLATFORM=x86 LOCALE_FR=1 LOCALE_DE=1 LOCALE_ES=1 LOCALE_JA=1 LOCALE_ZH=1 LOCALE_KO=1 LOCALE_RU=1 LOCALE_UK=1 LOCALE_PL=1 LOCALE_CS=1 LOCALE_SQ=1 LOCALE_BG=1 LOCALE_HR=1 LOCALE_DA=1 LOCALE_NL=1 LOCALE_ET=1 LOCALE_FI=1 LOCALE_EL=1 LOCALE_HU=1 LOCALE_IS=1 LOCALE_IT=1 LOCALE_LV=1 LOCALE_LT=1 LOCALE_MK=1 LOCALE_ME=1 LOCALE_NO=1 LOCALE_PT=1 LOCALE_RO=1 LOCALE_SK=1 LOCALE_SL=1 LOCALE_SV=1 LOCALE_TR=1 LOCALE_HI=1 LOCALE_TW=1 LOCALE_AR=1 LOCALE_BN=1 LOCALE_UR=1
-          make iso
-          cp kernel.elf kernel-all-languages.elf
-          cp system71.iso system71-all-languages.iso
+          make -j"$(nproc)" build/disk.img LOCALE_FR=1 LOCALE_DE=1 LOCALE_ES=1 LOCALE_JA=1 LOCALE_ZH=1 LOCALE_KO=1 LOCALE_RU=1 LOCALE_UK=1 LOCALE_PL=1 LOCALE_CS=1 LOCALE_SQ=1 LOCALE_BG=1 LOCALE_HR=1 LOCALE_DA=1 LOCALE_NL=1 LOCALE_ET=1 LOCALE_FI=1 LOCALE_EL=1 LOCALE_HU=1 LOCALE_IS=1 LOCALE_IT=1 LOCALE_LV=1 LOCALE_LT=1 LOCALE_MK=1 LOCALE_ME=1 LOCALE_NO=1 LOCALE_PT=1 LOCALE_RO=1 LOCALE_SK=1 LOCALE_SL=1 LOCALE_SV=1 LOCALE_TR=1 LOCALE_HI=1 LOCALE_TW=1 LOCALE_AR=1 LOCALE_BN=1 LOCALE_UR=1
+          cp build/disk.img lazarusos-all-languages.img
 
       - name: Generate version
         id: version
@@ -113,37 +107,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
-          name: System7 ${{ steps.version.outputs.VERSION }}
+          name: LazarusOS ${{ steps.version.outputs.VERSION }}
           draft: false
           prerelease: false
           files: |
-            system71-*.iso
-            kernel-*.elf
+            lazarusos-*.img
           body: |
-            ## System7 ${{ steps.version.outputs.VERSION }}
+            ## LazarusOS ${{ steps.version.outputs.VERSION }}
 
             **Commit:** ${{ steps.get_sha.outputs.SHA }}
 
             ### Downloads
 
-            **Per-language ISOs and kernels (one ISO per locale):**
-            - `system71-<lang>.iso` - Bootable ISO image for a single locale
-            - `kernel-<lang>.elf` - Kernel binary for a single locale
-
-            Supported locales: `en`, `es`, `fr`, `de`, `zh`, `tw`.
-
-            **All languages (single ISO containing every locale):**
-            - `system71-all-languages.iso` - Bootable ISO image (all locales)
-            - `kernel-all-languages.elf` - Kernel binary (all locales)
+            - `lazarusos-<lang>.img`: UEFI disk image for one locale (`en`, `es`, `fr`, `de`, `zh`, `tw`)
+            - `lazarusos-all-languages.img`: UEFI disk image with every locale
 
             ### Running
+
+            Write an image to a USB stick for an x86_64 UEFI machine (Secure Boot off), or boot it in QEMU with OVMF:
+
             ```bash
-            # Example: French
-            qemu-system-i386 -cdrom system71-fr.iso -serial stdio -display sdl -m 256M
-
-            # All languages
-            qemu-system-i386 -cdrom system71-all-languages.iso -serial stdio -display sdl -m 256M
-
+            qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -vga none \
+              -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+              -drive if=pflash,format=raw,file=OVMF_VARS.fd \
+              -drive format=raw,file=lazarusos-en.img -serial stdio
             ```
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
