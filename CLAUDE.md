@@ -1,228 +1,55 @@
-# Using Claude Code with System 7
+# Working on LazarusOS with Claude Code
 
-This file contains guidance for using Claude Code (Claude in the IDE, Claude Code CLI, or claude.ai/code) with the System 7 project.
+Guidance for Claude Code (CLI, IDE or web) and for human contributors. LazarusOS is a classic-Macintosh-style OS for x86_64 UEFI machines; see [README.md](README.md) for what it is and [docs/INDEX.md](docs/INDEX.md) for the documentation.
 
-## Quick Start
+## Build and run
 
-### Build & Run
 ```bash
-make                  # Build the kernel (x86_64, English)
-make build/disk.img   # Build the bootable UEFI disk image
-make qemu             # Build the image and boot it in QEMU (OVMF)
-make clean            # Clean build artifacts
+make -j8 build/disk.img   # the bootable UEFI disk image
+make qemu                 # build, then boot in QEMU with OVMF (serial log in the terminal)
+make lint                 # checks the compiler can't do (scripts/lint.pl)
+make clean                # removes build/ - including build/OVMF_VARS.fd, i.e. saved PRAM (resolution, volume)
+make LOCALE_FR=1 ...      # extra languages
 ```
 
-### Add Languages
-```bash
-make LOCALE_FR=1  # Add French to build
-make LOCALE_DE=1 LOCALE_JA=1  # Multiple languages
-```
+A good boot reaches the desktop and logs six intentional `USER: fault` lines (ring-3 self-tests). Verify every change by booting it in QEMU.
 
-## Project Structure
+## Layout
 
 ```
-System7/
-├── include/          # Public headers (organized by subsystem)
-├── src/              # Implementation files (mirrors include structure)
-├── docs/             # Documentation (start with docs/INDEX.md)
-├── scripts/          # Development utilities
-├── resources/
-│   ├── strings/      # Localization (one .json per language)
-│   └── device-tree/  # QEMU device tree files
-├── Makefile          # Build system
-└── README.md         # Main documentation
+efi/        UEFI loader (builds with mingw; reads kernel + Toolbox ROM, exposes LoaderServices: PRAM, time, reset)
+include/    public headers, by subsystem
+src/        kernel and Toolbox by subsystem; src/Apps/<Name>/ holds each application
+src/Platform/x86_64/  HAL: boot, PCI, xHCI/EHCI/UHCI, virtio (gpu, sound), PRAM, toolbox_bridge.c
+tests/user/ ring-3 code; the Finder is tests/user/userhello.c
+scripts/    build-time generators and tools (Perl preferred; elf2pef.pl, mkrsrc.pl, rsrcpick.pl ...)
+resources/  artwork, strings, device trees (part of it is gitignored / local-only)
+docs/       documentation; docs/archive holds older planning papers (do not treat as current)
 ```
 
-## Common Tasks with Claude
+## Architecture notes that save time
 
-### Understanding a Component
-1. Read the component guide in `docs/components/`
-2. Look at the header in `include/ComponentName/`
-3. Study the implementation in `src/ComponentName/`
-4. Ask Claude: "Explain how X works in this codebase"
+- **Ring 3.** The Finder and the applications run in user mode as PEF fragments (built as ELF, converted by `scripts/elf2pef.pl`, importing from `InterfaceLib`). They reach the Toolbox through the user toolbox bridge: add an `enum UT_*` entry in `include/Platform/UserToolbox.h`, the matching case and the **positional** name in `kUserToolboxNames` in `src/Platform/x86_64/toolbox_bridge.c`, and a declaration in `include/Platform/UserAPI.h`. Ring-3 apps cannot use `memcpy` (no import): copy by hand.
+- **The Finder is ring 3** (`tests/user/userhello.c`); the kernel's `src/Finder/folder_window.c` is only reached through the bridge. Decisions such as drag and drop are made in the ring-3 code, and work that can't happen inside a syscall (launching) is queued through `UserToolbox_SyncMenuBar`. See [docs/FINDER_RING3_MIGRATION.md](docs/FINDER_RING3_MIGRATION.md).
+- **Applications** that sit in `System Folder:Apple Menu Items` (Scrapbook, Jigsaw Puzzle) are seeded in `src/FS/vfs.c`; documents open in their creator's application through `Finder_OpenDocWithApp`.
+- **Icons**: `Icon_ResolveForNode` resolves them; an alias wears its original's icon.
+- **PRAM** lives in an EFI variable (`src/Platform/x86_64/pram.c`, loader side in `efi/bootx86_64.c`). It survives reboots in QEMU only if the variable store is kept (`make qemu` keeps `build/OVMF_VARS.fd`).
+- **Display**: virtio-gpu with live mode setting (`src/Display/DisplayManager.c`).
+- **USB**: only xHCI has working HID today (including an absolute tablet). EHCI and UHCI are stubs, OHCI is missing. Plan: shared HID layer, then UHCI, OHCI, EHCI.
+- **Resources** under `resources/` are partly local-only. Per-app resource files are built from them (for example with `scripts/rsrcpick.pl`); code must still work when an optional resource is absent.
 
-### Finding What's Broken
-1. Check `docs/KNOWN_ISSUES.md`
-2. Search for `TODO` or `FIXME` comments
-3. Run `grep -r "HACK" include/ src/`
-4. Look at `docs/IMPLEMENTATION_STATUS_AUDIT.md`
+## Testing
 
-### Adding a Feature
-1. Decide which component it belongs to
-2. Check if it's already partially implemented
-3. Look for TODOs in that component
-4. Ask Claude: "What would need to change to add X?"
+- Boot in QEMU and look at the serial log; do not claim a change works from a clean compile alone.
+- Say what you tested and what you did not. QEMU passing is not real-hardware passing, and only one real machine has been confirmed.
+- A QEMU monitor (`-monitor unix:...`) with `sendkey`, `mouse_move`, `mouse_button` and `screendump` is enough to script UI checks; menus and dialogs often need real mouse clicks, not keys.
 
-### Fixing a Bug
-1. Reproduce in QEMU: `make qemu`
-2. Check serial output: look for error messages
-3. Ask Claude to help trace the issue
-4. Make minimal fix, test in QEMU first
-5. Be skeptical of "works in QEMU = works everywhere"
+## Style
 
-### Testing Your Changes
-```bash
-make clean && make qemu   # Quick rebuild + test
-```
-
-## Important Context
-
-### This is Experimental
-- **QEMU-only testing**: Most features only tested in emulation
-- **Bare metal unknown**: Real hardware behavior is unpredictable
-- **Sloppy code**: Expect `HACK:` comments and incomplete implementations
-- **Edge cases crash**: Don't trust error handling
-
-### Don't Assume
-- ❌ "Works in QEMU" ≠ "Works on real hardware"
-- ❌ "Compiles cleanly" ≠ "Actually works correctly"
-- ❌ "No malloc violations" ≠ "Memory-safe"
-- ❌ "Boots successfully" ≠ "All features work"
-
-### What's Actually Solid
-- ✅ Boot sequence (works in QEMU)
-- ✅ Window/Menu rendering (works in QEMU)
-- ✅ SimpleText editor (works in QEMU)
-- ✅ File browsing (works in QEMU)
-- ⚠️ Everything else: untested on real hardware
-
-## Code Style Guidelines
-
-### Comments
-- Explain **WHY**, not WHAT
-- If you see a "HACK:" prefix, investigate carefully
-- "TODO:" comments indicate incomplete implementations
-
-### Naming
-- Function names should be descriptive
-- Variable names should indicate purpose
-- Avoid abbreviations in public APIs
-
-### Structures
-- Use meaningful field names
-- Include offsets in comments where they matter
-- Reference evidence (addresses, Inside Macintosh sections)
-
-### Memory
-- **Never** use malloc/free in kernel code
-- Use zone-based allocation instead
-- If you see malloc(), it's a bug
-
-### Testing
-- Test in QEMU first
-- Don't assume bare metal will work the same
-- Document what you tested and what you didn't
-
-## Useful Files
-
-| File | Purpose |
-|------|---------|
-| `docs/INDEX.md` | Documentation guide (start here) |
-| `docs/PROJECT_EVOLUTION.md` | Why this is sloppy and how it got that way |
-| `docs/IMPLEMENTATION_STATUS_AUDIT.md` | What's implemented, what's not |
-| `docs/KNOWN_ISSUES.md` | Known bugs and limitations |
-| `docs/components/README.md` | Component documentation index |
-| `IMPLEMENTATION_PRIORITIES.md` | Roadmap and planned work |
-| `.github/workflows/ci.yml` | CI/CD configuration and test setup |
-| `Makefile` | Build system and compilation flags |
-
-## Getting Help
-
-### What to Ask Claude
-✅ **Good questions:**
-- "Explain how the Window Manager works"
-- "What would need to change to add X feature?"
-- "Why might this crash on bare metal?"
-- "Where should this code go?"
-- "Is this similar to any existing pattern?"
-
-❌ **Avoid asking:**
-- "Will this work?" (We don't know on bare metal)
-- "Is this production-ready?" (No)
-- "Can this run real Mac software?" (Probably not)
-- "Why is the code so messy?" (Read PROJECT_EVOLUTION.md)
-
-### What to Check First
-1. `docs/INDEX.md` — Navigation guide
-2. `docs/PROJECT_EVOLUTION.md` — Context and history
-3. `docs/KNOWN_ISSUES.md` — Known problems
-4. `docs/components/` — Component-specific guides
-5. GitHub Issues — Others' questions and findings
-
-## Development Workflow
-
-### Recommended Approach
-1. Understand what you're changing (read the component guide)
-2. Make a minimal change
-3. Test in QEMU: `make qemu`
-4. Check for new issues
-5. Document what you tested (QEMU/bare metal)
-6. Submit PR with honest assessment of testing
-
-### Red Flags
-- 🚩 Code that compiles but doesn't have obvious effect
-- 🚩 Features that "probably work" but are untested
-- 🚩 Changes that only work because QEMU abstracts something
-- 🚩 Not testing on bare metal (if possible)
-
-## When Something Breaks
-
-### Debugging in QEMU
-1. Boot with `make qemu` and watch the serial output
-2. Common places to look: `InitMenus`, `DrawMenuBar`
-
-### Serial Logging
-- All printf/serial_printf output appears in QEMU serial
-- `-serial stdio` shows output in your terminal
-- `-serial file:/tmp/log.txt` saves to a file
-
-### Testing on Bare Metal
-- This project is mostly untested on real hardware
-- If you have vintage Mac hardware, report your findings!
-- Document exact machine model and what works/breaks
-
-## Environment Setup
-
-### Ubuntu/Debian
-```bash
-sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
-```
-
-### Other Distros
-- Install equivalent packages for: GCC, Make, mingw-w64 (x86_64), mtools, dosfstools, QEMU + OVMF, Python 3, Perl, xxd
-
-## Tips & Tricks
-
-### Faster Testing
-```bash
-make clean && make qemu  # Quick compile + QEMU boot
-```
-
-### Multiple Languages
-```bash
-make LOCALE_FR=1 LOCALE_DE=1 LOCALE_JA=1 LOCALE_ZH=1 qemu
-```
-
-### Check Build Issues
-```bash
-make               # Build only (no QEMU)
-make info          # Statistics and diagnostics
-```
-
-### Generate Resources
-```bash
-python3 gen_rsrc.py resources/strings/en.json output.rsrc
-```
-
-## Known Limitations
-
-- **Bare metal support**: Minimal, mostly untested
-- **Real applications**: M68K interpreter exists but untested
-- **Stability**: Crashes are normal
-- **Edge cases**: Most subsystems don't handle them
-- **Performance**: Optimized for QEMU, not real hardware
-- **Printing**: Not implemented
-- **Networking**: Not implemented
+- Comments explain why, not what. `HACK:` and `TODO:` mark known weak spots.
+- No `malloc`/`free` in kernel or application code; see [docs/MEMORY_MANAGEMENT.md](docs/MEMORY_MANAGEMENT.md).
+- Do not define things nothing uses.
+- Where a feature is not built yet, call it deferred, not missing.
 
 ## The Beerus Policy (build quality gate)
 
@@ -238,15 +65,6 @@ The OS is the first code a machine runs; it must be the purest code on the syste
 - **Deliberate exceptions** (documented, every one is a hole): only the vendored `stb_truetype.h`, wrapped in `#pragma GCC diagnostic`. Adding an exception needs an explicit reason here.
 - **Roadmap**: `-Wredundant-decls`, `-Wnested-externs`, shared ring-3 API header, `make lint` for what the compiler can't see (file-scope `extern` in `.c`, `#if 0`, dead code after `return`, `#include` inside comments, const-laundering casts).
 
-## Questions?
+## Documentation
 
-If you can't find answers:
-1. Check [docs/INDEX.md](docs/INDEX.md)
-2. Look at [docs/PROJECT_EVOLUTION.md](docs/PROJECT_EVOLUTION.md)
-3. Search existing GitHub Issues
-4. Ask in a new GitHub Issue with context
-5. Reference IMPLEMENTATION_PRIORITIES.md for planned work
-
----
-
-**Remember**: This is an experimental OS. Be skeptical of anything that only works in QEMU. Test thoroughly. Document your findings.
+Keep [README.md](README.md), [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) and [docs/INDEX.md](docs/INDEX.md) in step with the code. Older papers are in `docs/archive/` and describe earlier states; do not cite them as current.

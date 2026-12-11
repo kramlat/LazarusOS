@@ -1,109 +1,37 @@
-# Contributing to System 7
+# Contributing
 
-Thank you for your interest in the System 7 reimplementation project! This is an educational and preservation project, and we appreciate all forms of contribution.
+Bug reports, hardware test results, documentation and code are all welcome. For anything large, open an issue first.
 
-## Ways to Contribute
+## Reports
 
-### 🐛 Bug Reports
-- Check [existing issues](https://github.com/Mikecraft1224/System7/issues) first to avoid duplicates
-- Include detailed reproduction steps
-- Specify your hardware/emulator and OS
-- Attach screenshots or logs if relevant
+- Say what you ran it on: QEMU (with which flags) or real hardware (the model and firmware), and the commit.
+- Include the serial log. On a boot failure it is the most useful thing you can attach.
+- Hardware reports matter most. Coverage is one confirmed machine so far.
 
-### 📚 Documentation
-- Improve existing guides in `docs/components/`
-- Add architectural explanations
-- Document undiscovered System 7 behaviors
-- Fix typos or clarify complex sections
+## Building
 
-### 🌍 Translations
-- Help translate the README into additional languages
-- Add language-specific resource files in `resources/strings/`
-- Create locale-specific documentation
+See [Getting Started](GETTING_STARTED.md). The short form: `make -j8 build/disk.img`, then `make qemu`.
 
-### 💻 Code Improvements
-- Fix bugs identified in [known issues](docs/KNOWN_ISSUES.md)
-- Improve code quality (test coverage, documentation)
-- Optimize performance
-- For major features, open an issue first to discuss approach
+## Code rules
 
-### 🧪 Testing
-- Report compatibility issues on different hardware/emulators
-- Test on various QEMU configurations
-- Verify language-specific features
-- Test real System 7 applications
+The full list, with reasons, is in [CLAUDE.md](../CLAUDE.md) under "The Beerus Policy". In brief:
 
-## Development Setup
+- C23, and the build gate is never bypassed: no `WERROR=` for images you keep, no blanket `-Wno-*`.
+- Four-character codes are `FOURCC('T','E','X','T')`, never `'TEXT'`.
+- On-disk data is big-endian. Do not write structs to disk directly.
+- One project, one folder: an application's kernel and user-mode sources live together under `src/Apps/<Name>/`, with one public header.
+- Do not use `malloc` and friends in application code; see [Memory Management](MEMORY_MANAGEMENT.md).
+- Do not define things nothing uses.
+- Run `make lint`, and boot the result in QEMU before sending a change.
 
-### Prerequisites
-```bash
-# Ubuntu/Debian
-sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
+## Commits
 
-# Other distros - install equivalent packages
-```
+A short imperative subject line, then a body that says why. One logical change per commit.
 
-### Building
-```bash
-# Build kernel
-make
+## Documentation
 
-# Build with additional language
-make LOCALE_FR=1
-
-# Run in QEMU
-make run
-
-# Run with GDB debugging
-make debug
-```
-
-## Project Structure
-
-```
-System7/
-├── include/              # Header files for all subsystems
-├── src/                  # Source files (not shown, would be same structure)
-├── docs/                 # Project documentation
-│   ├── components/       # Detailed component guides
-│   ├── future/           # Planning documents
-│   └── TRANSLATIONS.md   # Multi-language README index
-├── resources/            # Resource files, fonts, patterns
-│   ├── strings/          # Localization files (one per language)
-│   └── device-tree/      # QEMU device tree files
-├── scripts/              # Development utility scripts
-├── Makefile              # Build system
-└── README.md             # Main project README
-```
-
-## Code Style
-
-- Follow existing conventions in the codebase
-- Use `serial_printf()` for debugging, not `printf`
-- Include Finding IDs in comments for non-obvious design decisions
-- Document public APIs with clear comments
-- No malloc/free in kernel (use zone-based allocation)
-
-## Commit Messages
-
-Write clear commit messages:
-```
-<type>: <short description>
-
-<longer explanation if needed>
-
-Fixes #123
-```
-
-Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`
-
-## Getting Help
-
-- Review [IMPLEMENTATION_PRIORITIES.md](../IMPLEMENTATION_PRIORITIES.md) for planned work
-- Check [IMPLEMENTATION_STATUS_AUDIT.md](../docs/IMPLEMENTATION_STATUS_AUDIT.md) for subsystem details
-- Read component documentation in `docs/components/`
-- Ask questions in GitHub issues
+Fix what is wrong, and mark what you are unsure of. Older papers live in [archive](archive/); do not link to them as current.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the same license as the project.
+By contributing you agree that your work is under the project's license ([LICENSE](../LICENSE)).

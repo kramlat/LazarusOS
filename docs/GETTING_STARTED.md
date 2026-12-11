@@ -1,179 +1,80 @@
-# Getting Started with System 7
+# Getting Started
 
-Welcome! This guide will help you get System 7 up and running in minutes.
+LazarusOS is a classic-Mac-style operating system for x86_64 UEFI machines. The quickest way to see it is in QEMU.
 
-## What is System 7?
+## 1. Install the tools
 
-This is an open-source reimplementation of Apple's classic Macintosh System 7 operating system. It runs on modern x86 hardware via QEMU emulation and demonstrates how the classic Mac OS worked internally.
-
-**Status**: Proof of concept (~94% of core functionality complete)
-
-## Quick Start (5 minutes)
-
-### 1. Install Dependencies
-
-**Ubuntu/Debian**:
-```bash
-sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools qemu-system-x86 ovmf python3 perl vim-common
-```
-
-**macOS**:
-```bash
-# Requires Homebrew: https://brew.sh
-brew install i386-elf-toolchain qemu xorriso
-```
-
-### 2. Clone & Build
+Debian or Ubuntu:
 
 ```bash
-git clone https://github.com/Mikecraft1224/System7.git
-cd System7
-make run
+sudo apt-get install build-essential gcc-mingw-w64-x86-64 mtools dosfstools \
+    qemu-system-x86 ovmf perl
 ```
 
-This builds the kernel and starts it in QEMU. You should see the System 7 desktop appear.
+The kernel is built with the host GCC (C23), the EFI loader with `x86_64-w64-mingw32-gcc`, and the disk image with `mtools`, `dosfstools` and the Perl scripts in `scripts/`. On other distributions install the equivalent packages; `make check-tools` verifies what is found.
 
-## Running System 7
+## 2. Build and run
 
-### Standard Run
 ```bash
-make run
+git clone https://github.com/kramlat/LazarusOS.git
+cd LazarusOS
+make -j8 build/disk.img   # the bootable UEFI disk image
+make qemu                 # build it and boot it in QEMU with OVMF
 ```
 
-### With Serial Output
-Useful for debugging:
+`make qemu` keeps its UEFI variable store in `build/OVMF_VARS.fd`. That file holds PRAM: the saved resolution, sound volume and alert sound. **`make clean` deletes it**, so a clean build starts with defaults.
+
+Extra QEMU arguments go in `QEMU_FLAGS`, for example `make qemu QEMU_FLAGS="-display gtk,grab-on-hover=on"`.
+
+### Resources
+
+Some artwork and extracted resources are not in the repository (part of `resources/` is gitignored). A fresh clone may not build every part until those are in place; the scripts under `scripts/` generate the rest (icons, patterns, sounds, resource files).
+
+### What a good boot looks like
+
+The kernel logs to the serial console, which `make qemu` sends to your terminal. Six `USER: fault` lines are intentional ring-3 self-tests. The boot ends at the desktop with a menu bar, the volume and Trash icons, and the root folder window.
+
+## 3. Look around
+
+- The Apple menu lists the contents of `System Folder:Apple Menu Items`: Control Panels, Jigsaw Puzzle, MacPaint, Scrapbook, SimpleText.
+- Control Panels includes Monitors & Sound, where the resolution can be changed live.
+- Type the start of a file's name in a folder window to select it; Command-O opens it.
+- Dragging a document onto an application's icon opens it in that application.
+
+## Build variants
+
 ```bash
-qemu-system-i386 -cdrom system71.iso -serial stdio -display sdl -m 256M
+make LOCALE_FR=1                 # add French
+make LOCALE_DE=1 LOCALE_JA=1     # several languages
+make check-exports               # validate the exported symbol surface
+make lint                        # the checks the compiler can't do
+make info                        # build statistics
 ```
 
-### Headless (No Graphics)
-```bash
-qemu-system-i386 -cdrom system71.iso -serial stdio -display none -m 256M
-```
+Every build runs under the strict gate described in [CLAUDE.md](../CLAUDE.md): do not bypass it with `WERROR=`.
 
-### With Debugger
-```bash
-make debug
-# In another terminal:
-gdb kernel.elf -ex "target remote :1234"
-```
+## Real hardware
 
-## Building Variants
+The image can be written to a USB stick and booted on an x86_64 UEFI machine. **Turn Secure Boot off.** Coverage is thin: one confirmed machine so far, so reports of what works and what doesn't are welcome. Keyboards and mice work through PS/2 (often emulated by firmware) and USB through xHCI; EHCI, UHCI and OHCI drivers are still to come.
 
-### English Only (Default)
-```bash
-make
-```
-
-### With Additional Language
-```bash
-make LOCALE_FR=1     # Add French
-make LOCALE_DE=1     # Add German
-make LOCALE_JA=1     # Add Japanese
-make LOCALE_ZH=1     # Add Simplified Chinese
-```
-
-### All Languages
-```bash
-make LOCALE_FR=1 LOCALE_DE=1 LOCALE_ES=1 LOCALE_JA=1 LOCALE_ZH=1 ... # (see README.md)
-```
-
-## What Works
-
-✅ **Desktop & GUI**
-- System 7 menu bar with Apple logo
-- Icon dragging
-- Window management
-- Desktop patterns
-
-✅ **Applications**
-- SimpleText editor (working MDI text editor with save/load)
-
-✅ **System Features**
-- Localization (37 languages)
-- PS/2 keyboard and mouse
-- File browser (HFS virtual filesystem)
-- Sound Manager with MIDI
-- Font rendering (Chicago bitmap font)
-
-⚠️ **Partially Working**
-- M68K application execution (loader ready, execution needs work)
-- Window/Control/Dialog frameworks
-- Some System tools
-
-❌ **Not Implemented**
-- Printing
-- Networking
-- Real hard drive access
-- TrueType fonts
-
-## Exploring the System
-
-### Open Files
-Click the file manager icon or use File > Open to browse the virtual filesystem.
-
-### Change Language
-Restart System 7 and select a different language at boot (if compiled with locale support).
-
-### Use SimpleText
-Click the SimpleText icon to open the included text editor.
-
-### Check Serial Output
-Debug information appears in the QEMU serial console or log file.
-
-## Directory Map
+## Where things are
 
 ```
-System7/
-├── README.md                      # Main documentation
-├── docs/
-│   ├── GETTING_STARTED.md        # This file
-│   ├── CONTRIBUTING.md           # How to contribute
-│   ├── TRANSLATIONS.md           # Multi-language READMEs
-│   ├── KNOWN_ISSUES.md           # Current limitations
-│   ├── components/               # Deep technical guides
-│   └── future/                   # Planned improvements
-├── include/                       # Public headers (subsystems)
-├── resources/
-│   ├── strings/                  # Localization (one per language)
-│   └── device-tree/              # QEMU configuration
-├── scripts/                       # Utility scripts
-├── Makefile                       # Build system
-└── gen_rsrc.py                   # Resource generator
+efi/        the UEFI loader
+include/    public headers, by subsystem
+src/        the kernel and Toolbox, by subsystem (src/Apps/ holds the applications)
+tests/      user-mode code (the ring-3 Finder is tests/user/userhello.c) and test programs
+scripts/    build-time generators and tools (mostly Perl)
+resources/  artwork, strings and device trees
+docs/       documentation; docs/archive holds the older planning papers
 ```
-
-## Next Steps
-
-- **Want to explore the code?** See [IMPLEMENTATION_STATUS_AUDIT.md](IMPLEMENTATION_STATUS_AUDIT.md)
-- **Hit an issue?** Check [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
-- **Want to contribute?** See [CONTRIBUTING.md](CONTRIBUTING.md)
-- **Curious about architecture?** Browse [docs/components/](components/)
-- **Looking for translations?** See [TRANSLATIONS.md](TRANSLATIONS.md)
 
 ## Troubleshooting
 
-### Build fails
-- Ensure you have all dependencies: `gcc-mingw-w64-x86-64`, `mtools`, `dosfstools`
-- Try `make clean` then `make`
+- **Build fails on a warning.** The gate is strict on purpose. Fix the cause; do not add `-Wno-*`.
+- **QEMU shows no window.** Check that OVMF is installed and the Makefile's `OVMF_CODE` and `OVMF_VARS` point at it.
+- **The mouse drifts away from the host pointer.** Use `grab-on-hover=on`, or an absolute pointer: `-device qemu-xhci -device usb-tablet` works with the xHCI driver.
+- **The serial log is empty.** `make qemu` attaches it to your terminal; with your own QEMU command add `-serial stdio`.
+- **Resolution is back to default.** `make clean` removed `build/OVMF_VARS.fd`.
 
-### QEMU won't start
-- Verify `qemu-system-i386` is installed
-- Try `qemu-system-i386 --version` to check
-
-### Can't see graphics
-- Ensure SDL support: `qemu-system-i386 -display help`
-- Try headless mode: `make run` should work with default VGA
-
-### Serial output is empty
-- Serial logging uses printf - compile with `PLATFORM=x86`
-- Check kernel.log or specify: `-serial file:/tmp/serial.log`
-
-## Questions?
-
-- **GitHub Issues**: Report bugs and ask questions
-- **Documentation**: Check `docs/` folder
-- **Code**: Comments include Finding IDs referencing Inside Macintosh
-
----
-
-**Enjoy exploring classic Mac OS!** 🖥️✨
+More: [Contributing](CONTRIBUTING.md), [Documentation Index](INDEX.md).
