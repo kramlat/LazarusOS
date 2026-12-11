@@ -11,6 +11,7 @@
 #include "EventManager/EventManager.h"
 #include <string.h>
 #include "TextEdit/TELogging.h"
+#include "WindowManager/WindowEvents.h"
 
 /* Boolean constants */
 #ifndef TRUE
@@ -54,7 +55,6 @@ typedef TEExtRec *TEExtPtr, **TEExtHandle;
 #define CARET_BLINK     30      /* Ticks between blinks */
 
 /* External functions */
-extern void InvalRect(const Rect *r);
 
 /* Style structures - must match TextFormatting.c */
 typedef struct StyleTable {

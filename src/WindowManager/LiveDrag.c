@@ -12,15 +12,15 @@
  */
 #include "SystemTypes.h"
 #include "WindowManager/WindowDisplay.h"
+#include "sys71_stubs.h"
 #include "Platform/x86_64/usermode.h"
 #include "WindowManager/WindowManager.h"
 #include "WindowManager/WindowManagerInternal.h"
 #include "QuickDraw/QuickDraw.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include <string.h>
+#include "main.h"
 
-extern void* framebuffer;
-extern uint32_t desk_width, desk_height, fb_pitch;
 
 
 
@@ -38,7 +38,6 @@ static int Stride(void) { return (int)(fb_pitch / 4); }
 
 /* the desktop and the windows behind, painted into a rectangle, and only into it */
 typedef void (*DeskHookProc)(RgnHandle rgn);
-extern DeskHookProc g_deskHook;                              /* the Finder's desktop painter (sys71_stubs.c) */
 static void RepaintBehind(const Rect* r) {
     RgnHandle rgn = NewRgn();
     if (!rgn) return;

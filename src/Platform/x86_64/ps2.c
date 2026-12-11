@@ -78,12 +78,10 @@
 /* GetNextEvent and PostEvent declared in EventManager.h */
 
 /* External framebuffer dimensions from main.c */
-extern uint32_t desk_width, desk_height;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
 
 /* I/O port functions */
 #include "Platform/include/io.h"
+#include "main.h"
 
 #define inb(port) hal_inb(port)
 #define outb(port, value) hal_outb(port, value)

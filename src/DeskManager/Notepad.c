@@ -25,9 +25,9 @@
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "SoundManager/SoundManager.h"
+#include "main.h"
 
 /* External QuickDraw globals */
-extern QDGlobals qd;
 
 /* Global Notepad state */
 static NotePadGlobals *gNotepad = NULL;

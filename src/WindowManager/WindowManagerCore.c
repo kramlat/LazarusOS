@@ -32,6 +32,7 @@
 #include "DialogManager/DialogManager.h"
 #include "WindowManager/WMLogging.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "WindowManager/WindowManagerCore.h"
 
 /* ============================================================================
  * Global Window Manager State

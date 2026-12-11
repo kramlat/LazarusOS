@@ -11,14 +11,10 @@
 #include "CPU/CPUBackend.h"
 #include "System71StdLib.h"
 #include "CPU/CPULogging.h"
+#include "CPU/m68k_interp/M68KBackend.h"
+#include "CPU/m68k_interp/M68KDecode.h"
 
 /* Forward declarations */
-extern UInt8 M68K_Read8(M68KAddressSpace* as, UInt32 addr);
-extern UInt16 M68K_Read16(M68KAddressSpace* as, UInt32 addr);
-extern UInt32 M68K_Read32(M68KAddressSpace* as, UInt32 addr);
-extern void M68K_Write8(M68KAddressSpace* as, UInt32 addr, UInt8 value);
-extern void M68K_Write16(M68KAddressSpace* as, UInt32 addr, UInt16 value);
-extern void M68K_Write32(M68KAddressSpace* as, UInt32 addr, UInt32 value);
 
 /* Global pointer to current M68K address space */
 static M68KAddressSpace* g_currentAS = NULL;

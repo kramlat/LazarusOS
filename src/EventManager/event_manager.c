@@ -16,6 +16,8 @@
 #include "../../include/ProcessMgr/ProcessMgr.h"
 #include "../../include/QuickDraw/QDRegions.h"
 #include "EventManager/EventLogging.h"
+#include "EventManager/event_manager.h"
+#include "Platform/x86_64/ps2.h"
 
 /* External serial print for debug logging */
 
@@ -35,7 +37,6 @@ static Point g_mousePos = {100, 100};
 
 
 /* GetPS2Modifiers is provided by PS2Controller.c */
-extern UInt16 GetPS2Modifiers(void);
 
 /* TickCount is provided by sys71_stubs.c */
 

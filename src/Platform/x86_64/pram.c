@@ -4,8 +4,8 @@
 #include "Platform/PRAM.h"
 #include "LoaderServices.h"
 #include "Platform/include/serial.h"
+#include "Platform/x86_64/crash.h"
 
-extern const LoaderServices *g_loader_services;
 static uint8_t g_pram[PRAM_SIZE];
 static int g_valid, g_ready;
 

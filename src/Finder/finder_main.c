@@ -44,6 +44,7 @@
 #include "Finder/AboutThisMac.h"
 #include "MenuManager/MenuBarServer.h"
 #include "Finder/FinderLogging.h"
+#include "Finder/finder_main.h"
 
 /* External globals */
 

@@ -10,12 +10,10 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "PackageManager/InternationalUtilities.h"
+#include "PackageManager/Pack6_InternationalUtils.h"
 
 /* Forward declarations for international utility functions */
-extern Handle IUGetIntl(SInt16 theID);
-extern void IUSetIntl(SInt16 refNum, SInt16 theID, const void* intlParam);
-extern Boolean IUMetric(void);
-extern void IUClearCache(void);
 
 /* Forward declaration for Pack6 dispatcher */
 OSErr Pack6_Dispatch(short selector, void* params);

@@ -15,17 +15,16 @@
 #include "EventManager/EventManager.h"
 #include "Finder/finder_confirm.h"
 #include "Finder/app_list.h"
-
-extern QDGlobals qd;
-extern void SystemTask(void);
-extern void UpdateCursorDisplay(void);
-extern uint8_t GetMouseButtons(void);
-
-extern void hal_framebuffer_present(void);
+#include "DeskManager/DeskManagerCore.h"
+#include "Finder/force_quit.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "Platform/x86_64/ps2.h"
+#include "main.h"
 
 
 
-extern const char userhello_pef[], userhello_pef_end[];
+
+
 
 static volatile int g_requested, g_open;
 void ForceQuit_Request(void) { g_requested = 1; }

@@ -3,6 +3,7 @@
 
 #include "SoundManager/SoundBackend.h"
 #include "SoundManager/SoundLogging.h"
+#include "SoundManager/SoundBackend_HDA.h"
 
 static bool g_hdaInitialized = false;
 

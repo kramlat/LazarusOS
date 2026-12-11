@@ -7,10 +7,9 @@
 #include "SystemTypes.h"
 #include "Gestalt/Gestalt.h"
 #include "Gestalt/GestaltPriv.h"
+#include "System71StdLib.h"
 
 /* External serial logging */
-extern void serial_puts(const char *s);
-extern void serial_putchar(char c);
 
 /* Local hex print helper - used for debug output */
 __attribute__((unused))

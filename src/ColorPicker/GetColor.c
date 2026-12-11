@@ -16,13 +16,12 @@
 #include "WindowManager/WindowManager.h"
 #include "EventManager/EventManager.h"
 #include "Appearance/Appearance.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "FontManager/FontManagerCore.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "Platform/x86_64/ps2.h"
+#include "main.h"
 
-extern QDGlobals qd;
-extern void SystemTask(void);
-extern void UpdateCursorDisplay(void);
-extern uint8_t GetMouseButtons(void);
-extern void hal_framebuffer_present(void);
-extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 
 #define W 306

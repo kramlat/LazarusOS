@@ -57,11 +57,11 @@
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "ProcessMgr/ProcessTypes.h"
-extern OSErr LaunchApplication(LaunchParamBlockRec* launchParams);
+#include "EventManager/EventGlobals.h"
+#include "FontManager/FontManagerCore.h"
+#include "main.h"
 /* PostEvent declared in EventManager.h */
-extern QDGlobals qd;
 
-extern volatile UInt8 gCurrentButtons;
 
 /* Drag threshold for distinguishing clicks from drags */
 #define kDragThreshold 4
@@ -2122,7 +2122,6 @@ static void FolderWindow_DrawListScrollbar(WindowPtr w, FolderWindowState* state
     ZincScrollBar_Draw((GrafPtr)w, &bar, true, state->scrollOffset, maxScroll, visibleRows, state->itemCount, pressed);
 }
 
-extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
 
 /* A disclosure triangle in its kTriW box at (x, rowY): pointing right when closed, down when open. */
 static void FW_DrawTriangle(short x, short rowY, Boolean open) {

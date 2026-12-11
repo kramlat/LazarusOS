@@ -12,8 +12,8 @@
 #include "ResourceMgr/ResourceMgr.h"
 #include <stdio.h>
 #include <string.h>
+#include "System71StdLib.h"
 
-extern void serial_puts(const char* s);
 
 #define FM_MAX 64
 typedef struct { OSType type, parent; uint32_t flags; int16_t icon; char name[34]; } FMDesc;

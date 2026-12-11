@@ -3,7 +3,6 @@
 #include <stddef.h>
 
 /* Packed by scripts/gen_unifont.pl and embedded by unifont_blob.S. */
-extern const uint8_t unifont_data[];
 
 static const uint8_t* g_cp;      /* uint16 code points, sorted */
 static const uint8_t* g_off;     /* uint32 offsets (bit 31 = wide) */

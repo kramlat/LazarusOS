@@ -29,9 +29,10 @@
 #include "../include/FontManager/FontManager.h"
 #include "MenuManager/MenuAppleIcon.h"
 #include "MenuManager/MenuAppIcon.h"
+#include "main.h"
+#include "sys71_stubs.h"
 
 /* QuickDraw globals */
-extern QDGlobals qd;
 
 /* Serial printf for debugging */
 
@@ -128,8 +129,6 @@ static void UpdateMenuBarLayout(void);
 static void InvalidateMenuBar(void);
 
 /* Platform function prototypes (implemented elsewhere) */
-extern void Platform_InitMenuSystem(void);
-extern void Platform_CleanupMenuSystem(void);
 /* Platform_DrawMenuBar declared in menu_private.h */
 
 /* ============================================================================

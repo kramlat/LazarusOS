@@ -7,11 +7,11 @@
 #include "SystemTypes.h"
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/MenuBarServer.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuItems.h"
 
 #define kApplicationMenuID ((short)0xBF97)
 
-extern short CountMenuItems(MenuHandle);
-extern void MenuAppIcon_SetName(const char*);
 
 static char g_front[48] = "Finder";
 static MenuHandle g_appMenu;

@@ -8,6 +8,7 @@
 #include "LoaderServices.h"
 #include "Platform/include/serial.h"
 #include <stdint.h>
+#include "Platform/x86_64/crash.h"
 
 const LoaderServices *g_loader_services;       /* set by rom_client_boot from the loader's boot-info tag */
 

@@ -16,6 +16,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "sys71_stubs.h"
 #include "WindowManager/WindowDefProcs.h"
+#include "main.h"
 
 /* Color constants */
 #define blackColor 33
@@ -23,7 +24,6 @@
 /* External functions */
 
 /* External globals */
-extern QDGlobals qd;
 
 /* Forward declarations */
 static void DumpWindowList(const char* context);
@@ -955,7 +955,6 @@ void ShowWindow(WindowPtr window) {
     uart_flush();
 
     /* CRITICAL: Redraw desktop icons BEFORE painting window to ensure icons appear behind window */
-    extern DeskHookProc g_deskHook;
     if (g_deskHook && window->strucRgn) {
         extern void serial_puts(const char* str);
         serial_puts("[SHOWWIN] Redrawing desktop icons before window\n");

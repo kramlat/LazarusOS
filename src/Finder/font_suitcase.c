@@ -7,9 +7,9 @@
 #include "QuickDrawConstants.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "FontManager/FontManagerCore.h"
+#include "main.h"
 
-extern QDGlobals qd;
-extern void DrawTextUTF8(const char* utf8, short byteCount);
 
 #define MAX_SUITCASES 4
 typedef struct { WindowPtr window; short fontID; short face; char name[40]; } Suitcase;

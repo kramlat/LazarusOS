@@ -22,9 +22,9 @@
 #include "DialogManager/DialogLogging.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "TextEdit/TextEdit.h"
+#include "TimeManager/TimeBase.h"
 
 /* External dependencies */
-extern UInt32 TickCount(void);
 
 /* Caret blink rate in ticks (System 7 standard was ~30 ticks = 0.5 seconds) */
 #define kCaretBlinkRate 30

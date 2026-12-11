@@ -8,21 +8,18 @@
 #include "QuickDrawConstants.h"
 #include "FontManager/FontManager.h"
 #include "Appearance/Appearance.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "MenuManager/MenuBarSkin.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "QuickDraw/CursorManager.h"
+#include "TimeManager/TimeBase.h"
+#include "main.h"
 
-extern QDGlobals qd;
-extern void MenuBar_PaintBackground(const Rect* r);
-extern void DrawMenuBar(void);
-extern void* framebuffer;
-extern uint32_t fb_width, fb_height, fb_pitch;
-extern uint32_t TickCount(void);
-extern void SystemTask(void);
 
 #ifndef LAUNCH_ZOOM_TICKS_PER_FRAME
 #define LAUNCH_ZOOM_TICKS_PER_FRAME 1      /* 60 Hz: 14 frames plus the trail is about a quarter of a second */
 #endif
-extern void hal_framebuffer_present(void);
-extern void SetWatchCursor(void);
-extern void UpdateCursorDisplay(void);
 
 static Rect g_lastIcon; static Boolean g_haveIcon;
 void LaunchAnim_NoteIconRect(const Rect* r) { if (r) { g_lastIcon = *r; g_haveIcon = true; } }

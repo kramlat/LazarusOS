@@ -17,12 +17,13 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include <stdlib.h>
+#include "QuickDraw/QuickDrawCore.h"
+#include "WindowManager/WindowEvents.h"
+#include "main.h"
 
 /* Forward declarations */
-extern void InvalRect(const Rect* r);
 
 /* The two things the Pattern Manager reads from QuickDraw's `qd` global. */
-extern QDGlobals qd;
 static void Rom_GetScreenBounds(Rect* r) {
     r->left = qd.screenBits.bounds.left;   r->top = qd.screenBits.bounds.top;
     r->right = qd.screenBits.bounds.right; r->bottom = qd.screenBits.bounds.bottom;
@@ -42,7 +43,6 @@ static struct {
 } gPM;
 
 /* External QuickDraw globals */
-extern QDGlobals qd;
 
 void PM_Init(void) {
     if (gPM.initialized) return;
@@ -61,7 +61,6 @@ void PM_Init(void) {
 }
 
 /* External function to update quickdraw_impl's pattern */
-extern void UpdateBackgroundPattern(const Pattern* pat);
 
 void PM_SetBackPat(const Pattern *pat) {
     if (!pat) return;

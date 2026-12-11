@@ -12,6 +12,7 @@
 #include <stdlib.h>  /* For abs() */
 #include <math.h>
 #include "QuickDraw/QDLogging.h"
+#include "main.h"
 
 /* Define M_PI if not defined */
 #ifndef M_PI
@@ -24,10 +25,6 @@
 #endif
 
 /* External framebuffer from main.c */
-extern void* framebuffer;
-extern uint32_t desk_width;
-extern uint32_t desk_height;
-extern uint32_t fb_pitch;
 
 
 /* Platform framebuffer instance */

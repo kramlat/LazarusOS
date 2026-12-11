@@ -1,6 +1,7 @@
 /*
  * Appearance.c - monochrome setting and the zinc-to-black-and-white rule
  */
+#include "FontManager/FontManager.h"
 #include "Appearance/Appearance.h"
 #include "Platform/PRAM.h"
 #include "ControlManager/ControlDefProcs.h"
@@ -8,6 +9,9 @@
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDrawConstants.h"
+#include "FontManager/FontManagerCore.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "WindowManager/WindowEvents.h"
 
 #ifndef LAZARUS_MONO
 #define LAZARUS_MONO 0          /* build with LAZARUS_MONO=1 to start in monochrome */
@@ -143,7 +147,6 @@ void Appearance_PaintRectRGB(const Rect* r, uint32_t argb) {
 #include "FS/vfs.h"
 #include <string.h>
 
-extern void TextFont(short font);
 
 static int  gClientCount = 1;                 /* the system's own code is always a client */
 static char gTheme[32] = "Zinc";
@@ -366,11 +369,6 @@ void Appearance_FindTheme(const char* name, Boolean* found) {
 /* ===========================================================================================
  * Tier 1: more drawers, button geometry, grow boxes, drawing state and theme fonts
  * ======================================================================================== */
-extern void TextSize(short size);
-extern void TextFace(short face);
-extern void InvalRect(const Rect* r);
-extern Ptr  NewPtr(Size n);
-extern void DisposePtr(Ptr p);
 
 Boolean IsThemeInColor(SInt16 depth, Boolean isColorDev) { return !gMonochrome && isColorDev && depth > 2; }
 

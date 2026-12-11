@@ -20,4 +20,11 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void BringToFront(WindowPtr window);
+extern WindowPtr FrontWindow(void);
+extern void SelectWindow(WindowPtr window);
+extern void ShowWindow(WindowPtr window);
+
 #endif /* INCLUDE_WINDOWMANAGER_WINDOWDISPLAY_H */

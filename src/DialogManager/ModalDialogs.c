@@ -23,6 +23,9 @@
 #include "DialogManager/dialog_manager_private.h"
 #include <stdbool.h>
 #include "DialogManager/DialogLogging.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "EventManager/event_manager.h"
+#include "sys71_stubs.h"
 
 /* Event constants - matching Mac System 7.1 */
 #define kDialogEvent_Null         0
@@ -68,9 +71,6 @@
 
 
 /* External functions that need to be linked */
-extern Boolean GetNextEvent(SInt16 eventMask, EventRecord* theEvent);
-extern void SystemTask(void);
-extern void Delay(UInt32 ticks, UInt32* finalTicks);
 
 /* Private state for modal dialog processing */
 static struct {

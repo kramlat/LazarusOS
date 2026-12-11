@@ -10,6 +10,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "PackageManager/StringConversion.h"
 
 /* Forward declarations to avoid including full StringPackage.h */
 void StringToNum(const char *theString, SInt32 *theNum);

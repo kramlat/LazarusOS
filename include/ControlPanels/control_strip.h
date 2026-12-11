@@ -19,4 +19,9 @@ WindowPtr ControlStripPanel_GetWindow(void);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void ControlStripPanel_Open(void);
+extern void Screen_RepaintUnder(const Rect* r);
+
 #endif /* INCLUDE_CONTROLPANELS_CONTROL_STRIP_H */

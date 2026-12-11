@@ -26,16 +26,15 @@
 #include "QuickDraw/QuickDraw.h"   /* SetRect - was being called undeclared */
 #include "EventManager/EventTypes.h"
 #include "DialogManager/DITLBuilder.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "DialogManager/DialogEvents.h"
+#include "DialogManager/DialogManagerCore.h"
+#include "EventManager/ModernInput.h"
+#include "EventManager/event_manager.h"
 
 /* Header bytes before an item's data: 4 handle + 8 rect + 1 type + 1 length. */
 #define kDITLItemHeaderSize 14
 
-extern void DrawDialog(DialogPtr theDialog);
-extern Boolean IsDialogEvent(const EventRecord* theEvent);
-extern Boolean DialogSelect(const EventRecord* theEvent, DialogPtr* theDialog, SInt16* itemHit);
-extern Boolean GetNextEvent(short eventMask, EventRecord* theEvent);
-extern void SystemTask(void);
-extern void EventPumpYield(void);
 
 Boolean DITL_Begin(DITLBuilder* b, Size capacity)
 {

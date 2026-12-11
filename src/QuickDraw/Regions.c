@@ -27,6 +27,7 @@
 /* Platform abstraction layer */
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "QuickDraw/Regions.h"
 
 /* Serial logging for defensive diagnostics */
 

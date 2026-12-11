@@ -26,10 +26,10 @@
 
 /* Platform abstraction layer */
 #include "QuickDraw/QuickDrawPlatform.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* Current QuickDraw port from QuickDrawCore.c */
-extern GrafPtr g_currentPort;
-extern QDGlobals qd;
 
 
 static const UInt32 kColorMask = 0x00FFFFFF;

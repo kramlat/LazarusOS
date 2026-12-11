@@ -28,8 +28,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "EventManager/EventManager.h"
 #include "SoundManager/SoundEffects.h"
+#include "Platform/WindowPlatform.h"
+#include "main.h"
 
-extern void PlatformDrawRGBABitmap(const UInt8* rgba_data, int width, int height, int dest_x, int dest_y);
 
 
 /* Classic "Welcome to Macintosh" text */
@@ -80,8 +81,6 @@ static void DrawHappyMac(const Rect* bounds);
 static void DrawExtensionIcon(const ExtensionInfo* extension, Point position);
 static Point GetNextExtensionPosition(void);
 
-extern uint32_t fb_width;
-extern uint32_t fb_height;
 
 /*
  * Initialize startup screen system

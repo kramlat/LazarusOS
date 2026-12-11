@@ -17,10 +17,8 @@
 #include "ToolboxROM_BootExt.h"
 #include "CPU/LowMemGlobals.h"
 #include "multiboot.h"
-
-extern uint32_t g_total_memory_kb;
-
-
+#include "Appearance/Appearance.h"
+#include "main.h"
 
 
 
@@ -30,7 +28,9 @@ extern uint32_t g_total_memory_kb;
 
 
 
-extern Boolean Appearance_IsMonochrome(void);
+
+
+
 
 
 
@@ -78,7 +78,6 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     /* The shared-library files the loader read from System Folder:Extensions. */
     for (struct multiboot_tag *t = tag; t->type != 0; t = (struct multiboot_tag *)((uint8_t *)t + ((t->size + 7) & ~7u))) {
         if (t->type == 0x4C5A5204u /* MB2_TAG_EXTENSIONS */) {
-            extern const BootExtension *g_boot_extensions; extern uint32_t g_boot_extension_count;
             g_boot_extension_count = *(uint32_t *)((uint8_t *)t + 8);
             g_boot_extensions = (const BootExtension *)((uint8_t *)t + 16);
         }

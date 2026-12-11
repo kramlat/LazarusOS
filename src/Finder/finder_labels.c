@@ -5,9 +5,9 @@
 #include "ResourceMgr/ResourceMgr.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ColorManager.h"
+#include "ResourceMgr/StringResources.h"
+#include "System71StdLib.h"
 
-extern void serial_puts(const char* s);
-extern void GetIndString(StringPtr theString, SInt16 strListID, SInt16 index);
 
 static const uint32_t kDefaultColors[kFinderLabelCount] = {
     0x00000000u,                                   /* None */

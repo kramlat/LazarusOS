@@ -25,11 +25,12 @@
 
 /* Platform abstraction layer */
 #include "QuickDraw/QuickDrawPlatform.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* Picture recording hooks - from Pictures.c */
 
 /* QuickDraw Globals */
-extern QDGlobals qd;  /* Global QD from main.c */
 static QDGlobalsPtr g_currentQD = &qd;
 static Boolean g_qdInitialized = false;
 GrafPtr g_currentPort = NULL;  /* Shared with Coordinates.c */
@@ -184,8 +185,7 @@ void InitGraf(void *globalPtr) {
     qd.screenBits.baseAddr = (Ptr)framebuffer;
     qd.screenBits.rowBytes = fb_pitch;
     SetRect(&qd.screenBits.bounds, 0, 0, fb_width, fb_height);
-    extern uint32_t desk_width, desk_height;
-    if (!desk_width) { desk_width = fb_width; desk_height = fb_height; }
+        if (!desk_width) { desk_width = fb_width; desk_height = fb_height; }
     serial_puts("[QD] screenBits done\n");
 
     g_qdInitialized = true;

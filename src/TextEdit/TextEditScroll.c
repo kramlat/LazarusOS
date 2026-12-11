@@ -8,9 +8,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontManager.h"
+#include "WindowManager/WindowEvents.h"
 
 /* Forward declarations */
-extern void InvalRect(const Rect* r);
 
 /* Boolean constants */
 #ifndef TRUE

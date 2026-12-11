@@ -25,14 +25,14 @@
 
 /* Platform abstraction layer */
 #include "QuickDraw/QuickDrawPlatform.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* QuickDraw globals from QuickDrawCore.c */
-extern QDGlobals qd;
 
 /* Color QuickDraw globals */
 static Boolean g_colorQDAvailable = false;
 CGrafPtr g_currentCPort = NULL;  /* Exported for QDPlatform_DrawGlyph */
-extern GrafPtr g_currentPort;     /* the current port, plain or colour (QuickDrawCore.c) */
 static GDHandle g_currentDevice = NULL;
 static GDHandle g_deviceList = NULL;
 static GDHandle g_mainDevice = NULL;

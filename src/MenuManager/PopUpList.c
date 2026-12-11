@@ -15,13 +15,12 @@
 #include "FontManager/FontManager.h"
 #include "Appearance/Appearance.h"
 #include "string.h"
+#include "Platform/x86_64/ps2.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "main.h"
 
 #define kRowH 16
 
-extern QDGlobals qd;
-extern void RGBForeColor(const RGBColor* c);
-extern void UpdateCursorDisplay(void);
-extern uint8_t GetMouseButtons(void);
 Handle SaveMenuBits(const Rect* menuRect);
 OSErr DiscardBits(Handle bitsHandle);
 OSErr RestoreBits(Handle bitsHandle);

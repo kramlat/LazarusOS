@@ -13,6 +13,7 @@
 #include "FS/vfs_ops.h"
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_system.h"
+#include "MenuManager/MenuItems.h"
 
 #define kItemIconFlag 0x4000            /* an item icon id with this bit is a slot in the table below */
 #define kMaxItems 40
@@ -21,7 +22,6 @@
 static struct { VRefNum vref; DirID parent; FileID id; uint32_t type, creator; Boolean isDir; char name[34]; } g_ami[kMaxItems];
 static int g_n;
 
-extern short CountMenuItems(MenuHandle);
 
 
 

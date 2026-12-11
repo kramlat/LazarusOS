@@ -124,4 +124,9 @@ UInt32 GetLocaleResourceSize(SInt16 localeID);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern const unsigned char strings_en_rsrc_data[];
+extern const unsigned int  strings_en_rsrc_size;
+
 #endif /* LOCALE_MANAGER_H */

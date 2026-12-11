@@ -43,6 +43,7 @@
 #include "../include/FileMgr/file_manager.h"
 #include "../include/Finder/finder.h"
 #include "../include/FS/hfs_types.h"
+#include "sys71_stubs.h"
 
 /* DeskHook type definition if not in headers */
 typedef void (*DeskHookProc)(RgnHandle invalidRgn);

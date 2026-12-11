@@ -2,11 +2,11 @@
 
 #include "SoundManager/SoundBackend.h"
 #include "SoundManager/SoundLogging.h"
+#include "SoundManager/SoundBackend_HDA.h"
+#include "SoundManager/SoundBackend_SB16.h"
+#include "SoundManager/SoundBackend_Virtio.h"
 
 /* Forward declarations of backend ops */
-extern const SoundBackendOps kSoundBackendOps_HDA;
-extern const SoundBackendOps kSoundBackendOps_SB16;
-extern const SoundBackendOps kSoundBackendOps_Virtio;
 
 static const SoundBackendOps* g_registered[SOUND_BACKEND_MAX];
 static int g_registeredCount;

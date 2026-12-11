@@ -25,9 +25,8 @@
 #include <limits.h>
 #include "dma.h"
 #include "Platform/x86_64/mmio.h"
+#include "main.h"
 
-extern uint32_t desk_width;
-extern uint32_t desk_height;
 
 #define XHCI_CLASS_CODE 0x0C
 #define XHCI_SUBCLASS   0x03

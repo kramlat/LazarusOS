@@ -14,14 +14,13 @@
 #include "Finder/finder_confirm.h"
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_types.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "Platform/x86_64/ps2.h"
+#include "main.h"
 static Boolean g_confirmStop;                              /* the next dialog shows the Stop icon: an error, not a note */
 
-extern QDGlobals qd;
-extern void SystemTask(void);
-extern void UpdateCursorDisplay(void);
-extern uint8_t GetMouseButtons(void);
 
-extern void hal_framebuffer_present(void);
 
 #define W 380
 #define H 150

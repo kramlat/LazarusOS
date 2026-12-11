@@ -28,6 +28,8 @@
 #include "MenuManager/MenuDisplay.h"
 #include "MenuManager/MenuBitsPool.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "MenuManager/menu_savebits.h"
+#include "main.h"
 
 
 /* Screen bits handle structure */
@@ -41,10 +43,6 @@ typedef struct {
 } SavedBitsRec, *SavedBitsPtr, **SavedBitsHandle;
 
 /* External framebuffer access */
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
 
 /*
  * SaveBits - Save screen bits for menu display

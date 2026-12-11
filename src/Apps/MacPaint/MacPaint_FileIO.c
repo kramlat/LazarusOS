@@ -22,6 +22,7 @@
 #include "FileManagerTypes.h"
 #include "FS/vfs.h"
 #include <string.h>
+#include "Apps/MacPaint/MacPaint_Core.h"
 
 /*
  * FILE FORMAT STRUCTURES
@@ -480,9 +481,6 @@ void MacPaint_GetDocumentInfo(char *filename, int *isDirty, int *modCount)
  */
 
 /* External references to paint buffers defined in MacPaint_Core.c */
-extern unsigned char gPaintBufferData[];
-extern unsigned char gUndoBufferData[];
-extern int gUndoAvailable;
 
 /**
  * MacPaint_CreateBackup - Save current state to backup

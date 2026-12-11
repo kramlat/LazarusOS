@@ -13,8 +13,8 @@
 #include "WindowManager/WindowManager.h"
 #include "Appearance/Appearance.h"
 #include "Finder/FinderLabels.h"
+#include "main.h"
 
-extern QDGlobals qd;
 
 
 #define ROWS        7

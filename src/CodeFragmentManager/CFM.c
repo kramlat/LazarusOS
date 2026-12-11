@@ -24,8 +24,7 @@ static void cfm_host_free(void* q) { uint8_t* p = (uint8_t*)q - 16; munmap(p, *(
 #define CFM_ALLOC(n)  cfm_host_alloc(n)
 #define CFM_FREE(p)   cfm_host_free(p)
 #else
-extern Ptr NewPtrClear(Size byteCount);
-extern void DisposePtr(Ptr p);
+#include "MemoryMgr/MemoryManager.h"
 #define CFM_ALLOC(n)  ((void*)NewPtrClear((Size)(n)))
 #define CFM_FREE(p)   DisposePtr((Ptr)(p))
 #endif

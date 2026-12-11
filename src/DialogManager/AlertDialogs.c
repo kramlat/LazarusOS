@@ -23,13 +23,13 @@
 #include "ControlManager/ControlManager.h"
 #include "ControlManager/ControlTypes.h"
 #include "DialogManager/DialogLogging.h"
+#include "DialogManager/DialogHelpers.h"
+#include "SoundManager/SoundManagerBareMetal.h"
+#include "WindowManager/WindowDisplay.h"
+#include "WindowManager/WindowEvents.h"
 
 /* External dependencies */
-extern void SysBeep(SInt16 duration);
-extern void ShowWindow(WindowPtr window);
 /* NewHandleClear, DisposeHandle, HLock, HUnlock now provided by MemoryManager.h */
-extern void CenterDialogOnScreen(DialogPtr dlg);
-extern void InvalRect(const Rect* r);
 
 /* Global alert state */
 static struct {

@@ -29,6 +29,7 @@
 
 #include "WindowManager/WindowManagerInternal.h"
 #include <math.h>
+#include "WindowManager/WindowDragging.h"
 
 /* Forward declarations */
 Boolean WM_ValidateWindowPosition(WindowPtr window, const Rect* bounds);

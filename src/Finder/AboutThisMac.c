@@ -26,38 +26,27 @@
 
 /* For debug logging */
 
-extern void DisposeGWorld(GWorldPtr offscreenGWorld);
 
 /* External QuickDraw & Window Manager APIs */
-extern void BeginUpdate(WindowPtr window);
-extern void EndUpdate(WindowPtr window);
-extern void TextFont(short font);
-extern void TextSize(short size);
-extern void TextFace(short face);
-extern short StringWidth(ConstStr255Param s);
 
-extern WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
-                          const unsigned char* title, Boolean visible,
-                          short procID, WindowPtr behind, Boolean goAwayFlag,
-                          long refCon);
-extern void SelectWindow(WindowPtr window);
-extern void BringToFront(WindowPtr window);
-extern void DisposeWindow(WindowPtr window);
-extern WindowPtr FrontWindow(void);
-extern void DragWindow(WindowPtr window, Point startPt, const Rect* boundsRect);
 
 /* External Event Manager */
 #include "EventManager/EventManager.h"
+#include "FontManager/FontManagerCore.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "QuickDraw/GWorld.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "WindowManager/WindowDisplay.h"
+#include "WindowManager/WindowDragging.h"
+#include "WindowManager/WindowEvents.h"
+#include "WindowManager/WindowManagerCore.h"
+#include "main.h"
+#include "FontManager/FontManager.h"
 
 /* External memory introspection - try to use real APIs if available */
-extern Size FreeMem(void);
-extern Size MaxMem(void);      /* the real one takes no argument */
-extern Size HeapUsed(void);
-extern uint32_t g_total_memory_kb;  /* Actual detected RAM from multiboot2 */
 
 /* Serial logging */
 /* QuickDraw globals access */
-extern QDGlobals qd;
 
 /* Window definition constants */
 #define documentProc 0
@@ -381,8 +370,6 @@ Boolean AboutWindow_CloseIf(WindowPtr w)
 
 /* The banner: PICT 128 from the System file, decoded once into 0xAARRGGBB. */
 #include "PictLite.h"
-extern Handle GetResource(ResType theType, short theID);
-extern Size GetHandleSize(Handle h);
 static uint32_t gLogo[460 * 100];
 static uint8_t  gLogoIdx[460 * 100];
 static int      gLogoW, gLogoH, gLogoState;   /* 0 not tried, 1 ready, -1 missing */

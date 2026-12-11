@@ -25,7 +25,6 @@
 #include "QuickDraw/QuickDraw.h"
 
 /* External function declarations */
-extern ControlHandle LoadControlFromResource(Handle cntlRes, WindowPtr owner);
 #include "WindowManager/WindowManager.h"
 #include "EventManager/EventManager.h"
 #include "DialogManager/DialogManager.h"
@@ -34,6 +33,7 @@ extern ControlHandle LoadControlFromResource(Handle cntlRes, WindowPtr owner);
 #include "MemoryMgr/MemoryManager.h"
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "ControlManager/ControlResources.h"
 
 /* Logging helpers */
 #define CTRL_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleControl, kLogLevelDebug, "[CTRL] " fmt, ##__VA_ARGS__)

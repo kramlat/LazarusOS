@@ -168,5 +168,7 @@ OSErr SetEOF(short refNum, long logEOF);
 OSErr PBHGetVInfoSync(void *paramBlock);
 OSErr PBGetCatInfoSync(void *paramBlock);
 OSErr PBSetCatInfoSync(void *paramBlock);
+OSErr HGetFInfo(short vRefNum, long dirID, ConstStr255Param fileName, FInfo *fndrInfo);
+OSErr DirCreate(short vRefNum, long parentDirID, ConstStr255Param directoryName, long *createdDirID);
 
 #endif /* FILE_MANAGER_H */

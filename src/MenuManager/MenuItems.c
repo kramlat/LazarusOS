@@ -21,6 +21,7 @@
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/MenuLogging.h"
 #include "MenuManager/MenuTypes.h"
+#include "MenuManager/MenuItems.h"
 
 /* External debug output */
 

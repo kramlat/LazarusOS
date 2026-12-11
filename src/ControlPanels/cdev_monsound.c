@@ -27,13 +27,11 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include <stdio.h>
+#include "ControlPanels/cdev_monsound.h"
+#include "FontManager/FontManagerCore.h"
+#include "main.h"
+#include "FontManager/FontManager.h"
 
-extern QDGlobals qd;
-extern void TextFont(short font);
-extern void TextSize(short size);
-extern void TextFace(short face);
-extern short StringWidth(ConstStr255Param s);
-extern void UpdateCursorDisplay(void);
 
 
 #define kWinW   400

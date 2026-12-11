@@ -14,9 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "Finder/desktop_db.h"
+#include "System71StdLib.h"
 
 
-extern void serial_puts(const char* s);
 
 #define kMaxFragment (4u * 1024 * 1024)
 

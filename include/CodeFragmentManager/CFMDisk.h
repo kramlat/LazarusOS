@@ -20,4 +20,7 @@ int CFM_ExtensionPresent(const char* name, unsigned type);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+
 #endif /* INCLUDE_CODEFRAGMENTMANAGER_CFMDISK_H */

@@ -14,12 +14,11 @@
 #include "rom/rom_main.h"
 #include "LoaderServices.h"
 #include "BootCard.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "Platform/x86_64/crash.h"
+#include "main.h"
 
-extern void* framebuffer;
-extern uint32_t fb_width, fb_height, fb_pitch;
 
-extern void hal_framebuffer_present(void);
-extern const LoaderServices* g_loader_services;
 
 static int g_active, g_percent, g_extOff;
 

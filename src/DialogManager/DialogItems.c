@@ -21,6 +21,8 @@
 #include "DialogManager/DialogResourceParser.h"
 #include <assert.h>
 #include "DialogManager/DialogLogging.h"
+#include "TimeManager/TimeBase.h"
+#include "WindowManager/WindowEvents.h"
 
 
 /* Private structures for item management */
@@ -42,8 +44,6 @@ static struct {
 } gDialogItemState = {0};
 
 /* External dependencies */
-extern void InvalRect(const Rect* rect);
-extern UInt32 TickCount(void);
 
 /* Private function prototypes */
 static DialogItemCache* GetDialogItemCache(DialogPtr theDialog);

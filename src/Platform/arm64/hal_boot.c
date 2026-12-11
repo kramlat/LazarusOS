@@ -18,6 +18,7 @@
 #include "gic.h"
 #else
 #include "virtio_gpu.h"
+#include "Platform/x86_64/hal_boot.h"
 #endif
 
 /* Minimal snprintf declaration */

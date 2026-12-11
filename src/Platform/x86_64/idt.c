@@ -9,6 +9,7 @@
 #include "Platform/include/serial.h"
 
 #include <stdint.h>
+#include "Platform/x86_64/idt.h"
 
 static irq_handler_t g_irq_handlers[16] = {0};
 
@@ -27,31 +28,7 @@ typedef struct __attribute__((packed)) {
     uint64_t base;
 } idt_ptr_t;
 
-extern void irq0(void);
-extern void irq1(void);
-extern void irq2(void);
-extern void irq3(void);
-extern void irq4(void);
-extern void irq5(void);
-extern void irq6(void);
-extern void irq7(void);
-extern void irq8(void);
-extern void irq9(void);
-extern void irq10(void);
-extern void irq11(void);
-extern void irq12(void);
-extern void irq13(void);
-extern void irq14(void);
-extern void irq15(void);
-extern void isr_default(void);
 
-extern void exc0(void);  extern void exc1(void);  extern void exc2(void);
-extern void exc3(void);  extern void exc4(void);  extern void exc5(void);
-extern void exc6(void);  extern void exc7(void);  extern void exc8(void);
-extern void exc9(void);  extern void exc10(void); extern void exc11(void);
-extern void exc12(void); extern void exc13(void); extern void exc14(void);
-extern void exc15(void); extern void exc16(void); extern void exc17(void);
-extern void exc18(void); extern void exc19(void);
 
 static void (*const g_exception_stubs[20])(void) = {
     exc0,  exc1,  exc2,  exc3,  exc4,  exc5,  exc6,  exc7,  exc8,  exc9,

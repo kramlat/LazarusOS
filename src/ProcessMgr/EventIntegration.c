@@ -11,6 +11,7 @@
 #include "EventManager/EventManager.h"   /* PostEventWithModifiers */
 #include "ProcessMgr/ProcessMgr.h"
 #include "ProcessMgr/ProcessLogging.h"
+#include "EventManager/KeyboardEvents.h"
 
 /* Event queue - ring buffer */
 #define EVENT_QUEUE_SIZE 64
@@ -21,7 +22,6 @@ static UInt16 gQueueCount = 0;
 
 /* External functions */
 
-extern UInt16 GetModifierState(void);  /* From KeyboardEvents.c */
 
 /* String function from System71StdLib */
 

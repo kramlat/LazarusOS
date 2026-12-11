@@ -100,6 +100,7 @@ void __stack_chk_fail_local(void);
 /* QuickDraw */
 typedef void (*DeskHookProc)(RgnHandle invalidRgn);
 void SetDeskHook(DeskHookProc proc);
+extern DeskHookProc g_deskHook;  /* the Finder's desktop painter */
 void WM_Update(void);
 /* Moved to FontManagerCore.c
 void TextSize(short size);
@@ -124,5 +125,9 @@ OSErr CleanUpSelection(WindowPtr window);
 OSErr CleanUpBy(WindowPtr window, short sortOrder);
 OSErr CleanUpWindow(WindowPtr window, SInt16 cleanupType);
 OSErr ScanDirectoryForDesktopEntries(SInt16 vRefNum, SInt32 dirID, SInt16 databaseRefNum);
+
+
+/* Shared with other source files (formerly extern copies) */
+extern void Delay(UInt32 numTicks, UInt32* finalTicks);
 
 #endif /* SYS71_STUBS_H */

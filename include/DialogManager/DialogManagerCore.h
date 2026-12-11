@@ -19,4 +19,8 @@ const unsigned char* DialogManager_ParamString(int i);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void DrawDialog(DialogPtr theDialog);
+
 #endif /* INCLUDE_DIALOGMANAGER_DIALOGMANAGERCORE_H */

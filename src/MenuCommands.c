@@ -40,6 +40,7 @@
 #include <string.h>
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_types.h"
+#include "MenuCommands.h"
 
 #define MENU_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleMenu, kLogLevelDebug, "[MENU] " fmt, ##__VA_ARGS__)
 #define MENU_LOG_WARN(fmt, ...)  serial_logf(kLogModuleMenu, kLogLevelWarn,  "[MENU] " fmt, ##__VA_ARGS__)

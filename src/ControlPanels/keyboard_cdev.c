@@ -18,8 +18,9 @@
 #include "QuickDraw/QuickDraw.h"
 #include "WindowManager/WindowManager.h"
 #include "FontManager/FontInternal.h"
+#include "ControlPanels/keyboard_cdev.h"
+#include "main.h"
 
-extern QDGlobals qd;
 
 typedef struct KeyboardPanelState {
     Boolean isOpen;

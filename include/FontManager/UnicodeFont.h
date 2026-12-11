@@ -35,4 +35,8 @@ void FM_DrawUnicodeChar(short x, short y, uint32_t cp, uint32_t color);
 /* Toolbox additions */
 void  DrawTextUTF8(const char* utf8, short byteCount);
 short TextWidthUTF8(const char* utf8, short byteCount);
+
+/* Shared with other source files (formerly extern copies) */
+extern const uint8_t unifont_data[];
+
 #endif

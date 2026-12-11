@@ -6,14 +6,14 @@
 #include "FS/vfs.h"
 #include "FS/hfs_types.h"
 #include <string.h>
+#include "ControlPanels/control_strip.h"
+#include "ControlPanels/keyboard_cdev.h"
+#include "ControlPanels/mouse_cdev.h"
+#include "ControlPanels/sound_cdev.h"
+#include "Datetime/datetime_cdev.h"
+#include "System71StdLib.h"
 
-extern void serial_puts(const char* s);
-extern void DateTimePanel_Open(void);
-extern void SoundPanel_Open(void);
-extern void MousePanel_Open(void);
-extern void KeyboardPanel_Open(void);
 
-extern void ControlStripPanel_Open(void);
 
 #define MAX_PANELS 32
 typedef struct { char name[32]; CdevOpenProc open; bool onDisk; } Panel;
@@ -22,14 +22,14 @@ static int g_count;
 
 bool Cdev_IsPanelType(uint32_t t) { return t == kCdevAPPCType || t == kCdevType; }
 
-void Cdev_Register(const char* name, CdevOpenProc open) {
-    if (!name || !open) return;
+void Cdev_Register(const char* name, CdevOpenProc openProc) {
+    if (!name || !openProc) return;
     for (int i = 0; i < g_count; i++) {
-        if (strcmp(g_panels[i].name, name) == 0) { g_panels[i].open = open; return; }
+        if (strcmp(g_panels[i].name, name) == 0) { g_panels[i].open = openProc; return; }
     }
     if (g_count >= MAX_PANELS) return;
     strncpy(g_panels[g_count].name, name, sizeof g_panels[0].name - 1);
-    g_panels[g_count].open = open;
+    g_panels[g_count].open = openProc;
     g_panels[g_count].onDisk = false;
     g_count++;
 }

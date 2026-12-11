@@ -26,6 +26,7 @@
 #include "WindowManager/WMLogging.h"
 #include "EventManager/EventManager.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "WindowManager/WindowEvents.h"
 
 /* External logging function */
 

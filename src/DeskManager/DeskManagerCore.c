@@ -17,6 +17,7 @@
 
 #include "DeskManager/DeskManager.h"
 #include "DeskManager/DeskAccessory.h"
+#include "DeskManager/DeskManagerCore.h"
 
 
 /* Global Desk Manager State */

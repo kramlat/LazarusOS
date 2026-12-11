@@ -16,10 +16,10 @@
 #include "QuickDrawConstants.h"
 #include "FontManager/FontManager.h"
 #include "Appearance/Appearance.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "System71StdLib.h"
 
-extern void RGBForeColor(const RGBColor*);
 
-extern void serial_puts(const char* s);
 
 #define kRecordVersion 1
 

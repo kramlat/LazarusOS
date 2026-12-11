@@ -20,19 +20,16 @@
 #include "DialogManager/DialogManagerStateExt.h"   /* For extended state with focus tracking */
 #include "DialogManager/DialogLogging.h"
 #include "DialogManager/AlertDialogs.h"  /* For SubstituteAlertParameters */
+#include "FontManager/FontManagerCore.h"
+#include "main.h"
+#include "FontManager/FontManager.h"
 
 /* External QuickDraw dependencies */
 void Dialog_EraseBackground(const Rect* r);
-extern void TextFont(SInt16 font);
-extern void TextSize(SInt16 size);
-extern void TextFace(Style face);
-extern SInt16 StringWidth(const unsigned char* s);
-extern short TextWidth(const void* textBuf, short firstByte, short byteCount);
 
 /* External Window Manager dependencies */
 
 /* QuickDraw globals */
-extern QDGlobals qd;
 
 /* Dialog Manager state access */
 

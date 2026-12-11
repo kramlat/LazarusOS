@@ -20,4 +20,10 @@ Handle MenuMgr_GetCurrentBar(void);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void      DrawMenuBar(void);
+extern Handle MenuMgr_NewAppBar(Handle sysBar);
+extern Handle MenuMgr_SwapMenuBar(Handle newList);
+
 #endif /* INCLUDE_MENUMANAGER_MENUMANAGERCORE_H */

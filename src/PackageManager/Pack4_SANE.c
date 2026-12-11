@@ -12,6 +12,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include <math.h>
+#include "PackageManager/Pack4_SANE.h"
 
 /* Forward declaration for Pack4 dispatcher */
 OSErr Pack4_Dispatch(short selector, void* params);

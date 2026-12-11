@@ -14,9 +14,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
 #include <stdlib.h>
+#include "System71StdLib.h"
 
 /* External functions */
-extern int snprintf(char* str, size_t size, const char* format, ...);
 
 
 /*

@@ -10,10 +10,10 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "PackageManager/Pack7_BinaryDecimal.h"
+#include "PackageManager/StringConversion.h"
 
 /* Forward declarations for conversion functions */
-extern void NumToString(SInt32 theNum, char *theString);
-extern void StringToNum(const char *theString, SInt32 *theNum);
 
 /* Forward declaration for Pack7 dispatcher */
 OSErr Pack7_Dispatch(short selector, void* params);

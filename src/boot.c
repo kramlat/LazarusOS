@@ -3,6 +3,7 @@
 #include "SystemInternal.h"
 #include "System71StdLib.h"
 #include <stdint.h>
+#include "main.h"
 
 #if defined(__x86_64__)
 /* Attach the resident Toolbox ROM the EFI loader placed in memory. Must precede
@@ -11,7 +12,6 @@
 #endif
 
 /* Forward declaration of kernel main */
-extern void kernel_main(uint32_t magic, uint32_t* mb2_info);
 
 void boot_main(uint32_t magic, uint32_t* mb2_info) {
     /* Use serial_puts directly to bypass logging system during early boot */

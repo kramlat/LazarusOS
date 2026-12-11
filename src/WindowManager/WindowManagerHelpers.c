@@ -11,9 +11,9 @@
 #include "WindowManager/WindowRegions.h"
 #include "WindowManager/WMLogging.h"
 #include "QuickDraw/QuickDraw.h"
+#include "main.h"
 
 /* External globals */
-extern QDGlobals qd;
 
 /* Forward declarations */
 Boolean WM_IsFloatingWindow(WindowPtr window);

@@ -19,4 +19,9 @@ long TrackPopupMenuAt(short menuID, Point* where);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern long EndMenuTrackingNew(void);
+extern void UpdateMenuTrackingNew(Point mousePt);
+
 #endif /* INCLUDE_MENUMANAGER_MENUTRACK_H */

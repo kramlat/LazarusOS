@@ -21,6 +21,7 @@
 #include "System71StdLib.h"
 #include "FileManager_Internal.h"
 #include "FS/FSLogging.h"
+#include "FileManager.h"
 
 
 /* Global file system state */

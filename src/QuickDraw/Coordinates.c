@@ -16,6 +16,7 @@
 #include "QuickDraw/QDRegions.h"
 #include <math.h>
 #include <assert.h>
+#include "QuickDraw/Coordinates.h"
 
 
 /* Fixed-point mathematics */

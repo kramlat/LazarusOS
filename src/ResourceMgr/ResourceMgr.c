@@ -14,12 +14,9 @@
 #include "ResourceMgr/ResourceMgrPriv.h"
 #include "ResourceMgr/ResourceLogging.h"
 #include "System71StdLib.h"
+#include "MemoryMgr/MemoryManager.h"
 
 /* External functions we need */
-extern Handle NewHandle(UInt32 byteCount);
-extern void DisposeHandle(Handle h);
-extern void HLock(Handle h);
-extern void HUnlock(Handle h);
 
 
 
@@ -1399,7 +1396,6 @@ void AddResource(Handle theData, ResType theType, ResID theID, ConstStr255Param 
 
     /* Record handle info */
     UInt16 nameOff = (name && name[0] > 0) ? 1 : 0;  /* Simplified name handling */
-    extern Size GetHandleSize(Handle h);
     UInt32 dataLen = GetHandleSize(theData);
     RecordHandleInfo(theData, theType, theID, nameOff, dataLen, gResMgr.curResFile, 0);
 

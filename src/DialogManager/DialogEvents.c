@@ -18,10 +18,9 @@
 #include "DialogManager/DialogLogging.h"
 #include "DialogManager/DialogEditText.h"
 #include "EventManager/EventTypes.h"
+#include "WindowManager/WindowEvents.h"
 
 /* External Window Manager dependencies */
-extern void BeginUpdate(WindowPtr window);
-extern void EndUpdate(WindowPtr window);
 
 /* Global event state */
 static struct {

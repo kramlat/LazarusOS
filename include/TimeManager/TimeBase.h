@@ -35,4 +35,8 @@ OSErr NanosecondsToAbsolute(UnsignedWide duration, UnsignedWide *absolute);
 #ifdef __cplusplus
 }
 #endif
+
+/* Shared with other source files (formerly extern copies) */
+extern UInt32 TickCount(void);
+
 #endif /* TIMEBASE_H */

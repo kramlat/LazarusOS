@@ -3,12 +3,9 @@
 #include "QuickDraw/DisplayBezel.h"
 #ifdef ENABLE_GESTALT
 #include "Gestalt/Gestalt.h"
+#include "main.h"
 #endif
 
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
 
 #ifndef DEFAULT_BEZEL_STYLE
 #define DEFAULT_BEZEL_STYLE 0

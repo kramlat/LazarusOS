@@ -7,8 +7,8 @@
 #include "MenuManager/MenuDefProcs.h"
 #include "MenuManager/MenuManager.h"
 #include "ResourceMgr/ResourceMgr.h"
+#include "System71StdLib.h"
 
-extern void serial_puts(const char* s);
 
 #define kRecordVersion 1
 

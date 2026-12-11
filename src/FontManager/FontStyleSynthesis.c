@@ -13,6 +13,7 @@
 #include "SystemTypes.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* Ensure boolean constants */
 #ifndef TRUE
@@ -32,7 +33,6 @@
 #endif
 
 /* External dependencies */
-extern GrafPtr g_currentPort;
 
 /* Internal Font Manager drawing function */
 

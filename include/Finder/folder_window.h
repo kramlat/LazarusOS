@@ -27,4 +27,9 @@ Boolean FolderWindow_IsTrashOpen(void);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
+extern VRefNum FolderWindow_GetVRef(WindowPtr w);
+
 #endif /* INCLUDE_FINDER_FOLDER_WINDOW_H */

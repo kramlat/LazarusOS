@@ -17,6 +17,11 @@
 #include "Finder/folder_icon_file.h"
 #include "FS/vfs.h"
 #include <string.h>
+#include "PatternMgr/pattern_manager.h"
+#include "PatternMgr/pattern_resources.h"
+#include "WindowManager/WindowDisplay.h"
+#include "WindowManager/WindowEvents.h"
+#include "Finder/finder.h"
 
 #define kWallpaperMenuID 137
 #define kWallMax 64
@@ -24,15 +29,8 @@
 #define kSlots   6
 #define kPpat    0x70706174u      /* 'ppat' */
 
-extern bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uint16_t* outH);
-extern Handle PM_LoadPPAT(int16_t id);
 
-extern WindowPtr FrontWindow(void);
-extern Boolean IsFolderWindow(WindowPtr w);
-extern VRefNum FolderWindow_GetVRef(WindowPtr w);
-extern DirID FolderWindow_GetCurrentDir(WindowPtr w);
 
-extern void InvalRect(const Rect* r);
 
 
 static MenuHandle gWallMenu;

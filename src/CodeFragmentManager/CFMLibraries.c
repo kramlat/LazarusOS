@@ -9,7 +9,7 @@
 #include "QuickDraw/ColorQuickDraw.h"
 #include "FS/vfs.h"
 #include <string.h>
-extern QDGlobals qd;
+#include "main.h"
 
 void CFM_RegisterToolkitLibraries(void) {
     static const CFMSymbol appearance[] = {

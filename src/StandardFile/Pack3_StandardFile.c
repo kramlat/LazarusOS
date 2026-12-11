@@ -11,21 +11,11 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "StandardFile/Pack3_StandardFile.h"
+#include "StandardFile/StandardFile.h"
 
 /* Forward declarations for Standard File functions */
-extern void SFGetFile(Point where,
-                      const unsigned char* prompt,
-                      void* fileFilter,
-                      SInt16 numTypes,
-                      const OSType* typeList,
-                      void* dlgHook,
-                      void* reply);
 
-extern void SFPutFile(Point where,
-                      const unsigned char* prompt,
-                      const unsigned char* origName,
-                      void* dlgHook,
-                      void* reply);
 
 /* Forward declaration for Pack3 dispatcher */
 OSErr Pack3_Dispatch(short selector, void* params);
@@ -53,7 +43,7 @@ typedef struct {
     const unsigned char* prompt;      /* Input: Prompt string (Pascal) */
     void*               fileFilter;   /* Input: File filter proc (NULL = none) */
     SInt16              numTypes;     /* Input: Number of file types (or -1 for all) */
-    const OSType*       typeList;     /* Input: Array of file types */
+    OSType*             typeList;     /* Input: Array of file types */
     void*               dlgHook;      /* Input: Dialog hook proc (NULL = none) */
     void*               reply;        /* Output: StandardFileReply structure */
 } SFGetFileParams;

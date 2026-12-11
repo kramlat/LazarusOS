@@ -17,8 +17,8 @@
 #include "QuickDraw/QuickDraw.h"
 #include "EventManager/EventManager.h"
 #include "ControlManager/ControlPoint.h"
+#include "Platform/x86_64/ps2.h"
 
-extern void GetMouseLocal(Point* mouseLoc);
 
 static Boolean Active(ControlHandle c) { return (*c)->contrlHilite != inactiveHilite; }
 

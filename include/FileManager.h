@@ -192,3 +192,7 @@ void FM_DumpOpenFiles(void);
  * and therefore PBGetCatInfoSync, FSMakeFSSpec and everything built on them -
  * can resolve it. Called by the VFS as each volume mounts. */
 void FM_RegisterVFSVolume(SInt16 vref, const char* name);
+
+
+/* Shared with other source files (formerly extern copies) */
+extern UInt32 DateTime_Current(void);

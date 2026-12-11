@@ -12,15 +12,18 @@
 #include "ControlPanels/DesktopPatterns.h"
 #include "MenuManager/MenuManager.h"
 #include "WindowManager/WindowManager.h"
+#include "Apps/MacPaint/MacPaint_Core.h"
+#include "Apps/MacPaint/MacPaint_Main.h"
+#include "Finder/finder.h"
+#include "ControlPanels/MonitorsSound.h"
+#include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuItems.h"
 
 #define kAppMenuID ((short)0xBF97)
 #define MAX_APPS 16
 static const AppListEntry* g_apps[MAX_APPS];
 static int g_count;
 
-extern short CountMenuItems(MenuHandle);
-extern Boolean IsFolderWindow(WindowPtr w);
-extern void MenuAppIcon_SetName(const char* name);
 
 void AppList_Register(const AppListEntry* e) { if (e && g_count < MAX_APPS) g_apps[g_count++] = e; }
 
@@ -35,7 +38,6 @@ static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow
 static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
 static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate, NULL };
 
-extern WindowPtr MonitorsSound_GetWindow(void);
 static Boolean ms_open(void) { return MonitorsSound_GetWindow() != NULL; }
 static Boolean ms_owns(WindowPtr w) { return w && w == MonitorsSound_GetWindow(); }
 static void ms_activate(void) { WindowPtr w = MonitorsSound_GetWindow(); if (w) SelectWindow(w); }
@@ -52,8 +54,6 @@ static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_ope
 
 static const AppListEntry kSimpleText = { "SimpleText", 0x4150504Cu /* 'APPL' */, SimpleText_IsRunning, SimpleText_OwnsWindow, SimpleText_BringToFront, NULL };
 
-extern Boolean MacPaint_IsRunning(void);
-extern WindowPtr gPaintWindow;
 static Boolean mp_owns(WindowPtr w) { return w && w == gPaintWindow; }
 static void mp_activate(void) { if (gPaintWindow) SelectWindow(gPaintWindow); }
 static const AppListEntry kMacPaint = { "MacPaint", 0x4150504Cu, MacPaint_IsRunning, mp_owns, mp_activate, NULL };

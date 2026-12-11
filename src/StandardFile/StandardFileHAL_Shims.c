@@ -31,6 +31,7 @@
 #include "QuickDrawConstants.h"
 #include "MenuManager/MenuManager.h"
 #include "MenuManager/menu_private.h"
+#include "StandardFile/StandardFileHAL_Shims.h"
 
 /* Debug logging */
 #ifdef SF_HAL_DEBUG
@@ -137,7 +138,6 @@ static OSErr StandardFile_HAL_CreateListControl(DialogPtr dialog, ListHandle *ou
                                                 const Rect *box);
 
 /* ---- the file and folder icons in front of each row ---- */
-extern short (*gListRowIconHook)(short row, const Rect* cell);
 static short SF_RowIcon(short row, const Rect* cell) {
     if (row < 0 || row >= gFileListCount) return 0;
     const FileListEntry* e = &gFileListArray[row];

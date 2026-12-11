@@ -7,6 +7,7 @@
 #include "TimeManager/TimeManager.h"
 #include "TimeManager/TimeManagerPriv.h"
 #include "TimeManager/TimeBase.h"
+#include "TimeManager/TimeManagerCore.h"
 
 #define TM_MAX_TASKS 512
 #define TM_FLAG_PERIODIC 0x0001

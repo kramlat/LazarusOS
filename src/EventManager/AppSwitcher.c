@@ -17,6 +17,7 @@
 #include "System71StdLib.h"
 #include <string.h>
 #include <stdlib.h>
+#include "TimeManager/TimeBase.h"
 
 /*---------------------------------------------------------------------------
  * Global State
@@ -29,7 +30,6 @@ static UInt32 gHideTimeout = 0;
 static UInt32 gHideTimeoutStart = 0;
 
 /* External functions */
-extern UInt32 TickCount(void);
 
 /*---------------------------------------------------------------------------
  * Utility Functions

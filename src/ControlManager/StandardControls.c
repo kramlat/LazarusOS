@@ -41,13 +41,12 @@
 #include "SystemTypes.h"
 #include "ControlManager/ControlDefProcs.h"
 #include "ControlManager/ControlPoint.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "main.h"
 
 /* External QuickDraw functions */
-extern struct QDGlobals qd;
 
 /* External Control Manager functions */
-extern Handle NewHandleClear(Size byteCount);
-extern void DisposeHandle(Handle h);
 
 /* Logging helpers */
 #define CTRL_LOG_DEBUG(fmt, ...) serial_logf(kLogModuleControl, kLogLevelDebug, "[CTRL] " fmt, ##__VA_ARGS__)

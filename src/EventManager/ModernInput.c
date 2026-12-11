@@ -11,7 +11,6 @@
  */
 
 #include "SystemTypes.h"
-#include "Platform/x86_64/ps2.h"
 #include "Display/DisplayManager.h"
 #include "EventManager/EventManagerInternal.h"
 #include "EventManager/EventManager.h"
@@ -24,18 +23,19 @@
 #include "Platform/PS2Input.h"
 #include "PS2Controller.h"
 #include <string.h>
+#include "EventManager/ModernInput.h"
+#include "Platform/x86_64/ps2.h"
+#include "Finder/desktop_manager.h"
 
 /* External functions */
 /* PostEvent declared in EventManager.h */
 
 /* Tracking guard to suppress events during modal drag loops */
-extern volatile Boolean gInMouseTracking;
 
 /* QEMU PS/2 jitter tolerance: allows tiny grace for packet arrival delays */
 #define QEMU_JITTER_HACK 1
 
 /* Global mouse position from PS2Controller.c */
-extern Point g_mousePos;
 
 /* Global event manager state - simplified for kernel use */
 static UInt8 g_mouseButtonState = 0;

@@ -24,6 +24,7 @@
 #include "CPU/M68KInterp.h"
 #include "CPU/LowMemGlobals.h"
 #include "System71StdLib.h"
+#include "MemoryMgr/MemoryManager.h"
 
 /* Serial debug output */
 

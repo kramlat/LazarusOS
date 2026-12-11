@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "SystemTypes.h"
+#include "ToolboxROM_BootExt.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,5 +20,10 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info);
 #ifdef __cplusplus
 }
 #endif
+
+
+/* Shared with other source files (formerly extern copies) */
+extern const BootExtension* g_boot_extensions;
+extern uint32_t g_boot_extension_count;
 
 #endif /* INCLUDE_TOOLBOX_ROM_CLIENT_H */

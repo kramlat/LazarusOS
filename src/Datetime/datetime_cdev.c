@@ -20,8 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "main.h"
 
-extern QDGlobals qd;
 
 /* ----------------------------------------------------------------------------
  * Helpers

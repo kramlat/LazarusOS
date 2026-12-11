@@ -5,6 +5,7 @@
 #include "SoundManager/SoundBackend.h"
 #include "SoundManager/SoundLogging.h"
 #include <stdint.h>
+#include "SoundManager/SoundBackend_Virtio.h"
 
 
 

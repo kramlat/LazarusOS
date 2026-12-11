@@ -18,19 +18,9 @@
 #include "xhci.h"
 #include "ehci.h"
 #include "uhci.h"
+#include "Display/DisplayManager.h"
+#include "main.h"
 
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
-extern uint8_t fb_bpp;
-extern uint8_t fb_red_pos;
-extern uint8_t fb_red_size;
-extern uint8_t fb_green_pos;
-extern uint8_t fb_green_size;
-extern uint8_t fb_blue_pos;
-extern uint8_t fb_blue_size;
-extern uint32_t g_total_memory_kb;
 
 static volatile uint32_t g_irq0_ticks = 0;
 
@@ -133,7 +123,6 @@ int hal_platform_init(void) {
 void hal_platform_shutdown(void) {
 }
 
-extern void DM_PresentMain(void);
 int hal_framebuffer_present(void) {
     DM_PresentMain();                 /* with the desktop surface in use, this puts the main screen on the display */
     return framebuffer != NULL;

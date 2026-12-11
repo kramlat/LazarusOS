@@ -21,6 +21,7 @@
 #include "usb_hid.h"
 #include "usb_core.h"
 #include "dwc2.h"
+#include "Platform/x86_64/ps2.h"
 #endif
 
 /* Mouse state globals - referenced by EventManager and virtio_input.c */

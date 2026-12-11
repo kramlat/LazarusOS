@@ -23,15 +23,13 @@
 #include "FontManager/FontManager.h"
 #include "EventManager/EventManager.h"
 #include "Appearance/Appearance.h"
+#include "ControlPanels/control_strip.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "Platform/x86_64/ps2.h"
 
-extern QDGlobals qd;
-extern void SystemTask(void);
-extern void UpdateCursorDisplay(void);
 
 
-extern uint8_t GetMouseButtons(void);
 
-extern void Screen_RepaintUnder(const Rect* r);
 
 #define TITLE_H   14
 #define BOX       9

@@ -7,6 +7,7 @@
 #include "TimeManager/TimeManager.h"
 #include "TimeManager/TimeManagerPriv.h"
 #include "TimeManager/TimeBase.h"
+#include "TimeManager/TimerTasks.h"
 
 #define TM_DEFERRED_QUEUE_SIZE 256
 

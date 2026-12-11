@@ -14,15 +14,12 @@
 #include "ToolboxROM_BootExt.h"
 #include <string.h>
 #include "Image/ImageMem.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "System71StdLib.h"
+#include "Toolbox/rom_client.h"
 
-extern Ptr NewPtr(Size byteCount);
-extern void DisposePtr(Ptr p);
-extern void serial_puts(const char* s);
-extern int snprintf(char* buf, size_t n, const char* fmt, ...);
 /* boot diagnostics go straight to the serial port: serial_printf is filtered by the log level */
 #define serial_printf(...) do { char _b[200]; snprintf(_b, sizeof _b, __VA_ARGS__); serial_puts(_b); } while (0)
-extern const BootExtension* g_boot_extensions;
-extern uint32_t g_boot_extension_count;
 
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }

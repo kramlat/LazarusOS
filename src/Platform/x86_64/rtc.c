@@ -22,7 +22,7 @@
 #include "rtc.h"
 #include "Platform/include/io.h"
 #include "LoaderServices.h"
-extern const LoaderServices *g_loader_services;
+#include "Platform/x86_64/crash.h"
 
 #define CMOS_ADDR 0x70
 #define CMOS_DATA 0x71

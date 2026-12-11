@@ -15,6 +15,8 @@
 #include "FontManager/UnicodeFont.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
+#include "FontManager/FontManagerCore.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* Ensure boolean constants */
 #ifndef TRUE
@@ -40,10 +42,8 @@
 #endif
 
 /* External dependencies */
-extern GrafPtr g_currentPort;
 
 /* Internal Font Manager drawing function */
-extern void FM_DrawChicagoCharInternal(short x, short y, unsigned char ch, uint32_t color);
 
 /* Standard Mac font sizes (in points) */
 static const short g_standardSizes[] = {9, 10, 12, 14, 18, 24};

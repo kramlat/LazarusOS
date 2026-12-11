@@ -31,6 +31,7 @@
 #include "FontManager/FontInternal.h"
 
 #include <math.h>
+#include "main.h"
 
 
 /* Serial output */
@@ -59,7 +60,6 @@ static Boolean gAntiAlias = true;
 static Handle gCurrentSavedBits = NULL;
 static MenuHandle gCurrentlyShownMenu = NULL;
 static Rect gCurrentMenuRect;
-extern QDGlobals qd;
 
 /* Platform function prototypes declared in menu_private.h */
 

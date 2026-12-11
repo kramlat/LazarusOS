@@ -15,15 +15,10 @@
 #include "CodeFragments.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include "Platform/UserToolbox.h"
+#include "System71StdLib.h"
+#include "TimeManager/TimeBase.h"
+#include "main.h"
 
-extern void serial_puts(const char* s);
-extern uint32_t g_total_memory_kb;
-extern uint32_t TickCount(void);
-extern void syscall_entry(void);
-extern void switch_context(uint64_t* old_rsp, uint64_t new_rsp);
-extern void proc_trampoline(void);
-extern void enter_user(uint64_t entry, uint64_t user_rsp, uint64_t arg) __attribute__((noreturn));
-extern uint64_t syscall_kstack_top;
 
 #define USER_BASE   0x0000008000000000ull
 #define USER_END    0x0000010000000000ull

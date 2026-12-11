@@ -37,4 +37,9 @@ void DM_Tick(void);               /* from the main loop: pushes extra monitors t
 void DM_SurfaceSetup(void);
 int DM_SurfaceInUse(void);
 void DM_PresentIfDue(void);
+
+/* Shared with other source files (formerly extern copies) */
+extern void DM_PresentMain(void);
+extern uint32_t g_surface_pitch;
+
 #endif

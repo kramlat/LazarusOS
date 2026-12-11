@@ -23,17 +23,13 @@
 #include "QuickDraw/QuickDraw.h"
 #include "FontManager/FontManager.h"
 #include "EventManager/EventTypes.h"  /* For mouse masks */
+#include "Finder/desktop_manager.h"
+#include "MenuManager/MenuItems.h"
 
 /* Function declarations */
-extern SInt16 CountMenuItems(MenuHandle theMenu);
 
 /* External functions */
-extern QDGlobals qd;
-extern void DrawDesktop(void);
-extern void DrawVolumeIcon(void);
 
-extern Boolean CheckMenuItemSeparator(MenuHandle theMenu, short item);
-extern Boolean CheckMenuItemEnabled(MenuHandle theMenu, short item);
 
 /* Forward declarations for static functions */
 static void DrawHighlightRect(short left, short top, short right, short bottom, Boolean highlight);
@@ -65,10 +61,6 @@ static struct {
 } g_menuTrackState = {0};
 
 /* Global framebuffer from main.c */
-extern void* framebuffer;
-extern uint32_t fb_width;
-extern uint32_t fb_height;
-extern uint32_t fb_pitch;
 
 /* Rect helpers */
 

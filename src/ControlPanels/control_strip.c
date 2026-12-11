@@ -17,16 +17,13 @@
 #include "Appearance/Appearance.h"
 #include "PatternMgr/pattern_manager.h"
 #include "zinc_menubar.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "MenuManager/menu_savebits.h"
+#include "Platform/x86_64/hal_boot.h"
+#include "Platform/x86_64/ps2.h"
+#include "main.h"
 
-extern QDGlobals qd;
-extern void SystemTask(void);
-extern void UpdateCursorDisplay(void);
-extern uint8_t GetMouseButtons(void);
 
-extern void hal_framebuffer_present(void);
-extern Handle SaveMenuBits(const Rect* menuRect);
-extern OSErr RestoreMenuBits(Handle bitsHandle);
-extern OSErr DiscardMenuBits(Handle bitsHandle);
 
 #define STRIP_H   kControlStripTotalHeight
 #define TILE_W    30
@@ -34,7 +31,6 @@ extern OSErr DiscardMenuBits(Handle bitsHandle);
 #define BTN_W     kControlStripScrollBtnWidth
 #define GRIP_W    kControlStripTabWidth     /* the grip tab: collapses, expands and resizes the strip */
 #define MAX_MODULES 8
-extern QDGlobals qd;
 
 /* ---------- the modules ---------- */
 typedef struct { const char* file; ControlStripModuleProc proc; int loaded; } StripModule;

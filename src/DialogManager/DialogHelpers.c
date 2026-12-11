@@ -17,11 +17,12 @@
 #include "DialogManager/DialogManagerInternal.h"
 #include "DialogManager/DialogItems.h"
 #include "DialogManager/DialogLogging.h"
+#include "DialogManager/DialogHelpers.h"
+#include "Platform/x86_64/ps2.h"
 
 /* DialogGlobals and DialogManagerState are now defined in DialogManagerInternal.h */
 
 /* External dependencies */
-extern Boolean StillDown(void);
 
 
 /* Global to track which edit field has focus */

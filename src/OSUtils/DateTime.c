@@ -14,6 +14,7 @@
 #include <time.h>
 #if defined(__x86_64__)
 #include "Platform/x86_64/rtc.h"
+#include "FileManager.h"
 #endif
 
 /* Debug logging */
@@ -33,7 +34,6 @@
 #define MAC_EPOCH_OFFSET 2082844800UL
 
 /* Forward declarations of helper functions from FileManager */
-extern UInt32 DateTime_Current(void);
 
 /* Global storage for current date/time (if we need to track set time) */
 static UInt32 gSystemDateTime = 0;

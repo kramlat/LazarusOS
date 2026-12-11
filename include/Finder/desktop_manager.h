@@ -34,4 +34,10 @@ void Desktop_ScreenResized(int oldW, int oldH, int newW, int newH);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void DrawDesktop(void);
+extern void DrawVolumeIcon(void);
+extern volatile Boolean gInMouseTracking;
+
 #endif /* INCLUDE_FINDER_DESKTOP_MANAGER_H */

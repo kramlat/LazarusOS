@@ -12,6 +12,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "Finder/finder.h"
 #include <string.h>
+#include "Apps/MacPaint/MacPaint_Main.h"
 
 /*
  * APPLICATION STARTUP

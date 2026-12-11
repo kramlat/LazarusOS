@@ -25,7 +25,6 @@
 #define kAppMenuPad    6     /* either side of the whole menu */
 #define kGripW         9     /* the resize grip at the menu's left edge (Mac OS 8.5+) */
 
-extern QDGlobals qd;
 static char gAppName[32] = "Finder";
 static Boolean gShowLabel = true;
 

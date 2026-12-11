@@ -7,6 +7,7 @@
 #include "SoundManager/SoundBlaster16.h"
 #include "SoundManager/SoundLogging.h"
 #include "TimeManager/MicrosecondTimer.h"
+#include "SoundManager/SoundBackend_SB16.h"
 
 #ifndef unimpErr
 #define unimpErr (-4)

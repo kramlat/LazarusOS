@@ -418,4 +418,9 @@ void NotifyDialogEventHandlers(DialogPtr theDialog, const EventRecord* theEvent,
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern Boolean DialogSelect(const EventRecord* theEvent, DialogPtr* theDialog, SInt16* itemHit);
+extern Boolean IsDialogEvent(const EventRecord* theEvent);
+
 #endif /* DIALOG_EVENTS_H */

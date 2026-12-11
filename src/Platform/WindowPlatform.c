@@ -15,11 +15,10 @@
 #include "QuickDraw/QuickDraw.h"
 #include "System71StdLib.h"
 #include "Platform/PlatformLogging.h"
+#include "Platform/WindowPlatform.h"
+#include "main.h"
 
 /* External framebuffer and QuickDraw globals */
-extern void* framebuffer;
-extern uint32_t desk_width, fb_pitch;
-extern uint32_t desk_height;
 
 /* Initialize windowing system */
 void Platform_InitWindowing(void) {

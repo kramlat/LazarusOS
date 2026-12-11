@@ -25,8 +25,6 @@
 #include "ToolboxCompat.h"
 
 /* External File Manager functions not in file_manager.h */
-extern OSErr HGetFInfo(SInt16 vRefNum, SInt32 dirID, ConstStr255Param fileName, void* fInfo);
-extern OSErr DirCreate(SInt16 vRefNum, SInt32 parentDirID, ConstStr255Param dirName, SInt32* createdDirID);
 
 
 /* Dialog state */
@@ -336,7 +334,7 @@ void CustomPutFile(ConstStr255Param prompt,
                     if (StandardFile_HAL_GetNewFolderName(folderName)) {
                         long newDirID;
                         err = DirCreate(gSFState.vRefNum, gSFState.dirID,
-                                      folderName, (SInt32 *)&newDirID);
+                                      folderName, &newDirID);
                         if (err == noErr) {
                             /* Navigate into newly created folder */
                             gSFState.dirID = newDirID;

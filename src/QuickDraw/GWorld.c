@@ -16,13 +16,14 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "QuickDraw/GWorld.h"
+#include "QuickDraw/QuickDrawCore.h"
 
 /* Current GWorld state */
 static CGrafPtr g_currentGWorld = NULL;
 static GDHandle g_currentGDevice = NULL;
 
 /* External QuickDraw globals */
-extern GrafPtr g_currentPort;
 
 /*
  * NewGWorld - Create new offscreen graphics world

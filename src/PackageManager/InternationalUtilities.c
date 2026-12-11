@@ -12,6 +12,7 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <string.h>
+#include "PackageManager/InternationalUtilities.h"
 
 /* Forward declarations */
 Handle IUGetIntl(SInt16 theID);

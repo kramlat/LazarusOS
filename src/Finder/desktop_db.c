@@ -21,10 +21,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <stddef.h>
-extern void serial_puts(const char*);
-extern int snprintf(char*, size_t, const char*, ...);
 
 #include "Finder/Icon/icon_resources.h"
+#include "System71StdLib.h"
 
 
 

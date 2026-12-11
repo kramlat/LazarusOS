@@ -31,6 +31,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowFunctions.h"
 #include <string.h>
+#include "Apps/MacPaint/MacPaint_Core.h"
 
 /*
  * MacPaint Global State (converted from Pascal VAR declarations)

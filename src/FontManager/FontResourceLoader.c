@@ -10,6 +10,7 @@
 #include "SystemTypes.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
+#include "MemoryMgr/MemoryManager.h"
 
 /* Ensure boolean constants */
 #ifndef TRUE
@@ -34,11 +35,6 @@ static int fm_abs(int x) {
 #endif
 
 /* Memory management stubs */
-extern Ptr NewPtr(Size byteCount);
-extern void DisposePtr(Ptr p);
-extern Size GetHandleSize(Handle h);
-extern void HLock(Handle h);
-extern void HUnlock(Handle h);
 
 /* ============================================================================
  * NFNT Resource Loading

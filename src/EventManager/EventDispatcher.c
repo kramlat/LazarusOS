@@ -35,14 +35,14 @@
 #include "Apps/SimpleText.h"
 #include <stdlib.h>  /* For abs() */
 #include "EventManager/EventLogging.h"
+#include "EventManager/EventDispatcher.h"
+#include "MenuCommands.h"
+#include "MenuManager/MenuTrack.h"
 
 /* External functions */
-extern void DoMenuCommand(short menuID, short item);
 
 /* Menu tracking functions from MenuTrack.c */
 
-extern void UpdateMenuTrackingNew(Point mousePt);
-extern long EndMenuTrackingNew(void);
 
 
 /* Forward declarations of event handler functions */

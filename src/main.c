@@ -63,9 +63,13 @@
 #endif
 
 /* Forward declaration for DispatchEvent (no header available yet) */
-extern Boolean DispatchEvent(EventRecord* evt);
 
 #include "../include/SystemInternal.h"
+#include "DeskManager/DeskManagerCore.h"
+#include "EventManager/EventDispatcher.h"
+#include "Finder/desktop_manager.h"
+#include "Finder/finder_main.h"
+#include "sys71_stubs.h"
 
 /* Forward declarations for static functions in this file */
 static void process_serial_command(void);
@@ -264,7 +268,6 @@ uint32_t g_total_memory_kb = 8 * 1024;  /* Default 8MB if not detected */
 #if !defined(__x86_64__)
 QDGlobals qd;     /* on x86_64 QuickDraw's globals live in the Toolbox ROM */
 #else
-extern QDGlobals qd;
 #endif
 
 /* Pack RGB color according to framebuffer format */
@@ -544,7 +547,6 @@ static void parse_multiboot2(uint32_t magic, uint32_t* mb2_info) {
 #ifdef ENABLE_RESOURCES
 #include "ResourceMgr/ResourceMgr.h"
 #endif
-extern void InitControlManager_Sys7(void);
 
 /* Window Manager functions */
 
@@ -552,11 +554,8 @@ extern void InitControlManager_Sys7(void);
 
 /* Event Manager functions */
 /* GetNextEvent, EventAvail declared in EventManager.h */
-extern void SystemTask(void);
 
 /* Finder functions */
-extern OSErr InitializeFinder(void);
-extern void DrawDesktop(void);
 
 #ifdef TM_SMOKE_TEST
 /* Time Manager test callback */

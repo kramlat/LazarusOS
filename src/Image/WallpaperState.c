@@ -14,10 +14,11 @@
 #include "PatternMgr/pattern_manager.h"
 #include "ToolboxROM_BootExt.h"
 #include <string.h>
+#include "CodeFragmentManager/CFMDisk.h"
+#include "System71StdLib.h"
+#include "main.h"
+#include "Toolbox/rom_client.h"
 
-extern uint32_t fb_width, fb_height, desk_width, desk_height;
-extern void serial_puts(const char* s);
-extern const BootExtension* g_boot_extensions; extern uint32_t g_boot_extension_count;
 
 static char gName[32]; static int gMode = -1; static int gFolderV; static long gFolderD;   /* gFolderD 0: the Desktop Pictures folder */                        /* gMode -1: none */
 #define BG_COLOUR 0x000000u

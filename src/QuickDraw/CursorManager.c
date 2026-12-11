@@ -19,6 +19,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "SystemInternal.h"
+#include "QuickDraw/CursorManager.h"
 
 /* Standard cursor definitions */
 static const Cursor* gArrowCursor = NULL;

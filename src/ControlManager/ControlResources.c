@@ -20,6 +20,7 @@
 #include "ResourceMgr/resource_types.h"
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "ControlManager/ControlResources.h"
 
 
 /* Internal CNTL template representation */

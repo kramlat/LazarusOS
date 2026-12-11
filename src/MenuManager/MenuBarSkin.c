@@ -15,6 +15,7 @@
 #include "zinc_menubar.h"
 #include "Appearance/Appearance.h"
 #include "MenuManager/MenuDefProcs.h"
+#include "MenuManager/MenuBarSkin.h"
 
 /* The managers paint the bar through the current MBDF; MBDF 0's routine is MBDF0_PaintBar below. */
 void MenuBar_PaintBackground(const Rect* r) {

@@ -12,6 +12,7 @@
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "ListManager/ListManager.h"
+#include "ListManager/Pack0_ListManager.h"
 
 /* Forward declarations for List Manager functions */
 

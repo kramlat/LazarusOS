@@ -20,6 +20,8 @@
 #include "WindowManager/WindowManager.h"
 #include "FileManager.h"
 #include "TextEdit/TELogging.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "TimeManager/TimeBase.h"
 
 /* Boolean constants */
 #ifndef TRUE
@@ -66,8 +68,6 @@ typedef TEExtRec *TEExtPtr, **TEExtHandle;
 static Boolean g_teInitialized = FALSE;
 
 /* External functions */
-extern UInt32 TickCount(void);
-extern GrafPtr g_currentPort;
 
 #define FMGetFontMetrics GetFontMetrics  /* Use our FontManager function */
 

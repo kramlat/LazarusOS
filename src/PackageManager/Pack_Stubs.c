@@ -18,6 +18,7 @@
 
 #include "SystemTypes.h"
 #include "System71StdLib.h"
+#include "PackageManager/Pack_Stubs.h"
 
 /* Forward declarations */
 OSErr Pack8_Dispatch(short selector, void* params);

@@ -38,4 +38,12 @@ void ProcessMgr_Supervise(void);
 }
 #endif
 
+
+/* Shared with other source files (formerly extern copies) */
+extern void enter_user(uint64_t entry, uint64_t user_rsp, uint64_t arg) __attribute__((noreturn));
+extern void proc_trampoline(void);
+extern void switch_context(uint64_t* old_rsp, uint64_t new_rsp);
+extern void syscall_entry(void);
+extern uint64_t syscall_kstack_top;
+
 #endif /* INCLUDE_PLATFORM_X86_64_USERMODE_H */

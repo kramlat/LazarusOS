@@ -29,16 +29,11 @@
 #include "FS/vfs.h"
 #include "System71StdLib.h"
 #include <string.h>
+#include "FontManager/FontManagerCore.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "main.h"
+#include "FontManager/FontManager.h"
 
-extern QDGlobals qd;
-extern void TextFont(short font);
-extern void TextSize(short size);
-extern void TextFace(short face);
-extern short StringWidth(ConstStr255Param s);
-extern void HLock(Handle h);
-extern void HUnlock(Handle h);
-extern Size GetHandleSize(Handle h);
-extern void DisposeHandle(Handle h);
 
 /* ---- layout ------------------------------------------------------------------------- */
 

@@ -8,26 +8,23 @@
 #include "StartupScreen/BootKeys.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include <string.h>
-extern int snprintf(char*, unsigned long, const char*, ...);
 #include "Display/DisplayManager.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "Platform/include/serial.h"
 #include "bootfont8x16.h"
 #include "Platform/PRAM.h"
 #include "QuickDraw/QuickDraw.h"
-extern QDGlobals qd;
 
-extern uint32_t fb_width, fb_height, fb_pitch;
-extern uint8_t fb_bpp;
 
 
 #include "MemoryMgr/PhysicalPages.h"
-extern void* framebuffer;
+#include "MenuManager/MenuManagerCore.h"
+#include "System71StdLib.h"
+#include "TimeManager/TimeBase.h"
 
 
 
 
-extern void      DrawMenuBar(void);
 
 
 
@@ -136,8 +133,7 @@ static void mirror_copy(int i) {
 }
 
 static void update_extent(void); static int g_ticked;
-extern uint32_t g_surface_pitch; static int g_surface;
-static int g_primary; static uint32_t g_m2sc;
+static int g_primary; static uint32_t g_m2sc; static int g_surface;
 int DM_GetMirror(void) { return g_mirror; }
 static void pull_windows_to_main(void);
 void DM_SetMirror(int on) {
@@ -226,8 +222,6 @@ static uint8_t* g_hw; static uint32_t g_hwPitch;
 uint32_t g_surface_pitch;
 static int g_dirty; static uint32_t g_lastPresent;
 
-extern uint32_t TickCount(void);
-extern uint8_t fb_bpp, fb_red_pos, fb_red_size, fb_green_pos, fb_green_size, fb_blue_pos, fb_blue_size;
 
 /* A virtio-gpu is the display whenever the machine has one; the firmware's VGA/GOP framebuffer is the fallback for
  * machines without (it works on almost anything). The main screen is scanout 0 at the size PRAM remembers (1024x768
@@ -297,7 +291,6 @@ void DM_PresentMain(void) {
 /* ---- the extended desktop ---------------------------------------------------------------------------------
  * The desktop is the main screen plus the extra monitor to its right (not while mirroring). QuickDraw, the cursor
  * and the Window Manager clip to this extent; the menu bar and desktop icons stay on the main screen. */
-extern uint32_t desk_width, desk_height;
 
 static void update_extent(void) {
     uint32_t w = fb_width, h = fb_height;

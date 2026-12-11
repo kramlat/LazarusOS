@@ -16,6 +16,9 @@
 #include "FontManager/OutlineFont.h"
 #include <string.h>
 #include "FontManager/FontLogging.h"
+#include "FontManager/FontManagerCore.h"
+#include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 
 /* Debug logging */
 #define FM_DEBUG 1
@@ -35,13 +38,8 @@
 #endif
 
 /* External dependencies */
-extern GrafPtr g_currentPort;
 
 /* External framebuffer from multiboot */
-extern void* framebuffer;
-extern uint32_t desk_width;
-extern uint32_t desk_height;
-extern uint32_t fb_pitch;
 
 
 /* Global Font Manager state */

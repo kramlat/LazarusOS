@@ -31,6 +31,9 @@
 #include "Finder/Icon/icon_port.h"
 #include <string.h>
 #include <stdio.h>
+#include "DeskManager/DeskManagerCore.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "TextEdit/textedit.h"
 
 
 const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
@@ -267,10 +270,7 @@ Boolean UserToolbox_FrontFinderState(short* selected) {
 }
 
 /* ---- the menu bar: the front application's -------------------------------------------------------------------------------- */
-extern Handle MenuMgr_NewAppBar(Handle sysBar);
 
-extern Handle MenuMgr_SwapMenuBar(Handle newList);
-extern void DisposePtr(Ptr p);
 static UserToolbox* g_barOwner;      /* whose menus the bar shows; NULL = the system's (the Finder's) */
 UserToolbox* UserToolbox_BarOwner(void) { return g_barOwner; }
 static Handle       g_sysBar;        /* the system's menu list while a user process has the bar */
@@ -366,7 +366,6 @@ void UserToolbox_SyncMenuBar(void) {
     DrawMenuBar();
 }
 
-extern void TEDispose(TEHandle);
 void UserToolbox_ProcessExit(UserToolbox* tb) {
     if (g_barOwner == tb) { BarRelease(); }
     if (tb->bar) { DisposePtr((Ptr)tb->bar); tb->bar = NULL; }
@@ -815,7 +814,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             unsigned char buf[kDragMaxFlavorData]; long r = 0;
             if (nr == UT_SCRAP) {
                 static unsigned char sbuf[128 * 1024];           /* a Clipboard item may be a picture: more than a drag flavor's few bytes */
-                extern Handle NewHandle(long); extern void DisposeHandle(Handle); extern void ZeroScrap(void); extern void PutScrap(long, OSType, const void*); extern long GetScrap(Handle, OSType, long*);
+                extern void ZeroScrap(void); extern void PutScrap(long, OSType, const void*); extern long GetScrap(Handle, OSType, long*);
                 if (a0 == 1) { ZeroScrap(); return 0; }
                 if (a0 == 2) { if (c.size < 0 || c.size > (long)sizeof sbuf || !CopyIn(sbuf, c.data, (size_t)c.size)) return -1; PutScrap(c.size, (OSType)c.type, sbuf); return 0; }
                 if (a0 == 3) {                                   /* type -> data (up to size bytes); the length, or -1 */
@@ -828,21 +827,21 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 }
                 return -1;
             }
-            DragReference d = (DragReference)c.ref; UInt16 u16 = 0; SInt32 s32 = 0; UInt32 u32 = 0; ItemReference it = 0; FlavorType ft = 0;
+            DragReference d = (DragReference)c.ref; UInt16 n16 = 0; SInt32 s32 = 0; UInt32 n32 = 0; ItemReference it = 0; FlavorType ft = 0;
             switch (a0) {
                 case 1: r = NewDrag(&d); c.ref = (long)d; break;
                 case 2: r = DisposeDrag(d); break;
                 case 3: if (c.size < 0 || c.size > (long)sizeof buf || (c.size && !CopyIn(buf, c.data, (size_t)c.size))) return -1;
                         r = AddDragItemFlavor(d, (ItemReference)c.item, (FlavorType)c.type, buf, (SInt32)c.size, (UInt32)c.flags); break;
-                case 4: r = CountDragItems(d, &u16); c.size = u16; break;
+                case 4: r = CountDragItems(d, &n16); c.size = n16; break;
                 case 5: r = GetDragItemReferenceNumber(d, (UInt16)c.index, &it); c.item = (long)it; break;
-                case 6: r = CountDragItemFlavors(d, (ItemReference)c.item, &u16); c.size = u16; break;
+                case 6: r = CountDragItemFlavors(d, (ItemReference)c.item, &n16); c.size = n16; break;
                 case 7: r = GetFlavorType(d, (ItemReference)c.item, (UInt16)c.index, &ft); c.type = (long)ft; break;
                 case 8: s32 = (SInt32)c.size; if (s32 > (SInt32)sizeof buf) s32 = sizeof buf;
                         r = GetFlavorData(d, (ItemReference)c.item, (FlavorType)c.type, buf, &s32, 0);
                         if (!r) { if (s32 && !CopyOut(c.data, buf, (size_t)s32)) return -1; c.size = s32; } break;
                 case 9: r = GetFlavorDataSize(d, (ItemReference)c.item, (FlavorType)c.type, &s32); c.size = s32; break;
-                case 10: r = GetFlavorFlags(d, (ItemReference)c.item, (FlavorType)c.type, &u32); c.flags = (long)u32; break;
+                case 10: r = GetFlavorFlags(d, (ItemReference)c.item, (FlavorType)c.type, &n32); c.flags = (long)n32; break;
                 default: return -1;
             }
             if (!CopyOut((uint64_t)a1, &c, sizeof c)) return -1;
@@ -1039,7 +1038,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_DRAWPICT: {                                /* (&args): a PICT held in the process's memory drawn, scaled, into the current window's rectangle */
             struct { const void* pict; long len; Rect dst; } da;
             static unsigned char pbuf[256 * 1024];
-            extern Handle NewHandle(long); extern void DisposeHandle(Handle); extern void DrawPicture(PicHandle, const Rect*);
+            extern void DrawPicture(PicHandle, const Rect*);
             if (!tb->port || !CopyIn(&da, (uint64_t)a0, sizeof da)) return -1;
             if (da.len < 10 || da.len > (long)sizeof pbuf || !CopyIn(pbuf, (uint64_t)da.pict, (size_t)da.len)) return -1;
             Handle ph = NewHandle(da.len); if (!ph) return -1;
@@ -1381,8 +1380,6 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
 /* ---- the "Save changes?" alert a ring-3 application asks for: the kernel runs the dialog while the process waits ---------- */
 #include "DialogManager/DialogManager.h"
 #include "DialogManager/DITLBuilder.h"
-extern void SystemTask(void);
-extern void DisposeHandle(Handle h);
 short LZ_ConfirmSaveAlert(const unsigned char* pmsg) {         /* 1 Save, 2 Cancel, 3 Don't Save */
     char msg[256]; size_t n = pmsg[0]; memcpy(msg, pmsg + 1, n); msg[n] = 0;
     DITLBuilder b;
