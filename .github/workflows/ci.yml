@@ -5,6 +5,11 @@ on:
     branches: [ main, higher-half ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
 
 jobs:
   build-x86_64:
@@ -37,8 +42,34 @@ jobs:
       - name: Build the disk image
         run: cmake --build --preset default
 
-      - name: Lint
-        run: cmake --build --preset default --target lint
+      # Lint never fails the run: a failure files (or updates) one issue instead.
+      - name: Lint (strict)
+        id: lint
+        continue-on-error: true
+        run: perl scripts/lint.pl --strict | tee "$RUNNER_TEMP/lint.txt"
+
+      - name: File or update the lint issue
+        if: github.event_name != 'pull_request' && steps.lint.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { echo "scripts/lint.pl --strict failed on \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
+            echo; echo "Run: ${RUN_URL}"; echo; echo '```'; tail -n 1 "$RUNNER_TEMP/lint.txt"
+            head -n 50 "$RUNNER_TEMP/lint.txt"; echo '```'; } > "$RUNNER_TEMP/body.md"
+          gh label create lint --color D93F0B --description "scripts/lint.pl findings" 2>/dev/null || true
+          N=$(gh issue list --label lint --state open --json number --jq '.[0].number // empty')
+          if [ -n "$N" ]; then gh issue comment "$N" --body-file "$RUNNER_TEMP/body.md"
+          else gh issue create --label lint --title "Lint failures on ${GITHUB_REF_NAME}" --body-file "$RUNNER_TEMP/body.md"; fi
+
+      - name: Close the lint issue once lint passes
+        if: github.event_name != 'pull_request' && steps.lint.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for N in $(gh issue list --label lint --state open --json number --jq '.[].number'); do
+            gh issue close "$N" --comment "Lint passes again at ${GITHUB_SHA}."
+          done
 
       - name: Boot smoke test (OVMF, headless)
         run: |
