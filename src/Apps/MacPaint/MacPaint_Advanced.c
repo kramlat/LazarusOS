@@ -191,7 +191,7 @@ OSErr MacPaint_Undo(void)
         uncompressedSize
     );
 
-    if (decompressedSize != uncompressedSize) {
+    if ((int)decompressedSize != uncompressedSize) {
         return ioErr;  /* Decompression failed */
     }
 
@@ -227,7 +227,7 @@ OSErr MacPaint_Redo(void)
         uncompressedSize
     );
 
-    if (decompressedSize != uncompressedSize) {
+    if ((int)decompressedSize != uncompressedSize) {
         return ioErr;  /* Decompression failed */
     }
 

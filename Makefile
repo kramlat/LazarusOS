@@ -63,12 +63,12 @@ COMMON_CFLAGS = -DSYS71_PROVIDE_FINDER_TOOLBOX=1 \
          -fno-pic -fno-pie \
          -Wall -Wextra -Wformat=2 -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wcast-qual \
          -Wpointer-arith -Wstrict-prototypes -Wold-style-definition -Wwrite-strings -Wcast-function-type \
-         -Wunused-parameter -Wpointer-sign \
+         -Wunused-parameter -Wpointer-sign -Wsign-compare -Wswitch-default \
          -Wundef -Wvla -Wcast-align -Wlogical-op -Wduplicated-cond -Wduplicated-branches \
          -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 \
          $(OPT_FLAGS) -fno-inline -fno-optimize-sibling-calls -I./include -I./src -std=c2x \
          -Wuninitialized -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
-         -Wno-multichar -Wno-sign-compare \
+         -Wno-multichar \
          $(WERROR) \
          -fno-common -fno-delete-null-pointer-checks \
          -MMD -MP

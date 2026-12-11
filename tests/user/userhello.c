@@ -1528,6 +1528,7 @@ int user_main(long mode) {
         case 6: *(volatile unsigned char*)(uintptr_t)user_main = 0x90; return 0;   /* deliberately writing code: the W^X test */
         case 7: *(volatile unsigned char*)(uintptr_t)hello = 0x90; return 0;   /* deliberately writing read-only data */
         case 8: { volatile int local[64]; for (int i = 0; i < 64; i++) local[i] = i; counter += local[63]; table[2] += counter; LZExit(table[2] - 63); }
+        default: break;
     }
     ExitToShell();
     return 0;

@@ -40,7 +40,7 @@ void ProgramNextTimerInterrupt(UInt64 absDeadlineUS) {
         }
 
         /* Cap to 1 second maximum */
-        if (deltaUS > MICROSECONDS_PER_SECOND) {
+        if (deltaUS > (long long)MICROSECONDS_PER_SECOND) {
             deltaUS = MICROSECONDS_PER_SECOND;
         }
 

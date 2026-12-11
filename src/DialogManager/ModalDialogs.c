@@ -594,6 +594,7 @@ static Boolean ProcessStandardModalKeys(DialogPtr theDialog, EventRecord* theEve
                 }
             }
             break;
+        default: break;
     }
 
     return false;

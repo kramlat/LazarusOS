@@ -402,6 +402,7 @@ void M68K_EA_Write(M68KAddressSpace* as, UInt8 mode, UInt8 reg, M68KSize size, U
             case SIZE_LONG:
                 as->regs.d[reg] = value;
                 break;
+            default: break;
         }
         return;
     }

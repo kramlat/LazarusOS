@@ -461,6 +461,7 @@ static void TE_HandleArrowKey(TEHandle hTE, CharParameter key, Boolean shift,
                 newPos = TEGetOffset(pt, hTE);
             }
             break;
+        default: break;
     }
 
     /* Update selection */

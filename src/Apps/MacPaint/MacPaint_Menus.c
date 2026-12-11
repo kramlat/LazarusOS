@@ -574,6 +574,7 @@ void MacPaint_HandleMenuCommand(int menuID, int menuItem)
                 case CMD_FILE_QUIT:
                     MacPaint_FileQuit();
                     break;
+                default: break;
             }
             break;
 
@@ -603,6 +604,7 @@ void MacPaint_HandleMenuCommand(int menuID, int menuItem)
                 case CMD_EDIT_SELECT_ALL:
                     MacPaint_EditSelectAll();
                     break;
+                default: break;
             }
             break;
 
@@ -623,6 +625,7 @@ void MacPaint_HandleMenuCommand(int menuID, int menuItem)
                 case CMD_AIDS_HELP:
                     MacPaint_AidsHelp();
                     break;
+                default: break;
             }
             break;
 
@@ -644,8 +647,10 @@ void MacPaint_HandleMenuCommand(int menuID, int menuItem)
                 case CMD_STYLE_PLAIN:
                     MacPaint_StylePlain();
                     break;
+                default: break;
             }
             break;
+        default: break;
     }
 
     /* Update menus after operation */
@@ -735,6 +740,7 @@ void MacPaint_HandleKeyDown(int keyCode, int modifiers)
             case 0x0C: /* 'Q' - Quit */
                 MacPaint_FileQuit();
                 break;
+            default: break;
         }
     }
 
@@ -761,6 +767,7 @@ void MacPaint_HandleKeyDown(int keyCode, int modifiers)
         case 0x01: MacPaint_SelectTool(TOOL_SPRAY);       break;    /* S = Spray */
         case 0x32: MacPaint_SelectTool(TOOL_RECT);        break;    /* R = Rectangle */
         case 0x0A: MacPaint_SelectTool(TOOL_OVAL);        break;    /* G = oVal (circle) */
+        default: break;
     }
 }
 

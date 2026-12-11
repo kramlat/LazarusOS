@@ -417,6 +417,7 @@ void Event_DumpQueue(void) {
             /* High-level events */
             case osEvt: typeStr = "os"; break;
             case kHighLevelEvent: typeStr = "hlev"; break;
+            default: break;
         }
 
         PROCESS_LOG_DEBUG("[%2d] %-4s msg=0x%08lx time=%lu pos=(%d,%d)\n",

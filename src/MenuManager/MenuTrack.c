@@ -605,9 +605,9 @@ static void DrawHighlightRect(short left, short top, short right, short bottom, 
     uint32_t color = highlight ? MENU_HILITE : MENU_FACE; /* purple for the selection, the menu face to clear */
 
     /* Fill rectangle */
-    for (int y = top; y < bottom && y < fb_height; y++) {
+    for (int y = top; y < bottom && y < (int)fb_height; y++) {
         if (y < 0) continue;
-        for (int x = left; x < right && x < fb_width; x++) {
+        for (int x = left; x < right && x < (int)fb_width; x++) {
             if (x < 0) continue;
             fb[y * (fb_pitch / 4) + x] = Appearance_IsMonochrome() ? Appearance_MonoPixel(color, x, y) : color;
         }
@@ -1201,7 +1201,7 @@ static void DrawInvertedAppleIcon(short x, short y) {
             if (apple[row][col]) {
                 int px = x + col;
                 int py = y + row;
-                if (px >= 0 && px < fb_width && py >= 0 && py < fb_height) {
+                if (px >= 0 && px < (int)fb_width && py >= 0 && py < (int)fb_height) {
                     fb[py * (fb_pitch / 4) + px] = 0xFFFFFFFF;  /* White */
                 }
             }

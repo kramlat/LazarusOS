@@ -753,10 +753,12 @@ void StandardFile_HAL_RunDialog(DialogPtr dialog, short *itemHit) {
                                     *itemHit = sfItemCancelButton;
                                     done = true;
                                     break;
+                                default: break;
                             }
                         }
                         break;
                     }
+                    default: break;
                 }
             }
         }
@@ -798,7 +800,7 @@ void StandardFile_HAL_AddFileToList([[maybe_unused]] DialogPtr dialog, const FSS
     /* Check if we need to expand the array */
     if (gFileListCount >= gFileListCapacity) {
         /* Check for integer overflow in doubling capacity */
-        if (gFileListCapacity > SIZE_MAX / (2 * sizeof(FileListEntry))) {
+        if ((size_t)(gFileListCapacity) > (SIZE_MAX / (2 * sizeof(FileListEntry)))) {   /* as size_t: a negative count is caught too */
             gFileListCapacity = 0;
             gFileListCount = 0;
             return;

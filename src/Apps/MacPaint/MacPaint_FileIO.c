@@ -539,7 +539,7 @@ OSErr MacPaint_RestoreBackup(void)
  */
 int MacPaint_ValidateFile(const unsigned char *data, int dataLen)
 {
-    if (dataLen < sizeof(MacPaintFileHeader)) {
+    if (dataLen < (long)sizeof(MacPaintFileHeader)) {
         return 0;
     }
 

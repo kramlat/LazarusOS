@@ -578,6 +578,7 @@ void Platform_HighlightWindowPart(WindowPtr window, short partCode, [[maybe_unus
             Platform_GetWindowShadeBoxRect(window, &partRect);
             hasRect = true;
             break;
+        default: break;
     }
 
     if (hasRect) {
@@ -936,6 +937,7 @@ Boolean Platform_PointInWindowPart(WindowPtr window, Point pt, short partCode) {
         case inContent:
             Platform_GetWindowContentRect(window, &partRect);
             return PtInRect(pt, &partRect);
+        default: break;
     }
     return false;
 }

@@ -106,7 +106,7 @@ void GetIndPattern(Pattern *thePat, [[maybe_unused]] SInt16 patternListID, SInt1
     assert(thePat != NULL);
 
     /* For now, ignore patternListID and use standard patterns */
-    if (index >= 0 && index < NUM_STANDARD_PATTERNS) {
+    if (index >= 0 && index < (long)NUM_STANDARD_PATTERNS) {
         *thePat = g_standardPatterns[index];
     } else {
         /* Default to 50% gray */

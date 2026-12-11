@@ -366,6 +366,7 @@ Boolean MonitorsSound_HandleEvent(EventRecord* event) {
                 }
                 case inDrag: DragWindow(gWin, event->where, &qd.screenBits.bounds); break;
                 case inGoAway: if (TrackGoAway(gWin, event->where)) CloseMonitorsSoundCdev(); break;
+                default: break;
             }
             return true;
         }

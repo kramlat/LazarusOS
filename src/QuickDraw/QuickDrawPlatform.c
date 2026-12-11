@@ -254,7 +254,7 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
     if (!g_currentPort) {
         /* No port - draw to framebuffer */
         if (!framebuffer) return;
-        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return;
+        if (x < 0 || x >= (int)desk_width || y < 0 || y >= (int)desk_height) return;
         uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
         *pixel = color;
         return;
@@ -284,7 +284,7 @@ void QDPlatform_SetPixel(SInt32 x, SInt32 y, UInt32 color) {
         /* Drawing to basic GrafPort - check if it's the framebuffer */
         if (g_currentPort->portBits.baseAddr == (Ptr)framebuffer) {
             /* Drawing to framebuffer - x,y are global screen coords */
-            if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return;
+            if (x < 0 || x >= (int)desk_width || y < 0 || y >= (int)desk_height) return;
             uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
             *pixel = color;
         } else {
@@ -349,7 +349,7 @@ UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
 
     if (!g_currentPort) {
         if (!framebuffer) return 0;
-        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return 0;
+        if (x < 0 || x >= (int)desk_width || y < 0 || y >= (int)desk_height) return 0;
         return *(uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
     }
 
@@ -374,7 +374,7 @@ UInt32 QDPlatform_GetPixel(SInt32 x, SInt32 y) {
 
     if (g_currentPort->portBits.baseAddr == (Ptr)framebuffer) {
         if (!framebuffer) return 0;
-        if (x < 0 || x >= desk_width || y < 0 || y >= desk_height) return 0;
+        if (x < 0 || x >= (int)desk_width || y < 0 || y >= (int)desk_height) return 0;
         return *(uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
     }
 
@@ -407,8 +407,8 @@ Boolean QDPlatform_FillRectAccelerated(SInt32 left, SInt32 top, SInt32 right, SI
     /* Clip to screen bounds */
     if (left < 0) left = 0;
     if (top < 0) top = 0;
-    if (right > desk_width) right = desk_width;
-    if (bottom > desk_height) bottom = desk_height;
+    if (right > (int)desk_width) right = desk_width;
+    if (bottom > (int)desk_height) bottom = desk_height;
 
     for (SInt32 y = top; y < bottom; y++) {
         for (SInt32 x = left; x < right; x++) {
@@ -1104,8 +1104,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             /* Use color pattern - tile it at its own size across region bounds */
             int left = (r.left < 0) ? 0 : r.left;
             int top = (r.top < 0) ? 0 : r.top;
-            int right = (r.right > desk_width) ? desk_width : r.right;
-            int bottom = (r.bottom > desk_height) ? desk_height : r.bottom;
+            int right = (r.right > (int)desk_width) ? (int)desk_width : r.right;
+            int bottom = (r.bottom > (int)desk_height) ? (int)desk_height : r.bottom;
 
             for (int y = top; y < bottom; y++) {
                 for (int x = left; x < right; x++) {
@@ -1156,8 +1156,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             bottom = (r.bottom > localHeight) ? localHeight : r.bottom;
         } else {
             /* GLOBAL coordinates - clamp to screen */
-            right = (r.right > desk_width) ? desk_width : r.right;
-            bottom = (r.bottom > desk_height) ? desk_height : r.bottom;
+            right = (r.right > (int)desk_width) ? (int)desk_width : r.right;
+            bottom = (r.bottom > (int)desk_height) ? (int)desk_height : r.bottom;
         }
 
         for (int y = top; y < bottom; y++) {
@@ -1292,7 +1292,7 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
     SInt16 rowWords = strike->rowWords;
 
     for (SInt16 row = 0; row < strike->fRectHeight; row++) {
-        if (pixelY + row < 0 || pixelY + row >= renderHeight) {
+        if (pixelY + row < 0 || pixelY + row >= (int)renderHeight) {
             continue;
         }
 
@@ -1300,7 +1300,7 @@ SInt16 QDPlatform_DrawGlyph(struct FontStrike *strike, UInt8 ch, SInt16 x, SInt1
         SInt32 bitRowStart = row * rowWords * 16;  /* 16 bits per word */
 
         for (SInt16 col = 0; col < charWidth; col++) {
-            if (pixelX + col < 0 || pixelX + col >= renderWidth) {
+            if (pixelX + col < 0 || pixelX + col >= (int)renderWidth) {
                 continue;
             }
 

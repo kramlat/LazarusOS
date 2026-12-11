@@ -107,7 +107,7 @@ static void BreakdownDateTime(UInt32 macTime, int *year, int *month, int *day,
     while (1) {
         isLeap = ((y % 4 == 0) && (y % 100 != 0)) || (y % 400 == 0);
         int daysInYear = isLeap ? 366 : 365;
-        if (days < daysInYear) break;
+        if ((int)days < daysInYear) break;
         days -= daysInYear;
         y++;
     }
@@ -121,7 +121,7 @@ static void BreakdownDateTime(UInt32 macTime, int *year, int *month, int *day,
         daysInMonth = monthDays[m];
         if (m == 1 && isLeap) daysInMonth = 29;  /* February in leap year */
 
-        if (days < daysInMonth) break;
+        if ((int)days < daysInMonth) break;
         days -= daysInMonth;
         m++;
         if (m >= 12) {

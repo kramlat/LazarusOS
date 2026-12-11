@@ -253,6 +253,7 @@ SInt32 ScrollBarCDEF(SInt16 varCode, ControlHandle theControl, SInt16 message, S
         CalcScrollbarRegions(theControl);
         CalcThumbRect(theControl);
         break;
+        default: break;
     }
 
     return 0;

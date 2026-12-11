@@ -313,7 +313,7 @@ short* ParseMBARResource(Handle resourceHandle, short* outMenuCount)
     }
 
     /* Allocate array for menu IDs with overflow protection */
-    if (count > SIZE_MAX / sizeof(short)) {
+    if ((size_t)(count) > (SIZE_MAX / sizeof(short))) {   /* as size_t: a negative count is caught too */
         HUnlock(resourceHandle);
         return NULL;  /* Would overflow */
     }

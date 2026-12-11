@@ -209,6 +209,7 @@ SystemError SystemInitToStage(SystemInitStage target_stage) {
             case INIT_STAGE_COMPLETE:
                 /* Already complete */
                 break;
+            default: break;
         }
 
         /* Report stage completion (callback support removed) */

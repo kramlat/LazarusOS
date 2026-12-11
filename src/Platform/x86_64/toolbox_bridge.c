@@ -856,7 +856,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!CopyIn(&want, (uint64_t)a1, 8) || want < 0 || !UserMode_RangeOK((uint64_t)a2, (uint64_t)want)) return kParamErr;
             static unsigned char wbuf[4096]; long total = 0;
             while (total < want) {
-                uint32_t n = (uint32_t)((want - total) > (long)sizeof wbuf ? sizeof wbuf : (want - total)), put = 0;
+                uint32_t n = (uint32_t)((want - total) > (long)sizeof wbuf ? (long)sizeof wbuf : (want - total)), put = 0;
                 if (!CopyIn(wbuf, (uint64_t)a2 + total, n)) return kParamErr;
                 if (!VFS_WriteFile((VFSFile*)tb->files[ref], wbuf, n, &put) || put == 0) break;
                 total += put;
@@ -1287,7 +1287,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!CopyIn(&want, (uint64_t)a1, 8) || want < 0 || !UserMode_RangeOK((uint64_t)a2, (uint64_t)want)) return kParamErr;
             static unsigned char buf[4096]; long total = 0;
             while (total < want) {                             /* in pieces: the kernel never holds more than a page of it */
-                uint32_t got = 0, n = (uint32_t)((want - total) > (long)sizeof buf ? sizeof buf : (want - total));
+                uint32_t got = 0, n = (uint32_t)((want - total) > (long)sizeof buf ? (long)sizeof buf : (want - total));
                 if (!VFS_ReadFile((VFSFile*)tb->files[ref], buf, n, &got) || got == 0) break;
                 if (!CopyOut((uint64_t)a2 + total, buf, got)) return kParamErr;
                 total += got;

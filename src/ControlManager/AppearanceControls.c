@@ -57,6 +57,7 @@ SInt32 SliderCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
         if (PtInRect(pt, &th)) return inThumb;
         return pt.h < th.left ? inPageUp : inPageDown;
     }
+        default: break;
     }
     return 0;
 }
@@ -73,6 +74,7 @@ SInt32 DisclosureCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param)
         break;
     }
     case testCntl: return PtInRect(*(Point*)&param, r) ? 1 : 0;
+        default: break;
     }
     return 0;
 }
@@ -104,6 +106,7 @@ SInt32 LittleArrowsCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 para
         if (!PtInRect(pt, r)) return 0;
         return pt.v < (r->top + r->bottom) / 2 ? inUpButton : inDownButton;
     }
+        default: break;
     }
     return 0;
 }
@@ -132,6 +135,7 @@ SInt32 TabBarCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
     case testCntl:
         SplitTabs(c, &t);
         return (SInt32)(CTL_TabHit(&(*c)->contrlRect, t.p, t.n, *(Point*)&param) + 1);
+        default: break;
     }
     return 0;
 }
@@ -154,6 +158,7 @@ SInt32 PlacardCDEF(SInt16 varCode, ControlHandle c, SInt16 msg, SInt32 param) {
         break;
     }
     case testCntl: return PtInRect(*(Point*)&param, r) ? 1 : 0;
+        default: break;
     }
     return 0;
 }
@@ -226,6 +231,7 @@ Boolean Appearance_TrackControl(ControlHandle c, Point start, SInt16 part, SInt1
     case 64:  if (HoldPressed(c, part)) { SetControlValue(c, (*c)->contrlValue ? 0 : 1); *result = part; } else *result = 0; return true;
     case 128: SetControlValue(c, (SInt16)part); *result = part; while (StillDown()) {} return true;   /* a tab selects as the mouse goes down */
     case 224: *result = HoldPressed(c, part) ? part : 0; return true;
+        default: break;
     }
     return false;
 }

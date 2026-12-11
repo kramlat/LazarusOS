@@ -472,10 +472,10 @@ Boolean HandleDialogEditTextKey(DialogPtr theDialog, SInt16 itemNo, CharParamete
              * text is copied in - otherwise typing past the initial length
              * writes off the end of the block. */
             if (itemHandle) {
-                if (GetHandleSize(itemHandle) < textLen + 1) {
+                if ((int)GetHandleSize(itemHandle) < textLen + 1) {
                     SetHandleSize(itemHandle, textLen + 1);
                 }
-                if (GetHandleSize(itemHandle) >= textLen + 1) {
+                if ((int)GetHandleSize(itemHandle) >= textLen + 1) {
                     HLock(itemHandle);
                     pText = (unsigned char*)*itemHandle;
                     pText[0] = (unsigned char)textLen;

@@ -569,7 +569,7 @@ static OSErr M68K_Relocate(CPUAddressSpace as, CPUCodeHandle code,
         SInt32 pcrel_offset;
         UInt32 patch_pc;
 
-        if (offset + 4 > mhandle->size) {
+        if ((int)(offset + 4) > mhandle->size) {
             serial_printf("[RELOC] ERROR: offset 0x%X exceeds segment size 0x%X\n",
                          offset, mhandle->size);
             return segmentRelocErr;

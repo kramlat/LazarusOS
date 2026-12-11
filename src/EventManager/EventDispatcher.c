@@ -606,6 +606,7 @@ Boolean HandleKeyDownEvent(EventRecord* event)
                     EVT_LOG_DEBUG("Enter pressed - opening selected icon\n");
                 }
                 return true;
+            default: break;
         }
     }
 

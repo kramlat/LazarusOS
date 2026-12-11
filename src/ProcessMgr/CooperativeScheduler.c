@@ -475,7 +475,7 @@ static void WakeTimerCallback(TMTaskPtr tmTaskPtr) {
  */
 void Proc_DumpTable(void) {
     PROC_LOG_INFO("\n=== Process Table ===\n");
-    PROC_LOG_INFO("Current: %d\n", gCurrentProcess ? gCurrentProcess->pid : -1);
+    PROC_LOG_INFO("Current: %d\n", gCurrentProcess ? (int)gCurrentProcess->pid : -1);
 
     for (int i = 0; i < MAX_PROCESSES; i++) {
         ProcessCB* proc = &gProcessTable[i];
@@ -486,6 +486,7 @@ void Proc_DumpTable(void) {
                 case PROC_RUNNING: stateStr = "RUN"; break;
                 case PROC_BLOCKED: stateStr = "BLOCK"; break;
                 case PROC_SLEEPING: stateStr = "SLEEP"; break;
+                default: break;
             }
 
             PROC_LOG_INFO("Slot %d state=%s pid=%d pri=%d age=%d name='%s'\n",

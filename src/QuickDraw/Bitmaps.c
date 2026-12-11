@@ -1175,6 +1175,7 @@ static void SetPixelValue(const BitMap *bitmap, SInt16 x, SInt16 y, UInt32 value
                 pixel32[relativeX] = value;
                 break;
             }
+            default: break;
         }
     } else {
         /* 1-bit bitmap */

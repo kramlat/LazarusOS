@@ -378,7 +378,7 @@ parse_resources:
             gResMgr.resFiles[0].mapSize = mapSize;
 
             /* Validate offsets - Inside Macintosh: offsets are from map start */
-            if (typeListOff != 0xFFFF && typeListOff + 2 <= mapSize &&
+            if (typeListOff != 0xFFFF && typeListOff + 2 <= (int)mapSize &&
                 (nameListOff == 0xFFFF || nameListOff < mapSize)) {
 
                 UInt8* typeList = (UInt8*)map + typeListOff;
@@ -591,7 +591,7 @@ TypeListEntry* ResMap_FindType(ResFile* file, ResType type) {
 
     RM_LOG("[FT] bounds2\n");
     /* Bounds check: ensure we can read the count */
-    if (typeListOff + 2 > file->mapSize) {
+    if (typeListOff + 2 > (int)(file->mapSize)) {
         RM_LOG("[FT] bounds2 fail\n");
         gResMgr.resError = mapReadErr;
         return NULL;
@@ -1506,7 +1506,7 @@ static ResType ResMap_GetIndType(ResFile* file, SInt16 index) {
         return 0;
     }
 
-    if (typeListOff + 2 > file->mapSize) {
+    if (typeListOff + 2 > (int)(file->mapSize)) {
         gResMgr.resError = mapReadErr;
         return 0;
     }
@@ -1677,7 +1677,7 @@ SInt16 CountTypes(void) {
         return 0;
     }
 
-    if (typeListOff + 2 > file->mapSize) {
+    if (typeListOff + 2 > (int)(file->mapSize)) {
         gResMgr.resError = mapReadErr;
         return 0;
     }

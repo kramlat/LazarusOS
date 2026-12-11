@@ -1336,7 +1336,7 @@ OSErr IO_ReadFork(FCB* fcb, UInt32 offset, UInt32 count, void* buffer, UInt32* a
         diskOffset = (UInt64)(vcb->base.vcbAlBlSt + physBlock) * vcb->base.vcbAlBlkSiz + blockOffset;
 
         /* Check if we need to read partial block */
-        if (blockOffset != 0 || toRead < vcb->base.vcbAlBlkSiz) {
+        if (blockOffset != 0 || (int)toRead < vcb->base.vcbAlBlkSiz) {
             /* Partial block read - read full block then copy subset */
             blockBuffer = (UInt8*)NewPtr(vcb->base.vcbAlBlkSiz);
             if (!blockBuffer) {
@@ -1477,7 +1477,7 @@ OSErr IO_WriteFork(FCB* fcb, UInt32 offset, UInt32 count, const void* buffer, UI
         diskOffset = (UInt64)(vcb->base.vcbAlBlSt + physBlock) * vcb->base.vcbAlBlkSiz + blockOffset;
 
         /* Check if we need read-modify-write for partial block */
-        if (blockOffset != 0 || toWrite < vcb->base.vcbAlBlkSiz) {
+        if (blockOffset != 0 || (int)toWrite < vcb->base.vcbAlBlkSiz) {
             /* Partial block write - need read-modify-write */
             blockBuffer = (UInt8*)NewPtr(vcb->base.vcbAlBlkSiz);
             if (!blockBuffer) {

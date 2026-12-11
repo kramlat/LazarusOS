@@ -50,7 +50,7 @@ OSErr FM_LoadNFNTResource(Handle nfntHandle, NFNTResource **nfntOut) {
     }
 
     Size handleSize = GetHandleSize(nfntHandle);
-    if (handleSize < sizeof(NFNTResource)) {
+    if (handleSize < (long)sizeof(NFNTResource)) {
         FRL_LOG("NFNT handle too small: %d bytes\n", handleSize);
         return resNotFound;
     }
@@ -111,7 +111,7 @@ OSErr FM_ParseOWTTable(const NFNTResource *nfnt, OWTEntry **owtOut) {
     }
 
     /* Allocate OWT array (+1 for the extra entry that defines last char's width) */
-    if (numChars > SIZE_MAX / sizeof(OWTEntry) - 1) {
+    if ((size_t)(numChars) > (SIZE_MAX / sizeof(OWTEntry) - 1)) {   /* as size_t: a negative count is caught too */
         return memFullErr;
     }
     Size owtSize = (numChars + 1) * sizeof(OWTEntry);
@@ -214,7 +214,7 @@ OSErr FM_LoadFONDResource(Handle fondHandle, FONDResource **fondOut) {
     }
 
     Size handleSize = GetHandleSize(fondHandle);
-    if (handleSize < sizeof(FONDResource)) {
+    if (handleSize < (long)sizeof(FONDResource)) {
         FRL_LOG("FOND handle too small: %d bytes\n", handleSize);
         return resNotFound;
     }
@@ -310,7 +310,7 @@ Boolean FM_IsValidFOND(Handle fondHandle) {
     if (!fondHandle) return FALSE;
 
     Size size = GetHandleSize(fondHandle);
-    if (size < sizeof(FONDResource)) return FALSE;
+    if (size < (long)sizeof(FONDResource)) return FALSE;
 
     HLock(fondHandle);
     FONDResource *fond = (FONDResource*)*fondHandle;
@@ -329,7 +329,7 @@ Boolean FM_IsValidNFNT(Handle nfntHandle) {
     if (!nfntHandle) return FALSE;
 
     Size size = GetHandleSize(nfntHandle);
-    if (size < sizeof(NFNTResource)) return FALSE;
+    if (size < (long)sizeof(NFNTResource)) return FALSE;
 
     HLock(nfntHandle);
     NFNTResource *nfnt = (NFNTResource*)*nfntHandle;

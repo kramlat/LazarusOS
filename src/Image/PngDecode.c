@@ -28,7 +28,7 @@ static size_t Unfilter(uint8_t* data, int w, int h, int bpp, size_t rowBytes) {
         if (ft > 4) return 0;
         for (size_t i = 0; i < rowBytes; i++) {
             int a = i >= (size_t)bpp ? r[i - bpp] : 0, b = prev ? prev[i] : 0, c = (prev && i >= (size_t)bpp) ? prev[i - bpp] : 0, x = r[i];
-            switch (ft) { case 1: x += a; break; case 2: x += b; break; case 3: x += (a + b) >> 1; break; case 4: x += Paeth(a, b, c); break; }
+            switch (ft) { case 1: x += a; break; case 2: x += b; break; case 3: x += (a + b) >> 1; break; case 4: x += Paeth(a, b, c); break;  default: break; }
             r[i] = (uint8_t)x;
         }
         prev = r;

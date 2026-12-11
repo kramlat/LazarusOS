@@ -260,6 +260,7 @@ SInt32 ButtonCDEF(SInt16 varCode, ControlHandle theControl,
             Draw1Control(theControl);
         }
         break;
+        default: break;
     }
 
     return 0;
@@ -349,6 +350,7 @@ SInt32 CheckboxCDEF([[maybe_unused]] SInt16 varCode, ControlHandle theControl,
         /* Handle checkbox value changes */
         /* Nothing special needed for checkboxes */
         break;
+        default: break;
     }
 
     return 0;
@@ -441,6 +443,7 @@ SInt32 RadioButtonCDEF(SInt16 varCode, ControlHandle theControl,
             HandleRadioGroup(theControl);
         }
         break;
+        default: break;
     }
 
     return 0;

@@ -216,7 +216,7 @@ OSErr PtrAndHand(const void* srcPtr, Handle dstHndl, Size size) {
     oldSize = GetHandleSize(dstHndl);
 
     /* Guard against integer overflow in size calculation */
-    if (oldSize > SIZE_MAX - size) {
+    if (oldSize > (long)(SIZE_MAX - size)) {
         HUTIL_LOG("PtrAndHand: Integer overflow (oldSize=%lu, size=%lu)\n",
                   (unsigned long)oldSize, (unsigned long)size);
         return memFullErr;
@@ -290,7 +290,7 @@ OSErr HandAndHand(Handle aHndl, Handle bHndl) {
     }
 
     /* Guard against integer overflow in size calculation */
-    if (bSize > SIZE_MAX - aSize) {
+    if (bSize > (long)(SIZE_MAX - aSize)) {
         HUTIL_LOG("HandAndHand: Integer overflow (bSize=%lu, aSize=%lu)\n",
                   (unsigned long)bSize, (unsigned long)aSize);
         return memFullErr;

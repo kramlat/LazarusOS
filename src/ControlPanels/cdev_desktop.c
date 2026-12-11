@@ -645,6 +645,7 @@ Boolean DesktopPatterns_HandleEvent(EventRecord* event) {
                 case inGoAway:
                     if (TrackGoAway(gWin, event->where)) CloseDesktopCdev();
                     break;
+                default: break;
             }
             return true;
         }

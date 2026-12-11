@@ -258,6 +258,7 @@ void Notepad_HandleEvent(EventRecord *event) {
                             Notepad_Close();
                         }
                         break;
+                    default: break;
                 }
             }
             break;
@@ -286,6 +287,7 @@ void Notepad_HandleEvent(EventRecord *event) {
                         case 'Z':
                             Notepad_HandleEdit(gNotepad, MENU_UNDO);
                             break;
+                        default: break;
                     }
                 } else if (key == '\t') {
                     /* Tab key - next page */
@@ -321,6 +323,7 @@ void Notepad_HandleEvent(EventRecord *event) {
                 }
             }
             break;
+        default: break;
     }
 }
 
@@ -542,6 +545,7 @@ static void Notepad_HandleEdit(NotePadGlobals *notepad, short item) {
             TEDelete(notepad->teRecord);
             notepad->isDirty = true;
             break;
+        default: break;
     }
 }
 

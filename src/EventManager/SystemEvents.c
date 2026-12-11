@@ -274,6 +274,7 @@ SInt16 GenerateSystemEventEx(SInt16 eventType, SInt16 eventSubtype,
         case diskEvt:
             baseEvent.message = eventSubtype;
             break;
+        default: break;
     }
 
     context.baseEvent = baseEvent;
@@ -930,6 +931,7 @@ SInt16 FormatSystemEvent(const EventRecord* event, char* buffer, SInt16 bufferSi
         case activateEvt: eventName = "Activate"; break;
         case diskEvt: eventName = "Disk"; break;
         case osEvt: eventName = "OS"; break;
+        default: break;
     }
 
     SInt16 len = snprintf(buffer, bufferSize, "%s Event (0x%04X)", eventName, event->what);

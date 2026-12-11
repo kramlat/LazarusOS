@@ -68,6 +68,7 @@ static void MacPaint_DrawPixel(int x, int y, int mode)
         case 3: /* AND (erase) */
             *byte_ptr &= ~(1 << bitOffset);
             break;
+        default: break;
     }
 }
 
@@ -802,6 +803,7 @@ int MacPaint_TextToolHandleKey(int keyCode, int modifiers)
                 case ';': ch = ':'; break; case '\'': ch = '"'; break;
                 case ',': ch = '<'; break; case '.': ch = '>'; break;
                 case '/': ch = '?'; break; case '\\': ch = '|'; break;
+                default: break;
             }
         }
     }
@@ -907,6 +909,7 @@ void MacPaint_HandleToolMouseEvent(int toolID, int x, int y, int down)
         case TOOL_TEXT:
             MacPaint_ToolText(x, y, down);
             break;
+        default: break;
     }
 }
 

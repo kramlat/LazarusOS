@@ -159,6 +159,7 @@ void SimpleText_HandleEvent(EventRecord* event) {
         case kHighLevelEvent:
             /* Handle Apple Events if implemented */
             break;
+        default: break;
     }
 }
 
@@ -261,6 +262,7 @@ static void HandleMouseDown(EventRecord* event) {
                 }
             }
             break;
+        default: break;
     }
 }
 
@@ -351,6 +353,7 @@ static void HandleOSEvent(EventRecord* event) {
                 }
             }
             break;
+        default: break;
     }
 }
 

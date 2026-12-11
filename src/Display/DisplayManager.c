@@ -189,8 +189,8 @@ static int set_mode(int d, int w, int h) {
     g_d[d].fb = fb; g_d[d].info.width = w; g_d[d].info.height = h;
     /* to the right of the main screen */
     SetRect(&g_d[d].info.rect, (short)fb_width, 0, (short)(fb_width + w), (short)h);
-    if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4), 32);
-    else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : w * 4));
+    if (!g_d[d].info.device) g_d[d].info.device = AddScreenDevice(&g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : (uint32_t)(w * 4)), 32);
+    else UpdateScreenDevice(g_d[d].info.device, &g_d[d].info.rect, g_surface ? (Ptr)((uint8_t*)framebuffer + fb_width * 4) : (Ptr)fb, (SInt16)(g_surface ? g_surface_pitch : (uint32_t)(w * 4)));
     { char b[64]; snprintf(b, sizeof b, "DM: monitor %d %dx%d on scanout %u\n", d + 1, w, h, (unsigned)g_m2sc); serial_puts(b); }
     update_extent();
     if (g_mirror) fill_grey(d); else if (!g_surface) paint_virtio(d);

@@ -263,6 +263,7 @@ void STMenu_Handle(long menuResult) {
         case mStyle:
             HandleStyleMenu(item);
             break;
+        default: break;
     }
 }
 
@@ -423,6 +424,7 @@ static void HandleAppleMenu(short item) {
         case iAbout:
             ST_ShowAbout();
             break;
+        default: break;
     }
 }
 
@@ -485,6 +487,7 @@ static void HandleFileMenu(short item) {
         case iQuit:
             SimpleText_Quit();
             break;
+        default: break;
     }
 }
 
@@ -528,6 +531,7 @@ static void HandleEditMenu(short item) {
         case iFindAgain:
             STFind_Again(doc);
             break;
+        default: break;
     }
 }
 
@@ -720,6 +724,7 @@ static void HandleFontMenu(short item) {
         case iChicago:
             fontID = 0 /* system font */;
             break;
+        default: break;
     }
 
     if (fontID) {
@@ -757,6 +762,7 @@ static void HandleSizeMenu(short item) {
         case iSize24:
             size = 24;
             break;
+        default: break;
     }
 
     if (size) {
@@ -806,6 +812,7 @@ static void HandleStyleMenu(short item) {
                 newStyle |= underline;
             }
             break;
+        default: break;
     }
 
     STView_SetStyle(doc, g_ST.currentFont, g_ST.currentSize, newStyle);

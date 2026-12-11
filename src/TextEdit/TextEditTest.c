@@ -224,6 +224,7 @@ void TETestHandleEvent(EventRecord *event) {
                 TEIdle(g_testTE);
             }
             break;
+        default: break;
     }
 }
 

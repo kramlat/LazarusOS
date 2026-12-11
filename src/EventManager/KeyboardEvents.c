@@ -276,6 +276,7 @@ static void UpdateModifierState(UInt16 scanCode, Boolean isPressed)
         case kScanRightControl:
             modifierBit = rightControlKey;
             break;
+        default: break;
     }
 
     if (modifierBit) {
@@ -375,6 +376,7 @@ static SInt16 GetDeadKeyTypeForScanCode(UInt16 scanCode, UInt16 modifiers)
             case 0x1A: return kDeadKeyCircumflex; /* Option+I */
             case 0x1C: return kDeadKeyUmlaut;   /* Option+U */
             case 0x1D: return kDeadKeyTilde;    /* Option+N */
+            default: break;
         }
     }
 

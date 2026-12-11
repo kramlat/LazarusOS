@@ -270,7 +270,7 @@ void CopyPixMap(PixMapHandle srcPM, PixMapHandle dstPM) {
         ColorTable* srcTable = (ColorTable*)*((Handle)src->pmTable);
 
         /* Check for integer overflow in size calculation */
-        if (srcTable->ctSize > (SIZE_MAX - sizeof(ColorTable)) / sizeof(ColorSpec)) {
+        if ((size_t)(srcTable->ctSize) > ((SIZE_MAX - sizeof(ColorTable)) / sizeof(ColorSpec))) {   /* as size_t: a negative count is caught too */
             return;  /* Size would overflow */
         }
 

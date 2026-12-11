@@ -90,6 +90,7 @@ bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t 
         else { dw = (int)((int64_t)w * sh / h); if (dw < 1) dw = 1; }
         Resample(img, 0, 0, w, h, bg, out, sw, (sw - dw) / 2, (sh - dh) / 2, dw, dh);
         return true; }
+        default: break;
     }
     return false;
 }

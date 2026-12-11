@@ -148,7 +148,7 @@ static bool enum_callback(void* keyPtr, [[maybe_unused]] uint16_t keyLen,
     FS_LOG_DEBUG("HFS enum_callback: entryParent=%d target=%d nameLen=%d\n",
                  (int)entryParent, (int)ctx->parentID, key->nameLength);
 
-    if (entryParent != ctx->parentID) {
+    if ((int)entryParent != ctx->parentID) {
         return true;  /* Continue iteration */
     }
 
