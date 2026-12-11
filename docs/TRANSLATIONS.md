@@ -1,6 +1,6 @@
-# System 7 - Available Translations
+# LazarusOS - Available Translations
 
-This project has been translated into **37 languages**. Select your language below:
+Short summaries (what it is, its status, how to build it, the license) are available in **37 languages**; the full documentation is in English. Select your language below:
 
 ## European Languages
 
