@@ -7,6 +7,8 @@
 #include "Finder/Icon/icon_resources.h"
 #include "Finder/Icon/icon_system.h"
 #include "Finder/desktop_db.h"
+#include "Finder/finder.h"
+#include "FS/vfs.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -187,6 +189,18 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     static IconFamily tempFam;
 
     if (!fk || !out) return false;
+
+    /* An alias wears its original's icon (a Get Info change of its own would come first, as a custom icon). It is followed once:
+     * an alias to an alias keeps the generic alias look, which is also what a broken one gets. */
+    if (fk->type == FOURCC('a','l','i','s') && fk->vref && fk->fileID) {
+        CatEntry target;
+        if (Finder_ResolveAlias((VRefNum)fk->vref, (FileID)fk->fileID, &target) && target.type != FOURCC('a','l','i','s')) {
+            FileKind tk = *fk;
+            tk.type = target.type; tk.creator = target.creator; tk.fileID = (uint32_t)target.id;
+            tk.isFolder = target.kind == kNodeDir; tk.hasCustomIcon = false; tk.path = NULL;
+            return Icon_ResolveForNode(&tk, out);
+        }
+    }
 
     /* 1) Custom icon (folder/file flag + "Icon\r") */
     if (fk->hasCustomIcon && fk->path) {
