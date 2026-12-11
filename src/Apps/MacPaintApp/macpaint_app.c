@@ -1,0 +1,391 @@
+/*
+ * MacPaint as a ring-3 application: an LO64 PEF fragment that is the data fork of Applications/MacPaint ('APPL' 'MPNT').
+ * Original code against the Toolbox as the kernel exports it to user processes. Greybox: one document, a 576 x 720 one-bit
+ * canvas kept in this process's own memory and drawn with its own rasteriser, a tool palette (pencil, brush, eraser, spray,
+ * paint bucket, line, rectangles and ovals, outlined or filled), a pattern palette, Undo, and the MacPaint file format
+ * (512-byte header, PackBits lines) so documents are interchangeable. The icons and bundle are the original's resources.
+ */
+#include "SystemTypes.h"
+
+extern void* NewWindow(void* storage, const Rect* bounds, ConstStr255Param title, Boolean visible, short procID, void* behind, Boolean goAway, long refCon);
+extern void  DisposeWindow(void* w);
+extern void  SelectWindow(void* w);
+extern void* FrontWindow(void);
+extern void  SetPort(void* w);
+extern void  EraseRect(const Rect* r);
+extern void  FrameRect(const Rect* r);
+extern void  PaintRect(const Rect* r);
+extern void  InvertRect(const Rect* r);
+extern void  InvalRect(const Rect* r);
+extern void  MoveTo(short h, short v);
+extern void  DrawString(ConstStr255Param s);
+extern void  TextFont(short f);
+extern void  TextSize(short s);
+extern void  BeginUpdate(void* w);
+extern void  EndUpdate(void* w);
+extern Boolean WaitNextEvent(short mask, EventRecord* e, long sleep, void* rgn);
+extern short FindWindow(Point pt, void** w);
+extern void  DragWindow(void* w, Point start, const Rect* bounds);
+extern Boolean TrackGoAway(void* w, Point start);
+extern Boolean TrackBox(void* w, Point start, short part);
+extern void  ZoomWindow(void* w, short part, Boolean front);
+extern void  LZShadeWindow(void* w);
+extern long  GrowWindow(void* w, Point start, const Rect* limits);
+extern void  SizeWindow(void* w, short width, short height, Boolean update);
+extern void  DrawGrowIcon(void* w);
+extern void  SetWTitle(void* w, ConstStr255Param t);
+extern void  GetWindowPortBounds(void* w, Rect* r);
+extern void  GlobalToLocal(Point* pt);
+extern void  GetMouse(Point* p);
+extern Boolean StillDown(void);
+extern long  NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
+extern void  DisposeControl(long ctl);
+extern void  DrawControls(void* w);
+extern short FindControl(Point pt, void* w, long* ctl);
+extern short TrackControl(long ctl, Point start, void* action);
+extern short GetControlValue(long ctl);
+extern void  SetControlValue(long ctl, short v);
+extern void  SetControlMaximum(long ctl, short v);
+extern void  SetControlPageSize(long ctl, short v);
+extern long  NewMenu(short menuID, ConstStr255Param title);
+extern void  AppendMenu(long menu, ConstStr255Param data);
+extern void  InsertMenu(long menu, short beforeID);
+extern void  DrawMenuBar(void);
+extern long  MenuSelect(Point start);
+extern long  MenuKey(short ch);
+extern void  HiliteMenu(short menuID);
+extern void  EnableItem(long menu, short item);
+extern void  DisableItem(long menu, short item);
+extern short LZStandardGetFile(const unsigned long* types, short n, StandardFileReply* reply);
+extern short LZStandardPutFile(ConstStr255Param prompt, ConstStr255Param name, StandardFileReply* reply);
+extern short LZConfirm3(ConstStr255Param msg);
+extern long  LZGetOpenDoc(long* out, unsigned char* name);
+extern void  LZCopyBits1(const void* args);
+extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
+extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
+extern short FSRead(short ref, long* count, void* buf);
+extern short FSWrite(short ref, long* count, const void* buf);
+extern short FSClose(short ref);
+extern short GetEOF(short ref, long* eof);
+extern short SetEOF(short ref, long eof);
+extern void  SysBeep(short duration);
+
+#define CW 576                      /* the canvas: 576 x 720, one bit a pixel, 1 = black */
+#define CH 720
+#define CRB (CW / 8)
+#define PALW 72                     /* the palette column's width */
+#define BAR 16
+enum { mFile = 320, mEdit };
+enum { fNew = 1, fOpen, fSep1, fClose, fSave, fSaveAs, fSep2, fQuit };
+enum { eUndo = 1, eSep1, eInvert, eClear };
+enum { tPencil, tBrush, tEraser, tSpray, tBucket, tLine, tRect, tFRect, tOval, tFOval, NTOOLS };
+
+static unsigned char cv[CH][CRB], undo_cv[CH][CRB], mask_cv[CH][CRB];
+static void* g_win; static long g_vbar, g_hbar;
+static short g_sx, g_sy, g_tool = tPencil, g_pat = 1;
+static int g_dirty, g_hasFile, g_quit, g_canUndo;
+static short g_vref; static long g_dir;
+static unsigned char g_name[34];
+static unsigned char g_ps[4][256]; static int g_psi;
+static const unsigned char kPat[16][8] = {                  /* white, black, then the usual greys and textures */
+    {0,0,0,0,0,0,0,0}, {255,255,255,255,255,255,255,255}, {0x88,0x22,0x88,0x22,0x88,0x22,0x88,0x22}, {0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55},
+    {0xDD,0x77,0xDD,0x77,0xDD,0x77,0xDD,0x77}, {0xF0,0xF0,0xF0,0xF0,0x0F,0x0F,0x0F,0x0F}, {0xFF,0,0xFF,0,0xFF,0,0xFF,0}, {0x80,0x80,0x80,0x80,0x80,0x80,0x80,0x80},
+    {0x81,0x42,0x24,0x18,0x18,0x24,0x42,0x81}, {0x11,0x22,0x44,0x88,0x11,0x22,0x44,0x88}, {0x88,0x44,0x22,0x11,0x88,0x44,0x22,0x11}, {0xFF,0x80,0x80,0x80,0xFF,0x08,0x08,0x08},
+    {0x00,0x7E,0x42,0x42,0x42,0x42,0x7E,0x00}, {0xE0,0xE0,0xE0,0x00,0x0E,0x0E,0x0E,0x00}, {0x18,0x18,0x18,0xFF,0xFF,0x18,0x18,0x18}, {0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80} };
+
+static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
+static void pcopy(unsigned char* d, const unsigned char* s) { for (int i = 0; i <= s[0]; i++) d[i] = s[i]; }
+static void copy_cv(void* d, const void* s) { unsigned long* a = (unsigned long*)d; const unsigned long* b = (const unsigned long*)s; for (unsigned i = 0; i < sizeof cv / sizeof *a; i++) a[i] = b[i]; }
+static void clear_buf(void* d) { unsigned long* a = (unsigned long*)d; for (unsigned i = 0; i < sizeof cv / sizeof *a; i++) a[i] = 0; }
+
+/* ---- the rasteriser --------------------------------------------------------------------------------------------------- */
+static int  getpix(int x, int y) { return (x < 0 || y < 0 || x >= CW || y >= CH) ? 0 : (cv[y][x >> 3] >> (7 - (x & 7))) & 1; }
+static void setpix(int x, int y, int v) {
+    if (x < 0 || y < 0 || x >= CW || y >= CH) return;
+    unsigned char b = (unsigned char)(0x80 >> (x & 7));
+    if (v) cv[y][x >> 3] |= b; else cv[y][x >> 3] &= (unsigned char)~b;
+}
+static int patpix(int pat, int x, int y) { return (kPat[pat][y & 7] >> (7 - (x & 7))) & 1; }
+static void dab(int x, int y, int w, int h, int pat) {      /* a w x h block of the pattern, its corner at x, y */
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) setpix(x + i, y + j, patpix(pat, x + i, y + j));
+}
+static void stroke(int x0, int y0, int x1, int y1, int w, int h, int pat, int black) {   /* a line of dabs; black ignores the pattern */
+    int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y0 - y1 : y1 - y0, sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, er = dx + dy;
+    for (;;) {
+        if (black) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) setpix(x0 + i, y0 + j, 1); } else dab(x0, y0, w, h, pat);
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * er;
+        if (e2 >= dy) { er += dy; x0 += sx; }
+        if (e2 <= dx) { er += dx; y0 += sy; }
+    }
+}
+static void frame_rect(int l, int t, int r, int b) { stroke(l, t, r, t, 1, 1, 1, 1); stroke(r, t, r, b, 1, 1, 1, 1); stroke(r, b, l, b, 1, 1, 1, 1); stroke(l, b, l, t, 1, 1, 1, 1); }
+static void fill_rect(int l, int t, int r, int b, int pat) { for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) setpix(x, y, patpix(pat, x, y)); }
+static void oval(int l, int t, int r, int b, int fillpat) {   /* outline by the midpoint on the ellipse's own equation, fill by spans */
+    long a = (r - l) / 2, bb = (b - t) / 2; if (a < 1 || bb < 1) { frame_rect(l, t, r, b); return; }
+    long cx2 = l + r, cy2 = t + b;                       /* twice the centre */
+    int px = -1, py = -1;
+    for (int y = t; y <= b; y++) {
+        long dy2 = 2 * y - cy2;                          /* 2 * (y - cy) */
+        long num = 4 * a * a * bb * bb - a * a * dy2 * dy2;   /* 4 a^2 b^2 (1 - dy^2/b^2) */
+        long q = num > 0 ? num / (bb * bb) : 0, s = 0; while ((s + 1) * (s + 1) <= q) s++;   /* 2 * half width, squared-rooted */
+        int xl = (int)((cx2 - s + 1) / 2), xr = (int)((cx2 + s) / 2);
+        if (fillpat >= 0) for (int x = xl; x <= xr; x++) setpix(x, y, patpix(fillpat, x, y));
+        stroke(xl, y, px >= 0 ? px : xl, py >= 0 ? py : y, 1, 1, 1, 1);
+        stroke(xr, y, xr, y, 1, 1, 1, 1);
+        px = xl; py = y;
+    }
+    frame_rect(l, t, l, t); frame_rect(r, b, r, b);
+}
+static void bucket(int x, int y, int pat) {                 /* every pixel joined to this one of the same colour gets the pattern */
+    static short stk[4096][2];
+    if (x < 0 || y < 0 || x >= CW || y >= CH) return;
+    int target = getpix(x, y), sp = 0;
+    clear_buf(mask_cv);
+    stk[sp][0] = (short)x; stk[sp][1] = (short)y; sp++;
+    while (sp) {
+        sp--; int sxp = stk[sp][0], syp = stk[sp][1];
+        if ((mask_cv[syp][sxp >> 3] >> (7 - (sxp & 7))) & 1 || getpix(sxp, syp) != target) continue;
+        int l = sxp, r = sxp;
+        while (l > 0 && getpix(l - 1, syp) == target && !((mask_cv[syp][(l - 1) >> 3] >> (7 - ((l - 1) & 7))) & 1)) l--;
+        while (r < CW - 1 && getpix(r + 1, syp) == target && !((mask_cv[syp][(r + 1) >> 3] >> (7 - ((r + 1) & 7))) & 1)) r++;
+        for (int i = l; i <= r; i++) mask_cv[syp][i >> 3] |= (unsigned char)(0x80 >> (i & 7));
+        for (int dy = -1; dy <= 1; dy += 2) {
+            int ny = syp + dy; if (ny < 0 || ny >= CH) continue;
+            int in = 0;
+            for (int i = l; i <= r; i++) {
+                int ok = getpix(i, ny) == target && !((mask_cv[ny][i >> 3] >> (7 - (i & 7))) & 1);
+                if (ok && !in && sp < 4096) { stk[sp][0] = (short)i; stk[sp][1] = (short)ny; sp++; }
+                in = ok;
+            }
+        }
+    }
+    for (int j = 0; j < CH; j++) for (int i = 0; i < CW; i++) if ((mask_cv[j][i >> 3] >> (7 - (i & 7))) & 1) setpix(i, j, patpix(pat, i, j));
+}
+
+/* ---- the window ---------------------------------------------------------------------------------------------------------- */
+static void view_size(int* w, int* h) { Rect pr; GetWindowPortBounds(g_win, &pr); *w = pr.right - pr.left - PALW - BAR; *h = pr.bottom - pr.top - BAR; if (*w < 0) *w = 0; if (*h < 0) *h = 0; }
+static void blit(void) {
+    int vw, vh; view_size(&vw, &vh); if (vw <= 0 || vh <= 0) return;
+    struct { const void* bits; long rowBytes; Rect bounds, src, dst; } a;
+    a.bits = cv; a.rowBytes = CRB; a.bounds.top = 0; a.bounds.left = 0; a.bounds.bottom = CH; a.bounds.right = CW;
+    int w = vw > CW ? CW : vw, h = vh > CH ? CH : vh;
+    a.src.top = g_sy; a.src.left = g_sx; a.src.bottom = (short)(g_sy + h); a.src.right = (short)(g_sx + w);
+    a.dst.top = 0; a.dst.left = PALW; a.dst.bottom = (short)h; a.dst.right = (short)(PALW + w);
+    SetPort(g_win); LZCopyBits1(&a);
+}
+static void cell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + (i >> 1) * 28); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 28); }
+static void pcell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + 5 * 28 + 10 + (i >> 1) * 16); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 16); }
+static void draw_palette(void) {
+    static const char* glyph[NTOOLS] = { "P", "B", "E", "S", "F", "/", "[]", "#", "O", "@" };
+    SetPort(g_win); TextFont(3); TextSize(12);
+    Rect pal = { 0, 0, 2000, PALW }; EraseRect(&pal);
+    Rect edge = { 0, PALW - 1, 2000, PALW }; FrameRect(&edge);
+    for (int i = 0; i < NTOOLS; i++) {
+        Rect r; cell(i, &r); FrameRect(&r);
+        const char* g = glyph[i]; int n = 0; while (g[n]) n++;
+        MoveTo((short)(r.left + 16 - n * 3), (short)(r.top + 19)); DrawString(ps(g));
+        if (i == g_tool) { Rect in = { (short)(r.top + 1), (short)(r.left + 1), (short)(r.bottom - 1), (short)(r.right - 1) }; InvertRect(&in); }
+    }
+    for (int i = 0; i < 16; i++) {                                           /* each pattern cell, drawn from the pattern itself */
+        Rect r; pcell(i, &r); FrameRect(&r);
+        for (int y = r.top + 1; y < r.bottom - 1; y++) for (int x = r.left + 1; x < r.right - 1; x++)
+            if (patpix(i, x, y)) { Rect p = { (short)y, (short)x, (short)(y + 1), (short)(x + 1) }; PaintRect(&p); }
+        if (i == g_pat) { Rect o = { (short)(r.top - 1), (short)(r.left - 1), (short)(r.bottom + 1), (short)(r.right + 1) }; FrameRect(&o); }
+    }
+}
+static void layout(void) {
+    Rect pr; GetWindowPortBounds(g_win, &pr); SetPort(g_win);
+    if (g_vbar) { DisposeControl(g_vbar); g_vbar = 0; }
+    if (g_hbar) { DisposeControl(g_hbar); g_hbar = 0; }
+    int vw, vh; view_size(&vw, &vh);
+    if (pr.bottom - pr.top > 60) {
+        Rect vb = { pr.top, (short)(pr.right - BAR), (short)(pr.bottom - BAR), pr.right };
+        Rect hb = { (short)(pr.bottom - BAR), PALW, pr.bottom, (short)(pr.right - BAR) };
+        int mx = CH - vh; if (mx < 0) mx = 0; if (g_sy > mx) g_sy = (short)mx;
+        int mh = CW - vw; if (mh < 0) mh = 0; if (g_sx > mh) g_sx = (short)mh;
+        g_vbar = NewControl(g_win, &vb, ps(""), 1, g_sy, 0, (short)mx, 16, 0); SetControlPageSize(g_vbar, (short)(vh > 32 ? vh - 16 : vh));
+        g_hbar = NewControl(g_win, &hb, ps(""), 1, g_sx, 0, (short)mh, 16, 0); SetControlPageSize(g_hbar, (short)(vw > 32 ? vw - 16 : vw));
+    }
+    InvalRect(&pr);
+}
+static void scroll_to(long x, long y) {
+    int vw, vh; view_size(&vw, &vh);
+    long mx = CW - vw, my = CH - vh; if (mx < 0) mx = 0; if (my < 0) my = 0;
+    if (x < 0) x = 0; if (x > mx) x = mx; if (y < 0) y = 0; if (y > my) y = my;
+    g_sx = (short)x; g_sy = (short)y;
+    if (g_hbar) SetControlValue(g_hbar, g_sx);
+    if (g_vbar) SetControlValue(g_vbar, g_sy);
+    blit();
+}
+
+/* ---- files: the MacPaint format ---------------------------------------------------------------------------------------------- */
+static unsigned char g_file[512 + CH * (CRB + 8) + 16];
+static long packbits(const unsigned char* s, unsigned char* d) {        /* one 72-byte line */
+    long o = 0, i = 0;
+    while (i < CRB) {
+        int run = 1; while (i + run < CRB && run < 128 && s[i + run] == s[i]) run++;
+        if (run >= 3) { d[o++] = (unsigned char)(257 - run); d[o++] = s[i]; i += run; }
+        else { int n = 0; while (i + n < CRB && n < 128 && !(i + n + 2 < CRB && s[i + n] == s[i + n + 1] && s[i + n] == s[i + n + 2])) n++; if (!n) n = 1; d[o++] = (unsigned char)(n - 1); for (int k = 0; k < n; k++) d[o++] = s[i + k]; i += n; }
+    }
+    return o;
+}
+static int write_file(void) {
+    short ref; long o = 512;
+    for (int i = 0; i < 512; i++) g_file[i] = 0;
+    g_file[3] = 2;                                                           /* version */
+    for (int p = 0; p < 38; p++) for (int b = 0; b < 8; b++) g_file[4 + p * 8 + b] = kPat[p % 16][b];
+    for (int y = 0; y < CH; y++) o += packbits(cv[y], g_file + o);
+    if (HOpenDF(g_vref, g_dir, g_name, 3, &ref)) return 0;
+    SetEOF(ref, 0); long c = o; short e = FSWrite(ref, &c, g_file); FSClose(ref);
+    if (e) return 0;
+    g_dirty = 0; return 1;
+}
+static int read_file(short vref, long dir, const unsigned char* name) {
+    short ref; if (HOpenDF(vref, dir, name, 1, &ref)) return 0;
+    long eof = 0; GetEOF(ref, &eof); if (eof > (long)sizeof g_file) eof = sizeof g_file;
+    long c = eof; FSRead(ref, &c, g_file); FSClose(ref);
+    if (c < 512) return 0;
+    copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv);
+    long i = 512;
+    for (int y = 0; y < CH && i < c; y++) {
+        int x = 0;
+        while (x < CRB && i < c) {
+            signed char n = (signed char)g_file[i++];
+            if (n >= 0) { for (int k = 0; k <= n && x < CRB && i < c; k++) cv[y][x++] = g_file[i++]; }
+            else if (n != -128 && i < c) { unsigned char v = g_file[i++]; for (int k = 0; k <= -n && x < CRB; k++) cv[y][x++] = v; }
+        }
+    }
+    return 1;
+}
+static void set_title(void) { SetWTitle(g_win, g_name); }
+static int save_as(void) {
+    StandardFileReply r; LZStandardPutFile(ps("Save as:"), g_name, &r);
+    if (!r.sfGood) return 0;
+    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, 'MPNT', 'PNTG');
+    short ov = g_vref; long od = g_dir; unsigned char on[34]; pcopy(on, g_name);
+    g_vref = r.sfFile.vRefNum; g_dir = r.sfFile.parID; pcopy(g_name, r.sfFile.name);
+    if (!write_file()) { g_vref = ov; g_dir = od; pcopy(g_name, on); SysBeep(1); return 0; }
+    g_hasFile = 1; set_title(); return 1;
+}
+static int save_doc(void) { return g_hasFile ? (write_file() ? 1 : (SysBeep(1), 0)) : save_as(); }
+static int confirm_discard(void) {                                           /* 0: the user cancelled */
+    if (!g_dirty) return 1;
+    unsigned char m[96]; int n = 0; const char* a = "Save changes to \xD2"; while (*a) m[1 + n++] = (unsigned char)*a++;
+    for (int i = 1; i <= g_name[0] && n < 70; i++) m[1 + n++] = g_name[i];
+    a = "\xD3 before closing?"; while (*a) m[1 + n++] = (unsigned char)*a++;
+    m[0] = (unsigned char)n;
+    short r = LZConfirm3(m);
+    if (r == 2) return 0;
+    if (r == 1 && !save_doc()) return 0;
+    return 1;
+}
+static void new_doc(void) { copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv); g_dirty = 0; g_hasFile = 0; pcopy(g_name, ps("Untitled")); set_title(); blit(); }
+static void open_doc(short vref, long dir, const unsigned char* name) {
+    if (!confirm_discard()) return;
+    if (!read_file(vref, dir, name)) { SysBeep(1); return; }
+    g_vref = vref; g_dir = dir; pcopy(g_name, name); g_hasFile = 1; g_dirty = 0; g_sx = g_sy = 0; set_title(); layout();
+}
+
+/* ---- menus and the event loop --------------------------------------------------------------------------------------------------- */
+static long g_menu[2];
+static void build_menus(void) {
+    g_menu[0] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[0], ps("New/N;Open\xC9/O;(-;Close/W;Save/S;Save As\xC9;(-;Quit/Q"));
+    g_menu[1] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[1], ps("Undo/Z;(-;Invert;Clear Canvas"));
+    InsertMenu(g_menu[0], 0); InsertMenu(g_menu[1], 0); DrawMenuBar();
+}
+static void adjust_menus(void) { if (g_canUndo) EnableItem(g_menu[1], eUndo); else DisableItem(g_menu[1], eUndo); if (g_dirty || !g_hasFile) EnableItem(g_menu[0], fSave); else DisableItem(g_menu[0], fSave); }
+static void snapshot(void) { copy_cv(undo_cv, cv); g_canUndo = 1; }
+static void do_menu(long r) {
+    short m = (short)(r >> 16), i = (short)(r & 0xFFFF); if (!m || !i) return;
+    if (m == mFile) {
+        if (i == fNew) { if (confirm_discard()) new_doc(); }
+        else if (i == fOpen) { unsigned long t[1] = { 'PNTG' }; StandardFileReply sf; LZStandardGetFile(t, 1, &sf); if (sf.sfGood) open_doc(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fClose || i == fQuit) { if (confirm_discard()) g_quit = 1; }
+        else if (i == fSave) save_doc();
+        else if (i == fSaveAs) save_as();
+    } else if (m == mEdit) {
+        if (i == eUndo && g_canUndo) { static unsigned char tmp[CH][CRB]; copy_cv(tmp, cv); copy_cv(cv, undo_cv); copy_cv(undo_cv, tmp); g_dirty = 1; blit(); }
+        else if (i == eInvert) { snapshot(); for (int y = 0; y < CH; y++) for (int x = 0; x < CRB; x++) cv[y][x] = (unsigned char)~cv[y][x]; g_dirty = 1; blit(); }
+        else if (i == eClear) { snapshot(); clear_buf(cv); g_dirty = 1; blit(); }
+    }
+}
+static void paint_drag(Point start) {                                        /* the mouse is down on the canvas: draw until it goes up */
+    int x0 = start.h - PALW + g_sx, y0 = start.v + g_sy, lx = x0, ly = y0, tool = g_tool;
+    snapshot(); g_dirty = 1;
+    int pencilBlack = !getpix(x0, y0);                                       /* a pencil draws the opposite of the pixel it began on */
+    if (tool == tBucket) { bucket(x0, y0, g_pat); blit(); while (StillDown()) {} return; }
+    for (;;) {
+        Point p; SetPort(g_win); GetMouse(&p);
+        int x = p.h - PALW + g_sx, y = p.v + g_sy;
+        if (x != lx || y != ly || lx == x0) {
+            if (tool == tPencil) stroke(lx, ly, x, y, 1, 1, pencilBlack ? 1 : 0, 0);
+            else if (tool == tBrush) stroke(lx, ly, x, y, 4, 4, g_pat, 0);
+            else if (tool == tEraser) stroke(lx, ly, x, y, 8, 8, 0, 0);
+            else if (tool == tSpray) { static unsigned seed = 12345; for (int k = 0; k < 14; k++) { seed = seed * 1103515245u + 12345u; int dx = (int)((seed >> 16) % 15) - 7; seed = seed * 1103515245u + 12345u; int dy = (int)((seed >> 16) % 15) - 7; if (dx * dx + dy * dy <= 49) setpix(x + dx, y + dy, 1); } }
+            else {                                                           /* a shape: the canvas as it was, then the shape to the pointer */
+                copy_cv(cv, undo_cv);
+                int l = x0 < x ? x0 : x, r = x0 < x ? x : x0, t = y0 < y ? y0 : y, b = y0 < y ? y : y0;
+                if (tool == tLine) stroke(x0, y0, x, y, 1, 1, 1, 1);
+                else if (tool == tRect || tool == tFRect) { if (tool == tFRect) fill_rect(l, t, r, b, g_pat); frame_rect(l, t, r, b); }
+                else oval(l, t, r, b, tool == tFOval ? g_pat : -1);
+            }
+            lx = x; ly = y; blit();
+        }
+        if (!StillDown()) break;
+    }
+}
+static void click(EventRecord* e) {
+    void* hit = 0; short part = FindWindow(e->where, &hit);
+    Rect drag = { 30, 0, 700, 1400 };
+    if (part == 1) { adjust_menus(); long r = MenuSelect(e->where); do_menu(r); HiliteMenu(0); return; }
+    if (hit != g_win) return;
+    if (part == 3) {
+        if (FrontWindow() != g_win) { SelectWindow(g_win); return; }
+        Point lp = e->where; SetPort(g_win); GlobalToLocal(&lp);
+        long c = 0; short cp = FindControl(lp, g_win, &c);
+        if (cp && c) {
+            short tp = TrackControl(c, lp, 0); int vw, vh; view_size(&vw, &vh);
+            long dx = 0, dy = 0, step = 16, pgx = vw > 32 ? vw - 16 : vw, pgy = vh > 32 ? vh - 16 : vh;
+            if (c == g_vbar) { if (tp == 20) dy = -step; else if (tp == 21) dy = step; else if (tp == 22) dy = -pgy; else if (tp == 23) dy = pgy; else if (tp == 129) { scroll_to(g_sx, GetControlValue(c)); return; } }
+            else           { if (tp == 20) dx = -step; else if (tp == 21) dx = step; else if (tp == 22) dx = -pgx; else if (tp == 23) dx = pgx; else if (tp == 129) { scroll_to(GetControlValue(c), g_sy); return; } }
+            scroll_to(g_sx + dx, g_sy + dy); return;
+        }
+        if (lp.h < PALW) {
+            for (int i = 0; i < NTOOLS; i++) { Rect r; cell(i, &r); if (lp.h >= r.left && lp.h < r.right && lp.v >= r.top && lp.v < r.bottom) { g_tool = (short)i; draw_palette(); return; } }
+            for (int i = 0; i < 16; i++) { Rect r; pcell(i, &r); if (lp.h >= r.left && lp.h < r.right && lp.v >= r.top && lp.v < r.bottom) { g_pat = (short)i; draw_palette(); return; } }
+            return;
+        }
+        paint_drag(lp);
+    }
+    else if (part == 6) { if (TrackGoAway(g_win, e->where) && confirm_discard()) g_quit = 1; }
+    else if (part == 4) { if (FrontWindow() != g_win) SelectWindow(g_win); DragWindow(g_win, e->where, &drag); }
+    else if (part == 5) { if (FrontWindow() != g_win) SelectWindow(g_win); Rect lim = { 160, 240, 760, 1400 }; long sz = GrowWindow(g_win, e->where, &lim); if (sz) { SizeWindow(g_win, (short)(sz & 0xFFFF), (short)(sz >> 16), 1); layout(); } }
+    else if (part == 7 || part == 8) { if (FrontWindow() != g_win) SelectWindow(g_win); if (TrackBox(g_win, e->where, part)) { ZoomWindow(g_win, part, 1); layout(); } }
+    else if (part == 20) { if (TrackBox(g_win, e->where, part)) { LZShadeWindow(g_win); layout(); } }
+}
+
+int user_main(long arg) {
+    (void)arg;
+    Rect b = { 50, 40, 450, 640 };
+    g_win = NewWindow(0, &b, ps("Untitled"), 1, 8, (void*)-1, 1, 0);
+    if (!g_win) return 1;
+    pcopy(g_name, ps("Untitled"));
+    build_menus(); layout();
+    { long od[2]; unsigned char on[34]; if (LZGetOpenDoc(od, on) > 0) open_doc((short)od[0], od[1], on); }
+    while (!g_quit) {
+        EventRecord e;
+        if (!WaitNextEvent(0xFFFF, &e, 4, 0) || !e.what) continue;
+        if (e.what == 1) click(&e);
+        else if (e.what == 3 || e.what == 5) {
+            char ch = (char)(e.message & 0xFF);
+            if (e.modifiers & 0x100) { if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32); adjust_menus(); long r = MenuKey(ch); if (r) { do_menu(r); HiliteMenu(0); } }
+        }
+        else if (e.what == 6 && (void*)e.message == g_win) {
+            Rect pr; BeginUpdate(g_win); SetPort(g_win); GetWindowPortBounds(g_win, &pr); EraseRect(&pr);
+            draw_palette(); blit(); DrawControls(g_win); DrawGrowIcon(g_win); EndUpdate(g_win);
+        }
+    }
+    DisposeWindow(g_win);
+    return 0;
+}

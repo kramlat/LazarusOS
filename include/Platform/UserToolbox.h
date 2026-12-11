@@ -70,7 +70,7 @@ enum {
     UT_TENEW, UT_TEDISPOSE, UT_TESETTEXT, UT_TEGETTEXT, UT_TEKEY, UT_TECLICK, UT_TEUPDATE, UT_TEACTIVATE, UT_TEDEACTIVATE, UT_TEIDLE,
     UT_TESETSELECT, UT_TEGETSELECT, UT_TECUT, UT_TECOPY, UT_TEPASTE, UT_TEDELETE, UT_TEINSERT, UT_TECALTEXT, UT_TESCROLL, UT_TESELVIEW,
     UT_TEGETOFFSET, UT_TEGETPOINT, UT_TESETRECTS, UT_TEINFO,                                 /* TextEdit */
-    UT_STDGETFILE, UT_STDPUTFILE, UT_TESETSTYLE, UT_CONFIRM3, UT_GETOPENDOC,                                                              /* Standard File (modal: the kernel runs the dialog inside the call; other processes wait) */
+    UT_STDGETFILE, UT_STDPUTFILE, UT_TESETSTYLE, UT_CONFIRM3, UT_GETOPENDOC, UT_COPYBITS1,                                                              /* Standard File (modal: the kernel runs the dialog inside the call; other processes wait) */
     UT_COUNT
 };
 void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */

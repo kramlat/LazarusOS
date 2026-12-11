@@ -19,4 +19,10 @@ macpaint_rsrc:
     .incbin "build/MacPaint.rsrc"
     .globl macpaint_rsrc_end
 macpaint_rsrc_end:
+    .align 16
+    .globl macpaint_pef
+macpaint_pef:
+    .incbin "build/lib/MacPaint.pef"
+    .globl macpaint_pef_end
+macpaint_pef_end:
     .section .note.GNU-stack,"",@progbits

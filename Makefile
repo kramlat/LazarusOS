@@ -1428,11 +1428,20 @@ $(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/lib/SimpleText.pef
 $(BUILD_DIR)/SimpleText.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@if [ -f resources/apps/SimpleText/SimpleText.icons.rsrc ]; then cmp -s resources/apps/SimpleText/SimpleText.icons.rsrc $@ || cp resources/apps/SimpleText/SimpleText.icons.rsrc $@; else : > $@; fi
+# MacPaint: the ring-3 application (src/Apps/MacPaintApp), its fragment is the data fork of Applications/MacPaint
+$(BUILD_DIR)/lib/MacPaintApp.o: src/Apps/MacPaintApp/macpaint_app.c $(CFLAGS_STAMP)
+	@mkdir -p $(BUILD_DIR)/lib
+	@$(CC) $(LIB_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/lib/MacPaintApp.so: $(BUILD_DIR)/lib/MacPaintApp.o
+	@$(CC) -shared -nostdlib -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now -o $@ $<
+$(BUILD_DIR)/lib/MacPaint.pef: $(BUILD_DIR)/lib/MacPaintApp.so scripts/elf2pef.pl
+	@perl scripts/elf2pef.pl --import-lib InterfaceLib --name MacPaint $< $@
+
 # MacPaint's resource fork (icons and bundle), the same way
 $(BUILD_DIR)/MacPaint.rsrc: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@if [ -f resources/apps/MacPaint/MacPaint.icons.rsrc ]; then cmp -s resources/apps/MacPaint/MacPaint.icons.rsrc $@ || cp resources/apps/MacPaint/MacPaint.icons.rsrc $@; else : > $@; fi
-$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc
+$(OBJ_DIR)/simpletext_blob.o: $(BUILD_DIR)/SimpleText.rsrc $(BUILD_DIR)/MacPaint.rsrc $(BUILD_DIR)/lib/MacPaint.pef
 
 # the About This Computer banner: PICT 128 in the System file (replaces the old branding)
 $(BUILD_DIR)/about_logo.pict: resources/branding/lazarusos_logo.png scripts/mkpict.pl

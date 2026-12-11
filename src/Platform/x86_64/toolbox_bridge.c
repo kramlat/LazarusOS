@@ -59,7 +59,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -961,6 +961,30 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             unsigned char pn[64]; size_t n = strlen(tb->openName); if (n > 31) n = 31; pn[0] = (unsigned char)n; memcpy(pn + 1, tb->openName, n);
             if (!CopyOut((uint64_t)a0, o, sizeof o) || !CopyOut((uint64_t)a1, pn, n + 1)) return -1;
             tb->openName[0] = 0; return 1;
+        }
+        case UT_COPYBITS1: {                               /* (&args): a 1-bit bitmap of the process's, or part of it, copied into the current window (srcCopy) */
+            struct { const void* bits; long rowBytes; Rect bounds, src, dst; } ca;
+            static unsigned char bbuf[96 * 1024];
+            if (!tb->port || !CopyIn(&ca, (uint64_t)a0, sizeof ca)) return -1;
+            long h = ca.bounds.bottom - ca.bounds.top;
+            if (ca.rowBytes <= 0 || ca.rowBytes > 256 || h <= 0 || ca.rowBytes * h > (long)sizeof bbuf || !CopyIn(bbuf, (uint64_t)ca.bits, (size_t)(ca.rowBytes * h))) return -1;
+            SetPort((GrafPtr)tb->port); PenNormal();           /* the window's own port: erase the target, then black runs row by row (CopyBits does not take this bitmap) */
+            EraseRect(&ca.dst);
+            for (int y = ca.src.top; y < ca.src.bottom; y++) {
+                if (y < ca.bounds.top || y >= ca.bounds.bottom) continue;
+                const unsigned char* row = bbuf + (long)(y - ca.bounds.top) * ca.rowBytes;
+                int x = ca.src.left;
+                while (x < ca.src.right) {
+                    int rel = x - ca.bounds.left;
+                    if (rel < 0 || rel >= ca.rowBytes * 8 || !((row[rel >> 3] >> (7 - (rel & 7))) & 1)) { x++; continue; }
+                    int x1 = x + 1;
+                    while (x1 < ca.src.right && (x1 - ca.bounds.left) < ca.rowBytes * 8 && ((row[(x1 - ca.bounds.left) >> 3] >> (7 - ((x1 - ca.bounds.left) & 7))) & 1)) x1++;
+                    Rect rr; rr.top = (short)(ca.dst.top + (y - ca.src.top)); rr.bottom = (short)(rr.top + 1);
+                    rr.left = (short)(ca.dst.left + (x - ca.src.left)); rr.right = (short)(ca.dst.left + (x1 - ca.src.left));
+                    PaintRect(&rr); x = x1;
+                }
+            }
+            return 0;
         }
         case UT_STRINGWIDTH: {                                                                  /* a Pascal string's width in the port's font */
             unsigned char s[256];

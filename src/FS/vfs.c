@@ -857,6 +857,14 @@ bool VFS_PopulateSystemFolder(void) {
                 FileID mpID = 0;
                 if (VFS_Lookup(vref, apps.id, "MacPaint", &existing)) mpID = existing.id;
                 else VFS_CreateFile(vref, apps.id, "MacPaint", 'APPL', 'MPNT', &mpID);
+                if (mpID) {   /* the application: its fragment is the data fork */
+                    extern const unsigned char macpaint_pef[], macpaint_pef_end[];
+                    VFSFile* df = VFS_OpenFile(vref, mpID, false);
+                    if (df) {
+                        if (VFS_GetFileSize(df) == 0) { uint32_t put = 0; VFS_WriteFile(df, macpaint_pef, (uint32_t)(macpaint_pef_end - macpaint_pef), &put); }
+                        VFS_CloseFile(df);
+                    }
+                }
                 if (mpID && macpaint_rsrc_end > macpaint_rsrc) {
                     VFSFile* rf = VFS_OpenFile(vref, mpID, true);
                     if (rf) {
