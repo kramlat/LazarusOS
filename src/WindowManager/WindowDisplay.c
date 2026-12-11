@@ -41,6 +41,7 @@ extern void GetPort(GrafPtr* port);
 extern void SetPort(GrafPtr port);
 extern void ClipRect(const Rect* r);
 extern void SetClip(RgnHandle rgn);
+extern void SetClipGlobal(RgnHandle rgn);
 extern void GetClip(RgnHandle rgn);
 extern RgnHandle NewRgn(void);
 extern void DisposeRgn(RgnHandle rgn);
@@ -340,7 +341,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     AutoRgnHandle fullClipWMgr = WM_NewAutoRgn();
     if (fullClipWMgr.rgn) {
         SetRectRgn(fullClipWMgr.rgn, -32768, -32768, 32767, 32767);
-        SetClip(fullClipWMgr.rgn);
+        SetClipGlobal(fullClipWMgr.rgn);
     }
     WM_DisposeAutoRgn(&fullClipWMgr);
 
@@ -642,7 +643,7 @@ void ClipAbove(WindowPtr window) {
             frontWindow = frontWindow->nextWindow;
         }
 
-        SetClip(clipRgn.rgn);
+        SetClipGlobal(clipRgn.rgn);
     }
     WM_DisposeAutoRgn(&clipRgn);
 }
@@ -680,7 +681,7 @@ void DrawNew(WindowPtr window, Boolean update) {
 
     if (update && window->updateRgn) {
         /* Only draw the update region */
-        SetClip(window->updateRgn);
+        SetClipGlobal(window->updateRgn);
     }
 
     /* Content backfill is handled by application (Finder) draw code, not here */

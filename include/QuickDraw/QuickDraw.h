@@ -80,6 +80,8 @@ void PortSize(SInt16 width, SInt16 height);
 void MovePortTo(SInt16 leftGlobal, SInt16 topGlobal);
 void SetOrigin(SInt16 h, SInt16 v);
 void SetClip(RgnHandle rgn);
+/* Like SetClip, but the region is in global coordinates (Window Manager internals). */
+void SetClipGlobal(RgnHandle rgn);
 void GetClip(RgnHandle rgn);
 void ClipRect(const Rect *r);
 

@@ -332,7 +332,7 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
             extern void (*g_deskHook)(RgnHandle); if (g_deskHook) {                          /* what the window uncovered is desktop first, then the windows behind it */
                 GrafPtr sp; GetPort(&sp); GrafPtr wm; extern void GetWMgrPort(GrafPtr* port); GetWMgrPort(&wm);
                 if (wm) SetPort(wm);
-                SetClip(oldStrucRgn);
+                SetClipGlobal(oldStrucRgn);
                 g_deskHook(oldStrucRgn);
                 RgnHandle full = NewRgn();
                 if (full) { SetRectRgn(full, -32768, -32768, 32767, 32767); SetClip(full); DisposeRgn(full); }
@@ -693,6 +693,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         /* Paint the desktop pattern in the uncovered region FIRST */
         extern void GetWMgrPort(GrafPtr* port);
         extern void SetClip(RgnHandle rgn);
+        extern void SetClipGlobal(RgnHandle rgn);
         typedef void (*DeskHookProc)(RgnHandle rgn);
         extern DeskHookProc g_deskHook;  /* From sys71_stubs.c */
 
@@ -703,7 +704,7 @@ void DragWindow(WindowPtr theWindow, Point startPt, const Rect* boundsRect) {
         SetPort(wmgrPort);
 
         /* Set clip to only the uncovered region */
-        SetClip(uncoveredRgn);
+        SetClipGlobal(uncoveredRgn);
 
 
         /* Call the desk hook to paint the desktop pattern in the uncovered region */

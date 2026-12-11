@@ -512,7 +512,7 @@ void BeginUpdate(WindowPtr theWindow) {
                 extern GrafPtr g_currentPort;
                 if (g_currentPort && g_currentPort->clipRgn) {
                     /* SetClip copies the region, so we can safely dispose after */
-                    SetClip(updateClip);
+                    SetClipGlobal(updateClip);
                 }
             } else {
                 /* Platform_SetClipRgn copies the region data */
@@ -536,7 +536,7 @@ void BeginUpdate(WindowPtr theWindow) {
         if (theWindow->offscreenGWorld) {
             extern GrafPtr g_currentPort;
             if (g_currentPort && g_currentPort->clipRgn) {
-                SetClip(theWindow->contRgn);
+                SetClipGlobal(theWindow->contRgn);
             }
         } else {
             Platform_SetClipRgn(&theWindow->port, theWindow->contRgn);

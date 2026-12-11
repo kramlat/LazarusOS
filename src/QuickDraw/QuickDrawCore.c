@@ -401,7 +401,22 @@ void SetOrigin(SInt16 h, SInt16 v) {
  * CLIPPING
  * ================================================================ */
 
+/*
+ * A port's clipRgn is stored in GLOBAL coordinates (the window manager installs its
+ * content regions that way and ClipToPort converts to local when drawing), but the
+ * QuickDraw calls take and return LOCAL coordinates, as on the Mac. The conversion
+ * happens here, at the API boundary, so that a clip set with ClipRect lands where
+ * the caller drew it, in a window that is not at the screen's origin.
+ */
 void SetClip(RgnHandle rgn) {
+    assert(g_currentPort != NULL);
+    assert(rgn != NULL);
+    CopyRgn(rgn, g_currentPort->clipRgn);
+    OffsetRgn(g_currentPort->clipRgn, g_currentPort->portBits.bounds.left, g_currentPort->portBits.bounds.top);
+}
+
+/* Window Manager internals: install a region that is already in global coordinates. */
+void SetClipGlobal(RgnHandle rgn) {
     assert(g_currentPort != NULL);
     assert(rgn != NULL);
     CopyRgn(rgn, g_currentPort->clipRgn);
@@ -411,12 +426,14 @@ void GetClip(RgnHandle rgn) {
     assert(g_currentPort != NULL);
     assert(rgn != NULL);
     CopyRgn(g_currentPort->clipRgn, rgn);
+    OffsetRgn(rgn, (SInt16)-g_currentPort->portBits.bounds.left, (SInt16)-g_currentPort->portBits.bounds.top);
 }
 
 void ClipRect(const Rect *r) {
     assert(g_currentPort != NULL);
     assert(r != NULL);
     RectRgn(g_currentPort->clipRgn, r);
+    OffsetRgn(g_currentPort->clipRgn, g_currentPort->portBits.bounds.left, g_currentPort->portBits.bounds.top);
 }
 
 /* ================================================================
