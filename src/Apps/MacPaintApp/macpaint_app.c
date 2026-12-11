@@ -83,6 +83,7 @@ enum { tPencil, tBrush, tEraser, tSpray, tBucket, tLine, tRect, tFRect, tOval, t
 static unsigned char cv[CH][CRB], undo_cv[CH][CRB], mask_cv[CH][CRB];
 static void* g_win; static long g_vbar, g_hbar;
 static short g_sx, g_sy, g_tool = tPencil, g_pat = 1;
+static int g_color;                 /* the document has colour (not yet: every document is one bit), so the swatches show */
 static int g_dirty, g_hasFile, g_quit, g_canUndo;
 static short g_vref; static long g_dir;
 static unsigned char g_name[34];
@@ -176,6 +177,16 @@ static void blit(void) {
 }
 static void cell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + (i >> 1) * 28); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 28); }
 static void pcell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + 5 * 28 + 10 + (i >> 1) * 16); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 16); }
+static void swatch_rects(Rect* back, Rect* front) {             /* the foreground and background colours: two squares, the front one overlapping the back */
+    front->top = 292; front->left = 12; front->bottom = 316; front->right = 36;
+    back->top = 304; back->left = 24; back->bottom = 328; back->right = 48;
+}
+static void draw_swatches(void) {                               /* hidden with a one-bit document; the colours themselves are wired in with colour support */
+    if (!g_color) return;
+    Rect b, f; swatch_rects(&b, &f); SetPort(g_win);
+    EraseRect(&b); FrameRect(&b);
+    PaintRect(&f); Rect fi = { (short)(f.top - 1), (short)(f.left - 1), (short)(f.bottom + 1), (short)(f.right + 1) }; FrameRect(&fi);
+}
 static void draw_palette(void) {
     static const char* glyph[NTOOLS] = { "P", "B", "E", "S", "F", "/", "[]", "#", "O", "@" };
     SetPort(g_win); TextFont(3); TextSize(12);
@@ -193,6 +204,7 @@ static void draw_palette(void) {
             if (patpix(i, x, y)) { Rect p = { (short)y, (short)x, (short)(y + 1), (short)(x + 1) }; PaintRect(&p); }
         if (i == g_pat) { Rect o = { (short)(r.top - 1), (short)(r.left - 1), (short)(r.bottom + 1), (short)(r.right + 1) }; FrameRect(&o); }
     }
+    draw_swatches();
 }
 static void layout(void) {
     Rect pr; GetWindowPortBounds(g_win, &pr); SetPort(g_win);
