@@ -69,5 +69,7 @@ Open, Select All and Tab on a selected desktop icon are the Finder's too (the ke
 the published selection). A disk dropped onto a window, a folder or another disk becomes a new folder of its contents there
 (FILEOP 16); a disk onto itself is refused.
 
-Still the kernel's: non-boot disk windows, alias badges, multi-select on the desktop. Then stage 6 deletes the icon model in
+Multi-select on the desktop is the Finder's: Shift-click toggles, a drag on bare desktop is a rubber band, Select All takes every icon but the Trash, a drag carries the whole selection (to the Trash, a window, a folder or bare desktop), and Open opens each. The menus (Get Info, Eject, Put Away) still act on the last-chosen icon (`LZDeskSel` publishes one).
+
+Still the kernel's: non-boot disk windows, alias badges. Then stage 6 deletes the icon model in
 `desktop_manager.c`.
