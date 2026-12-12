@@ -297,6 +297,7 @@ void DoMenuCommand(short menuID, short item)
             break;
 
         default:
+            if (AppleMenuItems_ChooseSub(menuID, item)) break;
             if (menuID == kHelpMenuIDLocal) {
                 /* Help menu: item 1 = About Balloon Help, item 2 = Show Balloons */
                 if (item == 1) {

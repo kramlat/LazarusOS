@@ -42,6 +42,7 @@ set(LZ_KERNEL_SOURCES
     src/OSUtils/MemoryUtilities.c
     src/OSUtils/DebugUtils.c
     src/MenuManager/AppleMenuItems.c
+    src/MenuManager/AppleMenuOptions.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c
     src/MenuManager/MenuSelection.c
@@ -90,6 +91,7 @@ set(LZ_KERNEL_SOURCES
     src/ControlPanels/cdev_monsound.c
     src/ControlPanels/cdev_registry.c
     src/ControlPanels/labels_cdev.c
+    src/ControlPanels/apple_menu_options_cdev.c
     src/ColorPicker/GetColor.c
     src/ControlPanels/sound_cdev.c
     src/ControlPanels/mouse_cdev.c

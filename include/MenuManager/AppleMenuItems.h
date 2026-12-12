@@ -16,6 +16,7 @@ extern "C" {
 void AppleMenuItems_Refresh(void);
 void AppleMenuItems_DrawIcon(short iconID, int x, int y);
 Boolean AppleMenuItems_Choose(short iconID);
+Boolean AppleMenuItems_ChooseSub(short menuID, short item);      /* an item of a submenu: folders in Apple Menu Items, when the options make them submenus */
 
 #ifdef __cplusplus
 }

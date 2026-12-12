@@ -15,6 +15,7 @@
 #include "Platform/x86_64/toolbox_bridge.h"
 #include "FS/vfs.h"
 #include "Finder/FinderLabels.h"
+#include "MenuManager/AppleMenuOptions.h"
 #include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
@@ -385,6 +386,7 @@ void UserToolbox_SyncMenuBar(void) {
         char nm[64]; memcpy(nm, g_openReq.name, sizeof nm);
         long dir = g_openReq.dir, id = g_openReq.id; uint32_t type = g_openReq.type;
         g_openReq.have = 0;
+        AppleMenuOptions_NoteOpened(VFS_GetBootVRef(), (DirID)dir, nm, (FileID)id, type);          /* the Apple menu's Recent folders */
         FolderWindow_OpenFileAt(VFS_GetBootVRef(), (DirID)dir, nm, type, (FileID)id);
     }
     if (g_dropReq.have) {                                   /* a document dropped on an application */

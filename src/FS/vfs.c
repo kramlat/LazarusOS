@@ -1070,6 +1070,7 @@ bool VFS_PopulateSystemFolder(void) {
         static const char* kControlPanels[] = {
             "Date & Time",
             "Appearance",
+            "Apple Menu Options",
             "Keyboard",
             "Labels",
             "Monitors & Sound",
