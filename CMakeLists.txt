@@ -200,12 +200,12 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     COMMAND ${PERL} scripts/mkscrapbook.pl "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     DEPENDS scripts/mkscrapbook.pl scripts/mkpict.pl scripts/mkrsrc.pl ${LZ_SCRAPBOOK_PNG} resources/branding/lazarusos_logo.png
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
-set(LZ_APPS_BLOB_DEPS
+# The applications are files on the volume (Applications, Apple Menu Items), built into the disk image: none is part of the kernel.
+set(LZ_APP_FILES
     "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
     "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
     "${CMAKE_BINARY_DIR}/lib/Scrapbook.pef" "${CMAKE_BINARY_DIR}/lib/Jigsaw.pef")
-set_source_files_properties(src/Platform/x86_64/apps_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_APPS_BLOB_DEPS}")
 set_source_files_properties(src/Platform/x86_64/userhello_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/UserHello.pef")
 
 # ---- the Toolbox ROM -----------------------------------------------------------------------------------------------------
@@ -267,7 +267,7 @@ set_target_properties(kernel PROPERTIES OUTPUT_NAME kernel SUFFIX .elf LINK_DEPE
 target_link_options(kernel PRIVATE -nostdlib -no-pie -static
     "-Wl,-T,${CMAKE_SOURCE_DIR}/src/Platform/x86_64/linker.ld" "-Wl,--just-symbols=${GEN}/rom_exports.elf")
 add_custom_target(rom_exports DEPENDS "${GEN}/rom_exports.elf" "${GEN}/rom_imports.S")
-add_dependencies(kernel rom_exports UserHello_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef)
+add_dependencies(kernel rom_exports UserHello_pef)
 if(LAZARUS_SEED_HELLO)
     add_dependencies(kernel HelloWin_pef)
 endif()
@@ -397,7 +397,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg"
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
-    ${LZ_FAT_INPUTS})
+    ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
             "-DKERNEL=${GEN}/lazarus_kernel.fat" "-DLOADERS=${LZ_LOADERS}" -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
@@ -406,7 +406,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image AppearanceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

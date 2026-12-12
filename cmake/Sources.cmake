@@ -342,5 +342,4 @@ set(LZ_KERNEL_ASM_SOURCES
     src/Platform/x86_64/idt.S
     src/Platform/x86_64/usermode.S
     src/Platform/x86_64/userhello_blob.S
-    src/Platform/x86_64/apps_blob.S
 )

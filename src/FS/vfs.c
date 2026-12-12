@@ -727,31 +727,6 @@ bool VFS_SeedSampleDocuments(void) {
     return seeded > 0;
 }
 
-/* Writes the bytes into one fork of a file, once: a fork that already has contents is the user's and is left alone. */
-static void SeedFork(VRefNum vref, FileID file, bool resourceFork, const unsigned char* data, const unsigned char* end)
-{
-    if ((uintptr_t)end <= (uintptr_t)data) return;
-    VFSFile* f = VFS_OpenFile(vref, file, resourceFork);
-    if (!f) return;
-    if (VFS_GetFileSize(f) == 0) { uint32_t put = 0; VFS_WriteFile(f, data, (uint32_t)(end - data), &put); }
-    VFS_CloseFile(f);
-}
-
-/* An application in the Applications folder: its LO64 fragment is the data fork, its icons and bundle the resource fork. */
-static FileID SeedApplication(VRefNum vref, DirID folder, const char* name, OSType creator,
-                              const unsigned char* pef, const unsigned char* pefEnd,
-                              const unsigned char* rsrc, const unsigned char* rsrcEnd)
-{
-    CatEntry existing;
-    FileID id = 0;
-    if (VFS_Lookup(vref, folder, name, &existing)) id = existing.id;
-    else VFS_CreateFile(vref, folder, name, FOURCC('A','P','P','L'), creator, &id);
-    if (!id) return 0;
-    SeedFork(vref, id, false, pef, pefEnd);
-    SeedFork(vref, id, true, rsrc, rsrcEnd);
-    return id;
-}
-
 /*
  * VFS_PopulateSystemFolder - fill in the System Folder.
  *
@@ -848,13 +823,6 @@ bool VFS_PopulateSystemFolder(void) {
         if (!VFS_Lookup(vref, systemID, "Finder", &existing)) {
             VFS_CreateFile(vref, systemID, "Finder", FOURCC('F','N','D','R'), FOURCC('M','A','C','S'), &madeID);
         }
-        {   /* the Scrapbook File: its resource fork holds the pictures and texts the Scrapbook shows */
-
-            FileID sbID = 0;
-            if (VFS_Lookup(vref, systemID, "Scrapbook File", &existing)) sbID = existing.id;
-            else VFS_CreateFile(vref, systemID, "Scrapbook File", FOURCC('s','b','k','t'), FOURCC('s','b','k','t'), &sbID);
-            if (sbID) SeedFork(vref, sbID, true, scrapbook_file, scrapbook_file_end);
-        }
     }
 
     /* The applications: real files in the Applications folder, SimpleText carrying its icons and bundle in its resource fork. */
@@ -863,8 +831,6 @@ bool VFS_PopulateSystemFolder(void) {
         if (VFS_Lookup(vref, 2, "Applications", &apps)) {
 
 
-            SeedApplication(vref, apps.id, "SimpleText", FOURCC('t','t','x','t'), simpletext_pef, simpletext_pef_end, simpletext_rsrc, simpletext_rsrc_end);
-            SeedApplication(vref, apps.id, "MacPaint", FOURCC('M','P','N','T'), macpaint_pef, macpaint_pef_end, macpaint_rsrc, macpaint_rsrc_end);
 #ifdef SEED_HELLO
             {   /* the launcher's proof: a ring-3 application whose data fork is its fragment */
 
@@ -877,16 +843,6 @@ bool VFS_PopulateSystemFolder(void) {
             }
 #endif
         }
-    }
-
-    /* The Scrapbook is an application, but it lives in Apple Menu Items itself, not in Applications with an alias: it began
-     * as a desk accessory file (type DFIL), and the Apple menu is where it has always been found. */
-    if (appleItemsID) {
-
-        SeedApplication(vref, appleItemsID, "Scrapbook", FOURCC('s','b','k','t'), scrapbook_pef, scrapbook_pef_end, scrapbook_rsrc, scrapbook_rsrc_end);
-        /* The Jigsaw Puzzle is the sliding-tile puzzle desk accessory's successor, so it lives here as well. */
-
-        SeedApplication(vref, appleItemsID, "Jigsaw Puzzle", FOURCC('j','i','g','z'), jigsaw_pef, jigsaw_pef_end, jigsaw_rsrc, jigsaw_rsrc_end);
     }
 
     /* ... and aliases to the applications, so they are one Apple-menu choice away. */

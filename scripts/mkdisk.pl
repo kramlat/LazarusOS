@@ -55,7 +55,16 @@ for my $x (grep { /^a:/ } @forks) {
     copy($rsrc, "$t/vol/System Folder/Appearance/$path.rsrc") or die "$rsrc: $!";
     push @typeArgs, "-t 'System Folder/Appearance/$path=$tc'";
 }
-@forks = grep { !/^[xia]:/ } @forks;
+# Programs and documents: "p:PATH:TYPE/CREATOR:DATA:RSRC" puts a file at PATH on the volume with the given data fork (empty when DATA is "-")
+# and resource fork - an application in Applications, say. The system does not carry them inside the kernel.
+for my $x (grep { /^p:/ } @forks) {
+    my (undef, $path, $tc, $data, $rsrc) = split /:/, $x, 5;
+    my ($dir) = $path =~ m{^(.*)/}; make_path("$t/vol/$dir") if defined $dir;
+    if ($data eq '-') { open my $e, '>', "$t/vol/$path" or die; close $e } else { copy($data, "$t/vol/$path") or die "$data: $!" }
+    copy($rsrc, "$t/vol/$path.rsrc") or die "$rsrc: $!";
+    push @typeArgs, "-t '$path=$tc'";
+}
+@forks = grep { !/^[xiap]:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).
