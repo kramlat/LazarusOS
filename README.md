@@ -28,6 +28,8 @@ sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtoo
 
 The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.
 
+The aarch64 kernel is a separate build: `cmake --preset arm64 && cmake --build --preset arm64` (into `build/arm64`), then `--target qemu` boots it through the edk2 firmware with the aarch64 UEFI loader (`efi/aarch64`) on a FAT ESP. This needs `qemu-system-aarch64` and the `edk2-aarch64` firmware.
+
 ```bash
 cmake --preset default                       # configure (build/default)
 cmake --build --preset default               # the bootable UEFI disk image: build/default/disk.img

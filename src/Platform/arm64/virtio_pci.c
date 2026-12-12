@@ -162,7 +162,12 @@ static uint64_t align_up(uint64_t value, uint64_t align) {
     return (value + align - 1) & ~(align - 1);
 }
 
-/* Program a BAR with an MMIO address if not already programmed */
+/* BARs this kernel has placed itself. Firmware (UEFI) may already have programmed the BARs elsewhere: the 64-bit window at
+ * 512 GB is beyond the 39-bit address space the kernel maps, and its 32-bit allocations would collide with ours, so a BAR is only
+ * trusted once it is one of these. Direct boots start with unprogrammed BARs and take the same path. */
+static bool bar_placed[32][6];
+
+/* Program a BAR with an MMIO address if this kernel has not placed it yet */
 static uint64_t program_bar(uint8_t bus, uint8_t device, uint8_t func, uint8_t bar) {
     uint16_t bar_offset = PCI_BAR0 + bar * 4;
 
@@ -184,12 +189,13 @@ static uint64_t program_bar(uint8_t bus, uint8_t device, uint8_t func, uint8_t b
         current_addr = bar_low & ~0xFULL;
     }
 
-    if (current_addr != 0) {
+    bool tracked = bus == 0 && device < 32 && bar < 6;
+    if (current_addr != 0 && (is_io || !tracked || bar_placed[device][bar])) {
         pci_config_write16(bus, device, func, PCI_COMMAND, cmd);
         return current_addr;
     }
 
-    /* BAR is not programmed - determine size and allocate */
+    /* BAR is not placed by us - determine size and allocate */
     /* Write all 1s to determine size */
     pci_config_write32(bus, device, func, bar_offset, 0xFFFFFFFF);
     uint32_t size_low = pci_config_read32(bus, device, func, bar_offset);
@@ -226,6 +232,7 @@ static uint64_t program_bar(uint8_t bus, uint8_t device, uint8_t func, uint8_t b
     /* Re-enable memory decoding */
     pci_config_write16(bus, device, func, PCI_COMMAND, cmd | PCI_COMMAND_MEMORY);
 
+    if (tracked) bar_placed[device][bar] = true;
     return addr;
 }
 

@@ -27,3 +27,6 @@ target_link_options(kernel8 PRIVATE -nostdlib -nostartfiles -T "${CMAKE_CURRENT_
 add_custom_command(TARGET kernel8 POST_BUILD
     COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:kernel8>" "$<TARGET_FILE_DIR:kernel8>/kernel8.img"
     COMMENT "kernel8.img")
+
+# The UEFI loader and the qemu target (firmware boot) live with the other loaders.
+add_subdirectory("${CMAKE_SOURCE_DIR}/efi/aarch64" efi)
