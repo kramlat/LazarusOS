@@ -8,6 +8,14 @@
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "FS/vfs.h"
+#include "FontManager/FontManager.h"
+#include "Platform/PRAM.h"
+#include "ControlManager/ControlDefProcs.h"
+#include "ControlManager/ControlManager.h"
+#include "ControlManager/StandardControls.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "WindowManager/WindowEvents.h"
+#include "WindowManager/WindowManager.h"
 #include <string.h>
 #include "main.h"
 #include "CodeFragmentManager/CFMLibraries.h"
@@ -44,6 +52,40 @@ void CFM_RegisterToolkitLibraries(void) {
         { "VFS_Enumerate", (void*)VFS_Enumerate, kCodeCFragSymbol },
         { "strcmp", (void*)strcmp, kCodeCFragSymbol },           { "strncpy", (void*)strncpy, kCodeCFragSymbol },
         { "memcpy", (void*)memcpy, kCodeCFragSymbol },           { "memset", (void*)memset, kCodeCFragSymbol },
+        { "TextFont", (void*)TextFont, kCodeCFragSymbol },
+        { "TextSize", (void*)TextSize, kCodeCFragSymbol },
+        { "TextFace", (void*)TextFace, kCodeCFragSymbol },
+        { "SetPort", (void*)SetPort, kCodeCFragSymbol },
+        { "InvalRect", (void*)InvalRect, kCodeCFragSymbol },
+        { "RectRgn", (void*)RectRgn, kCodeCFragSymbol },
+        { "SetRect", (void*)SetRect, kCodeCFragSymbol },
+        { "NewPtr", (void*)NewPtr, kCodeCFragSymbol },
+        { "DisposePtr", (void*)DisposePtr, kCodeCFragSymbol },
+        { "PRAM_GetByte", (void*)PRAM_GetByte, kCodeCFragSymbol },
+        { "PRAM_SetByte", (void*)PRAM_SetByte, kCodeCFragSymbol },
+        { "PRAM_Read", (void*)PRAM_Read, kCodeCFragSymbol },
+        { "PRAM_Write", (void*)PRAM_Write, kCodeCFragSymbol },
+        { "strlen", (void*)strlen, kCodeCFragSymbol },
+        { "CTL_DrawChasingArrows", (void*)CTL_DrawChasingArrows, kCodeCFragSymbol },
+        { "CTL_DrawCheckBox", (void*)CTL_DrawCheckBox, kCodeCFragSymbol },
+        { "CTL_DrawEditFrame", (void*)CTL_DrawEditFrame, kCodeCFragSymbol },
+        { "CTL_DrawGroupBox", (void*)CTL_DrawGroupBox, kCodeCFragSymbol },
+        { "CTL_DrawImageWell", (void*)CTL_DrawImageWell, kCodeCFragSymbol },
+        { "CTL_DrawPopupButton", (void*)CTL_DrawPopupButton, kCodeCFragSymbol },
+        { "CTL_DrawProgress", (void*)CTL_DrawProgress, kCodeCFragSymbol },
+        { "CTL_DrawProgressBusy", (void*)CTL_DrawProgressBusy, kCodeCFragSymbol },
+        { "CTL_DrawPushButton", (void*)CTL_DrawPushButton, kCodeCFragSymbol },
+        { "CTL_DrawRadio", (void*)CTL_DrawRadio, kCodeCFragSymbol },
+        { "CTL_DrawSlider", (void*)CTL_DrawSlider, kCodeCFragSymbol },
+        { "CTL_DrawTab", (void*)CTL_DrawTab, kCodeCFragSymbol },
+        { "CTL_DrawTabPane", (void*)CTL_DrawTabPane, kCodeCFragSymbol },
+        { "CTL_DrawWindowHeader", (void*)CTL_DrawWindowHeader, kCodeCFragSymbol },
+        { "CTL_SliderThumbRect", (void*)CTL_SliderThumbRect, kCodeCFragSymbol },
+        { "CTL_SliderValueAt", (void*)CTL_SliderValueAt, kCodeCFragSymbol },
+        { "ZincScrollBar_DragRatio", (void*)ZincScrollBar_DragRatio, kCodeCFragSymbol },
+        { "ZincScrollBar_Draw", (void*)ZincScrollBar_Draw, kCodeCFragSymbol },
+        { "ZincScrollBar_GetThumb", (void*)ZincScrollBar_GetThumb, kCodeCFragSymbol },
+        { "ZincScrollBar_HitTest", (void*)ZincScrollBar_HitTest, kCodeCFragSymbol },
     };
     CFM_RegisterLibrary("InterfaceLib", interface, (SInt32)(sizeof interface / sizeof interface[0]));
     CFM_RegisterLibrary("AppearanceLib (ROM)", appearance, (SInt32)(sizeof appearance / sizeof appearance[0]));
