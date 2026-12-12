@@ -13,7 +13,6 @@ bool Suitcase_TypeIsSafe(uint32_t t) {
     switch (t) {
         case 0x736E6420: /* 'snd ' */
         case 0x4B434852: /* 'KCHR' */ case 0x6B637323: /* 'kcs#' */ case 0x6B637334: /* 'kcs4' */ case 0x6B637338: /* 'kcs8' */
-        case 0x464F4E44: /* 'FOND' */ case 0x4E464E54: /* 'NFNT' */ case 0x464F4E54: /* 'FONT' */ case 0x73666E74: /* 'sfnt' */
             return true;
         default: return false;
     }

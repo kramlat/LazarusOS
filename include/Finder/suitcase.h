@@ -16,8 +16,8 @@ extern "C" {
 
 typedef struct { uint32_t type; int16_t id; uint8_t attrs; char name[32]; } SuitcaseItem;   /* name: the resource's own, else "type id" */
 
-/* True for the resource types a suitcase shows: sounds, keyboard layouts and fonts. Desk accessories (DRVR) are decided per
- * resource by Suitcase_IsDeskAccessory. */
+/* True for the resource types a suitcase shows: sounds and keyboard layouts. Fonts are not here - they belong in FFIL suitcases.
+ * Desk accessories (DRVR) are decided per resource by Suitcase_IsDeskAccessory. */
 bool Suitcase_TypeIsSafe(uint32_t type);
 /* A DRVR is a desk accessory - and so on the list - only if it is not protected, its name does not start with '.', and its ID is 12..31. */
 bool Suitcase_IsDeskAccessory(int16_t id, uint8_t attrs, const char* name);
