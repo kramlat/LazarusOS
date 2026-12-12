@@ -1,6 +1,5 @@
 /* cdev_registry.c - control panel registry and the boot-time APPC scan. See CdevRegistry.h. */
 #include "ControlPanels/CdevRegistry.h"
-#include "ControlPanels/labels_cdev.h"
 #include "ControlPanels/apple_menu_options_cdev.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/MonitorsSound.h"
@@ -42,7 +41,6 @@ static void register_builtins(void) {
     Cdev_Register("Appearance", OpenDesktopCdev);
     Cdev_Register("Monitors & Sound", OpenMonitorsSoundCdev);
     Cdev_Register("Date & Time", DateTimePanel_Open);
-    Cdev_Register("Labels", LabelsPanel_Open);
     Cdev_Register("Apple Menu Options", AppleMenuOptionsPanel_Open);
     Cdev_Register("Control Strip", ControlStripPanel_Open);
 }

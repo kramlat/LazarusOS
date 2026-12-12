@@ -86,7 +86,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1444,6 +1444,23 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         }
         case UT_SETTING:    /* (key, value, set): a control panel setting (ControlPanels/SystemSettings.h); with set = 0 the value is ignored and the current one is returned */
             return a2 ? SystemSettings_Set(a0, a1) : SystemSettings_Get(a0);
+        case UT_LABELEDIT: {   /* (op, label, name, argb): 0 = the label's colour (0xAARRGGBB), 1 = set its name (C string; NULL keeps it) and colour (0 keeps it), 2 = back to the defaults; 0 or -1 */
+            if (a0 == 2) { FinderLabel_ResetAll(); return 0; }
+            if (a1 < 1 || a1 >= kFinderLabelCount) return -1;
+            if (a0 == 0) return (long)FinderLabel_Color((int)a1);
+            if (a0 != 1) return -1;
+            char nm[kFinderLabelNameMax + 1];
+            if (a2 && !CopyIn(nm, (uint64_t)a2, sizeof nm)) return -1;
+            nm[kFinderLabelNameMax] = 0;
+            FinderLabel_Set((int)a1, a2 ? nm : NULL, (uint32_t)a3);
+            return 0;
+        }
+        case UT_FILLRGB: {     /* (rect, argb): paints the rectangle in that colour in the current port */
+            Rect r;
+            if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
+            SetPort((GrafPtr)tb->port); Appearance_PaintRectRGB(&r, (uint32_t)a1);
+            return 0;
+        }
         case UT_ALLOCPAGES: return (long)UserMode_AllocPages((size_t)a0);         /* (bytes): the address of new zeroed memory in this process, 0 if none */
         case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */
             VFS_SetMountCallback(WatchMounted); VFS_SetChangeCallback(WatchChanged);

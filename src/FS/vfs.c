@@ -1071,7 +1071,6 @@ bool VFS_PopulateSystemFolder(void) {
             "Date & Time",
             "Appearance",
             "Apple Menu Options",
-            "Labels",
             "Monitors & Sound",
         };
         for (unsigned i = 0; i < sizeof(kControlPanels) / sizeof(kControlPanels[0]); i++) {

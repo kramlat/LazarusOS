@@ -16,7 +16,6 @@
 #include "Finder/desktop_manager.h"
 #include "Finder/folder_window.h"
 #include "rom/rom_main.h"
-#include "ControlPanels/labels_cdev.h"
 #include "ControlPanels/apple_menu_options_cdev.h"
 #include "Finder/app_palette.h"
 #include "EventManager/EventManagerInternal.h"
@@ -167,10 +166,6 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-
-    if (LabelsPanel_HandleEvent(event)) {
-        return true;
-    }
 
     if (AppleMenuOptionsPanel_HandleEvent(event)) {
         return true;
