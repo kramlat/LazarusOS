@@ -717,8 +717,10 @@ static int fn_dropinto(FnHFS* h, long destDir, int copy) {                    /*
     if (copy || h->vref != LZGetBootVRef()) return LZFileOp(h->vref, h->parID, (ConstStr255Param)h->name, 4 | (destDir << 8)) == 0;
     return PBCatMove(h->vref, h->parID, (ConstStr255Param)h->name, destDir) == 0;
 }
+static int g_cutPending;                                                       /* the clipboard's items were cut: the next Paste moves them */
 static void fn_copyfiles(FnWin* f) {                                          /* Edit > Copy: the selected items go onto the clipboard */
     FnHFS recs[10]; int n = 0;
+    g_cutPending = 0;
     for (int i = 0; i < f->n && n < 10; i++) if (f->it[i].selected) fn_hfs(f, i, &recs[n++]);
     if (!n) return;
     DragCall c; c.ref = c.item = c.index = c.flags = 0; c.size = 0; c.data = 0; c.type = 0; LZScrap(1, &c);
@@ -727,10 +729,12 @@ static void fn_copyfiles(FnWin* f) {                                          /*
 static void fn_pastefiles(FnWin* f) {                                         /* Edit > Paste: copies of the clipboard's items arrive in this folder */
     FnHFS recs[10]; DragCall c; c.ref = c.item = c.index = c.flags = 0; c.type = FN_HFS; c.size = (long)sizeof recs; c.data = recs;
     long got = LZScrap(3, &c); if (got < (long)sizeof(FnHFS)) return;
-    int n = (int)(got / (long)sizeof(FnHFS)), did = 0;
-    for (int i = 0; i < n; i++) did += fn_dropinto(&recs[i], f->dir, 1);
-    if (did) fn_reload(f);
+    int n = (int)(got / (long)sizeof(FnHFS)), did = 0, move = g_cutPending;
+    for (int i = 0; i < n; i++) did += fn_dropinto(&recs[i], f->dir, move ? 0 : 1);
+    if (move) g_cutPending = 0;                                                  /* a cut is pasted once: what it moved is no longer where the clipboard says */
+    if (did) { if (move) { for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && !g_fw[i].popup) { fn_reload(&g_fw[i]); fn_inval(&g_fw[i]); } } else fn_reload(f); }
 }
+static void fn_cutfiles(FnWin* f) { fn_copyfiles(f); if (f) for (int i = 0; i < f->n; i++) if (f->it[i].selected) { g_cutPending = 1; break; } }   /* Edit > Cut: a copy that the next Paste turns into a move */
 static int fn_drop(FnWin* src, FnWin* dst, long destDir, int copy) {          /* the selected items of src, as a Drag Manager drag, arrive in destDir */
     DragCall c; c.ref = c.item = c.index = c.flags = 0; c.type = 0; c.size = 0; c.data = 0;
     if (LZDrag(1, &c) != 0) return 0;
@@ -986,6 +990,7 @@ static void fn_command(unsigned cmd) {
         return;
     }
     if (cmd == FCMD('c','o','p','y')) { fn_copyfiles(f); return; }
+    if (cmd == FCMD('c','u','t',' ')) { fn_cutfiles(f); return; }
     if (cmd == FCMD('p','a','s','t')) { fn_pastefiles(f); return; }
     if (cmd == FCMD('d','u','p','l') || cmd == FCMD('a','l','i','s') || cmd == FCMD('t','r','s','h') || cmd == FCMD('c','l','e','a')) {   /* File > Duplicate, Make Alias, Move to Trash; Edit > Clear */
         long op = cmd == FCMD('d','u','p','l') ? 1 : cmd == FCMD('a','l','i','s') ? 2 : 3; int did = 0;
