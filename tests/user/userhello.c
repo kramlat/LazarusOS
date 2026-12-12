@@ -471,9 +471,10 @@ static void lv_id(unsigned id, char* out) {                         /* an owner 
     while (n) out[k++] = t[--n];
     out[k] = 0;
 }
-static void lv_mode(unsigned m, char* out) {                       /* as ls -l: the type (- d l c b p s) then rwxrwxrwx, with s/S and t/T for setuid, setgid and sticky */
+static void lv_mode(unsigned m, int alias, char* out) {                       /* as ls -l: the type (- d l c b p s) then rwxrwxrwx, with s/S and t/T for setuid, setgid and sticky */
     static const char r[3] = { 'r', 'w', 'x' };
     switch (m & 0xF000) { case 0x4000: out[0] = 'd'; break; case 0xA000: out[0] = 'l'; break; case 0x2000: out[0] = 'c'; break; case 0x6000: out[0] = 'b'; break; case 0x1000: out[0] = 'p'; break; case 0xC000: out[0] = 's'; break; default: out[0] = '-'; }
+    if (alias) out[0] = 'l';                                         /* an alias is this system's link */
     for (int i = 0; i < 9; i++) out[1 + i] = (m & (0x100u >> i)) ? r[i % 3] : '-';
     if (m & 0x800) out[3] = (m & 0x40) ? 's' : 'S';
     if (m & 0x400) out[6] = (m & 0x8) ? 's' : 'S';
@@ -522,7 +523,7 @@ static void fn_draw_list(FnWin* f) {
             char t[16];
             lv_id(it->uid, t); fn_str((short)(LV_RING + g_lvCol[4] + 4), (short)(y + 12), t);
             lv_id(it->gid, t); fn_str((short)(LV_RING + g_lvCol[5] + 4), (short)(y + 12), t);
-            lv_mode(it->mode, t); fn_str((short)(LV_RING + g_lvCol[6] + 4), (short)(y + 12), t);
+            lv_mode(it->mode, alias, t); fn_str((short)(LV_RING + g_lvCol[6] + 4), (short)(y + 12), t);
         }
         if (it->selected) { Rect row = { y, LV_RING, (short)(y + LV_ROWH), right }; InvertRect(&row); nsel++; selb += it->size; }
     }
