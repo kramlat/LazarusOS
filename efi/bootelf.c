@@ -107,25 +107,19 @@ EFI_STATUS lz_load_kernel(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_, uint16_t elf_
     uint32_t blessed = HP_BlessedFolderID(g_vol);
     if (!blessed) return lz_die("the HFS+ volume has no blessed System Folder", 0);
 
-    /* 2. The System file: a fat System has the sysv tag 'LZFT', and its boot resource names the kernel file. */
+    /* 2. The System file: its data fork is the kernel (a fat one when the System has the sysv tag 'LZFT'), its resource fork the System resources. */
     HPEntry se;
-    if (!HP_LookupChild(g_vol, blessed, "System", &se) || se.isFolder || !se.rsrcFork.logicalSize) return lz_die("the System Folder has no System file", 0);
+    if (!HP_LookupChild(g_vol, blessed, "System", &se) || se.isFolder || !se.rsrcFork.logicalSize || !se.dataFork.logicalSize) return lz_die("the System Folder has no System file with a kernel in its data fork", 0);
     uint64_t sz = se.rsrcFork.logicalSize;
     if ((st = BS->AllocatePages(AllocateAnyPages, LoaderData, (sz + 0xFFF) >> 12, &a))) return lz_die("no memory for the System resource fork", st);
     if (HP_ReadFork(g_vol, &se, true, 0, (void *)a, sz) != (int64_t)sz) return lz_die("cannot read the System resource fork", 0);
     const uint8_t *fork = (const uint8_t *)a;
-    uint32_t vl, bl;
+    uint32_t vl;
     const uint8_t *sv = rf_find(fork, sz, 0x73797376u /* 'sysv' */, 0, &vl);
     if (!sv || vl < 3 || (uint32_t)(3 + sv[2]) + 4 > vl || rf32(sv + 3 + sv[2]) != SYSV_FAT) return lz_die("the System file is not a fat LazarusOS System (sysv tag 'LZFT')", 0);
-    const uint8_t *bt = rf_find(fork, sz, 0x626F6F74u /* 'boot' */, 1, &bl);
-    if (!bt || bl < 9 || rf16(bt) != 1 || 8u + 1 + bt[8] > bl || bt[8] == 0 || bt[8] >= 63) return lz_die("the System file has no usable boot resource", 0);
-    char kernel_name[64];
-    memcpy(kernel_name, bt + 9, bt[8]); kernel_name[bt[8]] = 0;
-
     /* 3. This CPU's slice of the kernel file, segment by segment, straight to its load address. */
-    HPEntry ke;
-    if (!HP_LookupChild(g_vol, blessed, kernel_name, &ke) || ke.isFolder) return lz_die("the System Folder has no kernel file", 0);
-    lz_say(kernel_name); lz_say(": "); lz_say_hex(ke.dataFork.logicalSize); lz_say(" bytes\n");
+    HPEntry ke = se;
+    lz_say("System (Lazarus Kernel): "); lz_say_hex(ke.dataFork.logicalSize); lz_say(" bytes\n");
     uint8_t fat[LZ_FAT_HEADER_SIZE];
     uint64_t kbase, ksize;
     if (HP_ReadFork(g_vol, &ke, false, 0, fat, sizeof fat) != (int64_t)sizeof fat) return lz_die("cannot read the kernel", 0);

@@ -460,12 +460,13 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     if (!blessed) die("the HFS+ volume has no blessed System Folder", 0);
 
     /* 1b. The System file: a suitcase whose resource fork is the System resource file. Its 'sysv'
-     * resource says which system this is, and its 'boot' resource names the kernel and the ROM. */
+     * resource says which system this is, and its 'boot' resource names the ROM; its data fork is the kernel. */
     uint64_t sysfork_addr = 0, sysfork_size = 0;
-    char kernel_name[64] = "Lazarus Kernel", rom_name[64] = "Toolbox ROM";
+    char rom_name[64] = "Toolbox ROM";
+    HPEntry se;       /* the System file: its data fork is the kernel (Lazarus Kernel), its resource fork the System resources */
+    if (!HP_LookupChild(&g_vol, blessed, "System", &se) || se.isFolder || !se.dataFork.logicalSize) die("the System Folder has no System file with a kernel in its data fork", 0);
     {
-        HPEntry se;
-        if (HP_LookupChild(&g_vol, blessed, "System", &se) && !se.isFolder && se.rsrcFork.logicalSize > 0) {
+        if (se.rsrcFork.logicalSize > 0) {
             uint64_t sz = se.rsrcFork.logicalSize;
             uint64_t a = 0xFFFFFFFFULL;
             if ((st = BS->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)))
@@ -498,15 +499,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
                 card_drawn = 1;
             }
 
-            /* boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name */
+            /* boot 1: u16 version (2), u16 flags, u32 boot screen colour, Pascal ROM name */
             uint32_t bl; const uint8_t *bt = rf_find((const uint8_t *)a, sz, 0x626F6F74u /* 'boot' */, 1, &bl);
-            if (bt && bl > 9 && rf16(bt) == 1) {
-                uint32_t o = 8; uint8_t kl = bt[o];
-                if (o + 1 + kl < bl && kl < 63) {
-                    memcpy(kernel_name, bt + o + 1, kl); kernel_name[kl] = 0; o += 1 + kl;
-                    uint8_t rl = o < bl ? bt[o] : 0;
-                    if (rl && o + 1 + rl <= bl && rl < 63) { memcpy(rom_name, bt + o + 1, rl); rom_name[rl] = 0; }
-                }
+            if (bt && bl > 9 && rf16(bt) == 2) {
+                uint8_t rl = bt[8];
+                if (rl && 9u + rl <= bl && rl < 63) { memcpy(rom_name, bt + 9, rl); rom_name[rl] = 0; }
             }
         } else {
             say("System file has no resource fork (the ROM will use its built-in resources)\n");
@@ -515,23 +512,22 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     if (!card_drawn) splash_card(0);          /* no System resource fork: the built-in caption */
 
-    /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
-    HPEntry ke;
-    if (!HP_LookupChild(&g_vol, blessed, kernel_name, &ke) || ke.isFolder) die("System Folder has no kernel file (see the System file's boot resource)", 0);
-    say(kernel_name); say(": "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
+    /* 2. Load the kernel from the System file's data fork, segment by segment, straight to its load address. */
+    HPEntry ke = se;
+    say("System (Lazarus Kernel): "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
     /* The kernel file is fat: find this CPU's slice (x86_64 = ELF machine 62), whose ELF image the offsets below are relative to. */
     static uint8_t fat[LZ_FAT_HEADER_SIZE];        /* static: a 4 KiB stack frame would call the stack probe, which the loader does not have */
     uint64_t kbase, ksize;
     if (HP_ReadFork(&g_vol, &ke, false, 0, fat, sizeof fat) != (int64_t)sizeof fat) die("cannot read the kernel", 0);
-    if (!lz_fat_find(fat, 62, &kbase, &ksize)) die("Lazarus Kernel has no x86_64 slice", 0);
-    if (kbase + ksize > ke.dataFork.logicalSize) die("Lazarus Kernel is truncated", 0);
+    if (!lz_fat_find(fat, 62, &kbase, &ksize)) die("the System file has no x86_64 kernel slice", 0);
+    if (kbase + ksize > ke.dataFork.logicalSize) die("the System file is truncated", 0);
     Elf64_Ehdr ehdr, *eh = &ehdr;
     if (HP_ReadFork(&g_vol, &ke, false, kbase, &ehdr, sizeof ehdr) != (int64_t)sizeof ehdr) die("cannot read the kernel", 0);
     if (eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
-        die("Lazarus Kernel is not an ELF file", 0);
+        die("the kernel is not an ELF file", 0);
     if (eh->ident[4] != 2 || eh->machine != 62)
-        die("Lazarus Kernel is not x86_64 ELF64", 0);
-    if (eh->phnum == 0 || eh->phnum > 16 || eh->phentsize != sizeof(Elf64_Phdr)) die("Lazarus Kernel has odd program headers", 0);
+        die("the kernel is not x86_64 ELF64", 0);
+    if (eh->phnum == 0 || eh->phnum > 16 || eh->phentsize != sizeof(Elf64_Phdr)) die("the kernel has odd program headers", 0);
 
     Elf64_Phdr ph[16];
     if (HP_ReadFork(&g_vol, &ke, false, kbase + eh->phoff, ph, (uint64_t)eh->phnum * sizeof(Elf64_Phdr)) != (int64_t)(eh->phnum * sizeof(Elf64_Phdr)))
@@ -542,7 +538,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         if (ph[i].paddr < lo) lo = ph[i].paddr;
         if (ph[i].paddr + ph[i].memsz > hi) hi = ph[i].paddr + ph[i].memsz;
     }
-    if (lo >= hi) die("Lazarus Kernel has no loadable segments", 0);
+    if (lo >= hi) die("the kernel has no loadable segments", 0);
     lo &= ~0xFFFULL; hi = (hi + 0xFFF) & ~0xFFFULL;
     /* One contiguous claim: the image is a single identity-mapped span. */
     uint64_t claim = lo;

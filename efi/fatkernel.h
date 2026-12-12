@@ -1,7 +1,7 @@
 /*
  * fatkernel.h - the fat kernel container, as the loaders read it (scripts/mkfat.pl writes it).
  *
- * The "Lazarus Kernel" file in the System Folder is one file holding the kernel of every CPU, each slice at its own offset. A
+ * The data fork of the "System" file in the System Folder ("Lazarus Kernel") is one file holding the kernel of every CPU, each slice at its own offset. A
  * slice is a complete kernel image in that CPU's boot format (today: a plain ELF64). Like everything on disk it is big-endian:
  *
  *     u32 magic 'LZFT'   u32 count   count x { u32 machine (the ELF e_machine), u32 offset, u32 size }
