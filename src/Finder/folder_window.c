@@ -722,7 +722,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
     /* A suitcase's window (a System file, any version): one virtual item per safe resource in its resource fork */
     if (((uint32_t)dirID & 0xFF000000u) == kSuitcaseDirTag) {
         static SuitcaseItem items[96];
-        int n = Suitcase_List(state->vref, (FileID)((uint32_t)dirID & 0x00FFFFFFu), items, 96);
+        CatEntry sce; SuitcaseDest sd = VFS_GetByID(state->vref, (FileID)((uint32_t)dirID & 0x00FFFFFFu), &sce) ? Suitcase_DestOfFileType(sce.type) : kDestNone;
+        int n = Suitcase_List(state->vref, (FileID)((uint32_t)dirID & 0x00FFFFFFu), sd, items, 96);
         state->itemCount = n;
         state->items = n ? FW_AllocItems(n) : NULL;
         if (!state->items) { state->itemCount = 0; return; }

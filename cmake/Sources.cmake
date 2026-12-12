@@ -46,6 +46,7 @@ set(LZ_KERNEL_SOURCES
     src/ControlPanels/GeneralControls.c
     src/ControlPanels/SystemSettings.c
     src/Finder/suitcase.c
+    src/Finder/resfork_edit.c
     src/ResourceMgr/SystemFileWriter.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c
