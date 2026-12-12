@@ -1430,7 +1430,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_ITEMPERMS: {   /* (vRefNum, id, out[3]): owner ID, group ID, mode of an item; 0 on success */
             CatEntry ce; uint32_t out[3];
             if (!VFS_GetByID((VRefNum)a0, (FileID)a1, &ce)) return -1;
-            out[0] = ce.ownerID; out[1] = ce.groupID; out[2] = ce.mode ? ce.mode : (ce.kind == kNodeDir ? 0755u : 0644u);   /* a volume with no BSD info shows the usual defaults */
+            out[0] = ce.ownerID; out[1] = ce.groupID; out[2] = ce.mode ? ce.mode : (ce.kind == kNodeDir ? 040755u : 0100644u);   /* a volume with no BSD info shows the usual defaults */
             return CopyOut((uint64_t)a2, out, sizeof out) ? 0 : -1;
         }
         case UT_LABELNAME: {   /* (index, buf, size): the Finder's name for a label, as a C string; the length, or -1 */

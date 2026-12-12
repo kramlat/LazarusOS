@@ -279,7 +279,7 @@ static FnWin g_fw[FN_WINS];
 #define LV_ROWH 16                 /* the list view: row height, header cell height, the table control's border, its columns' right edges */
 #define LV_HDR  16
 #define LV_RING 3
-static const short g_lvCol[8] = { 170, 290, 350, 470, 545, 615, 685, 785 };      /* right edges: Name, Date Modified, Size, Kind, Label, then Owner, Group, Access when permissions are shown */
+static const short g_lvCol[8] = { 170, 290, 350, 470, 545, 615, 685, 795 };      /* right edges: Name, Date Modified, Size, Kind, Label, then Owner, Group, Access when permissions are shown */
 static int g_showPerms;                                                        /* View > Show Permissions: the table carries the BSD owner, group and access columns */
 static int lv_ncols(void) { return g_showPerms ? 8 : 5; }
 static short lv_last(void) { return g_lvCol[lv_ncols() - 1]; }
@@ -471,10 +471,14 @@ static void lv_id(unsigned id, char* out) {                         /* an owner 
     while (n) out[k++] = t[--n];
     out[k] = 0;
 }
-static void lv_mode(unsigned m, char* out) {                       /* rwxr-xr-x */
+static void lv_mode(unsigned m, char* out) {                       /* as ls -l: the type (- d l c b p s) then rwxrwxrwx, with s/S and t/T for setuid, setgid and sticky */
     static const char r[3] = { 'r', 'w', 'x' };
-    for (int i = 0; i < 9; i++) out[i] = (m & (0x100u >> i)) ? r[i % 3] : '-';
-    out[9] = 0;
+    switch (m & 0xF000) { case 0x4000: out[0] = 'd'; break; case 0xA000: out[0] = 'l'; break; case 0x2000: out[0] = 'c'; break; case 0x6000: out[0] = 'b'; break; case 0x1000: out[0] = 'p'; break; case 0xC000: out[0] = 's'; break; default: out[0] = '-'; }
+    for (int i = 0; i < 9; i++) out[1 + i] = (m & (0x100u >> i)) ? r[i % 3] : '-';
+    if (m & 0x800) out[3] = (m & 0x40) ? 's' : 'S';
+    if (m & 0x400) out[6] = (m & 0x8) ? 's' : 'S';
+    if (m & 0x200) out[9] = (m & 0x1) ? 't' : 'T';
+    out[10] = 0;
 }
 /* ---- renaming in place: Return (or a slow second click on a selected name) turns the name into an edit box ---- */
 static struct { FnWin* f; int idx; unsigned char old[32]; unsigned char buf[32]; int len, caret, all; short vref; long pdir; } g_ren;
