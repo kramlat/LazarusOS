@@ -1,8 +1,10 @@
 /* suitcase.c - what a suitcase holds and what may go into one (see Finder/suitcase.h). Listing reads only the fork's header and map. */
 #include <string.h>
 #include "Finder/suitcase.h"
+#include "Finder/suitcase_ops.h"
 #include "FS/vfs_ops.h"
 #include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 #define kResProtected 0x08
 
@@ -63,7 +65,14 @@ SuitcaseDecision Suitcase_Decide(SuitcaseDest d, SuitcaseClass c, bool idTaken, 
     return idTaken ? kDropRenumber : kDropAccept;
 }
 
+bool Suitcase_IsBlessed(VRefNum vref, FileID file) {
+    CatEntry sys, f;
+    VRefNum b = VFS_GetBootVRef();
+    return vref == b && VFS_Lookup(b, 2, "System Folder", &sys) && VFS_Lookup(b, sys.id, "System", &f) && f.id == file;
+}
+
 int Suitcase_List(VRefNum vref, FileID file, SuitcaseDest dest, SuitcaseItem* out, int max) {
+    if (Suitcase_IsBlessed(vref, file)) UpdateResFile(0);      /* the file is read as it is on the volume: its pending changes go out first */
     VFSFile* f = VFS_OpenFile(vref, file, true);
     if (!f) return 0;
     uint8_t hdr[16]; uint32_t got = 0;

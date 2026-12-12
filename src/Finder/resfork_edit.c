@@ -119,7 +119,7 @@ int32_t ResFork_Get(VRefNum vref, FileID file, uint32_t type, int16_t id, void* 
         uint32_t len, no = 0xFFFF; uint8_t at = 0;
         const uint8_t* d = find(&f, type, id, &len, &at, &no);
         if (d) {
-            memcpy(out, d, len < max ? len : max);
+            if (out) memcpy(out, d, len < max ? len : max);
             if (attrs) *attrs = at;
             if (name) {
                 name[0] = 0;

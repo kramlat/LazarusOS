@@ -61,6 +61,7 @@
 #include "Apps/SimpleText.h"
 #include "Finder/font_suitcase.h"
 #include "Finder/suitcase.h"
+#include "Finder/suitcase_ops.h"
 #include "QuickDraw/Coordinates.h"
 #include "WindowManager/WindowResizing.h"
 #include "FontManager/FontManager.h"
@@ -1299,6 +1300,108 @@ static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
     return true;
 }
 
+/* ============================================================================
+ * Suitcases: dragging resources out of a suitcase window, and files onto one
+ * ========================================================================== */
+static Boolean FW_IsSuitcaseDir(DirID d) { return ((uint32_t)d & 0xFF000000u) == kSuitcaseDirTag; }
+static FileID FW_SuitcaseFileOf(DirID d) { return (FileID)((uint32_t)d & 0x00FFFFFFu); }
+
+static SuitcaseDest FW_DestOfFile(VRefNum v, FileID f) {
+    CatEntry e;
+    return VFS_GetByID(v, f, &e) ? Suitcase_DestOfFileType(e.type) : kDestNone;
+}
+
+/* The resources selected in a suitcase window (the dragged one too), as resource references. */
+static int FW_SuitcaseSelection(const FolderWindowState* st, short dragged, SuitcaseItem* out, int max) {
+    static SuitcaseItem all[96];
+    FileID f = FW_SuitcaseFileOf(st->currentDir);
+    int n = Suitcase_List(st->vref, f, FW_DestOfFile(st->vref, f), all, 96), k = 0;
+    for (short i = 0; i < st->itemCount && k < max; i++) {
+        if (!st->items[i].selected && i != dragged) continue;
+        int idx = (int)(st->items[i].fileID - kSuitcaseDirTag) - 1;
+        if (idx >= 0 && idx < n) out[k++] = all[idx];
+    }
+    return k;
+}
+
+/* Says what a suitcase operation did not do, if it did not. */
+static void FW_SuitcaseReport(const SuitcaseReport* r) {
+    if (r->refused && r->message) Finder_Alert(r->message);
+    else if (r->refused) Finder_Alert("Some of those could not be moved.");
+}
+
+/* The suitcase a drop at this point lands on: a suitcase window, or a suitcase file's icon in an icon view. 0 if none. */
+static FileID FW_SuitcaseUnder(WindowPtr hit, Point cur, VRefNum* vref) {
+    FolderWindowState* ts = hit ? GetFolderState(hit) : NULL;
+    if (!ts) return 0;
+    *vref = ts->vref;
+    if (FW_IsSuitcaseDir(ts->currentDir)) return FW_SuitcaseFileOf(ts->currentDir);
+    if (ts->items && ts->viewMode <= kViewByIcon) {
+        Point lp = cur; GlobalToLocalWindow(hit, &lp);
+        short over = FW_IconAtPoint(hit, lp);
+        if (over >= 0 && !ts->items[over].isFolder && !ts->items[over].selected && Suitcase_DestOfFileType(ts->items[over].type) != kDestNone)
+            return ts->items[over].fileID;
+    }
+    return 0;
+}
+
+/* A drag out of a suitcase window ended at cur. */
+static void FW_SuitcaseDragEnd(WindowPtr w, FolderWindowState* state, short itemIndex, Point cur) {
+    static SuitcaseItem sel[96];
+    int n = FW_SuitcaseSelection(state, itemIndex, sel, 96);
+    FileID src = FW_SuitcaseFileOf(state->currentDir);
+    SuitcaseDest sd = FW_DestOfFile(state->vref, src);
+    SuitcaseReport rep = {0};
+    if (!n) return;
+    if (Desktop_IsOverTrash(cur)) {
+        int gone = Suitcase_Remove(state->vref, src, sd, sel, n);
+        if (!gone) Finder_Alert("Those can only be taken out of the System file that is in use.");
+        FW_ReloadAllWindows();
+        return;
+    }
+    WindowPtr hit = NULL;
+    if (FindWindow(cur, &hit) != inContent || !hit || !IsFolderWindow(hit) || hit == w) return;
+    VRefNum dv = 0; FileID dst = FW_SuitcaseUnder(hit, cur, &dv);
+    if (dst) {
+        Suitcase_Transfer(state->vref, src, sd, sel, n, dv, dst, FW_DestOfFile(dv, dst), true, &rep);
+    } else {
+        FolderWindowState* ts = GetFolderState(hit);
+        if (!ts || !FW_IsRealDir(hit, ts)) return;
+        DirID into = ts->currentDir;
+        Point lp = cur; GlobalToLocalWindow(hit, &lp);
+        short over = ts->items && ts->viewMode <= kViewByIcon ? FW_IconAtPoint(hit, lp) : -1;
+        if (over >= 0 && ts->items[over].isFolder) into = (DirID)ts->items[over].fileID;
+        Suitcase_ExtractTo(state->vref, src, sd, sel, n, ts->vref, into, true, &rep);
+    }
+    FW_SuitcaseReport(&rep);
+    FW_ReloadAllWindows();
+}
+
+/* Files dragged from an ordinary folder window onto a suitcase (its window or its icon): the resources of any suitcase among them go in. */
+static Boolean FW_DropOnSuitcase(WindowPtr w, FolderWindowState* state, short itemIndex, Point cur, WindowPtr hit) {
+    static SuitcaseItem have[96];
+    VRefNum dv = 0; FileID dst = FW_SuitcaseUnder(hit, cur, &dv);
+    if (!dst || FW_IsSuitcaseDir(state->currentDir)) return false;
+    SuitcaseDest dd = FW_DestOfFile(dv, dst);
+    SuitcaseReport all = {0};
+    (void)w;
+    for (short i = 0; i < state->itemCount; i++) {
+        FolderItem* it = &state->items[i];
+        if (!it->selected && i != itemIndex) continue;
+        SuitcaseDest sd = Suitcase_DestOfFileType(it->type);
+        if (sd == kDestNone || (state->vref == dv && it->fileID == dst)) continue;
+        int n = Suitcase_List(state->vref, it->fileID, sd, have, 96);
+        SuitcaseReport r = {0};
+        Suitcase_Transfer(state->vref, it->fileID, sd, have, n, dv, dst, dd, false, &r);
+        all.accepted += r.accepted; all.renumbered += r.renumbered; all.refused += r.refused;
+        if (!all.message) all.message = r.message;
+    }
+    FW_SuitcaseReport(&all);
+    FW_ReloadAllWindows();
+    return true;
+}
+
+
 
 /*
  * FW_MoveSelectionTo - drag and drop between folders: move what was dragged (the whole selection when
@@ -1518,7 +1621,9 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
             FINDER_LOG_DEBUG("FW: Drag ended at global (%d,%d)\n", cur.h, cur.v);
 
             /* Phase 4: Check for drop-to-trash first */
-            if (Desktop_IsOverTrash(cur)) {
+            if (FW_IsSuitcaseDir(state->currentDir)) {
+                FW_SuitcaseDragEnd(w, state, itemIndex, cur);       /* the items are resources, not files: nothing below applies */
+            } else if (Desktop_IsOverTrash(cur)) {
                 FINDER_LOG_DEBUG("FW: DROP TO TRASH detected - moving '%s' to Trash\n",
                              item->name);
 
@@ -1546,7 +1651,9 @@ static Boolean TrackFolderItemDrag(WindowPtr w, FolderWindowState* state, short 
                 WindowPtr hitWindow = NULL;
                 short partCode = FindWindow(cur, &hitWindow);
 
-                if (partCode == inDesk) {
+                if (partCode == inContent && hitWindow && IsFolderWindow(hitWindow) && FW_DropOnSuitcase(w, state, itemIndex, cur, hitWindow)) {
+                    /* dropped on a suitcase: its resources went in (or were refused, with the reason) */
+                } else if (partCode == inDesk) {
                     /* Dropped on desktop - create alias */
                     Boolean isFolder = item->isFolder;
 

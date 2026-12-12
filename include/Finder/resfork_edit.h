@@ -20,7 +20,7 @@ typedef struct {
 } ResPut;
 
 /* Reads one resource's data from a file's resource fork into out (at most max bytes); its attributes and name too, if asked.
- * Returns its length, or -1 if the file or resource is not there. */
+ * out may be NULL to ask only for the length. Returns its length, or -1 if the file or resource is not there. */
 int32_t ResFork_Get(VRefNum vref, FileID file, uint32_t type, int16_t id, void* out, uint32_t max, uint8_t* attrs, char name[32]);
 
 /* The file's resource fork with the resources in 'out' removed and those in 'in' added (an added resource replaces one with the
