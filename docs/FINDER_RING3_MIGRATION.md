@@ -10,17 +10,21 @@ deleted. The kernel keeps only services the Finder asks for through the Toolbox 
 | Piece | Kernel (to retire) | Ring 3 now |
 |---|---|---|
 | Folder windows | `folder_window.c` (3.9k lines): icon + list view, selection, drag, rename, type-ahead, Clean Up | `finder_app`: one icon-view window per folder, catalog positions, drag to reposition, scroll bar, zoom/shade, open files |
-| Menus | `finder_menus.c` (fmn2 commands), `MenuCommands.c` (New Folder, Open, Get Info, Duplicate, Make Alias, Put Away, Undo/Cut/Copy/Paste/Clear, Select All, View, Label) | nothing: the kernel's bar shows, and its commands act only on kernel folder windows |
+| Menus | `finder_menus.c` builds the bar from `fmn2`; `MenuCommands.c` holds the kernel-window commands | **the commands**: the kernel keeps the bar and forwards each command to the front ring-3 window (`UserToolbox_ForwardFinderCommand`, an app4 event); `fn_command` carries out New Folder, Open, Close, Duplicate, Make Alias, Put Away, Trash, Get Info, Copy/Paste/Clear, Select All, Clean Up, the View and Sort commands, Label, Undo (stage 1, below) |
 | Desktop | `desktop_manager.c` (2.6k): volume icons, Trash icon, desktop items, drag to Trash, eject | **the icons**: model, drawing, selection, drag, drop, open (stage 4a, below). The kernel paints only the backdrop. |
 | Trash | `trash_folder.c`, `finder_confirm.c` | nothing |
 | Aliases, labels, Get Info, Find, About This Computer | `alias_manager.c`, `finder_labels.c`, `GetInfo.c`, `Find.c`, `AboutThisMac.c` | nothing |
 | Control Panels folder (virtual IDs -100..-107) | `folder_window.c` | nothing |
 
-Bridge limits to lift first: `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 12, `UT_MAX_CONTROLS` 16.
+The Finder deliberately has no menu bar of its own: the bar stays the system's (one bar for every process, owned by the front application), so
+the `fmn2` table is read by the kernel and only commands cross the bridge. What stage 1 still lacks: Cut (`cut `) and the commands the
+forwarding table `kTaken` does not list (`info`, `wall`, `favs`).
+
+Bridge limits (raise when a stage needs it): `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 12, `UT_MAX_CONTROLS` 16.
 
 ## Stages (each ends with a boot test and a commit)
 
-1. **Finder commands as a service.** Ring 3 installs its own menu bar (File, Edit, View, Special, Label) from the
+1. **Finder commands as a service (done, in a different shape).** Ring 3 installs its own menu bar (File, Edit, View, Special, Label) from the
    `fmn2` command table and acts on its own windows: New Folder, Open, Close Window, Select All, Clean Up, View as
    Icons/List, Label. Needs: resource access from ring 3 (`GetResource` for `fmn2`), selection + keyboard in
    `finder_app`, raising the window/menu limits.
