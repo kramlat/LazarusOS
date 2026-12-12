@@ -62,8 +62,8 @@ static struct {
     bool                initialized;
     VFSVolume          volumes[VFS_MAX_VOLUMES];
     VRefNum             nextVRef;
-    VFS_MountCallback  mountCallback;
-    VFS_ChangeCallback changeCallback;
+    VFS_MountCallback  mountCallback[VFS_MAX_SUBSCRIBERS];
+    VFS_ChangeCallback changeCallback[VFS_MAX_SUBSCRIBERS];
 } g_vfs = { 0 };
 
 /* Announce that a directory listing has changed; defined with the mutations. */
@@ -185,7 +185,10 @@ bool VFS_Init(void) {
 }
 
 void VFS_SetMountCallback(VFS_MountCallback callback) {
-    g_vfs.mountCallback = callback;
+    for (int i = 0; callback && i < VFS_MAX_SUBSCRIBERS; i++) {
+        if (g_vfs.mountCallback[i] == callback) return;
+        if (!g_vfs.mountCallback[i]) { g_vfs.mountCallback[i] = callback; return; }
+    }
 }
 
 void VFS_Shutdown(void) {
@@ -279,8 +282,8 @@ bool VFS_MountBootVolume(const char* volName) {
     uart_flush();
 
     /* Notify mount callback */
-    if (g_vfs.mountCallback) {
-        g_vfs.mountCallback(vol->vref, volName);
+    for (int cb = 0; cb < VFS_MAX_SUBSCRIBERS; cb++) if (g_vfs.mountCallback[cb]) {
+        g_vfs.mountCallback[cb](vol->vref, volName);
     }
 
     return true;
@@ -445,8 +448,8 @@ bool VFS_MountATA(int ata_device_index, const char* volName, VRefNum* vref) {
     }
 
     /* Notify mount callback */
-    if (g_vfs.mountCallback) {
-        g_vfs.mountCallback(vol->vref, volName);
+    for (int cb = 0; cb < VFS_MAX_SUBSCRIBERS; cb++) if (g_vfs.mountCallback[cb]) {
+        g_vfs.mountCallback[cb](vol->vref, volName);
     }
 
     return true;
@@ -617,8 +620,8 @@ bool VFS_MountSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const cha
     }
 
     /* Notify mount callback */
-    if (g_vfs.mountCallback) {
-        g_vfs.mountCallback(vol->vref, volName);
+    for (int cb = 0; cb < VFS_MAX_SUBSCRIBERS; cb++) if (g_vfs.mountCallback[cb]) {
+        g_vfs.mountCallback[cb](vol->vref, volName);
     }
 
     return true;
@@ -1395,7 +1398,10 @@ bool VFS_MoveOverlay(VRefNum vref, FileID id, DirID newParent,
 
 
 void VFS_SetChangeCallback(VFS_ChangeCallback callback) {
-    g_vfs.changeCallback = callback;
+    for (int i = 0; callback && i < VFS_MAX_SUBSCRIBERS; i++) {
+        if (g_vfs.changeCallback[i] == callback) return;
+        if (!g_vfs.changeCallback[i]) { g_vfs.changeCallback[i] = callback; return; }
+    }
 }
 
 /*
@@ -1409,8 +1415,8 @@ void VFS_SetChangeCallback(VFS_ChangeCallback callback) {
  * to do about it.
  */
 static void VFS_DirectoryChanged(VRefNum vref, DirID dir) {
-    if (g_vfs.changeCallback) {
-        g_vfs.changeCallback(vref, dir);
+    for (int cb = 0; cb < VFS_MAX_SUBSCRIBERS; cb++) if (g_vfs.changeCallback[cb]) {
+        g_vfs.changeCallback[cb](vref, dir);
     }
 }
 

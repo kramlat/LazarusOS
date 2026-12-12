@@ -1477,6 +1477,30 @@ static int fsspec_test(void) {
     return ok;
 }
 
+/* ---- the rest of the file layer: unique names, copy, delete a tree, FindFolder, and being told about changes ---- */
+extern short LZCopyItem(short sv, long sd, ConstStr255Param name, short dv, long dd, ConstStr255Param newName);
+extern short LZDeleteTree(short v, long dir, ConstStr255Param name);
+extern short LZUniqueName(short v, long dir, ConstStr255Param base, unsigned char* out);
+extern short FindFolder(short vRefNum, unsigned long type, unsigned char create, short* foundV, int* foundDir);
+extern short LZWatchFS(void);
+static int fslayer_test(void) {
+    short v = LZGetBootVRef(); int ok = 0; long dir = 0; unsigned char u[40]; short fv = 0; int fd = 0;
+    if (DirCreate(v, 2, (ConstStr255Param)"\x06ZTreeA", &dir) == 0 && HCreate(v, (long)dir, (ConstStr255Param)"\x01x", 0x4D414353, 0x54455854) == 0) ok |= 1;
+    if (LZUniqueName(v, 2, (ConstStr255Param)"\x06ZTreeA", u) == 0 && u[0] > 6 && u[1] == 'Z') ok |= 2;                 /* taken: a variant comes back */
+    if (LZCopyItem(v, 2, (ConstStr255Param)"\x06ZTreeA", v, 2, (ConstStr255Param)"\x06ZTreeB") == 0) ok |= 4;
+    { long cd = 0; short r = 0; if (HOpenDF(v, 2, (ConstStr255Param)"\x06ZTreeB", 1, &r) != 0) {                          /* a folder is not a file ... */
+        if (DirCreate(v, 2, (ConstStr255Param)"\x06ZTreeB", &cd) == -48) ok |= 8; } }                                      /* ... and the copy exists */
+    if (LZCopyItem(v, 2, (ConstStr255Param)"\x06ZTreeA", v, 2, (ConstStr255Param)"\x06ZTreeB") == -48) ok |= 16;        /* no overwriting */
+    if (LZDeleteTree(v, 2, (ConstStr255Param)"\x06ZTreeA") == 0 && LZDeleteTree(v, 2, (ConstStr255Param)"\x06ZTreeB") == 0) ok |= 32;
+    if (FindFolder(v, 0x6D616373 /* 'macs' the System Folder */, 0, &fv, &fd) == 0 && fv == v && fd > 2) ok |= 64;
+    if (LZWatchFS() == 0) {
+        EventRecord e; HCreate(v, 2, (ConstStr255Param)"\x06ZWatch", 0x4D414353, 0x54455854);
+        for (int i = 0; i < 8; i++) if (WaitNextEvent(-1, &e, 0, 0) && e.what == 15 && e.modifiers == 2) { ok |= 128; break; }
+        HDelete(v, 2, (ConstStr255Param)"\x06ZWatch");
+    }
+    return ok;
+}
+
 /* ---- the Resource Manager: create a resource file, add resources, save, close, open again and read them back ---- */
 static int resources_test(void) {
     short v = LZGetBootVRef(); int ok = 0;
@@ -1542,6 +1566,7 @@ int user_main(long mode) {
     if (mode == 18) LZExit(forks_test());
     if (mode == 19) LZExit(resources_test());
     if (mode == 20) LZExit(fsspec_test());
+    if (mode == 21) LZExit(fslayer_test());
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

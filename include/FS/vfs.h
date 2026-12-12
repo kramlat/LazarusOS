@@ -34,6 +34,7 @@ bool VFS_FormatSDHCI(int drive_index, const char* volName);
 bool VFS_Unmount(VRefNum vref);
 
 /* Volume mount notification callback */
+#define VFS_MAX_SUBSCRIBERS 4      /* the Set...Callback functions add a subscriber (the same function twice is one) */
 typedef void (*VFS_MountCallback)(VRefNum vref, const char* volName);
 void VFS_SetMountCallback(VFS_MountCallback callback);
 

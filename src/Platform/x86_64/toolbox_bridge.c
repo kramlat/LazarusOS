@@ -61,6 +61,7 @@
 #include "EventManager/KeyboardEvents.h"
 #include "DialogManager/ModalDialogs.h"
 #include "DeskManager/DeskManager.h"
+#include "FolderManager/FolderManager.h"
 #include "TextEdit/TextEdit.h"
 
 
@@ -82,7 +83,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -151,6 +152,19 @@ static void Flush(UserToolbox* tb, unsigned mask) {
     int h = tb->head, t = tb->tail; tb->tail = tb->head;          /* keep what is not flushed, in order */
     for (int i = h; i != t; i = (i + 1) % UT_QUEUE) if (!(mask & (1u << tb->q[i].what))) Post(tb, &tb->q[i]);
 }
+
+/* Volumes mounting and folders changing reach every process that asked (LZWatchFS) as an application event in its queue. */
+static void NotifyWatchers(short kind, VRefNum vref, DirID dir) {
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || !tb->watchFS) continue;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        ev.what = 15; ev.modifiers = (UInt16)kind; ev.where.v = (short)vref; ev.message = (UInt32)dir;
+        Post(tb, &ev);
+    }
+}
+static void WatchMounted(VRefNum vref, const char* name) { (void)name; NotifyWatchers(1, vref, 0); }
+static void WatchChanged(VRefNum vref, DirID dir) { NotifyWatchers(2, vref, dir); }
 
 static UserToolbox* OwnerOf(WindowPtr w, long* tokenOut) {
     if (!w) return NULL;
@@ -1379,6 +1393,42 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (userName) { long g[7] = { f[0], pb.ioVRefNum, (long)(uintptr_t)userName, 0, 0, 0 }; UserToolbox_Call(tb, UT_GETVOLNAME, g); }
             pb.ioNamePtr = userName;
             return CopyOut((uint64_t)a0, &pb, sizeof pb) ? 0 : kParamErr;
+        }
+        case UT_COPYITEM: {                                    /* (srcVRef, srcDirID, srcName, dstVRef, dstDirID, newName): a file or a folder with what is in it, on the same volume or across */
+            VRefNum sv, dv; DirID sd, dd; CatEntry e; char nn[34]; unsigned char np[256];
+            long err = FindItem(a0, a1, (uint64_t)a2, &sv, &sd, &e, NULL); if (err) return err;
+            if (!CopyInPString(np, (uint64_t)a5) || np[0] > 31) return kParamErr;
+            memcpy(nn, np + 1, np[0]); nn[np[0]] = 0;
+            dv = (VRefNum)a3; if (dv == 0) dv = VFS_GetBootVRef();
+            dd = a4 ? (DirID)a4 : 2;
+            CatEntry clash; if (VFS_Lookup(dv, dd, nn, &clash)) return -48;
+            FileID nid = 0;
+            return (sv == dv ? VFS_Copy(sv, sd, e.id, dd, nn, &nid) : VFS_CopyAcross(sv, e.id, dv, dd, nn, &nid)) ? 0 : -36;
+        }
+        case UT_DELETETREE: {                                  /* (vRefNum, dirID, name): the item, and everything under it when it is a folder */
+            VRefNum v; DirID d; CatEntry e;
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, NULL); if (err) return err;
+            return VFS_DeleteTree(v, d, e.id) ? 0 : -45;
+        }
+        case UT_UNIQUENAME: {                                  /* (vRefNum, dirID, base, out): a name in that folder that is free, built from the base ("name 2") */
+            VRefNum v; DirID d; char base[34], out[64];
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, NULL, base); if (err) return err;
+            if (!VFS_GenerateUniqueName(v, d, base, out)) return -48;
+            unsigned char pn[32]; size_t n = strlen(out); if (n > 31) return kParamErr;
+            pn[0] = (unsigned char)n; memcpy(pn + 1, out, n);
+            return CopyOut((uint64_t)a3, pn, n + 1) ? 0 : kParamErr;
+        }
+        case UT_UNMOUNTVOL: return VFS_Unmount((VRefNum)a0) ? 0 : -35;     /* (vRefNum): everything is on the medium when it returns */
+        case UT_FINDFOLDER: {                                  /* (vRefNum, folderType, createFolder, short* foundVRef, long* foundDirID); the dir ID is 32 bits, as the header has it */
+            SInt16 fv = 0; SInt32 fd = 0;
+            OSErr err = FindFolder((SInt16)a0, (OSType)a1, (Boolean)a2, &fv, &fd); if (err) return err;
+            if (a3 && !CopyOut((uint64_t)a3, &fv, sizeof fv)) return kParamErr;
+            if (a4 && !CopyOut((uint64_t)a4, &fd, sizeof fd)) return kParamErr;
+            return 0;
+        }
+        case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */
+            VFS_SetMountCallback(WatchMounted); VFS_SetChangeCallback(WatchChanged);
+            tb->watchFS = 1; return 0;
         }
         case UT_NEWMENU: {                                     /* (menuID, title) -> token */
             unsigned char t[256]; int slot = -1;
