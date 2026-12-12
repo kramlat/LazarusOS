@@ -287,7 +287,7 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
                 case 0x494E4954: kindStr = "extension"; break;
                 case 0x736E6420: kindStr = "sound"; break;
                 case 0x464F4E54: kindStr = "font"; break;
-                case 0x73756974: kindStr = "font suitcase"; break;
+                case 0x73756974: kindStr = "suitcase"; break;
                 case 0x616C6973: kindStr = "alias"; break;
                 default: break;
             }

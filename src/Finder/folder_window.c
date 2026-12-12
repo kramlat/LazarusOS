@@ -2077,7 +2077,7 @@ static const char* GetFileKindString(const FolderItem* item) {
         case 0x74686E67: return "clipping";          /* 'thng' */
         case 0x736E6420: return "sound";             /* 'snd ' */
         case 0x464F4E54: return "font";              /* 'FONT' */
-        case 0x73756974: return "font suitcase";     /* 'suit' */
+        case 0x73756974: return "suitcase";          /* 'suit' */
         default: break;
     }
 
