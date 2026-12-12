@@ -25,7 +25,6 @@
 #include "SoundManager/SoundManager.h"
 #include "FS/hfs_types.h"
 #include "ControlPanels/DesktopPatterns.h"
-#include "ControlPanels/Sound.h"
 #include "ControlPanels/CdevRegistry.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
@@ -604,12 +603,6 @@ static void HandleAppleMenu(short item)
         return;
     }
 
-    if (strcmp(itemName, "Sound...") == 0) {
-        MENU_LOG_DEBUG("Apple Menu > Sound...\n");
-        SoundPanel_Open();
-        return;
-    }
-
     if (strcmp(itemName, "Mouse...") == 0) {
         MENU_LOG_DEBUG("Apple Menu > Mouse...\n");
         Cdev_Open("Mouse");
@@ -672,12 +665,6 @@ static void HandleControlPanelsMenu(short item)
     if (strcmp(itemName, "Date & Time...") == 0) {
         MENU_LOG_DEBUG("Control Panels > Date & Time...\n");
         DateTimePanel_Open();
-        return;
-    }
-
-    if (strcmp(itemName, "Sound...") == 0) {
-        MENU_LOG_DEBUG("Control Panels > Sound...\n");
-        SoundPanel_Open();
         return;
     }
 

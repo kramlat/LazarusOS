@@ -25,7 +25,6 @@
 #include "WindowManager/WindowManager.h"
 #include "MenuManager/MenuManager.h"
 #include "ControlPanels/DesktopPatterns.h"
-#include "ControlPanels/Sound.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "QuickDraw/QuickDraw.h"
@@ -150,10 +149,6 @@ Boolean DispatchEvent(EventRecord* event)
     EVT_LOG_DEBUG("[DISP] DispatchEvent: event->what=%d\n", event->what);
 
     if (ControlStrip_HandleEvent(event)) {
-        return true;
-    }
-
-    if (SoundPanel_HandleEvent(event)) {
         return true;
     }
 

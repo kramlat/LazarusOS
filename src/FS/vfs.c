@@ -1073,7 +1073,6 @@ bool VFS_PopulateSystemFolder(void) {
             "Apple Menu Options",
             "Labels",
             "Monitors & Sound",
-            "Sound",
         };
         for (unsigned i = 0; i < sizeof(kControlPanels) / sizeof(kControlPanels[0]); i++) {
             CatEntry existing;

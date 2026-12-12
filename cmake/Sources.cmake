@@ -95,7 +95,6 @@ set(LZ_KERNEL_SOURCES
     src/ControlPanels/labels_cdev.c
     src/ControlPanels/apple_menu_options_cdev.c
     src/ColorPicker/GetColor.c
-    src/ControlPanels/sound_cdev.c
     src/ControlPanels/control_strip.c
     src/Datetime/datetime_cdev.c
     src/ControlManager/ControlManagerCore.c

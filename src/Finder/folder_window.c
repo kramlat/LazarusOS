@@ -51,7 +51,6 @@
 #include "SoundManager/SoundManager.h"
 #include "DialogManager/DialogManager.h"
 #include "ControlPanels/DesktopPatterns.h"
-#include "ControlPanels/Sound.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "ProcessMgr/ProcessTypes.h"
@@ -82,7 +81,6 @@
 #define kControlPanelsDirID    (-100)
 #define kControlPanelDesktopID (-101)
 #define kControlPanelTimeID    (-102)
-#define kControlPanelSoundID   (-103)
 #define kControlPanelMouseID   (-104)
 #define kControlPanelKeyboardID (-105)
 #define kControlStripID         (-106)
@@ -758,7 +756,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
      * the real folder now, found the same way everything else finds it.
      */
     if (dirID == kControlPanelsDirID || dirID == FW_ControlPanelsDir()) {
-        state->itemCount = 7;
+        state->itemCount = 6;
         state->items = FW_AllocItems(state->itemCount);
         if (!state->items) {
             state->itemCount = 0;
@@ -785,18 +783,8 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         dateTime->type = FOURCC('A','P','P','L');
         dateTime->creator = FOURCC('c','d','e','v');
 
-        /* Sound */
-        FolderItem *sound = &state->items[2];
-        memset(sound, 0, sizeof(FolderItem));
-        strncpy(sound->name, "Sound", sizeof(sound->name) - 1);
-        sound->isFolder = false;
-        sound->fileID = kControlPanelSoundID;
-        sound->parentID = dirID;
-        sound->type = FOURCC('A','P','P','L');
-        sound->creator = FOURCC('c','d','e','v');
-
         /* Mouse */
-        FolderItem *mouse = &state->items[3];
+        FolderItem *mouse = &state->items[2];
         memset(mouse, 0, sizeof(FolderItem));
         strncpy(mouse->name, "Mouse", sizeof(mouse->name) - 1);
         mouse->isFolder = false;
@@ -806,7 +794,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         mouse->creator = FOURCC('c','d','e','v');
 
         /* Keyboard */
-        FolderItem *keyboard = &state->items[4];
+        FolderItem *keyboard = &state->items[3];
         memset(keyboard, 0, sizeof(FolderItem));
         strncpy(keyboard->name, "Keyboard", sizeof(keyboard->name) - 1);
         keyboard->isFolder = false;
@@ -815,7 +803,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         keyboard->type = FOURCC('A','P','P','L');
         keyboard->creator = FOURCC('c','d','e','v');
 
-        FolderItem *strip = &state->items[5];
+        FolderItem *strip = &state->items[4];
         memset(strip, 0, sizeof(FolderItem));
         strncpy(strip->name, "Control Strip", sizeof(strip->name) - 1);
         strip->isFolder = false;
@@ -825,7 +813,7 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         strip->creator = FOURCC('s','d','e','v');
 
         /* Labels: names and colours of the Finder's labels */
-        FolderItem *labels = &state->items[6];
+        FolderItem *labels = &state->items[5];
         memset(labels, 0, sizeof(FolderItem));
         strncpy(labels->name, "Labels", sizeof(labels->name) - 1);
         labels->isFolder = false;
@@ -3031,7 +3019,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state, const char
  * as APPL with the 'cdev' creator are control panels too. */
 static void FolderWindow_OpenFileNamed(FolderWindowState* state, const char* itemName, uint32_t itemType)
 {
-    static const char* kPanelNames[] = { "Date & Time", "Sound", "Mouse", "Keyboard" };
+    static const char* kPanelNames[] = { "Date & Time", "Mouse", "Keyboard" };
     Boolean process = (itemType == FOURCC('A','P','P','C') || itemType == FOURCC('A','P','P','L'));
     { /* Extensions Off (Shift at startup): control panels do not open */
       Boolean panel = (itemType == FOURCC('A','P','P','C') || itemType == FOURCC('c','d','e','v'));
@@ -3172,10 +3160,6 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             FINDER_LOG_DEBUG("FW: Opening Date & Time control panel\n");
 
             DateTimePanel_Open();
-        } else if (strcmp(name, "Sound") == 0) {
-            FINDER_LOG_DEBUG("FW: Opening Sound control panel\n");
-
-            SoundPanel_Open();
         } else if (strcmp(name, "Mouse") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Mouse control panel\n");
 
