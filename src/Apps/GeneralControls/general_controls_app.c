@@ -15,7 +15,7 @@
 static long get_setting(long key) { return LZSetting(SETTING_KEY(kPanelGeneral, key), 0, 0); }
 static long set_setting(long key, long value) { return LZSetting(SETTING_KEY(kPanelGeneral, key), value, 1); }
 
-enum { kBox = 0, kSlider = 48 };
+enum { kBox = 0, kSlider = 48, kGroupBoxProc = 160 };
 enum { cpCheck = 1, cpRadio = 2 };
 
 static void* g_win;
@@ -26,11 +26,14 @@ static unsigned char g_ps[4][256]; static int g_psi;
 static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
 
 static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(ps(s)); }
-static void group(short l, short t, short r, short b, const char* title) {
-    Rect f = { (short)(t + 6), l, b, r }; FrameRect(&f);
-    short w = StringWidth(ps(title));
-    Rect gap = { t, (short)(l + 8), (short)(t + 12), (short)(l + 8 + w + 6) }; EraseRect(&gap);
-    text_at((short)(l + 11), (short)(t + 11), title);
+static void group(short l, short t, short r, short b, const char* title) {   /* the theme's group box, a control (created last, so it is drawn first) */
+    Rect f = { t, l, b, r }; NewControl(g_win, &f, ps(title), 1, 0, 0, 0, kGroupBoxProc, 0);
+}
+static void groups(void) {
+    group(11, 5, 337, 58, "Desktop");
+    group(11, 68, 337, 148, "Menu Blinking");
+    group(11, 158, 337, 238, "Insertion Point Blinking");
+    group(11, 248, 337, 358, "Documents");
 }
 
 /* The caret's slider has five places, from slow to fast: the interval in ticks for each. */
@@ -44,12 +47,8 @@ static long place_of(long ticks) {
 static void draw_window(void) {
     Rect all = { 0, 0, 360, 350 }; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0);
-    group(11, 5, 337, 58, "Desktop");
-    group(11, 68, 337, 148, "Menu Blinking");
     text_at(22, 130, "Off"); text_at(136, 130, "1"); text_at(214, 130, "2"); text_at(292, 130, "3");
-    group(11, 158, 337, 238, "Insertion Point Blinking");
     text_at(22, 220, "Slow"); text_at(290, 220, "Fast");
-    group(11, 248, 337, 358, "Documents");
     text_at(25, 284, "Open and Save dialogs start in:");
     DrawControls(g_win);
 }
@@ -65,6 +64,7 @@ static void build(void) {
         r = (Rect){ (short)(292 + i * 18), 24, (short)(308 + i * 18), 330 };
         g_doc[i] = NewControl(g_win, &r, ps(lbl[i]), 1, cur == i ? 1 : 0, 0, 1, cpRadio, 0);
     }
+    groups();
 }
 
 static void click(EventRecord* e) {

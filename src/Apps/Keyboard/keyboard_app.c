@@ -9,7 +9,7 @@
 #include "Platform/UserAPI.h"
 #include "ControlPanels/SystemSettings.h"
 
-enum { kSlider = 48 };
+enum { kSlider = 48, kGroupBoxProc = 160 };
 
 static void* g_win;
 static long  g_rate, g_delay;
@@ -21,19 +21,18 @@ static long set_setting(long key, long value) { return LZSetting(key, value, 1);
 static unsigned char g_ps[4][256]; static int g_psi;
 static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
 static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(ps(s)); }
-static void group(short l, short t, short r, short b, const char* title) {
-    Rect f = { (short)(t + 6), l, b, r }; FrameRect(&f);
-    short w = StringWidth(ps(title));
-    Rect gap = { t, (short)(l + 8), (short)(t + 12), (short)(l + 8 + w + 6) }; EraseRect(&gap);
-    text_at((short)(l + 11), (short)(t + 11), title);
+static void group(short l, short t, short r, short b, const char* title) {   /* the theme's group box, a control (created last, so it is drawn first) */
+    Rect f = { t, l, b, r }; NewControl(g_win, &f, ps(title), 1, 0, 0, 0, kGroupBoxProc, 0);
+}
+static void groups(void) {
+    group(11, 5, 289, 82, "Key Repeat Rate");
+    group(11, 92, 289, 178, "Delay Until Repeat");
 }
 
 static void draw_window(void) {
     Rect all = { 0, 0, 190, 300 }; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0);
-    group(11, 5, 289, 82, "Key Repeat Rate");
     text_at(22, 68, "Slow"); text_at(250, 68, "Fast");
-    group(11, 92, 289, 178, "Delay Until Repeat");
     text_at(22, 164, "Off"); text_at(110, 164, "Long"); text_at(246, 164, "Short");
     DrawControls(g_win);
 }
@@ -42,6 +41,7 @@ static void build(void) {
     Rect r;
     r = (Rect){ 34, 28, 54, 270 };   g_rate = NewControl(g_win, &r, ps("Key Repeat Rate"), 1, (short)get_setting(kKeyboardRate), 1, 4, kSlider, 0);
     r = (Rect){ 120, 28, 140, 270 }; g_delay = NewControl(g_win, &r, ps("Delay Until Repeat"), 1, (short)get_setting(kKeyboardDelay), 0, 4, kSlider, 0);
+    groups();
 }
 
 static void click(EventRecord* e) {

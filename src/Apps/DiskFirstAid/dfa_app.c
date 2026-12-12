@@ -33,7 +33,7 @@ static void draw_volumes(void) {
 }
 
 static void draw_report(void) {
-    Rect r = report_rect(); EraseRect(&r); FrameRect(&r);
+    Rect r = report_rect(); EraseRect(&r); LZThemeFrame(1, &r, 0);
     int n = (int)LZVolCheck(4, 0, 0, 0), first = n > kReportLines ? n - kReportLines : 0;
     char line[100];
     for (int i = first; i < n; i++) {
@@ -61,7 +61,7 @@ static void draw_window(void) {
     Rect all = { 0, 0, kWinH, kWinW }; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0);
     text_at(12, 20, "Select a disk to check:");
-    Rect box = { 27, 11, (short)(28 + kMaxVols * kRowH + 1), 369 }; FrameRect(&box);
+    Rect box = { 27, 11, (short)(28 + kMaxVols * kRowH + 1), 369 }; LZThemeFrame(1, &box, 0);
     draw_volumes();
     draw_status();
     text_at(12, 185, "Report:");

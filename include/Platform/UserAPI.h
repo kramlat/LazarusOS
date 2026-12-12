@@ -103,6 +103,7 @@ extern long  LZGetAppFile(long* out, unsigned char* name);
 extern long  LZPictPixels(const void* args);
 extern short LZDrawPixels(const void* args);
 extern long  LZSetting(long key, long value, long set);
+extern long  LZThemeFrame(long kind, const Rect* r, long arg);   /* the Appearance theme's edit text frame (0), list box frame (1), well (2) and bevel button (3, arg = pressed): see the UT_THEMEFRAME case in the Toolbox bridge */
 extern long  LZVolCheck(long op, long a, char* buf, long size);   /* the volume checker: see the UT_VOLCHECK case in the Toolbox bridge */
 extern long  LZClock(long set, long secs);                          /* the system's date and time, seconds since 1904; set = 1 makes it read secs */
 extern long  LZLabelName(long index, char* buf, long size);

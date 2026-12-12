@@ -88,7 +88,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1460,6 +1460,15 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 return n;
             }
             if (a0 == 4) return a1 == 0 ? VolCheck_Lines() : a1 == 1 ? VolCheck_Problems() : (long)VolCheck_Visited();
+            return -1;
+        }
+        case UT_THEMEFRAME: {   /* (kind, rect*, arg): a piece of the Appearance theme in the current port - 0 edit text frame, 1 list box frame, 2 generic well, 3 bevel button (arg = pressed) */
+            Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a1, sizeof r)) return -1;
+            SetPort((GrafPtr)tb->port);
+            if (a0 == 0) return DrawThemeEditTextFrame(&r, kThemeStateActive);
+            if (a0 == 1) return DrawThemeListBoxFrame(&r, kThemeStateActive);
+            if (a0 == 2) return DrawThemeGenericWell(&r, kThemeStateActive, true);
+            if (a0 == 3) { ThemeButtonDrawInfo di = { a2 ? kThemeStatePressed : kThemeStateActive, a2 ? kThemeButtonOn : kThemeButtonOff, 0 }; return DrawThemeButton(&r, kThemeBevelButton, &di, 0, 0, 0, 0); }
             return -1;
         }
         case UT_CLOCK:      /* (set, secs): the system's date and time in seconds since 1904 (ControlPanels/SystemSettings.h); with set = 1 the clock is made to read secs first */

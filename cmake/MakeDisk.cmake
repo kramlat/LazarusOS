@@ -61,7 +61,9 @@ set(items
     "r:fmn2:130:Finder menu:${GEN}/fmn2_130.bin"
     "r:fmn2:131:Finder menu:${GEN}/fmn2_131.bin"
     "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
-    "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin")
+    "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin"
+    "${GEN}/System_Sounds.rsrc"
+    "${SRC}/resources/system/KeyboardLayouts.rsrc")
 
 set(lib_items)
 foreach(lib IN LISTS LIBS)

@@ -21,6 +21,7 @@ static int len(const char* s) { int n = 0; while (s[n]) n++; return n; }
 static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(ps(s)); }
 static void fill(short l, short t, short r, short b, unsigned long argb) { Rect rc = { t, l, b, r }; LZFillRGB(&rc, argb); }
 static void frame(short l, short t, short r, short b) { Rect rc = { t, l, b, r }; FrameRect(&rc); }
+static void themed(long kind, short l, short t, short r, short b) { Rect rc = { t, l, b, r }; LZThemeFrame(kind, &rc, 0); }
 
 static unsigned long palette_color(int col, int row) {          /* 16 hues x 4 brightness levels */
     static const int level[kPalRows] = { 255, 205, 150, 95 };
@@ -42,8 +43,8 @@ static void draw_window(void) {
     for (int i = 0; i < kRows; i++) {
         short y = (short)(kTop + i * kRowH);
         char nm[kNameMax + 1]; name_of(i + 1, nm);
-        fill(14, y, 52, (short)(y + 20), (unsigned long)LZLabelEdit(0, i + 1, 0, 0)); frame(13, (short)(y - 1), 53, (short)(y + 21));
-        fill(64, y, kWinW - 14, (short)(y + 20), 0xFFFFFFFFul); frame(63, (short)(y - 1), kWinW - 13, (short)(y + 21));
+        themed(2, 13, (short)(y - 1), 53, (short)(y + 21)); fill(14, y, 52, (short)(y + 20), (unsigned long)LZLabelEdit(0, i + 1, 0, 0));
+        themed(0, 63, (short)(y - 1), kWinW - 13, (short)(y + 21)); fill(64, y, kWinW - 14, (short)(y + 20), 0xFFFFFFFFul);
         if (i == g_sel) frame(62, (short)(y - 2), kWinW - 12, (short)(y + 22));
         text_at(70, (short)(y + 15), nm);
         if (i == g_sel) { short cx = (short)(70 + StringWidth(ps(nm))); fill(cx, (short)(y + 3), (short)(cx + 1), (short)(y + 17), 0xFF000000ul); }

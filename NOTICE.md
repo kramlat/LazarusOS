@@ -8,6 +8,7 @@ LazarusOS is free software, licensed under the **GNU General Public License, ver
 - **GNU Unifont** (`resources/fonts/unifont-*`): GPL-2.0-or-later with the GNU font embedding exception, or SIL OFL 1.1. See `resources/fonts/UNIFONT-COPYING`.
 - **Outline fonts** (`resources/fonts/ttf`): SIL Open Font License; each license file is in `resources/fonts/OFL-*.txt`, and `resources/fonts/README.md` lists which font is which.
 - **stb_truetype** (`include/FontManager/stb_truetype.h`): public domain or MIT, at your choice.
+- The keyboard layouts and their icons in `resources/system/KeyboardLayouts.rsrc` (`KCHR`, `kcs#`, `kcs4`) were extracted from a classic Mac OS System file by the maintainer, who has chosen to include them in the repository. They are not covered by the GPL and remain the property of their original owners. The System file's alert sounds are LazarusOS's own (`scripts/mksystemsnd.pl`).
 - The icon, bundle and resource-fork files under `src/Apps/*/resources/` were extracted from classic Macintosh software by the maintainer, who has chosen to include them in the repository. They are not covered by the GPL and remain the property of their original owners. "Macintosh", "System 7", "QuickDraw" and related names are trademarks of Apple Inc.
 
 ## Contributions

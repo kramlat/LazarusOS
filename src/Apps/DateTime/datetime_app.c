@@ -12,7 +12,7 @@
 #include "Platform/UserAPI.h"
 #include "ControlPanels/SystemSettings.h"
 
-enum { cpCheck = 1 };
+enum { cpCheck = 1, kGroupBoxProc = 160 };
 enum { kWinW = 340, kWinH = 352, kFields = 7 };
 enum { fMonth, fDay, fYear, fHour, fMinute, fSecond, fAmPm };
 
@@ -38,11 +38,14 @@ static long set_setting(long key, long value) { return LZSetting(key, value, 1);
 static unsigned char g_ps[4][256]; static int g_psi;
 static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
 static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(ps(s)); }
-static void group(short l, short t, short r, short b, const char* title) {
-    Rect f = { (short)(t + 6), l, b, r }; FrameRect(&f);
-    short w = StringWidth(ps(title));
-    Rect gap = { t, (short)(l + 8), (short)(t + 12), (short)(l + 8 + w + 6) }; EraseRect(&gap);
-    text_at((short)(l + 11), (short)(t + 11), title);
+static void group(short l, short t, short r, short b, const char* title) {   /* the theme's group box, a control (created last, so it is drawn first) */
+    Rect f = { t, l, b, r }; NewControl(g_win, &f, ps(title), 1, 0, 0, 0, kGroupBoxProc, 0);
+}
+static void groups(void) {
+    group(11, kGroupTop[0], 329, 72, "Current Date");
+    group(11, kGroupTop[1], 329, 150, "Current Time");
+    group(11, 160, 329, 222, "Time Zone");
+    group(11, 270, 329, 346, "Menu Bar Clock");
 }
 
 /* ---- the calendar: days are counted from 1 January 1904 ---- */
@@ -89,7 +92,7 @@ static int field_shown(int i) { return !(i == fAmPm && g_h24); }
 static void draw_field(int i) {
     if (!field_shown(i)) return;
     Rect r; field_rect(i, &r);
-    EraseRect(&r); FrameRect(&r);
+    EraseRect(&r); LZThemeFrame(0, &r, 0);
     char b[8]; int n = 0;
     if (i == g_sel && g_ntyped) { for (; n < g_ntyped; n++) b[n] = g_typed[n]; }
     else if (i == fAmPm) { b[n++] = g_val[i] ? 'P' : 'A'; b[n++] = 'M'; }
@@ -105,7 +108,7 @@ static void arrow_rects(int group, Rect* up, Rect* down) {
     *up = (Rect){ top, 286, (short)(top + 12), 306 }; *down = (Rect){ (short)(top + 14), 286, (short)(top + 26), 306 };
 }
 static void draw_arrow(const Rect* r, int dir) {
-    FrameRect(r);
+    LZThemeFrame(3, r, 0);
     short cx = (short)((r->left + r->right) / 2), cy = (short)((r->top + r->bottom) / 2);
     for (short k = 0; k < 4; k++) { MoveTo((short)(cx - k), (short)(cy + (dir < 0 ? k - 2 : 2 - k))); LineTo((short)(cx + k), (short)(cy + (dir < 0 ? k - 2 : 2 - k))); }
 }
@@ -120,24 +123,20 @@ static void tz_text(char* b) {
 static Rect tz_up(void)   { return (Rect){ 186, 286, 198, 306 }; }
 static Rect tz_down(void) { return (Rect){ 200, 286, 212, 306 }; }
 static void draw_tz(void) {
-    Rect box = { 188, 24, 210, 140 }; EraseRect(&box); FrameRect(&box);
+    Rect box = { 188, 24, 210, 140 }; EraseRect(&box); LZThemeFrame(0, &box, 0);
     char b[16]; tz_text(b); text_at(32, 203, b);
 }
 
 static void draw_window(void) {
     Rect all = { 0, 0, kWinH, kWinW }; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0);
-    group(11, kGroupTop[0], 329, 72, "Current Date");
     text_at(60, 49, "/"); text_at(106, 49, "/");
-    group(11, kGroupTop[1], 329, 150, "Current Time");
     text_at(60, 127, ":"); text_at(106, 127, ":");
-    group(11, 160, 329, 222, "Time Zone");
     for (int i = 0; i < kFields; i++) draw_field(i);
     Rect u, d;
     for (int g = 0; g < 2; g++) { arrow_rects(g, &u, &d); draw_arrow(&u, -1); draw_arrow(&d, 1); }
     draw_tz();
     u = tz_up(); d = tz_down(); draw_arrow(&u, -1); draw_arrow(&d, 1);
-    group(11, 270, 329, 346, "Menu Bar Clock");
     DrawControls(g_win);
 }
 
@@ -152,7 +151,7 @@ static void build(void) {
 
 static void refresh_values(void) {
     long v[kFields]; split_clock((unsigned long)LZClock(0, 0), v);
-    for (int i = 0; i < kFields; i++) if (v[i] != g_val[i]) { g_val[i] = v[i]; if (!(i == g_sel && g_ntyped)) { SetPort(g_win); draw_field(i); } }
+    for (int i = 0; i < kFields; i++) if (v[i] != g_val[i]) { g_val[i] = v[i]; if (!(i == g_sel && g_ntyped) && FrontWindow() == g_win) { SetPort(g_win); draw_field(i); } }   /* (behind another window the update event redraws it) */
 }
 
 static void apply(void) { LZClock(1, (long)join_clock(g_val)); }
@@ -264,6 +263,7 @@ int user_main(long arg) {
     g_daylight = get_setting(kClockDaylight); g_tz = get_setting(kClockTimeZone);
     build();
     { Rect r = { 250, 24, 266, 320 }; g_cH24 = NewControl(g_win, &r, ps("Use a 24 hour clock"), 1, (short)g_h24, 0, 1, cpCheck, 0); }
+    groups();
     for (int i = 0; i < kFields; i++) g_val[i] = -1;
     refresh_values();
     unsigned long last = 0;
