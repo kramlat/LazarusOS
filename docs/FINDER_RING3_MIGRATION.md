@@ -71,5 +71,7 @@ the published selection). A disk dropped onto a window, a folder or another disk
 
 Multi-select on the desktop is the Finder's: Shift-click toggles, a drag on bare desktop is a rubber band, Select All takes every icon but the Trash, a drag carries the whole selection (to the Trash, a window, a folder or bare desktop), and Open opens each. The menus (Get Info, Eject, Put Away) still act on the last-chosen icon (`LZDeskSel` publishes one).
 
-Still the kernel's: non-boot disk windows, alias badges. Then stage 6 deletes the icon model in
+Disk windows are the Finder's on any volume: a folder window carries its volume (`FnWin.vref`, `FnItem.vref`), so a second disk opens in its own window beside the boot disk's (both roots are folder 2). Alias badges on desktop icons follow the same test as windows (`alis` type or the alias flag). Between volumes there is no copy or move yet (a drag across volumes does nothing), and the kernel's `LZWindowFolder` still records only a directory.
+
+Still the kernel's: nothing of the desktop's icons. Then stage 6 deletes the icon model in
 `desktop_manager.c`.

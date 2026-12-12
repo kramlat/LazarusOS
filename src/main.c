@@ -1272,8 +1272,10 @@ static void init_system71(void) {
                 volName[4] = 'D'; volName[5] = 'i'; volName[6] = 's'; volName[7] = 'k';
                 volName[8] = ' '; volName[9] = '0' + i; volName[10] = '\0';
 
-                /* Try to mount - will fail if disk is not formatted */
-                if (VFS_MountATA(i, volName, &vref)) {
+                /* An HFS+ disk (the same driver as the boot volume), else the classic HFS one; neither mounts a disk that is not formatted */
+                if (VFS_MountHFSPlus(i, volName, &vref)) {
+                    serial_puts("  HFS+ volume mounted and added to desktop\n");
+                } else if (VFS_MountATA(i, volName, &vref)) {
                     serial_puts("  ATA volume mounted and added to desktop\n");
                 } else {
                     serial_puts("  WARNING: ATA disk is not formatted with HFS\n");
