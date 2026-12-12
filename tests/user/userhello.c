@@ -1451,6 +1451,32 @@ static int forks_test(void) {
     return ok;
 }
 
+/* ---- the FSSpec calls and volume info: make a spec, create, write, move into a folder, delete ---- */
+typedef struct { short vRefNum; int parID; unsigned char name[256]; } SpecT;
+typedef struct { char head[40]; unsigned char* namePtr; short vRefNum; short volIndex; char gap[4]; unsigned vAlBlkSiz; unsigned vNmAlBlks; char tail[48]; } VolPB;   /* the HParamBlockRec's volumeParam, 112 bytes */
+extern short FSMakeFSSpec(short vRefNum, long dirID, ConstStr255Param name, SpecT* spec);
+extern short FSpCreate(const SpecT* spec, unsigned long creator, unsigned long type, short script);
+extern short FSpDelete(const SpecT* spec);
+extern short FSpCatMove(const SpecT* spec, const SpecT* dest);
+extern short FSpOpenDF(const SpecT* spec, char perm, short* ref);
+extern short PBHGetVInfoSync(void* pb);
+static int fsspec_test(void) {
+    short v = LZGetBootVRef(); int ok = 0; short r = 0; long n; char buf[8]; SpecT f, d, moved;
+    if (FSMakeFSSpec(v, 2, (ConstStr255Param)"\x06ZSpecF", &f) == -43 && f.parID == 2 && f.name[0] == 6) ok |= 1;    /* not there yet: fnfErr, spec filled in */
+    if (FSpCreate(&f, 0x4D414353, 0x54455854, 0) == 0 && FSMakeFSSpec(v, 2, (ConstStr255Param)"\x06ZSpecF", &f) == 0) ok |= 2;
+    if (FSpOpenDF(&f, 3, &r) == 0) { n = 3; if (FSWrite(r, &n, "abc") == 0 && n == 3) ok |= 4; FSClose(r); }
+    if (DirCreate(v, 2, (ConstStr255Param)"\x06ZSpecD", &n) == 0 && FSMakeFSSpec(v, 2, (ConstStr255Param)"\x06ZSpecD", &d) == 0) ok |= 8;
+    if (FSpCatMove(&f, &d) == 0 && FSMakeFSSpec(v, d.parID == 2 ? 0 : 2, (ConstStr255Param)"\x06ZSpecF", &moved) == -43) ok |= 16;   /* gone from the root ... */
+    { int i; for (i = 0; i < 6; i++) buf[i] = 0; }
+    if (FSMakeFSSpec(v, (long)n, (ConstStr255Param)"\x06ZSpecF", &moved) == 0) {                                          /* ... and inside the folder */
+        if (FSpOpenDF(&moved, 1, &r) == 0) { long c = 3; if (FSRead(r, &c, buf) == 0 && buf[0] == 'a' && buf[2] == 'c') ok |= 32; FSClose(r); }
+        if (FSpDelete(&moved) == 0) ok |= 64;
+    }
+    if (FSpDelete(&d) == 0) ok |= 128;
+    { VolPB pb; for (int i = 0; i < 40; i++) pb.head[i] = 0; pb.namePtr = 0; pb.vRefNum = v; pb.volIndex = 0; if (PBHGetVInfoSync(&pb) == 0 && pb.vAlBlkSiz > 0 && pb.vNmAlBlks > 0) ok |= 256; }
+    return ok;
+}
+
 /* ---- the Resource Manager: create a resource file, add resources, save, close, open again and read them back ---- */
 static int resources_test(void) {
     short v = LZGetBootVRef(); int ok = 0;
@@ -1515,6 +1541,7 @@ int user_main(long mode) {
     if (mode == 17) LZExit(threads_test());
     if (mode == 18) LZExit(forks_test());
     if (mode == 19) LZExit(resources_test());
+    if (mode == 20) LZExit(fsspec_test());
     if (mode == 12) LZExit(writes_test());
     switch (mode) {
         case 0: { DebugStr((ConstStr255Param)hello); UInt32 t = TickCount(); (void)t; LZExit(7); }

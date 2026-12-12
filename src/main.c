@@ -1020,6 +1020,7 @@ static void init_system71(void) {
                 { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 18); char b[64]; snprintf(b, sizeof b, "USER: test 18 (fork writes) -> mask %d of 255\n", st); serial_puts(b); }
                 { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 19); char b[72]; snprintf(b, sizeof b, "USER: test 19 (resources) -> mask %d of 1023\n", st); serial_puts(b); }
                 { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 12); char b[64]; snprintf(b, sizeof b, "USER: test 12 (file writes) -> mask %d of 255\n", st); serial_puts(b); }
+                { int st = UserMode_RunFragment(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 20); char b[72]; snprintf(b, sizeof b, "USER: test 20 (FSSpec calls) -> mask %d of 511\n", st); serial_puts(b); }
                 /* Three processes at once - two busy-waiting spinners the timer must take the CPU from - while the desktop comes up. */
 
                 UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 100, "spin-A");

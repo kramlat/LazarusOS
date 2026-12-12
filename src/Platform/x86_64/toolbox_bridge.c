@@ -81,7 +81,8 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
-    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm"
+    "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1340,6 +1341,44 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, &e, c); if (err) return err;
             CatEntry clash; if (VFS_Lookup(v, (DirID)a3, c, &clash)) return -48;
             return VFS_MoveOverlay(v, e.id, (DirID)a3, c, &e) ? 0 : -54;
+        }
+        /* The FSSpec calls: an FSSpec is (vRefNum, parID, name), so each is the HFS-style call above on its fields. */
+        case UT_FSMAKESPEC: {                                  /* (vRefNum, dirID, name, FSSpec*): the spec is filled in even when the item is not there (fnfErr) */
+            VRefNum v; DirID d; CatEntry e; char c[34]; unsigned char nm[256];
+            long err = FindItem(a0, a1, (uint64_t)a2, &v, &d, NULL, c); if (err) return err;
+            if (!CopyInPString(nm, (uint64_t)a2)) return kParamErr;
+            FSSpec sp; memset(&sp, 0, sizeof sp); sp.vRefNum = (SInt16)v; sp.parID = (SInt32)d; memcpy(sp.name, nm, (size_t)nm[0] + 1);
+            if (!CopyOut((uint64_t)a3, &sp, sizeof sp)) return kParamErr;
+            return VFS_Lookup(v, d, c, &e) ? 0 : kFnfErr;
+        }
+        case UT_FSPCREATE: case UT_FSPDELETE: case UT_FSPOPENDF: case UT_FSPOPENRF: {
+            short vr; long par; if (!CopyIn(&vr, (uint64_t)a0 + offsetof(FSSpec, vRefNum), sizeof vr) || !CopyIn(&par, (uint64_t)a0 + offsetof(FSSpec, parID), 4)) return kParamErr;
+            par = (long)(int32_t)par;
+            uint64_t nameAt = (uint64_t)a0 + offsetof(FSSpec, name);
+            if (nr == UT_FSPCREATE) { long g[7] = { f[0], vr, par, (long)nameAt, a2, a1 };           /* (spec, creator, fileType, script) */
+                return UserToolbox_Call(tb, UT_HCREATE, g); }
+            if (nr == UT_FSPDELETE) { long g[7] = { f[0], vr, par, (long)nameAt, 0, 0 };
+                return UserToolbox_Call(tb, UT_HDELETE, g); }
+            { long g[7] = { f[0], vr, par, (long)nameAt, a1, a2 };                                  /* (spec, permission, short* refNum) */
+              return UserToolbox_Call(tb, nr == UT_FSPOPENDF ? UT_HOPENDF : UT_HOPENRF, g); }
+        }
+        case UT_FSPCATMOVE: {                                  /* (item spec, destination folder spec) */
+            short vr, dv; long par, dp; CatEntry dir;
+            if (!CopyIn(&vr, (uint64_t)a0 + offsetof(FSSpec, vRefNum), sizeof vr) || !CopyIn(&par, (uint64_t)a0 + offsetof(FSSpec, parID), 4)) return kParamErr;
+            if (!CopyIn(&dv, (uint64_t)a1 + offsetof(FSSpec, vRefNum), sizeof dv) || !CopyIn(&dp, (uint64_t)a1 + offsetof(FSSpec, parID), 4)) return kParamErr;
+            VRefNum v2; DirID d2;
+            long err = FindItem(dv, (int32_t)dp, (uint64_t)a1 + offsetof(FSSpec, name), &v2, &d2, &dir, NULL); if (err) return err;
+            if (dir.kind != kNodeDir) return kParamErr;
+            long g[7] = { f[0], vr, (int32_t)par, (long)((uint64_t)a0 + offsetof(FSSpec, name)), (long)dir.id, 0 };
+            return UserToolbox_Call(tb, UT_CATMOVE, g);
+        }
+        case UT_PBHGETVINFO: {                                 /* (HParamBlockRec*): the volume's size and block size; ioNamePtr, when given, gets its name */
+            HParamBlockRec pb; if (!CopyIn(&pb, (uint64_t)a0, sizeof pb)) return kParamErr;
+            StringPtr userName = pb.ioNamePtr; pb.ioNamePtr = NULL; pb.ioCompletion = NULL;
+            OSErr err = PBHGetVInfoSync(&pb); if (err) return err;
+            if (userName) { long g[7] = { f[0], pb.ioVRefNum, (long)(uintptr_t)userName, 0, 0, 0 }; UserToolbox_Call(tb, UT_GETVOLNAME, g); }
+            pb.ioNamePtr = userName;
+            return CopyOut((uint64_t)a0, &pb, sizeof pb) ? 0 : kParamErr;
         }
         case UT_NEWMENU: {                                     /* (menuID, title) -> token */
             unsigned char t[256]; int slot = -1;
