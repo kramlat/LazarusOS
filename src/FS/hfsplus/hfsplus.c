@@ -144,6 +144,7 @@ static bool bt_init(HPVol* v, HPBTree* t) {
     t->depth = be16(head + 14); t->rootNode = be32(head + 16);
     t->firstLeaf = be32(head + 24); t->lastLeaf = be32(head + 28);
     t->nodeSize = be16(head + 32); t->totalNodes = be32(head + 36);
+    t->leafRecords = be32(head + 20); t->freeNodes = be32(head + 40);
     t->keyCompare = head[14 + 37];
     return t->nodeSize >= 512 && t->nodeSize <= HP_MAX_NODE && (t->nodeSize & (t->nodeSize - 1)) == 0;
 }
@@ -245,7 +246,10 @@ bool HP_Mount(HPVol* v, HPReadFn read, void* ctx, uint64_t baseOffset) {
     if (!((sig == 0x482B && ver == 4) || (sig == 0x4858 && ver == 5))) return false;   /* 'H+' v4, 'HX' v5 */
     v->caseSensitive = (sig == 0x4858);
     v->blockSize = be32(vh + 40); v->totalBlocks = be32(vh + 44);
-    v->freeBlocks = be32(vh + 48); v->nextCatalogID = be32(vh + 64);
+    v->freeBlocks = be32(vh + 48); v->nextAllocation = be32(vh + 52); v->nextCatalogID = be32(vh + 64);
+    v->fileCount = be32(vh + 32); v->folderCount = be32(vh + 36); v->attributes = be32(vh + 4);
+    for (int i = 0; i < 512; i++) v->vh[i] = vh[i];
+    parse_fork(vh + 112, &v->alloc);
     if (v->blockSize < 512 || (v->blockSize & (v->blockSize - 1))) return false;
     for (int i = 0; i < 8; i++) v->finderInfo[i] = be32(vh + 80 + 4 * i);
     parse_fork(vh + 192, &v->extents.fork); v->extents.fileID = 3;    /* extents overflow file */
@@ -254,6 +258,12 @@ bool HP_Mount(HPVol* v, HPReadFn read, void* ctx, uint64_t baseOffset) {
     if (!bt_init(v, &v->catalog)) return false;
     /* HFSX: the catalog header says whether names compare binary (0xBC) or folded (0xCF) */
     if (sig == 0x4858) v->caseSensitive = (v->catalog.keyCompare == 0xBC);
+    return true;
+}
+
+bool HP_MountRW(HPVol* v, HPReadFn read, HPWriteFn write, void* ctx, uint64_t baseOffset) {
+    if (!HP_Mount(v, read, ctx, baseOffset)) return false;
+    v->write = write;
     return true;
 }
 
@@ -344,3 +354,5 @@ int64_t HP_ReadFork(HPVol* v, const HPEntry* e, bool resource, uint64_t off, voi
     }
     return (int64_t)done;
 }
+
+#include "hp_write.inc"

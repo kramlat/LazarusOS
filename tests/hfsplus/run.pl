@@ -63,5 +63,16 @@ for my $frag (0, 1) {
     check(($ls =~ /Desktop DB .*flags=0x4000 type=BTFL creator=DMGR data=512/) ? 1 : 0, "desktop database: Desktop DB is hidden, BTFL/DMGR");
     check(($ls =~ /Desktop DF .*flags=0x4000 type=DTFL creator=DMGR data=512/) ? 1 : 0, "desktop database: Desktop DF is hidden, DTFL/DMGR");
 }
+# the write half: random create/write/truncate/delete/rename against a model, live and after a remount, then fsck
+system("cc -Wall -Wextra -O1 -idirafter include -I src/FS/hfsplus -o $tmp/hpwrite tests/hfsplus/hpwrite_test.c src/FS/hfsplus/hfsplus.c") == 0 or die "cc failed\n";
+for my $cfg (['roomy', 32, 1, 1500, 200, ''], ['full disk', 4, 7, 4000, 60, ''], ['full + fragmented', 6, 21, 4000, 20, '-f 1']) {
+    my ($name, $mb, $seed, $ops, $kb, $frag) = @$cfg;
+    my $t = "$tmp/w"; make_path("$t/tree"); wfile("$t/tree/Read Me", "seed\n");
+    system("perl scripts/mkhfsplus.pl -s $mb $frag $t/tree $t.img > /dev/null") == 0 or die "build";
+    my $out = `$tmp/hpwrite $t.img $seed $ops $kb 2>&1`;
+    check(($out =~ /0 failures, live ok, remount ok/) ? 1 : 0, "write stress ($name): model matches live and after remount") or print $out;
+    my $fsck = `fsck.hfsplus -fn $t.img 2>&1`;
+    check(($fsck =~ /appears to be OK/) ? 1 : 0, "write stress ($name): fsck.hfsplus accepts the result") or print $fsck;
+}
 print "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
