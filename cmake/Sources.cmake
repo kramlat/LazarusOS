@@ -45,6 +45,7 @@ set(LZ_KERNEL_SOURCES
     src/MenuManager/AppleMenuOptions.c
     src/ControlPanels/GeneralControls.c
     src/ControlPanels/SystemSettings.c
+    src/Finder/suitcase.c
     src/ResourceMgr/SystemFileWriter.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c

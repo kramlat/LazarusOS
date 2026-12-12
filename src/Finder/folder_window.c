@@ -60,6 +60,7 @@
 #include "Apps/MacPaint/MacPaint_Main.h"
 #include "Apps/SimpleText.h"
 #include "Finder/font_suitcase.h"
+#include "Finder/suitcase.h"
 #include "QuickDraw/Coordinates.h"
 #include "WindowManager/WindowResizing.h"
 #include "FontManager/FontManager.h"
@@ -715,6 +716,33 @@ static void InitializeFolderContentsEx_Impl(WindowPtr w, Boolean isTrash, VRefNu
         FW_DeselectAll(state);
 
         FINDER_LOG_DEBUG("InitializeFolderContentsEx: trash folder populated with %d items\n", count);
+        return;
+    }
+
+    /* A suitcase's window (a System file, any version): one virtual item per safe resource in its resource fork */
+    if (((uint32_t)dirID & 0xFF000000u) == kSuitcaseDirTag) {
+        static SuitcaseItem items[96];
+        int n = Suitcase_List(state->vref, (FileID)((uint32_t)dirID & 0x00FFFFFFu), items, 96);
+        state->itemCount = n;
+        state->items = n ? FW_AllocItems(n) : NULL;
+        if (!state->items) { state->itemCount = 0; return; }
+        for (int i = 0; i < n; i++) {
+            FolderItem* it = &state->items[i];
+            memset(it, 0, sizeof *it);
+            strncpy(it->name, items[i].name, sizeof it->name - 1);
+            it->isFolder = false;
+            it->fileID = (FileID)(kSuitcaseDirTag + (unsigned)i + 1);
+            it->parentID = dirID;
+            it->type = items[i].type == 0x44525652 ? FOURCC('d','f','i','l') : items[i].type;     /* a desk accessory shows as one */
+            it->creator = FOURCC('M','O','V','R');
+        }
+        state->scrollX = state->scrollY = 0;
+        for (int i = 0; i < state->itemCount; i++) {
+            Point p_ = FW_GridPosition(w, (short)i);
+            state->items[i].position.h = p_.h;
+            state->items[i].position.v = p_.v;
+        }
+        FW_DeselectAll(state);
         return;
     }
 
@@ -2045,7 +2073,7 @@ static const char* GetFileKindString(const FolderItem* item) {
         case 0x46445256: return "desk accessory";    /* 'FDRV' */
         case 0x44525652: return "driver";            /* 'DRVR' */
         case 0x494E4954: return "extension";         /* 'INIT' */
-        case 0x7A737973: return "system file";       /* 'zsys' */
+        case 0x7A737973: case 0x5A535953: return "system file";       /* 'zsys', 'ZSYS' */
         case 0x74686E67: return "clipping";          /* 'thng' */
         case 0x736E6420: return "sound";             /* 'snd ' */
         case 0x464F4E54: return "font";              /* 'FONT' */
@@ -3048,14 +3076,18 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         Finder_Alert("This file is used by System Software and cannot be opened.");
         return;
     }
-    /* The System suitcase can only be opened when nothing else is running. */
-    if (itemType == FOURCC('z','s','y','s')) {
-
-
-        if (ProcessMgr_ApplicationsRunning() > 0 || SimpleText_IsRunning()) {
-            Finder_Alert("You must exit all applications in order to open the System suitcase.");
+    /* A System file is a suitcase: it opens as a window of the resources that are safe to take out and put in. Any version's will do
+     * (an older System's sounds can be ported from its window). It opens while applications run: nothing here is system class. */
+    if (itemType == FOURCC('z','s','y','s') || itemType == FOURCC('Z','S','Y','S')) {
+        CatEntry ce;
+        if (VFS_Lookup(state->vref, state->currentDir, name, &ce)) {
+            Str255 pTitle;
+            size_t len = strlen(name); if (len > 255) len = 255;
+            pTitle[0] = (unsigned char)len; memcpy(&pTitle[1], name, len);
+            WindowPtr sw = FolderWindow_OpenFolder(state->vref, (DirID)(kSuitcaseDirTag | (ce.id & 0x00FFFFFFu)), pTitle);
+            if (sw) PostEvent(updateEvt, (unsigned long)(uintptr_t)sw);
         }
-        return;   /* (the suitcase window itself is not built yet) */
+        return;
     }
 
     /* A paint document goes to MacPaint when that is an application on disk. */

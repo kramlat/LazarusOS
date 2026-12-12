@@ -300,7 +300,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (fk->type == FOURCC('z','s','y','s')) {
+    if (fk->type == FOURCC('z','s','y','s') || fk->type == FOURCC('Z','S','Y','S')) {
         out->fam = IconSys_SystemFile();
         out->selected = false;
         return true;
