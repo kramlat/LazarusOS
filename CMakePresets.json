@@ -26,6 +26,16 @@
       }
     },
     {
+      "name": "riscv64",
+      "displayName": "RISC-V 64 (QEMU virt)",
+      "description": "The riscv64 kernel with the riscv64-elf cross toolchain, in its own build folder",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/riscv64-elf.cmake",
+        "LAZARUS_TARGET": "riscv64"
+      }
+    },
+    {
       "name": "host",
       "displayName": "Host compiler",
       "description": "The same build with the system compiler, for machines without the cross toolchains (CI)",
@@ -65,6 +75,7 @@
   "buildPresets": [
     { "name": "default", "configurePreset": "default" },
     { "name": "arm64", "configurePreset": "arm64" },
+    { "name": "riscv64", "configurePreset": "riscv64" },
     { "name": "host", "configurePreset": "host" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
