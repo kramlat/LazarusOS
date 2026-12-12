@@ -1068,7 +1068,6 @@ bool VFS_PopulateSystemFolder(void) {
      * what the Control Panels menu can really open. */
     if (controlPanelsID) {
         static const char* kControlPanels[] = {
-            "Date & Time",
             "Appearance",
             "Apple Menu Options",
             "Monitors & Sound",

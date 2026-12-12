@@ -73,7 +73,7 @@ enum {
     UT_TEGETOFFSET, UT_TEGETPOINT, UT_TESETRECTS, UT_TEINFO,                                 /* TextEdit */
     UT_STDGETFILE, UT_STDPUTFILE, UT_TESETSTYLE, UT_CONFIRM3, UT_GETOPENDOC, UT_COPYBITS1, UT_STDPUTFORMAT, UT_DRAWPICT, UT_SYSFOLDER, UT_PICTPIXELS, UT_DRAWPIXELS, UT_APPFILE, UT_CONFIRM,                                                              /* Standard File (modal: the kernel runs the dialog inside the call; other processes wait) */
     UT_FSMAKESPEC, UT_FSPCREATE, UT_FSPDELETE, UT_FSPCATMOVE, UT_FSPOPENDF, UT_FSPOPENRF, UT_PBHGETVINFO, UT_COPYITEM, UT_DELETETREE, UT_UNIQUENAME, UT_UNMOUNTVOL, UT_FINDFOLDER, UT_WATCHFS, UT_ALLOCPAGES,   /* the File Manager's FSSpec calls and volume info, on the same volume layer as the HFS-style ones above */
-    UT_ITEMPERMS, UT_LABELNAME, UT_SETTING, UT_LABELEDIT, UT_FILLRGB, UT_GETCOLOR,   /* what the list view's Permissions and Label columns show */
+    UT_ITEMPERMS, UT_LABELNAME, UT_SETTING, UT_LABELEDIT, UT_FILLRGB, UT_GETCOLOR, UT_CLOCK,   /* what the list view's Permissions and Label columns show */
     UT_COUNT
 };
 void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */

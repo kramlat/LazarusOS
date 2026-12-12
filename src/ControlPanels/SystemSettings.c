@@ -3,11 +3,12 @@
 #include <string.h>
 #include "ControlPanels/SystemSettings.h"
 #include "ControlPanels/GeneralControls.h"
+#include "FileManager_Internal.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
 
 #define kMagic 0x43505354u        /* 'CPST' */
-#define kMaxSettings 8
+#define kMaxSettings 12
 
 typedef struct { short def, min, max; } Def;
 typedef struct { const char* file; uint32_t creator; int count; Def s[kMaxSettings]; Boolean loaded; short val[kMaxSettings]; } Panel;
@@ -23,6 +24,10 @@ static Panel g_panel[kPanelCount] = {
         { 5, 1, 10 }, { 0, 0, 1 }, { 0, 0, 1 } } },
     [kPanelKeyboard] = { "Keyboard", 0x6B796370u /* kycp */, 2, {
         { 3, 1, 4 }, { 3, 0, 4 } } },
+    [kPanelDateTime] = { "Date & Time", 0x6474636Fu /* dtco */, 9, {
+        { 1, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 }, { 0, 0, 1 },
+        { 0, -32000, 32000 }, { 0, -1440, 1440 }, { 0, -59, 59 },
+        { 0, -48, 56 }, { 0, 0, 1 } } },
 };
 
 static Boolean find(long key, Panel** p, int* i) {
@@ -100,4 +105,23 @@ long SystemSettings_Peek(long key) {
     Panel* p; int i;
     if (!find(key, &p, &i)) return -1;
     return p->loaded ? p->val[i] : p->s[i].def;
+}
+
+/* The offset from the hardware clock, in seconds. */
+static long clock_offset(void) {
+    return SystemSettings_Peek(kClockOffsetDays) * 86400L + SystemSettings_Peek(kClockOffsetMinutes) * 60L + SystemSettings_Peek(kClockOffsetSeconds);
+}
+
+UInt32 SystemClock_Now(void) {
+    long off = clock_offset();
+    UInt32 hw = DateTime_Current();
+    return off < 0 && (UInt32)-off > hw ? 0 : hw + (UInt32)off;
+}
+
+void SystemClock_Set(UInt32 secs) {
+    long off = (long)((int64_t)secs - (int64_t)DateTime_Current());
+    SystemSettings_Set(kClockOffsetDays, off / 86400);
+    off %= 86400;
+    SystemSettings_Set(kClockOffsetMinutes, off / 60);
+    SystemSettings_Set(kClockOffsetSeconds, off % 60);
 }

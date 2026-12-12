@@ -52,7 +52,6 @@
 #include "DialogManager/DialogManager.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/ControlStrip.h"
-#include "Datetime/datetime_cdev.h"
 #include "ProcessMgr/ProcessTypes.h"
 #include "EventManager/EventGlobals.h"
 #include "FontManager/FontManagerCore.h"
@@ -3299,7 +3298,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         } else if (strcmp(name, "Date & Time") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Date & Time control panel\n");
 
-            DateTimePanel_Open();
+            Cdev_Open("Date & Time");
         } else if (strcmp(name, "Mouse") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Mouse control panel\n");
 

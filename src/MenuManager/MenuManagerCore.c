@@ -32,7 +32,9 @@
 #include "main.h"
 #include "sys71_stubs.h"
 #include "WindowManager/WindowPlatform.h"
-#include "Platform/x86_64/rtc.h"
+#include "OSUtils/DateTime.h"
+#include "OSUtils/OSUtils.h"
+#include "ControlPanels/SystemSettings.h"
 #include "WindowManager/WindowManagerInternal.h"
 #include "stdio.h"
 
@@ -517,49 +519,41 @@ void SetupDefaultMenus(void)
  * Menu Bar Clock
  * ============================================================================ */
 
-/* Track the last displayed minute to avoid redundant redraws */
-static uint8_t g_lastClockHour = 0xFF;
-static uint8_t g_lastClockMinute = 0xFF;
+/* What the clock last showed, so it is drawn again only when it would read differently. */
+static UInt32 g_lastClockKey = 0xFFFFFFFFu;
+
+/* The text the clock shows: the system's date and time (the hardware clock plus what the Date & Time panel set), as that panel's
+ * settings ask - an optional day of the week, 12 or 24 hours, seconds. Returns the length, 0 if the clock is hidden. *key is what
+ * the text depends on. */
+static int MenuBar_ClockText(char* out, UInt32* key) {
+    static const char kDays[7][4] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    UInt32 secs = 0; DateTimeRec t;
+    GetDateTime(&secs);
+    Secs2Date(secs, &t);
+    long show = SystemSettings_Peek(kClockShow), h24 = SystemSettings_Peek(kClock24Hour), sec = SystemSettings_Peek(kClockSeconds), dow = SystemSettings_Peek(kClockDayOfWeek);
+    *key = (sec ? secs : secs / 60) * 8 + (UInt32)(show ? 1 : 0) + (UInt32)(h24 ? 2 : 0) + (UInt32)(sec ? 4 : 0) + (UInt32)(dow ? 0x40000000u : 0);
+    if (!show) return 0;
+    int n = 0, hour = t.hour;
+    if (dow && t.dayOfWeek >= 1 && t.dayOfWeek <= 7) { memcpy(out, kDays[t.dayOfWeek - 1], 3); out[3] = ' '; n = 4; }
+    if (!h24) { hour %= 12; if (hour == 0) hour = 12; }
+    if (hour >= 10) out[n++] = (char)('0' + hour / 10);
+    out[n++] = (char)('0' + hour % 10);
+    out[n++] = ':'; out[n++] = (char)('0' + t.minute / 10); out[n++] = (char)('0' + t.minute % 10);
+    if (sec) { out[n++] = ':'; out[n++] = (char)('0' + t.second / 10); out[n++] = (char)('0' + t.second % 10); }
+    if (!h24) { out[n++] = ' '; out[n++] = t.hour < 12 ? 'A' : 'P'; out[n++] = 'M'; }
+    out[n] = 0;
+    return n;
+}
 
 /*
- * MenuBar_DrawClock - Draw the current time in the upper-right of the menu bar.
+ * MenuBar_DrawClock - Draw the clock in the upper-right of the menu bar (nothing, if the Date & Time panel hides it).
  * Called from DrawMenuBar and from the periodic update check.
  */
 static void MenuBar_DrawClock(void) {
-#if defined(__x86_64__)
-
-    rtc_datetime_t rtcTime;
-    if (!rtc_read_datetime(&rtcTime)) return;
-
-    uint8_t hour = rtcTime.hour;
-    const char* ampm = (hour < 12) ? "AM" : "PM";
-    uint8_t hour12 = hour % 12;
-    if (hour12 == 0) hour12 = 12;
-
-    char clockBuf[16];
-    int clockLen;
-    if (hour12 >= 10) {
-        clockBuf[0] = '1';
-        clockBuf[1] = '0' + (hour12 - 10);
-        clockBuf[2] = ':';
-        clockBuf[3] = '0' + (rtcTime.minute / 10);
-        clockBuf[4] = '0' + (rtcTime.minute % 10);
-        clockBuf[5] = ' ';
-        clockBuf[6] = ampm[0];
-        clockBuf[7] = ampm[1];
-        clockLen = 8;
-    } else {
-        clockBuf[0] = '0' + hour12;
-        clockBuf[1] = ':';
-        clockBuf[2] = '0' + (rtcTime.minute / 10);
-        clockBuf[3] = '0' + (rtcTime.minute % 10);
-        clockBuf[4] = ' ';
-        clockBuf[5] = ampm[0];
-        clockBuf[6] = ampm[1];
-        clockLen = 7;
-    }
-
-    /* Right-align in menu bar (approx 7px per char, 8px right margin) */
+    char clockBuf[24]; UInt32 key;
+    int clockLen = MenuBar_ClockText(clockBuf, &key);
+    g_lastClockKey = key;
+    if (!clockLen) return;
 
     /* the clock sits left of the application menu, its text ending 4 pixels short of the grip: measured in the font it is drawn in */
     TextFont(0); TextSize(12); TextFace(bold);
@@ -577,34 +571,29 @@ static void MenuBar_DrawClock(void) {
     TextFace(bold);
     MoveTo(clockX, 14);
     DrawText(clockBuf, 0, clockLen);
-
-    g_lastClockHour = rtcTime.hour;
-    g_lastClockMinute = rtcTime.minute;
-#endif
 }
 
 /*
- * MenuBar_UpdateClock - Check if the minute has changed and redraw clock.
- * Called periodically from SystemTask or the main event loop.
- * Only redraws when the minute changes — very lightweight.
+ * MenuBar_UpdateClock - redraws the clock when what it shows has changed (the minute, or the second when seconds are shown, or a
+ * Date & Time setting). Called periodically from SystemTask or the main event loop; very lightweight.
  */
-/* Forward declaration */
 void MenuBar_UpdateClock(void) {
-#if defined(__x86_64__)
     if (!gMenuMgrInitialized) return;
 
-
-    rtc_datetime_t rtcTime;
-    if (!rtc_read_datetime(&rtcTime)) return;
-
-    /* Only redraw if the minute has changed */
-    if (rtcTime.hour == g_lastClockHour && rtcTime.minute == g_lastClockMinute) {
-        return;
-    }
+    char clockBuf[24]; UInt32 key;
+    int len = MenuBar_ClockText(clockBuf, &key);
+    if (key == g_lastClockKey) return;
 
     /* Save/restore port for safe drawing from any context */
     GrafPtr savePort;
     GetPort(&savePort);
+
+    if (!len) {                         /* hidden now: the whole bar is drawn again, without it */
+        g_lastClockKey = key;
+        DrawMenuBar();
+        SetPort(savePort);
+        return;
+    }
 
     GrafPtr menuPort = NULL;
     GetWMgrPort(&menuPort);
@@ -615,7 +604,6 @@ void MenuBar_UpdateClock(void) {
     MenuBar_DrawClock();
 
     SetPort(savePort);
-#endif
 }
 
 /*

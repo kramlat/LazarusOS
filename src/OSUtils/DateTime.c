@@ -9,6 +9,7 @@
  */
 
 #include "OSUtils/OSUtils.h"
+#include "ControlPanels/SystemSettings.h"
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include <time.h>
@@ -37,9 +38,6 @@
 
 /* Forward declarations of helper functions from FileManager */
 
-/* Global storage for current date/time (if we need to track set time) */
-static UInt32 gSystemDateTime = 0;
-static Boolean gSystemDateTimeOverride = false;
 
 /*
  * GetDateTime - Get current date and time
@@ -58,42 +56,25 @@ void GetDateTime(UInt32* secs) {
         return;
     }
 
-    if (gSystemDateTimeOverride) {
-        /* Return overridden time if SetDateTime was called */
-        *secs = gSystemDateTime;
-        DT_LOG("GetDateTime: Returning override time %lu\n",
-               (unsigned long)*secs);
-    } else {
-        /* Get current time from system */
-        *secs = DateTime_Current();
-        DT_LOG("GetDateTime: Returning current time %lu\n",
-               (unsigned long)*secs);
-    }
+    *secs = SystemClock_Now();      /* the hardware clock plus the offset the Date & Time panel sets */
+    DT_LOG("GetDateTime: Returning %lu\n", (unsigned long)*secs);
 }
 
 /*
  * SetDateTime - Set the system date and time
  *
- * Sets the system's date and time. This affects all subsequent calls to
- * GetDateTime and ReadDateTime until the system is restarted or
- * SetDateTime is called again.
+ * Sets the system's date and time: the clock the system shows becomes this one and keeps running. It is kept
+ * as an offset from the hardware clock (saved with the Date & Time panel's settings, so it survives a restart);
+ * the hardware clock itself is never written.
  *
  * Parameters:
  *   secs - New date/time in seconds since midnight, January 1, 1904
  *
- * Note: In a full implementation, this would set the hardware clock.
- * Here we just override the returned value.
- *
  * Based on Inside Macintosh: Operating System Utilities, Chapter 4
  */
 void SetDateTime(UInt32 secs) {
-    gSystemDateTime = secs;
-    gSystemDateTimeOverride = true;
-
+    SystemClock_Set(secs);
     DT_LOG("SetDateTime: Set time to %lu\n", (unsigned long)secs);
-
-    /* In a full implementation, we would set the hardware clock here.
-     * For now, we just track the override time. */
 }
 
 /*
@@ -118,9 +99,6 @@ void ReadDateTime(UInt32* secs) {
  * Called during system initialization to set up the date/time system.
  */
 void InitDateTime(void) {
-    gSystemDateTime = 0;
-    gSystemDateTimeOverride = false;
-
     /* Get initial time from system */
     UInt32 currentTime = DateTime_Current();
 

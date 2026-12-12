@@ -87,7 +87,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1443,6 +1443,9 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a2 <= 0 || !CopyOut((uint64_t)a1, nm, n + 1 < (size_t)a2 ? n + 1 : (size_t)a2)) return -1;
             return (long)n;
         }
+        case UT_CLOCK:      /* (set, secs): the system's date and time in seconds since 1904 (ControlPanels/SystemSettings.h); with set = 1 the clock is made to read secs first */
+            if (a0) SystemClock_Set((UInt32)a1);
+            return (long)SystemClock_Now();
         case UT_SETTING:    /* (key, value, set): a control panel setting (ControlPanels/SystemSettings.h); with set = 0 the value is ignored and the current one is returned */
             return a2 ? SystemSettings_Set(a0, a1) : SystemSettings_Get(a0);
         case UT_LABELEDIT: {   /* (op, label, name, argb): 0 = the label's colour (0xAARRGGBB), 1 = set its name (C string; NULL keeps it) and colour (0 keeps it), 2 = back to the defaults; 0 or -1 */

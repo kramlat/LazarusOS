@@ -14,6 +14,7 @@ extern void  SetPort(void* w);
 extern void  EraseRect(const Rect* r);
 extern void  InvalRect(const Rect* r);
 extern void  MoveTo(short h, short v);
+extern void  LineTo(short h, short v);
 extern void  DrawString(ConstStr255Param s);
 extern void  TextFont(short f);
 extern void  TextSize(short s);
@@ -102,6 +103,7 @@ extern long  LZGetAppFile(long* out, unsigned char* name);
 extern long  LZPictPixels(const void* args);
 extern short LZDrawPixels(const void* args);
 extern long  LZSetting(long key, long value, long set);
+extern long  LZClock(long set, long secs);                          /* the system's date and time, seconds since 1904; set = 1 makes it read secs */
 extern long  LZLabelName(long index, char* buf, long size);
 extern long  LZLabelEdit(long op, long label, const char* name, unsigned long argb);
 extern long  LZFillRGB(const Rect* r, unsigned long argb);

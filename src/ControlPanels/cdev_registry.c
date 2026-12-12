@@ -11,7 +11,6 @@
 #include "QuickDraw/QuickDraw.h"
 #include "ProcessMgr/ProcessMgr.h"
 #include "ControlPanels/control_strip.h"
-#include "Datetime/datetime_cdev.h"
 #include "System71StdLib.h"
 #include "ControlPanels/cdev_registry.h"
 
@@ -40,7 +39,6 @@ static void register_builtins(void) {
     if (g_count) return;
     Cdev_Register("Appearance", OpenDesktopCdev);
     Cdev_Register("Monitors & Sound", OpenMonitorsSoundCdev);
-    Cdev_Register("Date & Time", DateTimePanel_Open);
     Cdev_Register("Apple Menu Options", AppleMenuOptionsPanel_Open);
     Cdev_Register("Control Strip", ControlStripPanel_Open);
 }

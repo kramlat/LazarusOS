@@ -25,7 +25,6 @@
 #include "MenuManager/MenuManager.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/ControlStrip.h"
-#include "Datetime/datetime_cdev.h"
 #include "QuickDraw/QuickDraw.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "Finder/AboutThisMac.h"  /* About This Macintosh window */
@@ -176,10 +175,6 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-    if (DateTimePanel_HandleEvent(event)) {
-        return true;
-    }
-
     /* Notepad event handling - selective interception */
     /* IMPORTANT: Allow menu bar clicks to bypass Notepad interception */
 
@@ -251,8 +246,6 @@ Boolean HandleNullEvent([[maybe_unused]] EventRecord* event)
         ControlStrip_Show();
         gControlStripBootstrap = false;
     }
-
-    DateTimePanel_Tick();
 
     /* Check if we're tracking desktop drag */
     if (g_dispatcher.trackingDesktop) {

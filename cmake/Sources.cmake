@@ -99,7 +99,6 @@ set(LZ_KERNEL_SOURCES
     src/ControlPanels/apple_menu_options_cdev.c
     src/ColorPicker/GetColor.c
     src/ControlPanels/control_strip.c
-    src/Datetime/datetime_cdev.c
     src/ControlManager/ControlManagerCore.c
     src/ControlManager/ControlTracking.c
     src/ControlManager/ScrollbarControls.c

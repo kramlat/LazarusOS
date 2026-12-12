@@ -28,7 +28,6 @@
 #include "ControlPanels/CdevRegistry.h"
 #include "ResourceMgr/SystemFileWriter.h"
 #include "ControlPanels/ControlStrip.h"
-#include "Datetime/datetime_cdev.h"
 #include "DeskManager/Notepad.h"
 #include "DialogManager/DialogManager.h"
 #include "LocaleManager/LocaleManager.h"
@@ -600,7 +599,7 @@ static void HandleAppleMenu(short item)
 
     if (strcmp(itemName, "Date & Time...") == 0) {
         MENU_LOG_DEBUG("Apple Menu > Date & Time...\n");
-        DateTimePanel_Open();
+        Cdev_Open("Date & Time");
         return;
     }
 
@@ -665,7 +664,7 @@ static void HandleControlPanelsMenu(short item)
 
     if (strcmp(itemName, "Date & Time...") == 0) {
         MENU_LOG_DEBUG("Control Panels > Date & Time...\n");
-        DateTimePanel_Open();
+        Cdev_Open("Date & Time");
         return;
     }
 
