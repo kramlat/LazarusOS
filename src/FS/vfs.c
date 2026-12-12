@@ -938,6 +938,18 @@ bool VFS_PopulateSystemFolder(void) {
         "PrintMonitor Documents",
         "Shutdown Items",
         "Startup Items",
+        /* indexes above are used by name below; the rest are only created */
+        "Application Support",
+        "ColorSync Profiles",
+        "Contextual Menu Items",
+        "Favorites",
+        "Help",
+        "Internet Search Sites",
+        "Language and Region Support",
+        "Launcher Items",
+        "Scripting Additions",
+        "Scripts",
+        "Text Encodings",
     };
     DirID controlPanelsID = 0, fontsID = 0, stripModulesID = 0, appleItemsID = 0;
 
