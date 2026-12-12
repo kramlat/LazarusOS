@@ -8,6 +8,14 @@
 cmake_minimum_required(VERSION 3.20)
 project(LazarusOS LANGUAGES C ASM)
 
+# The aarch64 kernel is a separate tree with its own build (preset "arm64"); it does not share the x86_64 pieces below.
+set(LAZARUS_TARGET "x86_64" CACHE STRING "Which kernel to build: x86_64 or arm64")
+set_property(CACHE LAZARUS_TARGET PROPERTY STRINGS x86_64 arm64)
+if(LAZARUS_TARGET STREQUAL "arm64")
+    add_subdirectory(src/Platform/arm64)
+    return()
+endif()
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(Sources)
 

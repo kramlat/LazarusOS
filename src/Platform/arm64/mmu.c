@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "mmu.h"
+#include "string.h"
 
 /* String function declaration */
 
