@@ -38,7 +38,7 @@ typedef struct UserToolbox {
     int         watchFS;               /* it asked to hear about volumes mounting and folders changing (LZWatchFS): app4Evt, modifiers 1 mounted / 2 changed, where.v the volume, message the folder */
     int         isFinder;              /* it reports Finder state (LZFinderState), so the menus enable for its windows */
     short       finderView;            /* its front window's view: 0 icons, 1 list, 2 buttons */
-    short       finderFlags;           /* 1 Undo available, 2 front window is the Trash, 4 the one selected item is an alias */
+    short       finderFlags;           /* 1 Undo available, 2 front window is the Trash, 4 the one selected item is an alias, 8 the list shows the permission columns */
     short       deskOwner;             /* it owns the desktop's icons: the kernel paints only the backdrop and asks it to draw them */
     void*       te[UT_MAX_TES];        /* TextEdit records this process made (TEHandle, kernel side only), and the windows they draw in */
     WindowPtr   teWin[UT_MAX_TES];
@@ -73,6 +73,7 @@ enum {
     UT_TEGETOFFSET, UT_TEGETPOINT, UT_TESETRECTS, UT_TEINFO,                                 /* TextEdit */
     UT_STDGETFILE, UT_STDPUTFILE, UT_TESETSTYLE, UT_CONFIRM3, UT_GETOPENDOC, UT_COPYBITS1, UT_STDPUTFORMAT, UT_DRAWPICT, UT_SYSFOLDER, UT_PICTPIXELS, UT_DRAWPIXELS, UT_APPFILE, UT_CONFIRM,                                                              /* Standard File (modal: the kernel runs the dialog inside the call; other processes wait) */
     UT_FSMAKESPEC, UT_FSPCREATE, UT_FSPDELETE, UT_FSPCATMOVE, UT_FSPOPENDF, UT_FSPOPENRF, UT_PBHGETVINFO, UT_COPYITEM, UT_DELETETREE, UT_UNIQUENAME, UT_UNMOUNTVOL, UT_FINDFOLDER, UT_WATCHFS, UT_ALLOCPAGES,   /* the File Manager's FSSpec calls and volume info, on the same volume layer as the HFS-style ones above */
+    UT_ITEMPERMS, UT_LABELNAME,   /* what the list view's Permissions and Label columns show */
     UT_COUNT
 };
 void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */

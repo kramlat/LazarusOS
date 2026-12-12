@@ -19,7 +19,8 @@ enum {
     kCmdViewIcon = FCMD('v','i','c','n'), kCmdViewName = FCMD('v','w','n','m'), kCmdViewSize = FCMD('v','w','s','z'),
     kCmdViewKind = FCMD('v','w','k','d'), kCmdViewLabel = FCMD('v','w','l','b'), kCmdViewDate = FCMD('v','w','d','t'),
     kCmdViewButtons = FCMD('v','b','t','n'), kCmdViewList = FCMD('v','l','s','t'), kCmdViewWindow = FCMD('v','w','i','n'), kCmdViewPopup = FCMD('v','p','o','p'), kCmdArrange = FCMD('a','r','n','g'), kCmdResetColumns = FCMD('r','c','o','l'),
-    kCmdViewOptions = FCMD('v','o','p','t'), kCmdSortModified = FCMD('s','m','o','d'), kCmdSortCreated = FCMD('s','c','r','e'),
+    kCmdViewOptions = FCMD('v','o','p','t'), kCmdViewPerms = FCMD('v','p','r','m'),
+    kCmdViewOwner = FCMD('v','w','o','w'), kCmdViewGroup = FCMD('v','w','g','r'), kCmdViewAccess = FCMD('v','w','a','c'), kCmdSortModified = FCMD('s','m','o','d'), kCmdSortCreated = FCMD('s','c','r','e'),
     /* Label: 'lbl0' is None, 'lbl1'..'lbl7' the labels */
     kCmdLabel0 = FCMD('l','b','l','0'),
     /* Special */

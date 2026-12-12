@@ -14,6 +14,7 @@
 #include "Platform/x86_64/usermode.h"
 #include "Platform/x86_64/toolbox_bridge.h"
 #include "FS/vfs.h"
+#include "Finder/FinderLabels.h"
 #include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
@@ -83,7 +84,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -215,7 +216,7 @@ Boolean UserToolbox_RouteEvent(EventRecord* e) {
  * four-letter code, so its first byte is below 0x80; the wheel's messages start with 0xFB). Returns false when the front window is
  * not a process's, or the command is one the process does not take. */
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
-    static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x63757420 /* cut  */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x73686F72 /* shor */, 0x70757461 /* puta */, 0x756E646F /* undo */, 0x636C616C /* clal */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
+    static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x63757420 /* cut  */, 0x7670726D /* vprm */, 0x76776F77 /* vwow */, 0x76776772 /* vwgr */, 0x76776163 /* vwac */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x73686F72 /* shor */, 0x70757461 /* puta */, 0x756E646F /* undo */, 0x636C616C /* clal */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
     if (!taken) return false;
@@ -1425,6 +1426,18 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a3 && !CopyOut((uint64_t)a3, &fv, sizeof fv)) return kParamErr;
             if (a4 && !CopyOut((uint64_t)a4, &fd, sizeof fd)) return kParamErr;
             return 0;
+        }
+        case UT_ITEMPERMS: {   /* (vRefNum, id, out[3]): owner ID, group ID, mode of an item; 0 on success */
+            CatEntry ce; uint32_t out[3];
+            if (!VFS_GetByID((VRefNum)a0, (FileID)a1, &ce)) return -1;
+            out[0] = ce.ownerID; out[1] = ce.groupID; out[2] = ce.mode ? ce.mode : (ce.kind == kNodeDir ? 0755u : 0644u);   /* a volume with no BSD info shows the usual defaults */
+            return CopyOut((uint64_t)a2, out, sizeof out) ? 0 : -1;
+        }
+        case UT_LABELNAME: {   /* (index, buf, size): the Finder's name for a label, as a C string; the length, or -1 */
+            const char* nm = (a0 >= 0 && a0 < kFinderLabelCount) ? FinderLabel_Name((int)a0) : "";
+            size_t n = strlen(nm);
+            if (a2 <= 0 || !CopyOut((uint64_t)a1, nm, n + 1 < (size_t)a2 ? n + 1 : (size_t)a2)) return -1;
+            return (long)n;
         }
         case UT_ALLOCPAGES: return (long)UserMode_AllocPages((size_t)a0);         /* (bytes): the address of new zeroed memory in this process, 0 if none */
         case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */

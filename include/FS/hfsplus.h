@@ -68,6 +68,7 @@ typedef struct {
     uint32_t type, creator;                      /* files: Finder type/creator codes */
     uint32_t valence;                            /* folders: item count */
     uint32_t createDate, modDate;                /* seconds since 1904-01-01 */
+    uint32_t ownerID, groupID, mode;             /* BSD permissions (mode: file type bits and rwxrwxrwx; owner/group 0 = unknown) */
     uint32_t finderInfo[8];                      /* folders: 16 bytes FolderInfo + 16 ExtendedFolderInfo, as words */
     HPFork   dataFork, rsrcFork;
 } HPEntry;

@@ -197,6 +197,7 @@ static void hp_to_cat(const HPEntry* h, CatEntry* c) {
     strncpy(c->name, h->name, sizeof c->name - 1);
     c->id = h->id; c->parent = h->parent;
     c->modTime = h->modDate; c->createTime = h->createDate;
+    c->ownerID = h->ownerID; c->groupID = h->groupID; c->mode = (uint16_t)h->mode;
     if (h->isFolder) {
         c->kind = kNodeDir;
         c->type = FOURCC('f','l','d','r'); c->creator = FOURCC('M','A','C','S');

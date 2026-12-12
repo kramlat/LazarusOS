@@ -213,6 +213,7 @@ static void parse_record(const uint8_t* key, const uint8_t* data, HPEntry* e) {
     e->parent = be32(key + 2);
     utf16be_to_utf8(key + 8, be16(key + 6), e->name, HP_NAME_MAX);
     uint16_t type = be16(data);
+    e->ownerID = be32(data + 32); e->groupID = be32(data + 36); e->mode = be16(data + 42);
     if (type == 1) {
         e->isFolder = true;
         e->valence = be32(data + 4); e->id = be32(data + 8);

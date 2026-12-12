@@ -36,6 +36,8 @@ typedef struct {
     int16_t  locV, locH;    /* fdLocation / frLocation: where the icon sits in its folder's window. {0,0} = not placed yet */
     int16_t  rectT, rectL, rectB, rectR;   /* a folder: frRect, its window's last global bounds. All zero = none saved */
     int16_t  viewMode;      /* a folder: frView, the view it was last shown in (0 = icons) */
+    uint32_t ownerID, groupID;   /* BSD owner and group (0 = unknown) */
+    uint16_t mode;          /* BSD mode: rwxrwxrwx in the low 9 bits */
 } CatEntry;
 
 /* Volume Control Block */

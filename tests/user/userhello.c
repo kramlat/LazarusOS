@@ -256,7 +256,7 @@ extern void GetWindowPortBounds(void* w, Rect* r);
 
 #define FN_WINS  10
 #define FN_ITEMS 96
-typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; unsigned char selected; long pdir; long mod; short depth; unsigned char expanded; long cre; } FnItem;
+typedef struct { unsigned char name[32]; long id; unsigned char isDir; short h, v; long type; unsigned short flags; long size; unsigned char selected; long pdir; long mod; short depth; unsigned char expanded; long cre; unsigned short uid, gid, mode; } FnItem;
 typedef struct { void* w; long dir; int n; int sel; long vbar, hbar; short scroll, scrollX, hmax, hpage, hval; short bmax, bpage, bval; char skipBar; short view; short sortCol; short popup, popW, popH; FnItem it[FN_ITEMS]; } FnWin;   /* b*: what the bar was last given, so it is only touched when something changed */
 extern void DisposeControl(long ctl);
 extern long GrowWindow(void* w, Point start, const Rect* limits);
@@ -279,11 +279,16 @@ static FnWin g_fw[FN_WINS];
 #define LV_ROWH 16                 /* the list view: row height, header cell height, the table control's border, its columns' right edges */
 #define LV_HDR  16
 #define LV_RING 3
-static const short g_lvCol[4] = { 170, 290, 350, 470 };      /* Name, Date Modified, Size, Kind */
+static const short g_lvCol[8] = { 170, 290, 350, 470, 545, 615, 685, 785 };      /* right edges: Name, Date Modified, Size, Kind, Label, then Owner, Group, Access when permissions are shown */
+static int g_showPerms;                                                        /* View > Show Permissions: the table carries the BSD owner, group and access columns */
+static int lv_ncols(void) { return g_showPerms ? 8 : 5; }
+static short lv_last(void) { return g_lvCol[lv_ncols() - 1]; }
 extern long LZListBox(const void* args);
 extern long LZDisclosure(short left, short top, short open);
 extern long LZSmallIcon(short vref, long dir, ConstStr255Param name, short x, short y, short flags);
 extern long LZKind(long type, long isDir, char* buf, long size);
+extern long LZItemPerms(long vref, long id, unsigned* out3);
+extern long LZLabelName(long index, char* buf, long size);
 extern long LZBevel(const Rect* r, long pressed);
 extern long LZShadeOnDoubleClick(void);
 extern long LZGetInfo(short vref, long id);
@@ -360,13 +365,14 @@ static int fn_scan(FnItem* dst, int max, long dir, short depth) {          /* th
         unsigned char nm[256]; CInfoPBRec pb;
         pb.ioNamePtr = nm; pb.ioVRefNum = LZGetBootVRef(); pb.u.hFileInfo.ioDirID = dir; pb.u.hFileInfo.ioFDirIndex = i;
         if (PBGetCatInfoSync(&pb) != 0) break;
-        FnItem* it = &dst[n++]; it->selected = 0; it->pdir = dir; it->depth = depth; it->expanded = 0; it->size = 0; it->type = 0; it->mod = 0; it->cre = 0;
+        FnItem* it = &dst[n++]; it->selected = 0; it->pdir = dir; it->depth = depth; it->expanded = 0; it->size = 0; it->type = 0; it->mod = 0; it->cre = 0; it->uid = it->gid = it->mode = 0;
         unsigned k = nm[0] > 31 ? 31 : nm[0]; it->name[0] = (unsigned char)k;
         for (unsigned j = 1; j <= k; j++) it->name[j] = nm[j];
         it->isDir = (pb.u.hFileInfo.ioFlAttrib & 0x10) != 0;
         if (it->isDir) { it->id = pb.u.dirInfo.ioDrDirID; it->h = pb.u.dirInfo.ioDrUsrWds.frLocation.h; it->v = pb.u.dirInfo.ioDrUsrWds.frLocation.v; it->flags = (unsigned short)pb.u.dirInfo.ioDrUsrWds.frFlags; it->mod = (long)pb.u.dirInfo.ioDrMdDat; it->cre = (long)pb.u.dirInfo.ioDrCrDat; }
         else           { it->id = pb.u.hFileInfo.ioDirID;  it->type = (long)pb.u.hFileInfo.ioFlFndrInfo.fdType; it->flags = (unsigned short)pb.u.hFileInfo.ioFlFndrInfo.fdFlags; it->size = pb.u.hFileInfo.ioFlLgLen; it->h = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.h; it->v = pb.u.hFileInfo.ioFlFndrInfo.fdLocation.v; it->mod = (long)pb.u.hFileInfo.ioFlMdDat; it->cre = (long)pb.u.hFileInfo.ioFlCrDat; }
     }
+    if (g_showPerms) for (int k = 0; k < n; k++) { unsigned p[3]; if (LZItemPerms(LZGetBootVRef(), dst[k].id, p) == 0) { dst[k].uid = (unsigned short)p[0]; dst[k].gid = (unsigned short)p[1]; dst[k].mode = (unsigned short)p[2]; } }
     return n;
 }
 static void fn_place(FnWin* f);
@@ -459,6 +465,17 @@ static void lv_size(long bytes, char* out) {                       /* "12 K": ki
     while (n) out[k++] = t[--n];
     out[k++] = ' '; out[k++] = 'K'; out[k] = 0;
 }
+static void lv_id(unsigned id, char* out) {                         /* an owner or group: 0 is root, others by number */
+    if (id == 0) { out[0] = 'r'; out[1] = 'o'; out[2] = 'o'; out[3] = 't'; out[4] = 0; return; }
+    char t[12]; int n = 0, k = 0; while (id) { t[n++] = (char)('0' + id % 10); id /= 10; }
+    while (n) out[k++] = t[--n];
+    out[k] = 0;
+}
+static void lv_mode(unsigned m, char* out) {                       /* rwxr-xr-x */
+    static const char r[3] = { 'r', 'w', 'x' };
+    for (int i = 0; i < 9; i++) out[i] = (m & (0x100u >> i)) ? r[i % 3] : '-';
+    out[9] = 0;
+}
 /* ---- renaming in place: Return (or a slow second click on a selected name) turns the name into an edit box ---- */
 static struct { FnWin* f; int idx; unsigned char old[32]; unsigned char buf[32]; int len, caret, all; short vref; long pdir; } g_ren;
 static struct { int kind; short vref; long dir; unsigned char a[32], b[32]; unsigned mark; } g_undo;       /* the last thing Undo can take back: 1 a rename (b -> a), 2 a Move to Trash */
@@ -475,11 +492,11 @@ static void fn_draw_list(FnWin* f) {
     EraseRect(&all);
     struct { Rect r; short headerH, nCols, selCol, rowH; long firstRow; short colRight[8]; } la;
     la.r.top = FN_INFOH; la.r.left = 0; la.r.bottom = pr.bottom; la.r.right = (short)(pr.right - FN_BARW);
-    la.headerH = LV_HDR; la.nCols = 4; la.selCol = f->sortCol; la.rowH = LV_ROWH; la.firstRow = f->scroll / LV_ROWH + 1;
-    for (int c = 0; c < 4; c++) la.colRight[c] = g_lvCol[c];
+    la.headerH = LV_HDR; la.nCols = (short)lv_ncols(); la.selCol = f->sortCol; la.rowH = LV_ROWH; la.firstRow = f->scroll / LV_ROWH + 1;
+    for (int c = 0; c < lv_ncols(); c++) la.colRight[c] = g_lvCol[c];
     LZListBox(&la);
-    {   static const char* const title[4] = { "Name", "Date Modified", "Size", "Kind" };
-        for (int c = 0; c < 4; c++) fn_str((short)(LV_RING + (c ? g_lvCol[c - 1] : 0) + 4), (short)(FN_INFOH + LV_RING + 12), title[c]); }
+    {   static const char* const title[8] = { "Name", "Date Modified", "Size", "Kind", "Label", "Owner", "Group", "Access" };
+        for (int c = 0; c < lv_ncols(); c++) fn_str((short)(LV_RING + (c ? g_lvCol[c - 1] : 0) + 4), (short)(FN_INFOH + LV_RING + 12), title[c]); }
     int nsel = 0; long selb = 0;
     short right = (short)(pr.right - FN_BARW - LV_RING);
     for (int i = f->scroll / LV_ROWH; i < f->n; i++) {
@@ -496,6 +513,13 @@ static void fn_draw_list(FnWin* f) {
         { char d[16]; if (it->mod) { lv_date(it->mod, d); fn_str((short)(LV_RING + g_lvCol[0] + 4), (short)(y + 12), d); } }
         { char z[16]; if (it->isDir) { z[0] = '-'; z[1] = '-'; z[2] = 0; } else lv_size(it->size, z); fn_str((short)(LV_RING + g_lvCol[1] + 4), (short)(y + 12), z); }
         { char kd[28]; if (LZKind(it->type, it->isDir, kd, sizeof kd) >= 0) fn_str((short)(LV_RING + g_lvCol[2] + 4), (short)(y + 12), kd); }
+        { int lb = (it->flags >> 1) & 7; if (lb) { static char ln[8][24]; if (!ln[lb][0]) { ln[lb][0] = 0; LZLabelName(lb, ln[lb], sizeof ln[lb]); if (!ln[lb][0]) ln[lb][0] = '?'; } fn_str((short)(LV_RING + g_lvCol[3] + 4), (short)(y + 12), ln[lb]); } }
+        if (g_showPerms) {
+            char t[16];
+            lv_id(it->uid, t); fn_str((short)(LV_RING + g_lvCol[4] + 4), (short)(y + 12), t);
+            lv_id(it->gid, t); fn_str((short)(LV_RING + g_lvCol[5] + 4), (short)(y + 12), t);
+            lv_mode(it->mode, t); fn_str((short)(LV_RING + g_lvCol[6] + 4), (short)(y + 12), t);
+        }
         if (it->selected) { Rect row = { y, LV_RING, (short)(y + LV_ROWH), right }; InvertRect(&row); nsel++; selb += it->size; }
     }
     { int top = 0; for (int i = 0; i < f->n; i++) if (f->it[i].depth == 0) top++;
@@ -759,7 +783,7 @@ static int fn_drop(FnWin* src, FnWin* dst, long destDir, int copy) {          /*
 }
 static void fn_std(FnWin* f) {
     if (f->view == 1) {                                             /* a table: wide enough for its columns, tall enough for its rows */
-        short cw = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
+        short cw = (short)(lv_last() + 2 * LV_RING + FN_BARW), ch = (short)(lv_base() + (f->n ? f->n : 1) * LV_ROWH + LV_RING + 15);
         if (ch < 100) ch = 100;
         if (ch > 400) ch = 400;
         LZSetStdSize(f->w, cw, ch);
@@ -853,6 +877,9 @@ static int fn_before(const FnItem* x, const FnItem* y, unsigned cmd) {          
     else if (cmd == ((((unsigned)'v') << 24) | (((unsigned)'w') << 16) | (((unsigned)'d') << 8) | 't') || cmd == ((((unsigned)'s') << 24) | (((unsigned)'m') << 16) | (((unsigned)'o') << 8) | 'd')) c = x->mod > y->mod ? -1 : (x->mod < y->mod ? 1 : 0);   /* newest first */
     else if (cmd == ((((unsigned)'s') << 24) | (((unsigned)'c') << 16) | (((unsigned)'r') << 8) | 'e')) c = x->cre > y->cre ? -1 : (x->cre < y->cre ? 1 : 0);   /* by date created, newest first */
     else if (cmd == ((((unsigned)'v') << 24) | (((unsigned)'w') << 16) | (((unsigned)'l') << 8) | 'b')) { int lx = (x->flags >> 1) & 7, ly = (y->flags >> 1) & 7; c = lx < ly ? -1 : (lx > ly ? 1 : 0); }
+    else if (cmd == FCMD('v','w','o','w')) c = x->uid < y->uid ? -1 : (x->uid > y->uid ? 1 : 0);
+    else if (cmd == FCMD('v','w','g','r')) c = x->gid < y->gid ? -1 : (x->gid > y->gid ? 1 : 0);
+    else if (cmd == FCMD('v','w','a','c')) c = x->mode < y->mode ? 1 : (x->mode > y->mode ? -1 : 0);          /* the most open first */
     return c ? c < 0 : fn_cmpname(x->name, y->name) < 0;
 }
 static void fn_sortitems(FnWin* f, unsigned cmd) {
@@ -866,7 +893,7 @@ static void fn_sortitems(FnWin* f, unsigned cmd) {
 static int lv_hit(FnWin* f, Point lp, int* zone) {
     *zone = 0;
     if (lp.v < FN_INFOH + LV_RING) return -1;
-    if (lp.v < lv_base()) { int c = 0; while (c < 3 && lp.h - LV_RING >= g_lvCol[c]) c++; *zone = 1; return c; }
+    if (lp.v < lv_base()) { int c = 0; while (c < lv_ncols() - 1 && lp.h - LV_RING >= g_lvCol[c]) c++; *zone = 1; return c; }
     int row = (lp.v - lv_base() + f->scroll) / LV_ROWH;
     if (row < 0 || row >= f->n) return -1;
     FnItem* it = &f->it[row];
@@ -897,9 +924,20 @@ static void fn_command(unsigned cmd) {
     }
     if (cmd == FCMD('v','l','s','t') || cmd == FCMD('v','i','c','n') || cmd == FCMD('v','b','t','n')) {   /* View: as List / as Icons / as Buttons */
         f->view = cmd == FCMD('v','l','s','t') ? 1 : (cmd == FCMD('v','b','t','n') ? 2 : 0); f->sortCol = -1; fn_load(f); f->scroll = 0; f->bval = -1;
-        if (f->view == 1) { Rect pr; GetWindowPortBounds(f->w, &pr); short need = (short)(g_lvCol[3] + 2 * LV_RING + FN_BARW);
+        if (f->view == 1) { Rect pr; GetWindowPortBounds(f->w, &pr); short need = (short)(lv_last() + 2 * LV_RING + FN_BARW);
                             if (pr.right - pr.left < need) SizeWindow(f->w, need, (short)(pr.bottom - pr.top), 1); }
         fn_layout(f); fn_savewin(f);
+        return;
+    }
+    if (cmd == FCMD('v','p','r','m')) {                            /* View > Show Permissions: every list window gains or loses the owner, group and access columns */
+        g_showPerms = !g_showPerms;
+        for (int i = 0; i < FN_WINS; i++) {
+            FnWin* w = &g_fw[i];
+            if (!w->w || w->popup || w->view != 1) continue;
+            Rect pr; GetWindowPortBounds(w->w, &pr); short need = (short)(lv_last() + 2 * LV_RING + FN_BARW);
+            if (g_showPerms && pr.right - pr.left < need) SizeWindow(w->w, need, (short)(pr.bottom - pr.top), 1);
+            fn_load(w); fn_layout(w); fn_inval(w);
+        }
         return;
     }
     if (cmd == FCMD('s','e','l','a')) {                            /* Select All */
@@ -931,8 +969,8 @@ static void fn_command(unsigned cmd) {
         fn_std(f); fn_inval(f);
         return;
     }
-    if (cmd == FCMD('v','w','n','m') || cmd == FCMD('v','w','s','z') || cmd == FCMD('v','w','k','d') || cmd == FCMD('v','w','l','b') || cmd == FCMD('v','w','d','t') || cmd == FCMD('s','m','o','d') || cmd == FCMD('s','c','r','e')) {   /* Arrange by ...: sorted, then onto the grid */
-        if (f->view == 1) { f->sortCol = (short)(cmd == FCMD('v','w','n','m') ? 0 : (cmd == FCMD('v','w','s','z') ? 2 : (cmd == FCMD('v','w','k','d') ? 3 : 1))); fn_load(f); fn_sortitems(f, cmd); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); return; }   /* a list just re-sorts */
+    if (cmd == FCMD('v','w','n','m') || cmd == FCMD('v','w','s','z') || cmd == FCMD('v','w','k','d') || cmd == FCMD('v','w','l','b') || cmd == FCMD('v','w','d','t') || cmd == FCMD('s','m','o','d') || cmd == FCMD('s','c','r','e') || cmd == FCMD('v','w','o','w') || cmd == FCMD('v','w','g','r') || cmd == FCMD('v','w','a','c')) {   /* Arrange by ...: sorted, then onto the grid */
+        if (f->view == 1) { f->sortCol = (short)(cmd == FCMD('v','w','n','m') ? 0 : cmd == FCMD('v','w','s','z') ? 2 : cmd == FCMD('v','w','k','d') ? 3 : cmd == FCMD('v','w','l','b') ? 4 : cmd == FCMD('v','w','o','w') ? 5 : cmd == FCMD('v','w','g','r') ? 6 : cmd == FCMD('v','w','a','c') ? 7 : 1); fn_load(f); fn_sortitems(f, cmd); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); return; }   /* a list just re-sorts */
         fn_sortitems(f, cmd);
         for (int i = 0; i < f->n; i++) f->it[i].h = f->it[i].v = 0;
         fn_place(f);
@@ -1252,7 +1290,7 @@ static int finder_app(void) {
         }
         if (g_pend.f && !Button() && TickCount() - g_pend.when > 40 && !dragWin) { FnWin* pf = g_pend.f; int pi = g_pend.idx; g_pend.f = 0; if (pf->w && pi < pf->n && pf->it[pi].selected && fn_selcount(pf) == 1 && !g_ren.f) fn_ren_begin(pf, pi); }       /* the slow second click: it was not a double-click, so it is a rename */
         {   FnWin* fr = fn_find(FrontWindow()); static long trashDir; if (trashDir <= 0) trashDir = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8);
-            long fl = (g_undo.kind ? 1 : 0) | ((fr && trashDir > 0 && fr->dir == trashDir) ? 2 : 0);
+            long fl = (g_undo.kind ? 1 : 0) | ((fr && trashDir > 0 && fr->dir == trashDir) ? 2 : 0) | (g_showPerms ? 8 : 0);
             if (fr && fn_selcount(fr) == 1) for (int k = 0; k < fr->n; k++) if (fr->it[k].selected && (fr->it[k].type == 0x616C6973 || (fr->it[k].flags & 0x8000))) fl |= 4;
             LZFinderState(fr ? fn_selcount(fr) | ((fr->view | (fr->popup ? 8 : 0) | ((fr->sortCol + 1) << 4)) << 8) | (fl << 16) : 0); }       /* what the kernel's menus enable by */
         if (dragWin && !Button()) e.what = 2;                                              /* the button came up: the drop, whether or not a mouse-up event was queued */
@@ -1388,7 +1426,7 @@ static int finder_app(void) {
                 if (f->view == 1) {                                                           /* the list: header sorts, triangle expands, rows select and open */
                     int zone, r = lv_hit(f, lp, &zone);
                     if (zone == 1) {
-                        static const unsigned col[4] = { ('v'<<24)|('w'<<16)|('n'<<8)|'m', ('v'<<24)|('w'<<16)|('d'<<8)|'t', ('v'<<24)|('w'<<16)|('s'<<8)|'z', ('v'<<24)|('w'<<16)|('k'<<8)|'d' };
+                        static const unsigned col[8] = { ('v'<<24)|('w'<<16)|('n'<<8)|'m', ('v'<<24)|('w'<<16)|('d'<<8)|'t', ('v'<<24)|('w'<<16)|('s'<<8)|'z', ('v'<<24)|('w'<<16)|('k'<<8)|'d', ('v'<<24)|('w'<<16)|('l'<<8)|'b', ('v'<<24)|('w'<<16)|('o'<<8)|'w', ('v'<<24)|('w'<<16)|('g'<<8)|'r', ('v'<<24)|('w'<<16)|('a'<<8)|'c' };
                         f->sortCol = (short)r; fn_load(f); fn_sortitems(f, col[r]); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); continue;
                     }
                     if (zone == 2) { if (f->it[r].expanded) fn_collapse(f, r); else fn_expand(f, r); fn_setscroll(f, f->scroll); fn_inval(f); continue; }

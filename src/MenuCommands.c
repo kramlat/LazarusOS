@@ -346,11 +346,15 @@ void Finder_AdjustMenus(void) {
             for (short i = 1; vm && i <= 12; i++) { unsigned c = FinderMenu_Command(131, i); if (c == kCmdViewWindow) CheckItem(vm, i, !popup); else if (c == kCmdViewPopup) CheckItem(vm, i, popup); }
         }
         UpdateViewMenuCheckmarks(modeOfView[fv]);
+        {   /* View > Show Permissions: ticked while the Finder shows the owner, group and access columns */
+            MenuHandle vm = GetMenuHandle(131);
+            for (short i = 1; vm && i <= 14; i++) if (FinderMenu_Command(131, i) == kCmdViewPerms) CheckItem(vm, i, (UserToolbox_FrontFinderFlags() & 8) != 0);
+        }
         {   /* Arrange: a list window's sort column is ticked; an icon window arranges once and keeps no mode */
 
             short sc = UserToolbox_FrontFinderSort(); MenuHandle arr = GetMenuHandle(136);
-            for (short i = 1; arr && i <= 8; i++) {
-                unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : 0;
+            for (short i = 1; arr && i <= 10; i++) {
+                unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : c == kCmdViewLabel ? 5 : c == kCmdViewOwner ? 6 : c == kCmdViewGroup ? 7 : c == kCmdViewAccess ? 8 : 0;
                 if (c) CheckItem(arr, i, fv == 1 && n && n == sc);
             }
         }
@@ -973,7 +977,7 @@ static void UpdateViewMenuCheckmarks(short activeViewMode) {
         else if (c == kCmdViewButtons) CheckItem(viewMenu, i, activeViewMode == 7);
     }
     MenuHandle arr = GetMenuHandle(136);
-    for (short i = 1; arr && i <= 8; i++) {
+    for (short i = 1; arr && i <= 10; i++) {
         short m = ViewModeOfCmd(FinderMenu_Command(136, i));
         if (m) CheckItem(arr, i, m == activeViewMode);
     }

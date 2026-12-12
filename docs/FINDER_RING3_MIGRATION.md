@@ -28,8 +28,11 @@ Bridge limits (raise when a stage needs it): `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 
    `fmn2` command table and acts on its own windows: New Folder, Open, Close Window, Select All, Clean Up, View as
    Icons/List, Label. Needs: resource access from ring 3 (`GetResource` for `fmn2`), selection + keyboard in
    `finder_app`, raising the window/menu limits.
-2. **List view in ring 3** with the real columns (Name, Date Modified, Size, Kind, Label; fcol 4512 / 9.x table),
-   disclosure triangles and in-place expansion. Needs `FnItem` to carry date, label, kind; Appearance Manager drawers.
+2. **List view in ring 3 (done).** The table has Name, Date Modified, Size, Kind and Label, disclosure triangles with in-place
+   expansion, and sorting by any column's header or the Arrange menu. View > Show Permissions adds the BSD Owner, Group and Access
+   columns (HFS+ catalog `bsdInfo` -> `HPEntry` -> `CatEntry` -> the `LZItemPerms` bridge call; labels by name through `LZLabelName`).
+   Not yet: Date Created and Comments columns, column resizing and dragging, per-folder column choices (Show Permissions is
+   Finder-wide), chmod/chown from Get Info.
 3. **File operations**: Duplicate, Make Alias, Put Away, Move to Trash, Get Info (window), rename, Undo, Cut/Copy/Paste via
    the Scrap Manager, drag between windows, type-ahead, Tab.
 4. **Desktop and Trash**: a backdrop "desktop window" owned by the Finder (volume icons, Trash, desktop folder items),

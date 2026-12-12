@@ -24,7 +24,7 @@ my %menus = (
   131 => ['View', [
      ['vicn','as Icons',''], ['vbtn','as Buttons',''], ['vlst','as List',''], ['-'],
      ['vwin','as Window',''], ['vpop','as Pop-up Window',''], ['-'],
-     ['clup','Clean Up',''], ['arng','Arrange',"\x1B",136], ['rcol','Reset Column Positions',''], ['vopt',"View Options\xC9",''] ]],
+     ['clup','Clean Up',''], ['arng','Arrange',"\x1B",136], ['rcol','Reset Column Positions',''], ['vprm','Show Permissions',''], ['vopt',"View Options\xC9",''] ]],
   132 => ['Label', [
      ['lbl0','None',''], ['-'], ['lbl1','Essential',''], ['lbl2','Hot',''], ['lbl3','In Progress',''], ['lbl4','Cool',''],
      ['lbl5','Personal',''], ['lbl6','Project 1',''], ['lbl7','Project 2',''] ]],
@@ -34,7 +34,7 @@ my %menus = (
   135 => ['Get Info', [
      ['ginf','General Information','I'], ['shar',"Sharing\xC9",''], ['memi','Memory',''] ]],
   136 => ['Arrange', [
-     ['vwnm','by Name',''], ['smod','by Date Modified',''], ['scre','by Date Created',''], ['vwsz','by Size',''], ['vwkd','by Kind',''], ['vwlb','by Label',''] ]],
+     ['vwnm','by Name',''], ['smod','by Date Modified',''], ['scre','by Date Created',''], ['vwsz','by Size',''], ['vwkd','by Kind',''], ['vwlb','by Label',''], ['vwow','by Owner',''], ['vwgr','by Group',''], ['vwac','by Access',''] ]],
 );
 for my $id (sort keys %menus) {
   my ($title, $items) = @{$menus{$id}};
