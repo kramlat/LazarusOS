@@ -3,6 +3,7 @@
  */
 
 #include "FS/trash.h"
+#include "MemoryMgr/MemoryManager.h"
 #include "FS/vfs_ops.h"
 #include <string.h>
 #include "FS/FSLogging.h"
@@ -209,10 +210,11 @@ bool Trash_EmptyAll(bool force) {
         DirID d = gTrash[i].dirTrash;
 
         /* Enumerate and delete contents */
-        CatEntry ents[256];
+        CatEntry* ents = (CatEntry*)NewPtr(sizeof(CatEntry) * 256);
         int n = 0;
 
-        if (!VFS_Enumerate(v, d, ents, 256, &n)) {
+        if (!ents || !VFS_Enumerate(v, d, ents, 256, &n)) {
+            if (ents) DisposePtr((Ptr)ents);
             ok = false;
             continue;
         }
@@ -227,6 +229,8 @@ bool Trash_EmptyAll(bool force) {
                 ok = false;
             }
         }
+
+        DisposePtr((Ptr)ents);
 
         /* Refresh count */
         uint32_t c = 0;

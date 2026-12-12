@@ -935,8 +935,13 @@ static void init_system71(void) {
     VFS_Init();
     serial_puts("  Virtual File System initialized\n"); { BootScreen_Progress(72); }
 
-    /* Mount boot volume */
-    if (VFS_MountBootVolume("LazarusOS Root")) {
+    /* Mount the boot volume: the HFS+ volume on the first disk that holds one, else the built-in RAM volume */
+    bool bootFromDisk = false;
+    for (int d = 0, n = hal_storage_get_drive_count(); d < n && !bootFromDisk; d++) {
+        VRefNum bv = 0;
+        bootFromDisk = VFS_MountHFSPlus(d, "LazarusOS Root", &bv);
+    }
+    if (bootFromDisk || VFS_MountBootVolume("LazarusOS Root")) {
         serial_puts("  Boot volume 'LazarusOS Root' mounted\n");
 
         /* Initialize trash system for boot volume */
@@ -964,19 +969,11 @@ static void init_system71(void) {
             ControlStrip_ScanModulesFolder();       /* the Control Strip's modules: 'sdev' files in Control Strip Modules */
         }
 
-        {
-
-            if (VFS_SeedSampleDocuments()) {
-                serial_puts("  Sample documents given their text\n");
-            }
-        }
-
-        /* Shared libraries: the loader's copies of System Folder:Extensions go into the file system, then
-         * the Code Fragment Manager connects each one from its file. */
+        /* Shared libraries: the Code Fragment Manager connects each one from its file in System Folder:Extensions. */
         {
 
             CFM_RegisterToolkitLibraries();                  /* InterfaceLib and the ROM's own library list, before anything imports them */
-            CFM_SeedBootExtensions();
+            CFM_InitImageArena();
             {  PRAM_Init(); }                   /* parameter RAM from the firmware's NVRAM, before anything reads a setting */
             {  
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
@@ -1268,6 +1265,7 @@ static void init_system71(void) {
         if (ata_count > 0) {
             serial_puts("  Mounting detected ATA volumes...\n");
             for (int i = 0; i < ata_count; i++) {
+                if (i == VFS_HFSPlusDrive(1)) continue;      /* the boot disk is already mounted */
                 VRefNum vref = 0;
                 char volName[32];
                 volName[0] = 'A'; volName[1] = 'T'; volName[2] = 'A'; volName[3] = ' ';

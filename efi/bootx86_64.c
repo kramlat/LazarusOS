@@ -365,7 +365,7 @@ typedef struct { uint32_t magic, version; uint64_t base, file_end, mem_end, tabl
 #define TOOLBOX_ROM_MAGIC   0x4D525A4Cu
 #define MB2_TAG_TOOLBOX_ROM 0x4C5A5201u
 #define MB2_TAG_SYSTEM_FORK 0x4C5A5202u
-#define MB2_TAG_EXTENSIONS  0x4C5A5204u   /* shared-library files from System Folder:Extensions, both forks: see include/ToolboxROM.h */
+#define MB2_TAG_EXTENSIONS  0x4C5A5204u   /* the image arena: see include/ToolboxROM_BootExt.h */
 
 /* ---- Multiboot2 info builder ---- */
 #define MB2_MAGIC 0x36d76289u
@@ -387,47 +387,8 @@ static uint8_t g_unused;
 static HPVol g_vol;
 static uint8_t g_bounce[256 * 1024] __attribute__((aligned(4096)));
 
-/* The 'shlb' and 'INIT' files of System Folder:Extensions, collected for the kernel (see 1c in efi_main). */
+/* Memory the loader reserves for the picture decoders (the kernel's heap is small): the one record of the boot extension tag. */
 static BootExtension g_ext[BOOT_EXT_MAX]; static uint32_t g_ext_count;
-static size_t cstrlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
-/* One folder's files, both forks, for the kernel's RAM volume. u points at the BOOT_FOLDER_* the files belong to; Extensions only
- * hands over the libraries and INITs, the others every file. */
-static bool ext_cb(void *u, const HPEntry *e) {
-    uint32_t folder = *(const uint32_t *)u;
-    if (e->isFolder || e->name[0] == '.' || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
-    if (folder == BOOT_FOLDER_EXTENSIONS && e->type != 0x73686C62u /* 'shlb' */ && e->type != 0x494E4954u /* 'INIT' */) return true;
-    if (folder == BOOT_FOLDER_SYSTEM && e->type != 0x73626B74u /* 'sbkt': the Scrapbook File */) return true;
-    BootExtension *x = &g_ext[g_ext_count];
-    memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
-    x->type = e->type; x->creator = e->creator; x->folder = folder;
-    for (int fork = 0; fork < 2; fork++) {
-        uint64_t sz = fork ? e->rsrcFork.logicalSize : e->dataFork.logicalSize;
-        if (!sz || sz > (16u << 20)) continue;
-        uint64_t a = 0xFFFFFFFFULL;
-        if (ST->BootServices->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)) return true;
-        if (HP_ReadFork(&g_vol, e, fork == 1, 0, (void *)a, sz) != (int64_t)sz) return true;
-        if (fork) { x->rsrc_addr = a; x->rsrc_size = sz; } else { x->data_addr = a; x->data_size = sz; }
-    }
-    g_ext_count++;
-    return true;
-}
-
-/* The pictures of System Folder:Appearance:Desktop Pictures: any file up to 16 MB, handed over like the libraries (data fork only). */
-static bool pic_cb(void *u, const HPEntry *e) {
-    (void)u;
-    if (e->isFolder || e->name[0] == '.' || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
-    uint64_t sz = e->dataFork.logicalSize;
-    if (!sz || sz > (16u << 20)) return true;
-    BootExtension *x = &g_ext[g_ext_count];
-    memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
-    x->type = e->type; x->creator = e->creator; x->folder = BOOT_FOLDER_PICTURES;
-    uint64_t a = 0xFFFFFFFFULL;
-    if (ST->BootServices->AllocatePages(AllocateMaxAddress, EfiLoaderData, (sz + 0xFFF) >> 12, &a)) return true;
-    if (HP_ReadFork(&g_vol, e, false, 0, (void *)a, sz) != (int64_t)sz) return true;
-    x->data_addr = a; x->data_size = sz;
-    g_ext_count++;
-    return true;
-}
 
 /* Block-read callback over a UEFI BlockIo handle: any byte offset/length, bounced through aligned blocks. */
 static int bio_read(void *ctx, uint64_t off, void *buf, uint32_t len) {
@@ -554,26 +515,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 
     if (!card_drawn) splash_card(0);          /* no System resource fork: the built-in caption */
 
-    /* 1c. The shared libraries ('shlb' files in System Folder:Extensions): both forks of each go to memory,
-     * and the kernel (whose file system is still in RAM) seeds its Extensions folder with them. */
-    {
-        HPEntry ef;
-        uint32_t folderExt = BOOT_FOLDER_EXTENSIONS, folderApps = BOOT_FOLDER_APPLICATIONS, folderMenu = BOOT_FOLDER_APPLEMENU, folderSys = BOOT_FOLDER_SYSTEM;
-        HPEntry xe;
-        if (HP_LookupChild(&g_vol, HP_ROOT_FOLDER, "Applications", &xe) && xe.isFolder) HP_Enumerate(&g_vol, xe.id, ext_cb, &folderApps);
-        if (HP_LookupChild(&g_vol, blessed, "Apple Menu Items", &xe) && xe.isFolder) HP_Enumerate(&g_vol, xe.id, ext_cb, &folderMenu);
-        HP_Enumerate(&g_vol, blessed, ext_cb, &folderSys);
-        if (HP_LookupChild(&g_vol, blessed, "Extensions", &ef) && ef.isFolder) {
-            HP_Enumerate(&g_vol, ef.id, ext_cb, &folderExt);
-            say("shared libraries: "); say_hex(g_ext_count); say("\n");
-        }
-        HPEntry ap, dp;
-        if (HP_LookupChild(&g_vol, blessed, "Appearance", &ap) && ap.isFolder && HP_LookupChild(&g_vol, ap.id, "Desktop Pictures", &dp) && dp.isFolder) {
-            HP_Enumerate(&g_vol, dp.id, pic_cb, NULL);
-            say("wallpapers on the volume: "); say_hex(g_ext_count);  say("\n");
-        }
-    }
-
     /* 2. Load the kernel from the System Folder, segment by segment, straight to its load address. */
     HPEntry ke;
     if (!HP_LookupChild(&g_vol, blessed, kernel_name, &ke) || ke.isFolder) die("System Folder has no kernel file (see the System file's boot resource)", 0);
@@ -659,7 +600,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     if ((uint64_t)&g_services < 0x100000000ULL) {          /* the kernel maps the low 4 GiB: the loader's routines must live there */
         uint8_t *t = mb2_tag(&mb, MB2_TAG_LOADER_SERVICES, 16); *(uint64_t *)(t + 8) = (uint64_t)&g_services;
     }
-    if (g_ext_count) {
+    {
         /* the arena the picture decoders work in (claimed after the kernel's fixed address): up to 128 MB, down to 24 */
         for (uint64_t mb = 128; mb >= 24 && g_ext_count < BOOT_EXT_MAX; mb /= 2) {
             uint64_t a = 0xFFFFFFFFULL;

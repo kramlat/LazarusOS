@@ -2,10 +2,8 @@
  * CFMDisk.c - fragments from files: GetDiskFragment, and the System Folder:Extensions shared libraries
  *
  * A fragment file has the PEF container in its data fork and a 'cfrg' resource (ID 0) in its resource fork
- * saying which architecture it is (LO64) and where. The loader hands the files of System Folder:Extensions to
- * the kernel (Multiboot2 tag 0x4C5A5204) because the kernel's file system is still in RAM; CFM_SeedBootExtensions
- * writes them into it, and from there GetDiskFragment reads them through the VFS like any file - so when the
- * kernel mounts the HFS+ volume itself, nothing here changes.
+ * saying which architecture it is (LO64) and where. GetDiskFragment reads the files through the VFS, which
+ * reads them off the HFS+ volume the kernel mounts.
  */
 #include "CodeFragments.h"
 #include "StartupScreen/BootScreen.h"
@@ -144,66 +142,10 @@ static DirID ExtensionsDir(VRefNum* v) {
     return ex.id;
 }
 
-/* System Folder:Appearance:Desktop Pictures */
-static DirID PicturesDir(VRefNum* v) {
-    *v = VFS_GetBootVRef();
-    CatEntry sf, ap, pd;
-    if (!VFS_Lookup(*v, 2, "System Folder", &sf) || !VFS_Lookup(*v, sf.id, "Appearance", &ap) || !VFS_Lookup(*v, ap.id, "Desktop Pictures", &pd)) return 0;
-    return pd.id;
-}
-
-static void WriteFork(VRefNum v, FileID id, Boolean rsrc, uint64_t addr, uint64_t size) {
-    if (!size) return;
-    VFSFile* f = VFS_OpenFile(v, id, rsrc);
-    if (!f) return;
-    uint32_t put = 0;
-    VFS_WriteFile(f, (const void*)(uintptr_t)addr, (uint32_t)size, &put);
-    VFS_CloseFile(f);
-}
-
-/* Where the loader's other hand-over folders go in the kernel's RAM volume (a stopgap until it mounts the HFS+ volume itself). */
-static DirID HandedOverFolder(uint32_t folder) {
-    VRefNum v = VFS_GetBootVRef(); CatEntry sf, e;
-    if (folder == BOOT_FOLDER_APPLICATIONS) return VFS_Lookup(v, 2, "Applications", &e) ? e.id : 0;
-    if (!VFS_Lookup(v, 2, "System Folder", &sf)) return 0;
-    if (folder == BOOT_FOLDER_SYSTEM) return sf.id;
-    if (folder == BOOT_FOLDER_APPLEMENU) return VFS_Lookup(v, sf.id, "Apple Menu Items", &e) ? e.id : 0;
-    return 0;
-}
-
-void CFM_SeedBootExtensions(void) {
-    for (uint32_t i = 0; i < g_boot_extension_count; i++)          /* the picture arena first: the decoders need it */
+/* The memory the loader set aside for the picture decoders (the heap is small). */
+void CFM_InitImageArena(void) {
+    for (uint32_t i = 0; i < g_boot_extension_count; i++)
         if (g_boot_extensions[i].folder == BOOT_FOLDER_ARENA) Img_ArenaInit((void*)(uintptr_t)g_boot_extensions[i].data_addr, (size_t)g_boot_extensions[i].data_size);
-    VRefNum v; DirID dir = ExtensionsDir(&v);
-    serial_printf("CFM: %d boot libraries, Extensions folder %s\n", (int)g_boot_extension_count, dir ? "found" : "missing");
-    if (!dir) return;
-    for (uint32_t i = 0; i < g_boot_extension_count; i++) {
-        const BootExtension* x = &g_boot_extensions[i];
-        if (x->folder == BOOT_FOLDER_PICTURES) {
-            /* A picture is also given a file, so the Standard File dialog and the Finder can see it; the wallpaper itself is read from the
-             * loader's copy (WallpaperState.c). The heap is small, so only pictures up to 1 MB are copied. */
-            VRefNum pv; DirID pd = PicturesDir(&pv); CatEntry pe; FileID pid = 0;
-            if (pd && x->data_size <= (1u << 20)) {
-                if (VFS_Lookup(pv, pd, x->name, &pe)) pid = pe.id;
-                else if (!VFS_CreateFile(pv, pd, x->name, x->type, x->creator, &pid)) pid = 0;
-                if (pid) WriteFork(pv, pid, false, x->data_addr, x->data_size);
-            }
-            continue;
-        }
-        DirID into = x->folder == BOOT_FOLDER_EXTENSIONS ? dir : HandedOverFolder(x->folder);
-        if (!into) continue;                                                   /* the arena, and folders this kernel does not know */
-        CatEntry e; FileID id = 0;
-        if (VFS_Lookup(v, into, x->name, &e)) id = e.id;
-        else if (!VFS_CreateFile(v, into, x->name, x->type, x->creator, &id)) continue;
-        WriteFork(v, id, false, x->data_addr, x->data_size);
-        WriteFork(v, id, true, x->rsrc_addr, x->rsrc_size);
-        if (x->folder != BOOT_FOLDER_EXTENSIONS) serial_printf("CFM: %s placed in %s\n", x->name, x->folder == BOOT_FOLDER_APPLICATIONS ? "Applications" : x->folder == BOOT_FOLDER_APPLEMENU ? "Apple Menu Items" : "the System Folder");
-    }
-    {   /* the System file's own resource fork, so a program reads it through the file system like any other */
-        uint32_t size = 0; const void* fork = rom_client_system_fork(&size);
-        CatEntry sf, se;
-        if (fork && size && VFS_Lookup(v, 2, "System Folder", &sf) && VFS_Lookup(v, sf.id, "System", &se)) WriteFork(v, se.id, true, (uint64_t)(uintptr_t)fork, size);
-    }
 }
 
 void CFM_LoadExtensions(void) {

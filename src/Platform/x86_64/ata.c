@@ -11,6 +11,7 @@
 #include "Platform/include/io.h"
 #include "FileManagerTypes.h"
 #include "xhci.h"
+#include "ahci.h"
 #include <stddef.h>
 #include "Platform/PlatformLogging.h"
 #include "rom/rom_main.h"
@@ -524,6 +525,8 @@ OSErr hal_storage_init(void) {
         ATA_TestATAPI(&g_ata_devices[i]);
     }
 
+    ahci_init_x86();    /* SATA disks follow the legacy IDE ones in the drive numbering, USB follows them */
+
     g_ata_initialized = true;
     return noErr;
 }
@@ -549,10 +552,10 @@ OSErr hal_storage_shutdown(void) {
 }
 
 static bool xhci_map_drive_lun(int drive_index, uint8_t *out_dev, uint8_t *out_lun) {
-    if (drive_index < g_device_count || !out_dev || !out_lun) {
+    if (drive_index < g_device_count + ahci_drive_count() || !out_dev || !out_lun) {
         return false;
     }
-    int xidx = drive_index - g_device_count;
+    int xidx = drive_index - g_device_count - ahci_drive_count();
     if (xidx < 0) {
         return false;
     }
@@ -579,7 +582,7 @@ static bool xhci_map_drive_lun(int drive_index, uint8_t *out_dev, uint8_t *out_l
 bool hal_storage_usb_map(int drive_index, uint8_t* dev, uint8_t* lun) { return xhci_map_drive_lun(drive_index, dev, lun); }
 
 int hal_storage_get_drive_count(void) {
-    int total = g_device_count;
+    int total = g_device_count + ahci_drive_count();
     uint8_t dev_count = xhci_msc_get_device_count();
     for (uint8_t dev = 0; dev < dev_count; dev++) {
         total += (int)xhci_msc_get_lun_count_device(dev);
@@ -869,6 +872,15 @@ OSErr hal_storage_get_drive_info(int drive_index, hal_storage_info_t* info) {
         return paramErr;
     }
 
+    if (drive_index >= g_device_count && drive_index < g_device_count + ahci_drive_count()) {
+        uint64_t sectors = 0;
+        OSErr err = ahci_drive_info(drive_index - g_device_count, &sectors);
+        if (err != noErr) return err;
+        info->block_size = 512;
+        info->block_count = sectors;
+        return noErr;
+    }
+
     if (drive_index >= g_device_count) {
         uint8_t dev = 0;
         uint8_t lun = 0;
@@ -901,6 +913,9 @@ OSErr hal_storage_get_drive_info(int drive_index, hal_storage_info_t* info) {
 }
 
 OSErr hal_storage_read_blocks(int drive_index, uint64_t start_block, uint32_t block_count, void* buffer) {
+    if (drive_index >= g_device_count && drive_index < g_device_count + ahci_drive_count()) {
+        return ahci_read(drive_index - g_device_count, start_block, block_count, buffer);
+    }
     if (drive_index >= g_device_count) {
         uint8_t dev = 0;
         uint8_t lun = 0;
@@ -956,6 +971,9 @@ OSErr hal_storage_read_blocks(int drive_index, uint64_t start_block, uint32_t bl
 }
 
 OSErr hal_storage_write_blocks(int drive_index, uint64_t start_block, uint32_t block_count, const void* buffer) {
+    if (drive_index >= g_device_count && drive_index < g_device_count + ahci_drive_count()) {
+        return ahci_write(drive_index - g_device_count, start_block, block_count, buffer);
+    }
     if (drive_index >= g_device_count) {
         uint8_t dev = 0;
         uint8_t lun = 0;

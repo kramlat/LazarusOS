@@ -29,7 +29,7 @@ typedef struct {
 
 typedef struct {
     HPReadFn read; void* ctx; uint64_t base;      /* base: byte offset of the volume on the device */
-    uint32_t blockSize, totalBlocks;
+    uint32_t blockSize, totalBlocks, freeBlocks, nextCatalogID;
     uint32_t finderInfo[8];                      /* [0] = blessed System Folder CNID */
     bool     caseSensitive;                      /* HFSX */
     HPBTree  catalog, extents;

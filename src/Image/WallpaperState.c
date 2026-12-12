@@ -12,7 +12,6 @@
 #include "FS/vfs.h"
 #include "Platform/PRAM.h"
 #include "PatternMgr/pattern_manager.h"
-#include "ToolboxROM_BootExt.h"
 #include <string.h>
 #include "CodeFragmentManager/CFMDisk.h"
 #include "System71StdLib.h"
@@ -32,25 +31,12 @@ static VRefNum PicturesDir(DirID* dir) {
     return v;
 }
 
-/* The candidates: the loader's pictures (kept in its memory, never copied into the small heap), then any other file of the folder. */
-static const BootExtension* BootPic(const char* name, int index) {
-    int k = 0;
-    for (uint32_t i = 0; i < g_boot_extension_count; i++) {
-        const BootExtension* x = &g_boot_extensions[i];
-        if (x->folder != BOOT_FOLDER_PICTURES) continue;
-        if (name ? strcmp(x->name, name) == 0 : k == index) return x;
-        k++;
-    }
-    return 0;
-}
-
 static int ListAll(int index, char* name, int cap) {      /* index < 0: just count; else copy name `index` out. returns the count */
     static CatEntry ents[32]; int n = 0, k = 0; DirID d;
-    for (const BootExtension* x; (x = BootPic(0, k)) != 0; ) { if (k == index && name) { strncpy(name, x->name, (size_t)cap - 1); name[cap - 1] = 0; } k++; }
     VRefNum v = PicturesDir(&d);
     if (d && VFS_Enumerate(v, d, ents, 32, &n)) {
         for (int i = 0; i < n; i++) {
-            if (ents[i].kind != kNodeFile || BootPic(ents[i].name, 0)) continue;
+            if (ents[i].kind != kNodeFile) continue;
             if (k == index && name) { strncpy(name, ents[i].name, (size_t)cap - 1); name[cap - 1] = 0; }
             k++;
         }
@@ -70,9 +56,7 @@ static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int
     int sw = (int)(desk_width ? desk_width : fb_width), sh = (int)(desk_height ? desk_height : fb_height);
     if (sw <= 0 || sh <= 0) return 0;
     uint8_t* data = 0; uint32_t size = 0; bool owned = false;
-    const BootExtension* bp = fd ? 0 : BootPic(fileName, 0);
-    if (bp) { data = (uint8_t*)(uintptr_t)bp->data_addr; size = (uint32_t)bp->data_size; }
-    else {
+    {
         DirID d = fd; VRefNum v = fv; CatEntry e;
         if (!d) v = PicturesDir(&d);
         if (!d || !VFS_Lookup(v, d, fileName, &e) || e.kind != kNodeFile) return 0;

@@ -78,6 +78,7 @@ if (@forks) {
     # arguments "r:TYPE:ID:NAME:FILE" add one resource; anything else is a fork to import
     run("perl scripts/mkrsrc.pl $t/vol/'System Folder'/System.rsrc " . join(' ', map { /^r:(.*)$/ ? "-r '$1'" : "-i $_" } @forks) . " >/dev/null");
 }
+push @typeArgs, "-t '$_=TEXT/ttxt'" for ('Read Me', 'About This Mac', 'Documents/Sample Document', 'Documents/Notes');
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'LazarusOS Root' -b 'System Folder' "
   . "-t 'System Folder/Lazarus Kernel=krnl/MACS' -t 'System Folder/Toolbox ROM=rom /MACS' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");

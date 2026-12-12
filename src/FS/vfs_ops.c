@@ -181,13 +181,14 @@ bool VFS_Copy(VRefNum vref, DirID fromDir, FileID id, DirID toDir,
         if (!VFS_CreateFolder(vref, toDir, copyName, &dirID)) return false;
 
         /* A copied folder brings its contents, as it does in the Finder. */
-        CatEntry children[64];
+        CatEntry* children = (CatEntry*)NewPtr(sizeof(CatEntry) * 64);      /* off the stack: a ring-3 call's kernel stack is 16 KiB */
         int count = 0;
-        if (VFS_Enumerate(vref, (DirID)src.id, children, 64, &count)) {
+        if (children && VFS_Enumerate(vref, (DirID)src.id, children, 64, &count)) {
             for (int i = 0; i < count; i++) {
                 VFS_Copy(vref, (DirID)src.id, children[i].id, dirID, NULL, NULL);
             }
         }
+        if (children) DisposePtr((Ptr)children);
 
         if (newID) *newID = dirID;
     } else {
@@ -212,13 +213,14 @@ bool VFS_DeleteTree(VRefNum vref, DirID parent, FileID id) {
 
     /* If directory, recursively delete contents first */
     if (entry.kind == kNodeDir) {
-        CatEntry children[64];
+        CatEntry* children = (CatEntry*)NewPtr(sizeof(CatEntry) * 64);
         int count = 0;
-        if (VFS_Enumerate(vref, id, children, 64, &count)) {
+        if (children && VFS_Enumerate(vref, id, children, 64, &count)) {
             for (int i = 0; i < count; i++) {
                 VFS_DeleteTree(vref, id, children[i].id);
             }
         }
+        if (children) DisposePtr((Ptr)children);
     }
 
     /* Delete this entry */
@@ -228,9 +230,11 @@ bool VFS_DeleteTree(VRefNum vref, DirID parent, FileID id) {
 bool VFS_GetDirItemCount(VRefNum vref, DirID dir, uint32_t* outCount, bool recursive) {
     if (!outCount) return false;
 
-    CatEntry entries[128];
+    CatEntry* entries = (CatEntry*)NewPtr(sizeof(CatEntry) * 128);
     int count = 0;
+    if (!entries) { *outCount = 0; return false; }
     if (!VFS_Enumerate(vref, dir, entries, 128, &count)) {
+        DisposePtr((Ptr)entries);
         *outCount = 0;
         return false;
     }
@@ -246,6 +250,7 @@ bool VFS_GetDirItemCount(VRefNum vref, DirID dir, uint32_t* outCount, bool recur
         }
     }
 
+    DisposePtr((Ptr)entries);
     *outCount = total;
     return true;
 }

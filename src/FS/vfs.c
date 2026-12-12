@@ -7,8 +7,14 @@
 #include "../../include/FS/hfs_endian.h"
 #include "../../include/MemoryMgr/MemoryManager.h"
 #include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include "FS/FSLogging.h"
 #include "FS/ostype_utils.h"
+#include "FS/hfsplus.h"
+#include "FS/vfs_ops.h"
+#include "Platform/include/serial.h"
+#include "Platform/include/storage.h"
 #include "FS/vfs.h"
 #include "FileManagerStubs.h"
 #include "Finder/finder_alias.h"
@@ -50,6 +56,8 @@ typedef struct {
     VRefNum      vref;
     HFS_Volume   volume;
     HFS_Catalog  catalog;
+    HPVol*       hp;            /* an HFS+ volume read from a disk (then volume/catalog above are unused) */
+    int          hpDrive;       /* the storage drive it is on */
     char         name[256];
     /* In-memory overlay for create/delete/move/rename */
     VFSOverlayEntry overlay[VFS_MAX_OVERLAY];
@@ -80,6 +88,9 @@ struct VFSFile {
     uint32_t memCapacity;   /* Buffer capacity */
     uint32_t memPosition;   /* Read/write position */
     bool     rsrc;          /* an overlay file's resource fork (else its data fork) */
+    HPVol*   hpVol;         /* HFS+ backing: the volume, and this file's catalog record */
+    HPEntry* hpEntry;
+    uint32_t hpPos;
 };
 
 /* Helper: Find volume by vref */
@@ -170,6 +181,118 @@ static VFSVolume* VFS_AllocVolume(void) {
     return NULL;
 }
 
+
+/* Boot-log line (serial_printf filters untagged messages out at the default log level). */
+static void say(const char* fmt, ...) {
+    char b[160];
+    va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+    serial_puts(b);
+}
+
+/* ---- the HFS+ backend: a catalog record becomes a CatEntry, a fork is read through the driver ---- */
+
+static void hp_to_cat(const HPEntry* h, CatEntry* c) {
+    memset(c, 0, sizeof *c);
+    strncpy(c->name, h->name, sizeof c->name - 1);
+    c->id = h->id; c->parent = h->parent;
+    c->modTime = h->modDate; c->createTime = h->createDate;
+    if (h->isFolder) {
+        c->kind = kNodeDir;
+        c->type = FOURCC('f','l','d','r'); c->creator = FOURCC('M','A','C','S');
+        c->rectT = (int16_t)(h->finderInfo[0] >> 16); c->rectL = (int16_t)h->finderInfo[0];
+        c->rectB = (int16_t)(h->finderInfo[1] >> 16); c->rectR = (int16_t)h->finderInfo[1];
+        c->flags = (h->finderInfo[2] >> 16) & 0x4000 ? kFinderFlagHidden : 0;     /* CatEntry.flags carries one bit: Finder-invisible */
+        c->locV = (int16_t)h->finderInfo[2]; c->locH = (int16_t)(h->finderInfo[3] >> 16);
+        c->viewMode = (int16_t)h->finderInfo[3];
+    } else {
+        c->kind = kNodeFile;
+        c->type = h->type ? h->type : FOURCC('?','?','?','?');
+        c->creator = h->creator ? h->creator : FOURCC('?','?','?','?');
+        c->size = h->dataFork.logicalSize > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)h->dataFork.logicalSize;
+        c->flags = (h->finderInfo[2] >> 16) & 0x4000 ? kFinderFlagHidden : 0;
+        c->locV = (int16_t)h->finderInfo[2]; c->locH = (int16_t)(h->finderInfo[3] >> 16);
+    }
+    OSTypeToString(c->type, c->type_str, sizeof c->type_str);
+    OSTypeToString(c->creator, c->creator_str, sizeof c->creator_str);
+}
+
+typedef struct { CatEntry* out; int max, n; } HPListCtx;
+static bool hp_list_cb(void* user, const HPEntry* e) {
+    HPListCtx* c = user;
+    if (c->n >= c->max) return false;
+    hp_to_cat(e, &c->out[c->n++]);
+    return true;
+}
+
+static bool be_enumerate(VFSVolume* vol, DirID dir, CatEntry* entries, int max, int* count) {
+    if (vol->hp) {
+        HPListCtx c = { entries, max, 0 };
+        if (!HP_Enumerate(vol->hp, dir, hp_list_cb, &c)) return false;
+        *count = c.n;
+        return true;
+    }
+    return HFS_CatalogEnumerate(&vol->catalog, dir, entries, max, count);
+}
+
+static bool be_lookup(VFSVolume* vol, DirID dir, const char* name, CatEntry* entry) {
+    if (vol->hp) {
+        HPEntry h;
+        if (!HP_LookupChild(vol->hp, dir, name, &h)) return false;
+        hp_to_cat(&h, entry);
+        return true;
+    }
+    return HFS_CatalogLookup(&vol->catalog, dir, name, entry);
+}
+
+static bool be_getbyid(VFSVolume* vol, FileID id, CatEntry* entry) {
+    if (vol->hp) {
+        HPEntry h;
+        if (!HP_GetByID(vol->hp, id, &h)) return false;
+        hp_to_cat(&h, entry);
+        return true;
+    }
+    return HFS_CatalogGetByID(&vol->catalog, id, entry);
+}
+
+static bool be_has_catalog(const VFSVolume* vol) { return vol->hp || vol->catalog.bt.nodeBuffer; }
+
+static bool backed(const VFSFile* f) { return f->hfsFile || f->hpEntry; }
+
+static uint32_t bk_size(VFSFile* f) {
+    if (f->hpEntry) {
+        uint64_t n = (f->rsrc ? f->hpEntry->rsrcFork : f->hpEntry->dataFork).logicalSize;
+        return n > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)n;
+    }
+    return HFS_FileGetSize(f->hfsFile);
+}
+static uint32_t bk_tell(VFSFile* f) { return f->hpEntry ? f->hpPos : HFS_FileTell(f->hfsFile); }
+static bool bk_seek(VFSFile* f, uint32_t pos) {
+    if (f->hpEntry) { f->hpPos = pos; return true; }
+    return HFS_FileSeek(f->hfsFile, pos);
+}
+static bool bk_read(VFSFile* f, void* buf, uint32_t len, uint32_t* got) {
+    if (f->hpEntry) {
+        int64_t n = HP_ReadFork(f->hpVol, f->hpEntry, f->rsrc, f->hpPos, buf, len);
+        if (n < 0) return false;
+        f->hpPos += (uint32_t)n;
+        if (got) *got = (uint32_t)n;
+        return true;
+    }
+    return HFS_FileRead(f->hfsFile, buf, len, got);
+}
+
+/* A file on an HFS+ volume, opened for reading. */
+static VFSFile* hp_open(VFSVolume* vol, VRefNum vref, const HPEntry* e, bool resourceFork) {
+    if (e->isFolder) return NULL;
+    VFSFile* f = (VFSFile*)NewPtr(sizeof(VFSFile));
+    HPEntry* he = (HPEntry*)NewPtr(sizeof(HPEntry));
+    if (!f || !he) { if (f) DisposePtr((Ptr)f); if (he) DisposePtr((Ptr)he); return NULL; }
+    memset(f, 0, sizeof *f);
+    *he = *e;
+    f->hpVol = vol->hp; f->hpEntry = he; f->vref = vref; f->fileID = e->id; f->rsrc = resourceFork;
+    return f;
+}
+
 bool VFS_Init(void) {
     if (g_vfs.initialized) {
         /* FS_LOG_DEBUG("VFS: Already initialized\n"); */
@@ -197,8 +320,8 @@ void VFS_Shutdown(void) {
     /* Unmount all volumes */
     for (int i = 0; i < VFS_MAX_VOLUMES; i++) {
         if (g_vfs.volumes[i].mounted) {
-            HFS_CatalogClose(&g_vfs.volumes[i].catalog);
-            HFS_VolumeUnmount(&g_vfs.volumes[i].volume);
+            if (g_vfs.volumes[i].hp) { DisposePtr((Ptr)g_vfs.volumes[i].hp); g_vfs.volumes[i].hp = NULL; }
+            else { HFS_CatalogClose(&g_vfs.volumes[i].catalog); HFS_VolumeUnmount(&g_vfs.volumes[i].volume); }
             g_vfs.volumes[i].mounted = false;
         }
     }
@@ -631,103 +754,97 @@ bool VFS_MountSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const cha
     #endif
 }
 
+
+/* ---- mounting an HFS+ volume from a storage drive ---- */
+
+static int vfs_hp_read(void* ctx, uint64_t off, void* buf, uint32_t len) {
+    static uint8_t bounce[64 * 512];
+    int drive = (int)(intptr_t)ctx;
+    uint8_t* out = buf;
+    while (len) {
+        uint64_t lba = off / 512;
+        uint32_t skip = (uint32_t)(off % 512);
+        if (skip == 0 && len >= 512) {                          /* whole sectors straight into the caller's buffer */
+            uint32_t secs = len / 512;
+            if (hal_storage_read_blocks(drive, lba, secs, out) != noErr) return -1;
+            out += (size_t)secs * 512; off += (uint64_t)secs * 512; len -= secs * 512;
+            continue;
+        }
+        uint32_t n = 512 - skip; if (n > len) n = len;
+        if (hal_storage_read_blocks(drive, lba, 1, bounce) != noErr) return -1;
+        memcpy(out, bounce + skip, n);
+        out += n; off += n; len -= n;
+    }
+    return 0;
+}
+
+/* Finds an HFS+ volume on the drive - in a GPT partition, or filling the disk - and mounts it as a VFS volume. */
+bool VFS_MountHFSPlus(int drive, const char* fallbackName, VRefNum* vrefOut) {
+    if (!g_vfs.initialized) return false;
+    VFSVolume* vol = VFS_AllocVolume();
+    if (!vol) return false;
+    HPVol* hp = (HPVol*)NewPtr(sizeof(HPVol));
+    if (!hp) return false;
+
+    bool ok = false;
+    uint8_t hdr[512];
+    if (hal_storage_read_blocks(drive, 1, 1, hdr) == noErr && memcmp(hdr, "EFI PART", 8) == 0) {
+        uint64_t entLBA = 0; uint32_t count, size;
+        memcpy(&entLBA, hdr + 72, 8); memcpy(&count, hdr + 80, 4); memcpy(&size, hdr + 84, 4);   /* GPT is little-endian */
+        for (uint32_t i = 0; i < count && i < 128 && !ok && size >= 128; i++) {
+            uint8_t ent[512];
+            uint64_t byteOff = (uint64_t)i * size;
+            if (hal_storage_read_blocks(drive, entLBA + byteOff / 512, 1, ent) != noErr) break;
+            const uint8_t* e = ent + byteOff % 512;
+            uint64_t first; memcpy(&first, e + 32, 8);
+            bool used = false; for (int k = 0; k < 16; k++) if (e[k]) used = true;
+            if (used && first && HP_Mount(hp, vfs_hp_read, (void*)(intptr_t)drive, first * 512)) ok = true;
+        }
+    } else {
+        ok = HP_Mount(hp, vfs_hp_read, (void*)(intptr_t)drive, 0);
+    }
+    if (!ok) { DisposePtr((Ptr)hp); return false; }
+
+    HPEntry root;
+    char name[32];
+    strncpy(name, fallbackName, sizeof name - 1); name[sizeof name - 1] = '\0';
+    if (HP_GetByID(hp, HP_ROOT_FOLDER, &root) && root.name[0]) { strncpy(name, root.name, sizeof name - 1); name[sizeof name - 1] = '\0'; }
+
+    memset(vol, 0, sizeof *vol);
+    vol->hp = hp; vol->hpDrive = drive;
+    vol->vref = g_vfs.nextVRef++;
+    vol->nextCNID = hp->nextCatalogID;
+    strncpy(vol->name, name, sizeof vol->name - 1);
+    vol->mounted = true;
+    VFS_FinishMount(vol);
+    say("[VFS] HFS+ volume \"%s\" mounted from drive %d (%u blocks of %u bytes)\n", name, drive, hp->totalBlocks, hp->blockSize);
+    for (int cb = 0; cb < VFS_MAX_SUBSCRIBERS; cb++) if (g_vfs.mountCallback[cb]) g_vfs.mountCallback[cb](vol->vref, name);
+    if (vrefOut) *vrefOut = vol->vref;
+    return true;
+}
+
+int VFS_HFSPlusDrive(VRefNum vref) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    return vol && vol->hp ? vol->hpDrive : -1;
+}
+
 bool VFS_Unmount(VRefNum vref) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol) {
         return false;
     }
 
-    /* Close catalog */
-    HFS_CatalogClose(&vol->catalog);
-
-    /* Unmount volume */
-    HFS_VolumeUnmount(&vol->volume);
+    if (vol->hp) { DisposePtr((Ptr)vol->hp); vol->hp = NULL; }
+    else {
+        HFS_CatalogClose(&vol->catalog);
+        HFS_VolumeUnmount(&vol->volume);
+    }
 
     /* Mark as unmounted */
     vol->mounted = false;
 
     FS_LOG_DEBUG("VFS: Unmounted volume vRef %d\n", vref);
     return true;
-}
-
-/*
- * VFS_SeedSampleDocuments - give the documents that ship with the volume
- * their text.
- *
- * They are created in the catalog by HFS_CreateBlankVolume with no data at
- * all, so every one of them was an empty file. SimpleText papered over that
- * with a table of hardcoded strings keyed by file name, which meant the
- * document's contents lived somewhere the file system could not see: Get
- * Info and the list view's Size column both reported nothing, and renaming
- * a file would have lost its text, because the lookup was by name.
- *
- * The text belongs to the file. Writing it here is what makes the size
- * correct, the content survive a rename, and an edit save over something
- * real. Runs once at startup, and skips any file that already has data so
- * it cannot overwrite a document the user has changed.
- */
-bool VFS_SeedSampleDocuments(void) {
-    VFSVolume* vol = VFS_FindVolume(1);
-    if (!vol || !vol->mounted) return false;
-
-    VRefNum vref = vol->vref;
-
-    struct { DirID parent; const char* name; const char* text; } samples[] = {
-        { 2, "Read Me",
-          "Welcome to System 7.1 Portable!\n"
-          "\n"
-          "This early build includes:\n"
-          "\xa5 Finder with desktop icons\n"
-          "\xa5 SimpleText for viewing documents\n"
-          "\xa5 Partial Toolbox implementations\n"
-          "\n"
-          "Try opening the \"About This Mac\" document for system stats.\n" },
-        { 2, "About This Mac",
-          "About This Macintosh\n"
-          "---------------------\n"
-          "\n"
-          "System Version: 7.1 Portable Preview\n"
-          "Memory: 4 MB (simulated)\n"
-          "Processor: 80386 (emulated)\n"
-          "\n"
-          "This build focuses on windowing, Finder UI, and classic\n"
-          "Toolbox behaviours needed for early software bring-up.\n" },
-        { 17, "Sample Document",
-          "Sample Document\n"
-          "\n"
-          "This file demonstrates SimpleText's ability to open and\n"
-          "display text files sourced from the virtual HFS volume.\n"
-          "\n"
-          "Feel free to experiment by editing this file and saving it.\n" },
-        { 17, "Notes",
-          "Notes\n"
-          "-----\n"
-          "\n"
-          "- Drag windows by the title bar\n"
-          "- Close windows with the top-left box\n"
-          "- Use the Finder desktop to open documents\n"
-          "- SimpleText currently saves within this session only\n" },
-    };
-
-    int seeded = 0;
-    for (unsigned i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
-        CatEntry entry;
-        if (!VFS_Lookup(vref, samples[i].parent, samples[i].name, &entry)) continue;
-        if (entry.size > 0) continue;   /* already has content - leave it be */
-
-        VFSFile* f = VFS_OpenFile(vref, entry.id, false);
-        if (!f) continue;
-
-        uint32_t len = (uint32_t)strlen(samples[i].text);
-        uint32_t written = 0;
-        if (VFS_WriteFile(f, samples[i].text, len, &written) && written == len) {
-            seeded++;
-        }
-        VFS_CloseFile(f);
-    }
-
-    FS_LOG_DEBUG("VFS: seeded %d sample documents\n", seeded);
-    return seeded > 0;
 }
 
 /*
@@ -940,6 +1057,16 @@ bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb) {
         return false;
     }
 
+    if (vol->hp) {
+        memset(vcb, 0, sizeof *vcb);
+        strncpy(vcb->name, vol->name, sizeof vcb->name - 1);
+        vcb->vRefNum = vol->vref;
+        vcb->totalBytes = (uint64_t)vol->hp->totalBlocks * vol->hp->blockSize;
+        vcb->freeBytes = (uint64_t)vol->hp->freeBlocks * vol->hp->blockSize;
+        vcb->rootID = HP_ROOT_FOLDER;
+        vcb->mounted = true;
+        return true;
+    }
     return HFS_GetVolumeInfo(&vol->volume, vcb);
 }
 
@@ -947,8 +1074,10 @@ bool VFS_SetVolumeName(VRefNum vref, const char* newName) {
     if (!g_vfs.initialized || !newName || !*newName || strlen(newName) > 27 || strchr(newName, ':')) return false;
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
-    strncpy(vol->volume.volName, newName, sizeof vol->volume.volName - 1);
-    vol->volume.volName[sizeof vol->volume.volName - 1] = '\0';
+    char* dst = vol->hp ? vol->name : vol->volume.volName;
+    size_t cap = vol->hp ? sizeof vol->name : sizeof vol->volume.volName;
+    strncpy(dst, newName, cap - 1);
+    dst[cap - 1] = '\0';
     VFS_DirectoryChanged(vref, 2);
     return true;
 }
@@ -976,9 +1105,9 @@ bool VFS_Enumerate(VRefNum vref, DirID dir, CatEntry* entries, int maxEntries, i
     int n = 0;
 
     /* First: get catalog entries (if B-tree available) */
-    if (vol->catalog.bt.nodeBuffer) {
+    if (be_has_catalog(vol)) {
         int catCount = 0;
-        HFS_CatalogEnumerate(&vol->catalog, dir, entries, maxEntries, &catCount);
+        be_enumerate(vol, dir, entries, maxEntries, &catCount);
 
         /* Answer from the overlay wherever it has something to say. */
         for (int i = 0; i < catCount && n < maxEntries; i++) {
@@ -1038,7 +1167,7 @@ bool VFS_Lookup(VRefNum vref, DirID dir, const char* name, CatEntry* entry) {
     }
 
     /* Fall through to catalog */
-    if (!HFS_CatalogLookup(&vol->catalog, dir, name, entry)) return false;
+    if (!be_lookup(vol, dir, name, entry)) return false;
 
     /* Check if catalog result was deleted or moved away */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, entry->id);
@@ -1069,7 +1198,7 @@ bool VFS_GetByID(VRefNum vref, FileID id, CatEntry* entry) {
         return true;
     }
 
-    if (!HFS_CatalogGetByID(&vol->catalog, id, &catalogEntry)) return false;
+    if (!be_getbyid(vol, id, &catalogEntry)) return false;
     *entry = catalogEntry;
     return true;
 }
@@ -1128,6 +1257,13 @@ VFSFile* VFS_OpenFile(VRefNum vref, FileID id, bool resourceFork) {
         return vfsFile;
     }
 
+    /* HFS+-backed file */
+    if (vol->hp) {
+        HPEntry he;
+        if (!HP_GetByID(vol->hp, id, &he)) return NULL;
+        return hp_open(vol, vref, &he, resourceFork);
+    }
+
     /* HFS-backed file */
     HFSFile* hfsFile = HFS_FileOpen(&vol->catalog, id, resourceFork);
     if (!hfsFile) return NULL;
@@ -1157,6 +1293,11 @@ VFSFile* VFS_OpenByPath(VRefNum vref, const char* path, bool resourceFork) {
         return NULL;
     }
 
+    if (vol->hp) {
+        HPEntry he;
+        if (!HP_LookupPath(vol->hp, path, &he)) return NULL;
+        return hp_open(vol, vref, &he, resourceFork);
+    }
     HFSFile* hfsFile = HFS_FileOpenByPath(&vol->catalog, path, resourceFork);
     if (!hfsFile) return NULL;
 
@@ -1177,6 +1318,11 @@ void VFS_CloseFile(VFSFile* file) {
 
     if (file->hfsFile) {
         HFS_FileClose(file->hfsFile);
+    }
+    if (file->hpEntry) {                                                /* only read: nothing to persist */
+        DisposePtr((Ptr)file->hpEntry);
+        DisposePtr((Ptr)file);
+        return;
     }
 
     /* A resource fork written in the overlay persists into its own buffer */
@@ -1266,24 +1412,25 @@ bool VFS_ReadFile(VFSFile* file, void* buffer, uint32_t length, uint32_t* bytesR
         return true;
     }
 
-    /* HFS-backed file */
-    if (!file->hfsFile) return false;
-    return HFS_FileRead(file->hfsFile, buffer, length, bytesRead);
+    /* disk-backed file */
+    if (!backed(file)) return false;
+    return bk_read(file, buffer, length, bytesRead);
 }
 
 /* A file still backed by the HFS volume has no write path yet: copy it into the
  * overlay buffer first, so a write extends the existing contents instead of
  * replacing them with an empty buffer. */
 static bool vfs_promote_to_memory(VFSFile* file) {
-    if (file->memData || !file->hfsFile) return true;
-    uint32_t size = HFS_FileGetSize(file->hfsFile), pos = HFS_FileTell(file->hfsFile);
+    if (file->memData || !backed(file)) return true;
+    uint32_t size = bk_size(file), pos = bk_tell(file);
     uint32_t cap = ((size ? size : 1) + 4095) & ~4095u;
     uint8_t* buf = (uint8_t*)NewPtr(cap);
     if (!buf) return false;
     memset(buf, 0, cap);
     uint32_t got = 0;
-    if (size && (!HFS_FileSeek(file->hfsFile, 0) || !HFS_FileRead(file->hfsFile, buf, size, &got))) { DisposePtr((Ptr)buf); return false; }
+    if (size && (!bk_seek(file, 0) || !bk_read(file, buf, size, &got))) { DisposePtr((Ptr)buf); return false; }
     file->memData = buf; file->memCapacity = cap; file->memSize = got; file->memPosition = pos > got ? got : pos;
+    if (file->hpEntry) { DisposePtr((Ptr)file->hpEntry); file->hpEntry = NULL; }     /* from here the buffer is the file */
     return true;
 }
 
@@ -1325,11 +1472,11 @@ bool VFS_WriteFile(VFSFile* file, const void* buffer, uint32_t length, uint32_t*
 
 bool VFS_SeekFile(VFSFile* file, uint32_t position) {
     if (!file) return false;
-    if (file->memData || !file->hfsFile) {
+    if (file->memData || !backed(file)) {
         file->memPosition = position;
         return true;
     }
-    return HFS_FileSeek(file->hfsFile, position);
+    return bk_seek(file, position);
 }
 
 /* Cut a file (an overlay file's fork) to a length, or lengthen it with zeros. */
@@ -1347,14 +1494,14 @@ bool VFS_SetFileSize(VFSFile* file, uint32_t size) {
 
 uint32_t VFS_GetFileSize(VFSFile* file) {
     if (!file) return 0;
-    if (file->memData || !file->hfsFile) return file->memSize;
-    return HFS_FileGetSize(file->hfsFile);
+    if (file->memData || !backed(file)) return file->memSize;
+    return bk_size(file);
 }
 
 uint32_t VFS_GetFilePosition(VFSFile* file) {
     if (!file) return 0;
-    if (file->memData || !file->hfsFile) return file->memPosition;
-    return HFS_FileTell(file->hfsFile);
+    if (file->memData || !backed(file)) return file->memPosition;
+    return bk_tell(file);
 }
 
 /* Move entry to a new parent directory (overlay-based) */
@@ -1519,7 +1666,7 @@ bool VFS_Rename(VRefNum vref, FileID id, const char* newName) {
 
     /* Create new overlay entry from catalog data */
     CatEntry catEntry;
-    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) {
+    if (!be_getbyid(vol, id, &catEntry)) {
         return false;
     }
 
@@ -1601,7 +1748,7 @@ static VFSOverlayEntry* VFS_OverlayFor(VFSVolume* vol, FileID id) {
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
     if (oe) return oe;
     CatEntry catEntry;
-    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) {
+    if (!be_getbyid(vol, id, &catEntry)) {
         if (id != 2) return NULL;
         memset(&catEntry, 0, sizeof catEntry);              /* a volume's root has no record of its own: the disk's icon and window keep their place in this one */
         catEntry.kind = kNodeDir; catEntry.id = 2; catEntry.parent = 1;
@@ -1631,7 +1778,7 @@ bool VFS_GetItemLocation(VRefNum vref, FileID id, int16_t* h, int16_t* v) {
     if (!vol || !vol->mounted) return false;
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
     if (oe) { *h = oe->entry.locH; *v = oe->entry.locV; return true; }
-    CatEntry ce; if (!HFS_CatalogGetByID(&vol->catalog, id, &ce)) return false;
+    CatEntry ce; if (!be_getbyid(vol, id, &ce)) return false;
     *h = ce.locH; *v = ce.locV; return true;
 }
 
@@ -1663,7 +1810,7 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
 
     /* Create overlay entry from catalog */
     CatEntry catEntry;
-    if (!HFS_CatalogGetByID(&vol->catalog, id, &catEntry)) return false;
+    if (!be_getbyid(vol, id, &catEntry)) return false;
 
     oe = VFS_AllocOverlay(vol);
     if (!oe) return false;

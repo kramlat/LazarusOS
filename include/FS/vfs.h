@@ -18,6 +18,11 @@ void VFS_Shutdown(void);
 /* Mount the boot volume */
 bool VFS_MountBootVolume(const char* volName);
 
+/* Find an HFS+ volume on a storage drive (GPT partition or the whole disk) and mount it. */
+bool VFS_MountHFSPlus(int drive, const char* fallbackName, VRefNum* vref);
+/* The storage drive an HFS+ volume was mounted from, or -1 for any other volume. */
+int VFS_HFSPlusDrive(VRefNum vref);
+
 /* Mount a volume from an ATA device */
 bool VFS_MountATA(int ata_device_index, const char* volName, VRefNum* vref);
 
@@ -40,9 +45,6 @@ void VFS_SetMountCallback(VFS_MountCallback callback);
 
 /* Populate initial file system contents */
 bool VFS_PopulateSystemFolder(void);
-/* Write the shipped documents' text into their files. Skips any file that
- * already has content, so a user's edits are never overwritten. */
-bool VFS_SeedSampleDocuments(void);
 
 /* Get volume info */
 bool VFS_GetVolumeInfo(VRefNum vref, VolumeControlBlock* vcb);

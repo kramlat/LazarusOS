@@ -113,6 +113,7 @@ set(LZ_KERNEL_SOURCES
     src/FS/ostype_utils.c
     src/FS/hfs_file.c
     src/FS/vfs.c
+    src/FS/hfsplus/hfsplus.c
     src/FS/trash.c
     src/FS/vfs_ops.c
     src/DeskManager/DeskManagerCore.c
@@ -213,6 +214,7 @@ set(LZ_KERNEL_SOURCES
     src/runtime_stubs.c
     src/Platform/x86_64/io.c
     src/Platform/x86_64/ata.c
+    src/Platform/x86_64/ahci.c
     src/Platform/x86_64/ps2.c
     src/Platform/x86_64/pci.c
     src/Platform/x86_64/pci_irq.c

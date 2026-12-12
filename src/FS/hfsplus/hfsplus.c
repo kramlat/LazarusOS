@@ -245,6 +245,7 @@ bool HP_Mount(HPVol* v, HPReadFn read, void* ctx, uint64_t baseOffset) {
     if (!((sig == 0x482B && ver == 4) || (sig == 0x4858 && ver == 5))) return false;   /* 'H+' v4, 'HX' v5 */
     v->caseSensitive = (sig == 0x4858);
     v->blockSize = be32(vh + 40); v->totalBlocks = be32(vh + 44);
+    v->freeBlocks = be32(vh + 48); v->nextCatalogID = be32(vh + 64);
     if (v->blockSize < 512 || (v->blockSize & (v->blockSize - 1))) return false;
     for (int i = 0; i < 8; i++) v->finderInfo[i] = be32(vh + 80 + 4 * i);
     parse_fork(vh + 192, &v->extents.fork); v->extents.fileID = 3;    /* extents overflow file */

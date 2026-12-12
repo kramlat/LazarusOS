@@ -138,7 +138,7 @@ OSErr GetDiskFragment(const FSSpec* fileSpec, UInt32 offset, UInt32 length, cons
                       CFragConnectionID* connID, void** mainAddr, char* errMessage);
 OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoadOptions options,
                    CFragConnectionID* connID, void** mainAddr, char* errMessage);
-void  CFM_SeedBootExtensions(void);     /* copy the loader's shared-library files into System Folder:Extensions */
+void  CFM_InitImageArena(void);         /* hand the picture decoders the memory the loader reserved */
 void  CFM_LoadExtensions(void);         /* connect every 'shlb' file there, by name */
 #endif
 
