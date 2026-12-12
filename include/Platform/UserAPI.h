@@ -101,5 +101,6 @@ extern short LZConfirm(ConstStr255Param message, ConstStr255Param ok, ConstStr25
 extern long  LZGetAppFile(long* out, unsigned char* name);
 extern long  LZPictPixels(const void* args);
 extern short LZDrawPixels(const void* args);
+extern long  LZSetting(long key, long value, long set);
 
 #endif /* PLATFORM_USERAPI_H */

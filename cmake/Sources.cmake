@@ -43,6 +43,7 @@ set(LZ_KERNEL_SOURCES
     src/OSUtils/DebugUtils.c
     src/MenuManager/AppleMenuItems.c
     src/MenuManager/AppleMenuOptions.c
+    src/ControlPanels/GeneralControls.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c
     src/MenuManager/MenuSelection.c

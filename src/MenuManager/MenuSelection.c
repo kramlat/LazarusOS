@@ -39,6 +39,7 @@
 #include "EventManager/EventManager.h"
 #include "DeskManager/DeskManager.h"
 #include "EventManager/MouseEvents.h"
+#include "ControlPanels/GeneralControls.h"
 #include "WindowManager/WindowManager.h"
 
 /* Serial output functions */
@@ -786,7 +787,7 @@ void AnimateMenuSelection(const MenuSelection* selection, short animation)
     }
 
     /* Use animation parameter as flash count (default to 3 if 0) */
-    short flashes = (animation > 0) ? animation : 3;
+    short flashes = (animation > 0) ? animation : (short)GeneralControls_Get(kGCMenuBlink);
 
     /* Flash menu title in menu bar */
     for (short i = 0; i < flashes; i++) {

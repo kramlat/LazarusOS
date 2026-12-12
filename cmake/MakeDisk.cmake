@@ -36,6 +36,7 @@ set(items
     "p:Applications/MacPaint:APPL/MPNT:${BIN}/lib/MacPaint.pef:${BIN}/MacPaint.rsrc"
     "p:System Folder/Apple Menu Items/Scrapbook:APPL/sbkt:${BIN}/lib/Scrapbook.pef:${BIN}/Scrapbook.rsrc"
     "p:System Folder/Apple Menu Items/Jigsaw Puzzle:APPL/jigz:${BIN}/lib/Jigsaw.pef:${BIN}/Jigsaw.rsrc"
+    "p:System Folder/Control Panels/General Controls:APPC/misc:${BIN}/lib/GeneralControls.pef:${BIN}/GeneralControls.rsrc"
     "p:System Folder/Scrapbook File:sbkt/sbkt:-:${BIN}/ScrapbookFile.rsrc"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"

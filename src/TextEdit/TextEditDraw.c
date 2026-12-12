@@ -14,6 +14,7 @@
 #include "WindowManager/WindowEvents.h"
 #include "PS2Controller.h"
 #include "TimeManager/TimeBase.h"
+#include "ControlPanels/GeneralControls.h"
 #include "WindowManager/WindowManager.h"
 
 /* Boolean constants */
@@ -55,7 +56,6 @@ typedef TEExtRec *TEExtPtr, **TEExtHandle;
 
 /* Constants */
 #define CARET_WIDTH     1
-#define CARET_BLINK     30      /* Ticks between blinks */
 
 /* External functions */
 
@@ -357,7 +357,7 @@ void TEIdle(TEHandle hTE) {
     /* Handle caret blinking */
     if (pTE->base.selStart == pTE->base.selEnd) {
         /* Check if time to blink */
-        if (currentTick - pTE->base.caretTime >= CARET_BLINK) {
+        if (currentTick - pTE->base.caretTime >= (UInt32)GeneralControls_Get(kGCCaretTicks)) {
             pTE->base.caretTime = currentTick;
             pTE->base.caretState = pTE->base.caretState ? 0 : 0xFF;
             TE_UpdateCaret(hTE, FALSE);
