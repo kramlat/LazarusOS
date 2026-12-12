@@ -10,6 +10,7 @@
  * All rights reserved.
  */
 
+#include "ControlPanels/SystemSettings.h"
 #include "SystemTypes.h"
 #include "Display/DisplayManager.h"
 #include "EventManager/EventManagerInternal.h"
@@ -348,8 +349,10 @@ void ProcessModernInput(void)
             /* Check for multi-click using GetDblTime() and gDoubleClickSlop */
             UInt32 threshold = GetDblTime();
 
-            /* Hardcoded slop value - gDoubleClickSlop global not working */
-            const UInt16 kClickSlop = 6;
+            /* Hardcoded slop value - gDoubleClickSlop global not working. The Mouse panel's "Assist with Double-Clicking"
+             * allows a wider move and a longer pause between the two clicks. */
+            UInt16 kClickSlop = 6;
+            if (SystemSettings_Peek(kMouseDoubleClickAssist) == 1) { kClickSlop = 16; threshold += threshold / 2; }
 
             SInt16 dx = currentMousePos.h - g_modernInput.lastClickPos.h;
             SInt16 dy = currentMousePos.v - g_modernInput.lastClickPos.v;

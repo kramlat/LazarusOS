@@ -9,10 +9,11 @@
 #include "UserMain.h"
 #include "Platform/UserAPI.h"
 #include "ControlPanels/GeneralControls.h"
+#include "ControlPanels/SystemSettings.h"
 
 /* The settings are the kernel's: reached through the Toolbox call, not linked to. */
-static long get_setting(long key) { return LZSetting(key, 0, 0); }
-static long set_setting(long key, long value) { return LZSetting(key, value, 1); }
+static long get_setting(long key) { return LZSetting(SETTING_KEY(kPanelGeneral, key), 0, 0); }
+static long set_setting(long key, long value) { return LZSetting(SETTING_KEY(kPanelGeneral, key), value, 1); }
 
 enum { kBox = 0, kSlider = 48 };
 enum { cpCheck = 1, cpRadio = 2 };

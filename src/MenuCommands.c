@@ -26,7 +26,7 @@
 #include "FS/hfs_types.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/Sound.h"
-#include "ControlPanels/Mouse.h"
+#include "ControlPanels/CdevRegistry.h"
 #include "ControlPanels/Keyboard.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
@@ -613,7 +613,7 @@ static void HandleAppleMenu(short item)
 
     if (strcmp(itemName, "Mouse...") == 0) {
         MENU_LOG_DEBUG("Apple Menu > Mouse...\n");
-        MousePanel_Open();
+        Cdev_Open("Mouse");
         return;
     }
 
@@ -684,7 +684,7 @@ static void HandleControlPanelsMenu(short item)
 
     if (strcmp(itemName, "Mouse...") == 0) {
         MENU_LOG_DEBUG("Control Panels > Mouse...\n");
-        MousePanel_Open();
+        Cdev_Open("Mouse");
         return;
     }
 

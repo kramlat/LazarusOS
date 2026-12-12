@@ -1074,7 +1074,6 @@ bool VFS_PopulateSystemFolder(void) {
             "Keyboard",
             "Labels",
             "Monitors & Sound",
-            "Mouse",
             "Sound",
         };
         for (unsigned i = 0; i < sizeof(kControlPanels) / sizeof(kControlPanels[0]); i++) {

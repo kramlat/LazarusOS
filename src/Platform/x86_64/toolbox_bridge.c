@@ -16,7 +16,7 @@
 #include "FS/vfs.h"
 #include "Finder/FinderLabels.h"
 #include "MenuManager/AppleMenuOptions.h"
-#include "ControlPanels/GeneralControls.h"
+#include "ControlPanels/SystemSettings.h"
 #include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
 #include "QuickDraw/QuickDraw.h"
@@ -1442,8 +1442,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a2 <= 0 || !CopyOut((uint64_t)a1, nm, n + 1 < (size_t)a2 ? n + 1 : (size_t)a2)) return -1;
             return (long)n;
         }
-        case UT_SETTING:    /* (key, value, set): a General Controls setting; with set = 0 the value is ignored and the current one is returned */
-            return a2 ? GeneralControls_Set(a0, a1) : GeneralControls_Get(a0);
+        case UT_SETTING:    /* (key, value, set): a control panel setting (ControlPanels/SystemSettings.h); with set = 0 the value is ignored and the current one is returned */
+            return a2 ? SystemSettings_Set(a0, a1) : SystemSettings_Get(a0);
         case UT_ALLOCPAGES: return (long)UserMode_AllocPages((size_t)a0);         /* (bytes): the address of new zeroed memory in this process, 0 if none */
         case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */
             VFS_SetMountCallback(WatchMounted); VFS_SetChangeCallback(WatchChanged);

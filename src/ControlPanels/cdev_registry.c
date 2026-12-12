@@ -5,6 +5,7 @@
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/MonitorsSound.h"
 #include "FS/vfs.h"
+#include "ProcessMgr/AppLauncher.h"
 #include "FS/hfs_types.h"
 #include <string.h>
 #include "WindowManager/WindowManager.h"
@@ -12,13 +13,11 @@
 #include "ProcessMgr/ProcessMgr.h"
 #include "ControlPanels/control_strip.h"
 #include "ControlPanels/keyboard_cdev.h"
-#include "ControlPanels/mouse_cdev.h"
 #include "ControlPanels/sound_cdev.h"
 #include "Datetime/datetime_cdev.h"
 #include "System71StdLib.h"
 #include "ControlPanels/cdev_registry.h"
 #include "ControlPanels/Keyboard.h"
-#include "ControlPanels/Mouse.h"
 #include "ControlPanels/Sound.h"
 
 
@@ -48,14 +47,23 @@ static void register_builtins(void) {
     Cdev_Register("Monitors & Sound", OpenMonitorsSoundCdev);
     Cdev_Register("Date & Time", DateTimePanel_Open);
     Cdev_Register("Sound", SoundPanel_Open);
-    Cdev_Register("Mouse", MousePanel_Open);
     Cdev_Register("Keyboard", KeyboardPanel_Open);
     Cdev_Register("Labels", LabelsPanel_Open);
     Cdev_Register("Apple Menu Options", AppleMenuOptionsPanel_Open);
     Cdev_Register("Control Strip", ControlStripPanel_Open);
 }
 
+/* A panel that is a fragment in System Folder:Control Panels (type 'APPC') runs as its own process. */
+static bool open_fragment(const char* name) {
+    VRefNum vref = VFS_GetBootVRef();
+    CatEntry sys, cp, f;
+    if (!VFS_Lookup(vref, 2, "System Folder", &sys) || !VFS_Lookup(vref, sys.id, "Control Panels", &cp)) return false;
+    if (!VFS_Lookup(vref, cp.id, name, &f) || f.kind == kNodeDir || f.type != kCdevAPPCType) return false;
+    return Finder_LaunchFragment(vref, cp.id, name);
+}
+
 bool Cdev_Open(const char* name) {
+    if (open_fragment(name)) return true;
     register_builtins();
     for (int i = 0; i < g_count; i++) {
         if (strcmp(g_panels[i].name, name) == 0) {

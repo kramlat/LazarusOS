@@ -10,6 +10,7 @@
 #include "Platform/x86_64/ps2.h"
 #include "EventManager/EventTypes.h"
 #include "EventManager/EventManager.h"
+#include "ControlPanels/SystemSettings.h"
 #include "Platform/PS2Input.h"
 #include "PS2Controller.h"
 #include "Platform/include/input.h"
@@ -156,14 +157,22 @@ uint8_t GetMouseButtonsLatched(void) {
  * what IsShowContextualMenuClick looks for. */
 static volatile Boolean g_rightHeld = 0;
 static UInt8 FoldButtons(UInt8 b) {
+    if (SystemSettings_Peek(kMouseSwapButtons) == 1 && (b & 7)) b = (UInt8)((b & ~7) | ((b & 1) ? 2 : 1));      /* the Mouse panel's left-handed mode: the buttons trade places */
     g_rightHeld = (b & 6) && !(b & 1);                       /* the right button, or the middle one: a click with Control */
     return (UInt8)((b & 7) ? 1 : 0);
 }
 Boolean MouseRightHeld(void) { return g_rightHeld; }
 
 void UpdateMouseStateDelta(SInt16 dx, SInt16 dy, UInt8 buttons) {
-    g_mouseState.x += dx;
-    g_mouseState.y += dy;
+    /* The Mouse panel's tracking speed (1 to 10, 5 as it always was) scales the motion; what does not make a whole pixel is carried
+     * to the next report. Integers only: this runs in the interrupt. */
+    static int carryX, carryY;
+    int speed = (int)SystemSettings_Peek(kMouseSpeed);
+    int sx = dx * speed + carryX, sy = dy * speed + carryY;
+    SInt16 ix = (SInt16)(sx / 5), iy = (SInt16)(sy / 5);
+    carryX = sx % 5; carryY = sy % 5;
+    g_mouseState.x += ix;
+    g_mouseState.y += iy;
 
     if (g_mouseState.x < 0) g_mouseState.x = 0;
     if (g_mouseState.y < 0) g_mouseState.y = 0;
