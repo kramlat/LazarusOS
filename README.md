@@ -30,7 +30,7 @@ The kernel is built with the freestanding x86_64-elf cross toolchain: run `scrip
 
 The aarch64 kernel is a separate build: `cmake --preset arm64 && cmake --build --preset arm64` (into `build/arm64`), then `--target qemu` boots it through the edk2 firmware with the aarch64 UEFI loader (`efi/aarch64`) on a FAT ESP. This needs `qemu-system-aarch64` and the `edk2-aarch64` firmware.
 
-The riscv64 kernel is built the same way: `cmake --preset riscv64 && cmake --build --preset riscv64`, then `--target run` boots it directly under OpenSBI with `qemu-system-riscv64`.
+The riscv64 kernel is built the same way: `cmake --preset riscv64 && cmake --build --preset riscv64`, then `--target run` boots it directly under OpenSBI with `qemu-system-riscv64`, and `--target qemu` boots it through the edk2 firmware with the riscv64 UEFI loader (`efi/riscv64`).
 
 ```bash
 cmake --preset default                       # configure (build/default)

@@ -6,7 +6,7 @@ set(LAZARUS_AA64_VARS "/usr/share/edk2/aarch64/QEMU_VARS.fd" CACHE FILEPATH "edk
 set(LAZARUS_QEMU_DISPLAY "gtk" CACHE STRING "QEMU -display backend for the qemu target (none for a headless run)")
 set(LAZARUS_QEMU_FLAGS "" CACHE STRING "Extra arguments for the qemu target")
 
-add_executable(bootaa64 crt0.S bootaa64.c)
+add_executable(bootaa64 crt0.S bootaa64.c ../bootelf.c)
 set_target_properties(bootaa64 PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/link.ld")
 target_compile_options(bootaa64 PRIVATE
     $<$<COMPILE_LANGUAGE:C>:-std=gnu2x -Wall -Wextra -Werror -O2 -ffreestanding -fno-builtin -fno-stack-protector -fpie
