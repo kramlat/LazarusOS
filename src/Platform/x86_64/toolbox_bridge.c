@@ -15,6 +15,7 @@
 #include "Platform/x86_64/toolbox_bridge.h"
 #include "FS/vfs.h"
 #include "Finder/FinderLabels.h"
+#include "ColorPicker/GetColor.h"
 #include "MenuManager/AppleMenuOptions.h"
 #include "ControlPanels/SystemSettings.h"
 #include "FS/vfs_ops.h"
@@ -86,7 +87,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1460,6 +1461,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
             SetPort((GrafPtr)tb->port); Appearance_PaintRectRGB(&r, (uint32_t)a1);
             return 0;
+        }
+        case UT_GETCOLOR: {    /* (point packed as v<<16|h, prompt: a Pascal string, RGBColor* in, RGBColor* out): the Color Picker, modal like Standard File; 1 for OK (out written), 0 for Cancel */
+            Point pt; pt.v = (short)(a0 & 0xFFFF); pt.h = (short)((a0 >> 16) & 0xFFFF);
+            unsigned char pr[256]; RGBColor in, out;
+            if (!a1 || !CopyInPString(pr, (uint64_t)a1)) pr[0] = 0;
+            if (!CopyIn(&in, (uint64_t)a2, sizeof in)) return -1;
+            if (!GetColor(pt, pr, &in, &out)) return 0;
+            return CopyOut((uint64_t)a3, &out, sizeof out) ? 1 : -1;
         }
         case UT_ALLOCPAGES: return (long)UserMode_AllocPages((size_t)a0);         /* (bytes): the address of new zeroed memory in this process, 0 if none */
         case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */

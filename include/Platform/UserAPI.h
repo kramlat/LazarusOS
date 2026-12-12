@@ -105,5 +105,6 @@ extern long  LZSetting(long key, long value, long set);
 extern long  LZLabelName(long index, char* buf, long size);
 extern long  LZLabelEdit(long op, long label, const char* name, unsigned long argb);
 extern long  LZFillRGB(const Rect* r, unsigned long argb);
+extern Boolean GetColor(Point where, ConstStr255Param prompt, const RGBColor* inColor, RGBColor* outColor);
 
 #endif /* PLATFORM_USERAPI_H */

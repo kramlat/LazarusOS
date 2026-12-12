@@ -1,7 +1,7 @@
 /*
  * Labels as a control panel: an LO64 PEF fragment that is the data fork of System Folder:Control Panels:Labels ('APPC' 'labl').
  * Original code against the Toolbox as the kernel exports it to user processes (include/Platform/UserAPI.h). Seven rows, one per
- * Finder label: click a row's swatch row to select it, type to rename it, click a colour below to recolour it. The labels are the
+ * Finder label: click a row to select it, its swatch for the Color Picker, type to rename it, click a colour below to recolour it. The labels are the
  * kernel's (LZLabelName, LZLabelEdit): the Label menu, icon tints and the list view follow a change at once.
  */
 #include "SystemTypes.h"
@@ -74,7 +74,17 @@ static void click(EventRecord* e) {
     Point p = e->where; SetPort(g_win); GlobalToLocal(&p);
     for (int i = 0; i < kRows; i++) {
         short y = (short)(kTop + i * kRowH);
-        if (p.v >= y - 2 && p.v < y + 22 && p.h >= 12 && p.h < kWinW - 10) { g_sel = i; redraw(); return; }
+        if (p.v >= y - 2 && p.v < y + 22 && p.h >= 12 && p.h < kWinW - 10) {
+            g_sel = i;
+            if (p.h < 56) {                                              /* the swatch: the Color Picker */
+                unsigned long c = (unsigned long)LZLabelEdit(0, i + 1, 0, 0);
+                RGBColor in = { (unsigned short)(((c >> 16) & 255) * 257), (unsigned short)(((c >> 8) & 255) * 257), (unsigned short)((c & 255) * 257) }, out;
+                redraw();
+                if (GetColor(e->where, ps("Pick a colour for this label:"), &in, &out))
+                    LZLabelEdit(1, i + 1, 0, 0xFF000000ul | (unsigned long)(out.red >> 8) << 16 | (unsigned long)(out.green >> 8) << 8 | (out.blue >> 8));
+            }
+            redraw(); return;
+        }
     }
     if (p.v >= kPalTop && p.v < kPalTop + kPalRows * kPalCell && p.h >= 14 && p.h < 14 + kPalCols * kPalCell) {
         LZLabelEdit(1, g_sel + 1, 0, palette_color((p.h - 14) / kPalCell, (p.v - kPalTop) / kPalCell));
