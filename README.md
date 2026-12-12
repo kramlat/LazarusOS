@@ -30,6 +30,8 @@ The kernel is built with the freestanding x86_64-elf cross toolchain: run `scrip
 
 The image is fat: the `Lazarus Kernel` file holds the x86_64, aarch64 and riscv64 kernels (`scripts/mkfat.pl`, format in `efi/fatkernel.h`), and the EFI System Partition carries all three UEFI loaders (`BOOTX64.EFI`, `BOOTAA64.EFI`, `BOOTRISCV64.EFI`), so the same `disk.img` boots on whichever CPU's firmware it is given. The `default` preset builds all three (the aarch64 and riscv64 parts are sub-builds under `build/default/arm64` and `riscv64`); `--target qemu` boots it as x86_64, `--target qemu-arm64` and `--target qemu-riscv64` as the others (needs `qemu-system-aarch64`/`-riscv64` and the `edk2-aarch64`/`edk2-riscv64` firmware). `--preset host` builds an x86_64-only image.
 
+Shared libraries are fat too: a fat PEF64 file (`scripts/mkfatpef.pl`) holds one fragment per CPU in its data fork and a `cfrg` member for each (`LO64` x86-64, `LA64` aarch64, `LR64` riscv64); the Code Fragment Manager loads the member of the CPU it runs on. `AppearanceLib` is the first. The riscv64 fragments are linked with `lld` until the riscv64 toolchain is rebuilt with `scripts/build_cross_toolchains.sh riscv64` (which now enables `-shared` in its binutils).
+
 Each other CPU can also be built alone, in its own folder, and booted directly without firmware: `cmake --preset arm64` or `riscv64`, build, then `--target run`.
 
 ```bash

@@ -11,17 +11,7 @@
 #include <string.h>
 
 #ifdef CFM_HOST
-#include <stdlib.h>
-#include <sys/mman.h>
-#include "CodeFragmentManager/CFM.h"
-/* the host test runs the loaded code, so fragment memory is executable */
-static void* cfm_host_alloc(size_t n) {
-    size_t total = n + 16;
-    uint8_t* p = mmap(NULL, total, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p == MAP_FAILED) return NULL;
-    *(size_t*)p = total; return p + 16;
-}
-static void cfm_host_free(void* q) { uint8_t* p = (uint8_t*)q - 16; munmap(p, *(size_t*)p); }
+/* the host test runs the loaded code, so fragment memory is executable (tests/cfm/host_alloc.c) */
 #define CFM_ALLOC(n)  cfm_host_alloc(n)
 #define CFM_FREE(p)   cfm_host_free(p)
 #else

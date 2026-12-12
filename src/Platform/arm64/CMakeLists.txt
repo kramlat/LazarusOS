@@ -37,3 +37,7 @@ add_custom_target(run
 
 # The UEFI loader.
 add_subdirectory("${CMAKE_SOURCE_DIR}/efi/aarch64" efi)
+
+# The code fragments of this CPU that go into the fat files (cmake/Fragment.cmake).
+include(Fragment)
+lz_fragment(AppearanceLib "${CMAKE_SOURCE_DIR}/src/Appearance/Appearance.c")

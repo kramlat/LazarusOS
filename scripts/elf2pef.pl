@@ -1,32 +1,42 @@
 #!/usr/bin/perl
-# elf2pef.pl - turns a linked x86-64 ELF shared object into an 'LO64' PEF fragment (container 'Joy!' 'peff')
-# and a matching 'cfrg' resource body. A stopgap until the system builds its own fragments.
+# elf2pef.pl - turns a linked ELF shared object into a PEF64 fragment (container 'Joy!' 'peff'). The CPU is the ELF's:
+# x86-64 is architecture 'LO64', aarch64 'LA64', riscv64 'LR64'. scripts/mkfatpef.pl puts the fragments of several CPUs into
+# one fat file with its 'cfrg' resource. A stopgap until the system builds its own fragments.
 #
-#   elf2pef.pl [--import-lib NAME] [--import SYMBOL=LIB]... [--name FRAG] [--cfrg OUT.cfrg] IN.so OUT.pef
+#   elf2pef.pl [--import-lib NAME] [--import SYMBOL=LIB]... IN.so OUT.pef
 #
 # The object must be linked  -shared -nostdlib -fPIC -fno-plt  with  -z separate-code -z max-page-size=4096 -z norelro
-# -Bsymbolic, so it has no relocations but RELATIVE, 64-bit absolute (R_X86_64_64) and GLOB_DAT/JUMP_SLOT ones, and
-# every loadable segment (code, constants, data) starts on its own page. x86-64 position-independent code addresses
+# -Bsymbolic, so it has no relocations but RELATIVE, 64-bit absolute (R_X86_64_64) and GLOB_DAT/JUMP_SLOT ones (the
+# equivalents on aarch64 and riscv64), and every loadable segment (code, constants, data) starts on its own page. x86-64 position-independent code addresses
 # its data relative to the instruction pointer, so the segments cannot move apart: each becomes a PEF section whose
 # defaultAddress is its link-time address, and the loader places them in one contiguous block (see CFM.c), giving each
 # its own page protection. Words that hold addresses inside the image are relocated by the block's base (RelocBySectC).
 # Undefined symbols become imports, all from --import-lib (default InterfaceLib) unless --import says otherwise;
-# the dynamic symbols that are defined become exports. A relocation word is 8 bytes (the LO64 variant of PEF).
+# the dynamic symbols that are defined become exports. A relocation word is 8 bytes (the 64-bit variant of PEF).
 use strict; use warnings;
 
-my ($defLib, $name, $cfrgOut) = ('InterfaceLib', undef, undef); my %symLib; my @args;
+# per CPU, keyed by the ELF e_machine: the PEF architecture code, and the dynamic relocation types by what they mean:
+# relative (load bias + addend), abs (symbol + addend), glob (the symbol: GLOB_DAT / JUMP_SLOT)
+my %CPU = (
+    62  => { arch => 'LO64', relative => [8],    abs => [1],   glob => [6, 7],  name => 'x86-64' },
+    183 => { arch => 'LA64', relative => [1027], abs => [257], glob => [1025, 1026], name => 'aarch64' },
+    243 => { arch => 'LR64', relative => [3],    abs => [2],   glob => [5],     name => 'riscv64' },
+);
+
+my ($defLib, $name) = ('InterfaceLib', undef); my %symLib; my @args;
 while (@ARGV) {
     my $a = shift;
     if    ($a eq '--import-lib') { $defLib = shift }
     elsif ($a eq '--import')     { my ($s, $l) = split /=/, shift, 2; $symLib{$s} = $l }
     elsif ($a eq '--name')       { $name = shift }
-    elsif ($a eq '--cfrg')       { $cfrgOut = shift }
     else { push @args, $a }
 }
 my ($in, $out) = @args; die "usage: elf2pef.pl [options] IN.so OUT.pef\n" unless defined $out;
 open my $fh, '<:raw', $in or die "$in: $!"; local $/; my $elf = <$fh>; close $fh;
-die "not an ELF64 little-endian x86-64 object\n" unless substr($elf, 0, 4) eq "\x7fELF" && ord(substr($elf, 4, 1)) == 2 && ord(substr($elf, 5, 1)) == 1;
-my ($etype, $emach) = unpack('vv', substr($elf, 16, 4)); die "not a shared object\n" unless $etype == 3 && $emach == 62;
+die "not an ELF64 little-endian object\n" unless substr($elf, 0, 4) eq "\x7fELF" && ord(substr($elf, 4, 1)) == 2 && ord(substr($elf, 5, 1)) == 1;
+my ($etype, $emach) = unpack('vv', substr($elf, 16, 4)); die "not a shared object\n" unless $etype == 3;
+my $cpu = $CPU{$emach} or die "unsupported ELF machine $emach (x86-64, aarch64 and riscv64 are)\n";
+my %relKind; for my $k (qw(relative abs glob)) { $relKind{$_} = $k for @{ $cpu->{$k} } }
 my ($phoff, $shoff) = unpack('QQ', substr($elf, 32, 16)); my ($phentsize, $phnum, $shentsize, $shnum, $shstrndx) = unpack('vvvvv', substr($elf, 54, 10));
 
 # ---- the loadable segments: one PEF section each (code, constant data, data), at their link-time addresses
@@ -73,14 +83,14 @@ for my $rs (grep { $_->{type} == 4 } @sec) {               # SHT_RELA
         my ($off, $info, $addend) = unpack('QQq', substr($elf, $rs->{off} + $i * 24, 24));
         my ($type, $sym) = ($info & 0xFFFFFFFF, $info >> 32);
         my $S = $syms[$sym];
-        die sprintf("unsupported relocation type %d at 0x%x\n", $type, $off) unless $type == 8 || $type == 1 || $type == 6 || $type == 7;
-        my $defined = ($type != 8 && $S && $S->{shndx} != 0);
-        if ($type == 8 || $defined) {                       # an address inside the image: link-time address + the load bias
-            my $t = $type == 8 ? $addend : $S->{value} + ($type == 1 ? $addend : 0);
+        my $kind = $relKind{$type} // die sprintf("unsupported relocation type %d at 0x%x\n", $type, $off);
+        my $defined = ($kind ne 'relative' && $S && $S->{shndx} != 0);
+        if ($kind eq 'relative' || $defined) {              # an address inside the image: link-time address + the load bias
+            my $t = $kind eq 'relative' ? $addend : $S->{value} + ($kind eq 'abs' ? $addend : 0);
             patch($off, pack('Q<', $t)); $rel{$off} = { kind => 'sect' };
-        } else {                                            # an imported symbol (+ addend for R_X86_64_64)
+        } else {                                            # an imported symbol (+ addend for an absolute relocation)
             die "relocation against the null symbol\n" unless $S && $S->{name} ne '';
-            patch($off, pack('q<', $type == 1 ? $addend : 0));
+            patch($off, pack('q<', $kind eq 'abs' ? $addend : 0));
             $rel{$off} = { kind => 'import', sym => $S->{name} };
             import_of($S->{name});
         }
@@ -142,7 +152,7 @@ $loader .= pack('N', (scalar(@exports) << 18) | 0) . join('', map { pack('N', le
 
 # ---- the container: the segments' sections (at their link-time addresses as defaultAddress), then the loader
 my $nseg = scalar @seg; my $secOff = 40 + ($nseg + 1) * 28;
-my $hdr = 'Joy!peff' . 'LO64' . pack('N', 1) . pack('N4', 0, 0, 0, 0) . pack('nnN', $nseg + 1, $nseg, 0);
+my $hdr = 'Joy!peff' . $cpu->{arch} . pack('N', 1) . pack('N4', 0, 0, 0, 0) . pack('nnN', $nseg + 1, $nseg, 0);
 my ($sh, $body) = ('', ''); my $o = $secOff; my $span = 0;
 for my $sg (@seg) {
     $sh .= pack('NNNNNN', 0xFFFFFFFF, $sg->{vaddr}, $sg->{memsz}, length $sg->{data}, length $sg->{data}, $o) . pack('CCCC', $sg->{kind}, 4, 12, 0);
@@ -151,17 +161,4 @@ for my $sg (@seg) {
 }
 $sh .= pack('NNNNNN', 0xFFFFFFFF, 0, length $loader, length $loader, length $loader, $o) . pack('CCCC', 4, 4, 2, 0);
 open my $o_fh, '>:raw', $out or die "$out: $!"; print $o_fh $hdr, $sh, $body, $loader; close $o_fh;
-printf STDERR "%s: %d sections spanning %d bytes, %d relocated words, %d imports from %s, %d exports\n", $out, $nseg, $span, scalar(keys %rel), scalar @order, join(',', @libs) || 'none', scalar @exports;
-
-# ---- the 'cfrg' resource body: one 'LO64' library member covering the whole data fork
-if ($cfrgOut) {
-    my $fname = $name // do { (my $b = $out) =~ s{.*/}{}; $b =~ s/\.[^.]*$//; $b };
-    my $nl = length $fname; my $msize = (42 + 1 + $nl + 3) & ~3;
-    my $member = pack('N', 0x4C4F3634) . pack('nCC', 0, 0, 1) . pack('NN', 0, 0)      # architecture, reserved, update level, versions
-               . pack('Nn', 0, 0) . pack('CC', 0, 1)                                          # usage union, usage (library), where (data fork)
-               . pack('NN', 0, 0) . pack('Nn', 0, 0) . pack('nn', 0, $msize)                    # offset, length (0: to the end), where union, extension count, member size
-               . pack('C', $nl) . $fname;
-    $member .= "\0" x ($msize - length $member);
-    my $cfrg = pack('N7', 0, 0, 1, 0, 0, 0, 0) . pack('n', 1) . $member;
-    open my $c, '>:raw', $cfrgOut or die; print $c $cfrg; close $c;
-}
+printf STDERR "%s (%s): %d sections spanning %d bytes, %d relocated words, %d imports from %s, %d exports\n", $out, $cpu->{name}, $nseg, $span, scalar(keys %rel), scalar @order, join(',', @libs) || 'none', scalar @exports;

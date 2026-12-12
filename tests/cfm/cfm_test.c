@@ -131,6 +131,29 @@ int main(int argc, char** argv) {
         CHECK(CloseConnection(&sl) == 0);
     }
 
+    /* a fat PEF64 file (scripts/mkfatpef.pl): the same library for three CPUs in one data fork, a 'cfrg' member each (argv[5], argv[6]) */
+    if (argc >= 7) {
+        static uint8_t fork[65536 * 4], cf[512];
+        FILE* g = fopen(argv[5], "rb"); size_t nf = g ? fread(fork, 1, sizeof fork, g) : 0; if (g) fclose(g);
+        g = fopen(argv[6], "rb"); size_t nc = g ? fread(cf, 1, sizeof cf, g) : 0; if (g) fclose(g);
+        CHECK(CFM_CountCfrgMembers(cf, (UInt32)nc) == 3);
+        CFragMember mo, ma, mr;
+        CHECK(CFM_FindCfrgMember(cf, (UInt32)nc, kLO64CFragArch, &mo) == 0 && CFM_FindCfrgMember(cf, (UInt32)nc, 0x4C413634u /* 'LA64' */, &ma) == 0 &&
+              CFM_FindCfrgMember(cf, (UInt32)nc, 0x4C523634u /* 'LR64' */, &mr) == 0);
+        CHECK(strcmp(mo.name, "Sample") == 0 && mo.where == kOnDiskFlat && mo.usage == kIsLib);
+        CHECK(mo.offset == 0 && ma.offset >= mo.offset + mo.length && mr.offset >= ma.offset + ma.length && mr.offset + mr.length == nf);   /* back to back, no overlap */
+        CHECK(((mo.offset | ma.offset | mr.offset) & 15) == 0);                                                                         /* 16-byte aligned */
+        CHECK(CFM_FindCfrgMember(cf, (UInt32)nc, kMotorola68KCFragArch, NULL) == cfragArchitectureErr);
+
+        CFragConnectionID fc = 0; void* fa = NULL;
+        CHECK(GetMemFragment(fork + mo.offset, mo.length, "Sample", 0, &fc, NULL, msg) == 0);       /* this CPU's slice loads and runs */
+        int (*fadd)(int, int) = NULL;
+        CHECK(FindSymbol(fc, "sample_add", (void**)&fadd, NULL) == 0 && fadd && fadd(20, 22) == 42);
+        CHECK(CloseConnection(&fc) == 0);
+        CHECK(GetMemFragment(fork + ma.offset, ma.length, "Sample", 0, &fc, &fa, msg) == cfragArchitectureErr);   /* another CPU's slice is refused */
+        CHECK(GetMemFragment(fork + mr.offset, mr.length, "Sample", 0, &fc, &fa, msg) == cfragArchitectureErr);
+    }
+
     printf(fails ? "%d FAILED\n" : "cfm: all checks passed\n", fails);
     return fails != 0;
 }

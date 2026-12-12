@@ -26,6 +26,8 @@
 #ifdef CFM_HOST            /* the host test builds the manager without the rest of the system's types */
 typedef int16_t OSErr; typedef int32_t SInt32; typedef uint32_t UInt32; typedef uint8_t UInt8; typedef unsigned char Boolean;
 typedef char* Ptr; typedef long Size;
+void* cfm_host_alloc(size_t n);      /* executable memory, from tests/cfm/host_alloc.c: the system headers it needs clash with SystemTypes.h */
+void cfm_host_free(void* p);
 #else
 #include "SystemTypes.h"
 #endif
@@ -42,6 +44,8 @@ typedef UInt32 CFragVersionNumber;
 
 #define kPowerPCCFragArch  0x70777063u   /* 'pwpc' */
 #define kLO64CFragArch     0x4C4F3634u   /* 'LO64': LazarusOS x86-64, the architecture of our own fragments */
+/* A fat PEF64 file holds one fragment per CPU in its data fork, a 'cfrg' member each (scripts/mkfatpef.pl): 'LO64' x86-64,
+ * 'LA64' aarch64, 'LR64' riscv64. A system loads the member of the CPU it runs on. */
 #define kMotorola68KCFragArch 0x6D36386Bu /* 'm68k' */
 #define kIsCompleteCFrag   0x00000001u   /* kIsCompleteCFrag: the fragment is a whole one */
 

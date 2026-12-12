@@ -7,6 +7,7 @@
 # ring-3 programs (PEF fragments), the UEFI loader (cross-built with mingw), and the HFS+ disk image that holds them all.
 cmake_minimum_required(VERSION 3.20)
 project(LazarusOS LANGUAGES C ASM)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
 # The aarch64 and riscv64 kernels are separate trees, each with its own build (presets "arm64" and "riscv64"); they share none of the x86_64 pieces below.
 set(LAZARUS_TARGET "x86_64" CACHE STRING "Which kernel to build: x86_64, arm64 or riscv64")
@@ -16,7 +17,6 @@ if(LAZARUS_TARGET STREQUAL "arm64" OR LAZARUS_TARGET STREQUAL "riscv64")
     return()
 endif()
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(Sources)
 
 # ---- options -------------------------------------------------------------------------------------------------------------
@@ -51,14 +51,7 @@ set(GEN "${CMAKE_BINARY_DIR}/gen")
 file(MAKE_DIRECTORY "${GEN}" "${CMAKE_BINARY_DIR}/lib")
 
 # ---- compiler flags ------------------------------------------------------------------------------------------------------
-# The build quality gate (the "Beerus Policy" in CLAUDE.md): C23, and bad practice fails the build. Never bypassed.
-set(LZ_WARNINGS
-    -Wall -Wextra -Wformat=2 -Wmissing-prototypes -Wmissing-declarations -Wshadow -Wcast-qual
-    -Wpointer-arith -Wstrict-prototypes -Wold-style-definition -Wwrite-strings -Wcast-function-type
-    -Wunused-parameter -Wpointer-sign -Wsign-compare -Wswitch-default
-    -Wundef -Wvla -Wcast-align -Wlogical-op -Wduplicated-cond -Wduplicated-branches
-    -Wnull-dereference -Wjump-misses-init -Warray-bounds=2 -Wshift-overflow=2 -Wuninitialized -Wnested-externs -Wredundant-decls
-    -Werror)
+include(Warnings)   # LZ_WARNINGS: the build quality gate (the "Beerus Policy" in CLAUDE.md)
 
 set(LZ_COMMON_C_FLAGS
     -std=c2x -ffreestanding -fno-builtin -fno-stack-protector -nostdlib
@@ -150,7 +143,7 @@ endforeach()
 # imports from InterfaceLib. lz_pef(<name> <source> [DEPENDS files...]) defines target <name>_pef and ${CMAKE_BINARY_DIR}/lib/<name>.pef.
 set(LZ_RING3_C_FLAGS ${LZ_COMMON_C_FLAGS} -fPIC -fno-plt)
 function(lz_pef name source)
-    cmake_parse_arguments(P "CFRG" "" "DEPENDS" ${ARGN})
+    cmake_parse_arguments(P "" "" "DEPENDS" ${ARGN})
     add_library(${name}_so SHARED "${source}")
     set_target_properties(${name}_so PROPERTIES OUTPUT_NAME ${name} PREFIX "" NO_SONAME ON
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib" POSITION_INDEPENDENT_CODE ON)
@@ -166,14 +159,8 @@ function(lz_pef name source)
         list(APPEND deps "${CMAKE_SOURCE_DIR}/${d}")
     endforeach()
     set_source_files_properties("${source}" PROPERTIES OBJECT_DEPENDS "${deps}")
-    set(cfrg_args)
-    set(cfrg_out)
-    if(P_CFRG)
-        set(cfrg_args --cfrg "${CMAKE_BINARY_DIR}/lib/${name}.cfrg")
-        set(cfrg_out BYPRODUCTS "${CMAKE_BINARY_DIR}/lib/${name}.cfrg")
-    endif()
-    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/lib/${name}.pef" ${cfrg_out}
-        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib --name ${name} ${cfrg_args}
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/lib/${name}.pef"
+        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib --name ${name}
                 "$<TARGET_FILE:${name}_so>" "${CMAKE_BINARY_DIR}/lib/${name}.pef"
         DEPENDS ${name}_so scripts/elf2pef.pl
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -190,7 +177,7 @@ if(LAZARUS_SEED_HELLO)
     lz_pef(HelloWin tests/user/hellowin.c)
 endif()
 # The Appearance Manager as a shared library file (System Folder:Extensions), made from the same source the ROM builds.
-lz_pef(AppearanceLib src/Appearance/Appearance.c CFRG DEPENDS include/Appearance/Appearance.h)
+lz_pef(AppearanceLib src/Appearance/Appearance.c DEPENDS include/Appearance/Appearance.h)
 
 # An application's resource fork (icons and bundle): copied from src/Apps/<dir>/resources/<file>, or empty when it is absent.
 function(lz_app_rsrc out dir file)
@@ -367,31 +354,39 @@ add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
     DEPENDS scripts/mksoundset.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 
 # ---- the fat kernel and the other CPUs -----------------------------------------------------------------------------------
-# The "Lazarus Kernel" file holds one kernel per CPU (scripts/mkfat.pl). The aarch64 and riscv64 kernels and their UEFI loaders
+# The "Lazarus Kernel" file holds one kernel per CPU (scripts/mkfat.pl), and a shared library is a fat PEF64 file: one fragment per
+# CPU in its data fork, a 'cfrg' member for each (scripts/mkfatpef.pl). The aarch64 and riscv64 kernels and their UEFI loaders
 # are separate builds of this same source tree (src/Platform/arm64, riscv64) with their own cross toolchains, run as
 # sub-builds under build/<name>; the x86_64 kernel is this build's own. Without LAZARUS_FAT the image carries x86_64 only.
 set(LZ_FAT_SLICES 62=$<TARGET_FILE:kernel>)
+set(LZ_APPEARANCE_FRAGMENTS "${CMAKE_BINARY_DIR}/lib/AppearanceLib.pef")   # the library as one fragment per CPU, x86_64 first
 set(LZ_FAT_INPUTS)
 set(LZ_LOADERS "BOOTX64.EFI=${GEN}/bootx86_64.efi")
 if(LAZARUS_FAT)
     include(ExternalProject)
     function(lz_other_cpu name toolchain machine slice_path loader_path loader_name targets)
+        set(fragment_path lib/AppearanceLib.pef)
         ExternalProject_Add(${name}_build
             SOURCE_DIR "${CMAKE_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/${name}"
             CMAKE_GENERATOR Ninja
             CMAKE_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/toolchains/${toolchain}.cmake -DLAZARUS_TARGET=${name}
             BUILD_COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/${name}" --target ${targets}
             INSTALL_COMMAND "" BUILD_ALWAYS ON
-            BUILD_BYPRODUCTS "${CMAKE_BINARY_DIR}/${name}/${slice_path}" "${CMAKE_BINARY_DIR}/${name}/${loader_path}")
+            BUILD_BYPRODUCTS "${CMAKE_BINARY_DIR}/${name}/${slice_path}" "${CMAKE_BINARY_DIR}/${name}/${loader_path}"
+                "${CMAKE_BINARY_DIR}/${name}/${fragment_path}")
         set(LZ_FAT_SLICES ${LZ_FAT_SLICES} ${machine}=${CMAKE_BINARY_DIR}/${name}/${slice_path} PARENT_SCOPE)
         set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${slice_path}" PARENT_SCOPE)
         set(LZ_LOADERS ${LZ_LOADERS} "${loader_name}=${CMAKE_BINARY_DIR}/${name}/${loader_path}" PARENT_SCOPE)
         set(LZ_OTHER_CPU_TARGETS ${LZ_OTHER_CPU_TARGETS} ${name}_build PARENT_SCOPE)
-        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${loader_path}" PARENT_SCOPE)
+        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${loader_path}" "${CMAKE_BINARY_DIR}/${name}/${fragment_path}" PARENT_SCOPE)
+        set(LZ_APPEARANCE_FRAGMENTS ${LZ_APPEARANCE_FRAGMENTS} "${CMAKE_BINARY_DIR}/${name}/${fragment_path}" PARENT_SCOPE)
     endfunction()
-    lz_other_cpu(arm64 aarch64-elf 183 src/Platform/arm64/kernel8.elf src/Platform/arm64/efi/bootaa64.efi BOOTAA64.EFI "kernel8;bootaa64")
-    lz_other_cpu(riscv64 riscv64-elf 243 src/Platform/riscv64/kernel_rv64.elf src/Platform/riscv64/efi/bootrv64.efi BOOTRISCV64.EFI "kernel_rv64;bootrv64")
+    lz_other_cpu(arm64 aarch64-elf 183 src/Platform/arm64/kernel8.elf src/Platform/arm64/efi/bootaa64.efi BOOTAA64.EFI "kernel8;bootaa64;AppearanceLib_pef")
+    lz_other_cpu(riscv64 riscv64-elf 243 src/Platform/riscv64/kernel_rv64.elf src/Platform/riscv64/efi/bootrv64.efi BOOTRISCV64.EFI "kernel_rv64;bootrv64;AppearanceLib_pef")
 endif()
+add_custom_command(OUTPUT "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg"
+    COMMAND ${PERL} scripts/mkfatpef.pl --name AppearanceLib "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg" ${LZ_APPEARANCE_FRAGMENTS}
+    DEPENDS scripts/mkfatpef.pl AppearanceLib_pef ${LZ_APPEARANCE_FRAGMENTS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_command(OUTPUT "${GEN}/lazarus_kernel.fat"
     COMMAND ${PERL} scripts/mkfat.pl "${GEN}/lazarus_kernel.fat" ${LZ_FAT_SLICES}
     DEPENDS scripts/mkfat.pl kernel ${LZ_FAT_INPUTS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -400,7 +395,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/bootx86_64.efi" "${GEN}/lazarus_kernel.fat" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
-    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${CMAKE_BINARY_DIR}/lib/AppearanceLib.pef"
+    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg"
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
     ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"

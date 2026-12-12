@@ -32,7 +32,7 @@ set(items
     "r:STR :-20240:Debugger Installed:${GEN}/str_20240.bin"
     "r:STR :-20238:Extensions Disabled:${GEN}/str_20238.bin"
     "r:PICT:128:LazarusOS:${GEN}/about_logo.pict"
-    "x:AppearanceLib:${BIN}/lib/AppearanceLib.pef:${BIN}/lib/AppearanceLib.cfrg"
+    "x:AppearanceLib:${GEN}/AppearanceLib.fat.pef:${GEN}/AppearanceLib.cfrg"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"

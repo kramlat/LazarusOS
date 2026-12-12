@@ -157,6 +157,13 @@ fetch_binutils() {
     tar -C "$WORK/src" -xf "$WORK/src/binutils-$v.tar.xz"
 }
 
+# binutils turns -shared and -pie off for every embedded riscv*-elf target. The fat PEF64 fragments of riscv64 are linked as shared
+# objects (scripts/elf2pef.pl), so switch it on: the same two lines the other targets get. Safe to repeat.
+enable_riscv_shared() {
+    perl -0pi -e 's/case "\$target" in\s+riscv\*-elf\)\s+;;\s+\*\)\s+(GENERATE_SHLIB_SCRIPT=yes\s+GENERATE_PIE_SCRIPT=yes)\s+;;\s+esac/$1/' \
+        "$WORK/src/binutils-$HOST_BINUTILS_VER/ld/emulparams/elf32lriscv-defs.sh"
+}
+
 fetch_gcc_host_commit() {
     if [ ! -d "$WORK/src/gcc-git" ]; then
         git clone --filter=blob:none --single-branch --branch "$GCC_BRANCH" \
@@ -171,6 +178,7 @@ build_one() {   # short-name
     local bsrc=$WORK/src/binutils-$HOST_BINUTILS_VER gsrc=$WORK/src/gcc-git
     local cflags=${target_cflags[$t]:--g -O2}
     export PATH="$PREFIX/bin:$PATH"
+    [ "$t" = riscv64 ] && enable_riscv_shared
 
     echo "=== $tgt: binutils"
     mkdir -p "$WORK/build/$tgt-binutils" && cd "$WORK/build/$tgt-binutils"
