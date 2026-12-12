@@ -65,6 +65,12 @@ void RemoveResource(Handle theResource);
 void WriteResource(Handle theResource);
 void UpdateResFile(SInt16 refNum);
 
+/* The System file is written back through a writer the kernel registers: it stores the whole new resource fork. A pending edit is
+ * written a couple of seconds after it was made (ResMgr_FlushIfDue, from the input poll). */
+typedef OSErr (*SystemForkWriter)(const void* image, UInt32 size);
+void ResMgr_SetSystemForkWriter(SystemForkWriter writer);
+void ResMgr_FlushIfDue(void);
+
 /* Additional utilities */
 SInt16 CountResources(ResType theType);
 SInt16 Count1Resources(ResType theType);

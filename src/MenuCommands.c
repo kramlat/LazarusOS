@@ -26,6 +26,7 @@
 #include "FS/hfs_types.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/CdevRegistry.h"
+#include "ResourceMgr/SystemFileWriter.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "DeskManager/Notepad.h"
@@ -1108,6 +1109,7 @@ static void HandleSpecialMenu(short item)
             /* Confirmation dialog — real System 7 asks before restarting */
             if (CautionAlert(9011, NULL) != 1) break;  /* Cancel */
 
+            SystemFile_Flush();
             restart_now();
             break;
         }
@@ -1118,10 +1120,11 @@ static void HandleSpecialMenu(short item)
             /* Confirmation dialog — real System 7 asks before shutting down */
             ParamText(PSTR(""), PSTR(""), PSTR(""), PSTR(""));
             { short hit = CautionAlert(9010, NULL);          /* Shut Down, Cancel, Restart, Sleep */
-              if (hit == 3) { restart_now(); break; }
+              if (hit == 3) { SystemFile_Flush(); restart_now(); break; }
               /* Sleep (hit 4) waits for LAPIC + ACPI; until then it behaves as Cancel. */
               if (hit != 1) break; }
 
+            SystemFile_Flush();
             show_safe_to_switch_off();
     platform_halt();
             break;

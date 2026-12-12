@@ -11,6 +11,7 @@
  */
 
 #include "ControlPanels/SystemSettings.h"
+#include "ResourceMgr/ResourceMgr.h"
 #include "SystemTypes.h"
 #include "Display/DisplayManager.h"
 #include "EventManager/EventManagerInternal.h"
@@ -246,6 +247,7 @@ void EventPumpYield(void)
 void ProcessModernInput(void)
 {
     { DM_PresentIfDue(); }     /* every input poll, so modal dialogs and loops are shown */
+    ResMgr_FlushIfDue();       /* a System file change made a moment ago is written now */
     static int entryCount = 0;
     entryCount++;
 

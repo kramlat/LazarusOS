@@ -1,5 +1,6 @@
 /* System 7.1 Kernel Main Entry Point */
 #include "ControlPanels/SystemSettings.h"
+#include "ResourceMgr/SystemFileWriter.h"
 #include "multiboot.h"
 #include "Finder/app_palette.h"
 #include "Toolbox/rom_client.h"
@@ -967,6 +968,7 @@ static void init_system71(void) {
 
             Cdev_ScanControlPanels();
             SystemSettings_Apply();
+            SystemFile_Init();                       /* from here on, changes to the System file's resources are written back */
 
             ControlStrip_ScanModulesFolder();       /* the Control Strip's modules: 'sdev' files in Control Strip Modules */
         }

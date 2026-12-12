@@ -1,5 +1,5 @@
 /*
- * ResourceMgr.c - Resource Manager implementation (read-only)
+ * ResourceMgr.c - Resource Manager implementation (the System file is written back; see SystemForkWriter)
  * Based on Inside Macintosh: More Macintosh Toolbox
  * Clean-room implementation
  */
@@ -16,6 +16,7 @@
 #include "System71StdLib.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "ResourceManager.h"
+#include "TimeManager/TimeBase.h"
 
 /* External functions we need */
 
@@ -74,6 +75,8 @@ typedef struct {
     UInt32 dataLen;
     SInt16 homeFile;
     UInt8 attributes;   /* Resource attributes (resPurgeable, resLocked, etc.) */
+    UInt8 added;        /* AddResource made it: it is not in the file's map yet */
+    UInt8 name[32];     /* its name as a Pascal string, when added with one */
 } HandleInfo;
 
 static HandleInfo gHandleInfo[RM_HANDLE_CAP];
@@ -255,6 +258,179 @@ static HandleInfo* FindHandleInfo(Handle h) {
     return NULL;
 }
 
+/* Resources taken out of the System file since it was last written. */
+#define RM_REMOVED_CAP 64
+static struct { ResType type; ResID id; } gRemoved[RM_REMOVED_CAP];
+static UInt32 gRemovedCount;
+static Boolean SysResIsRemoved(ResType type, ResID id) {
+    for (UInt32 i = 0; i < gRemovedCount; i++) if (gRemoved[i].type == type && gRemoved[i].id == id) return true;
+    return false;
+}
+
+/* Reads the System resource file's map (file 0) and builds the lookup index; run at start-up and again after the fork is rewritten. */
+static Handle gTypeIdxH, gRefIdxH;
+static void ParseSystemMap(void) {
+    int i;
+    /* Parse resource header and map */
+    if (gResMgr.resFiles[0].dataSize >= sizeof(ResourceHeader)) {
+        ResourceHeader* hdr = (ResourceHeader*)gResMgr.resFiles[0].data;
+        UInt32 mapOffset = read_be32((UInt8*)&hdr->mapOffset);
+
+        /* Bounds check map offset */
+        if (mapOffset + sizeof(ResMapHeader) <= gResMgr.resFiles[0].dataSize) {
+            ResMapHeader* map = (ResMapHeader*)(gResMgr.resFiles[0].data + mapOffset);
+            gResMgr.resFiles[0].map = map;
+            serial_puts("[ResourceMgr] Resource map loaded successfully\n");
+
+            /* Build index for fast lookups */
+            UInt16 typeListOff = read_be16((UInt8*)&map->typeListOffset);
+            UInt16 nameListOff = read_be16((UInt8*)&map->nameListOffset);
+            UInt32 mapSize = gResMgr.resFiles[0].dataSize - mapOffset;
+            gResMgr.resFiles[0].mapSize = mapSize;
+
+            /* Validate offsets - Inside Macintosh: offsets are from map start */
+            if (typeListOff != 0xFFFF && typeListOff + 2 <= (int)mapSize &&
+                (nameListOff == 0xFFFF || nameListOff < mapSize)) {
+
+                UInt8* typeList = (UInt8*)map + typeListOff;
+                UInt16 numTypes = read_be16(typeList) + 1;
+
+                /* Bounds check: ensure type list fits in map */
+                UInt32 typeListSize = 2 + ((UInt32)numTypes * sizeof(TypeListEntry));
+                if (typeListOff + typeListSize > mapSize) {
+                    serial_puts("[ResourceMgr] Warning: Type list exceeds map bounds\n");
+                    gResMgr.resError = mapReadErr;
+                    return;
+                }
+
+                typeList += 2;
+
+                /* Count total resources for index allocation */
+                UInt32 totalRefs = 0;
+                for (i = 0; i < numTypes; i++) {
+                    TypeListEntry* te = (TypeListEntry*)(typeList + i * sizeof(TypeListEntry));
+                    UInt16 count = read_be16((UInt8*)&te->count) + 1;
+                    UInt16 refListOff = read_be16((UInt8*)&te->refListOffset);
+
+                    /* Validate count is reasonable */
+                    if (count > 1024) {
+                        serial_puts("[ResourceMgr] Warning: Excessive resource count, skipping\n");
+                        continue;
+                    }
+
+                    /* Bounds check reference list with overflow protection */
+                    UInt32 refListStart = typeListOff + refListOff;
+                    UInt32 refListSize = (UInt32)count * sizeof(RefListEntry);
+
+                    /* Check for multiplication overflow */
+                    if (count > 0 && refListSize / count != sizeof(RefListEntry)) {
+                        serial_puts("[ResourceMgr] Warning: Size calculation overflow\n");
+                        continue;
+                    }
+
+                    /* Check bounds */
+                    if (refListStart >= mapSize || refListStart + refListSize > mapSize) {
+                        serial_puts("[ResourceMgr] Warning: Reference list exceeds map bounds\n");
+                        continue;
+                    }
+
+                    /* Check totalRefs won't overflow */
+                    if (totalRefs + count < totalRefs) {
+                        serial_puts("[ResourceMgr] Warning: Total resource count overflow\n");
+                        break;
+                    }
+
+                    totalRefs += count;
+                }
+
+                /* Note: overflow checks removed - UInt16/UInt32 can never overflow
+                 * SIZE_MAX on 64-bit systems. On 32-bit systems, these types are
+                 * still small enough that realistic counts won't overflow. */
+
+                /* Allocate index arrays */
+                Handle typeIdxH = NewHandle(numTypes * sizeof(TypeIndex));
+                Handle refIdxH = NewHandle(totalRefs * sizeof(RefIndex));
+
+                if (!typeIdxH || !refIdxH) {
+                    /* Clean up any successfully allocated handles */
+                    if (typeIdxH) {
+                        DisposeHandle(typeIdxH);
+                    }
+                    if (refIdxH) {
+                        DisposeHandle(refIdxH);
+                    }
+                    serial_puts("[ResourceMgr] Warning: Could not allocate index\n");
+                } else if (typeIdxH && refIdxH) {
+                    HLock(typeIdxH);
+                    HLock(refIdxH);
+                    if (gTypeIdxH) DisposeHandle(gTypeIdxH);
+                    if (gRefIdxH) DisposeHandle(gRefIdxH);
+                    gTypeIdxH = typeIdxH; gRefIdxH = refIdxH;
+                    gTypeIdx = (TypeIndex*)*typeIdxH;
+                    gRefIdx = (RefIndex*)*refIdxH;
+                    gTypeIdxCount = numTypes;
+                    gRefIdxCount = 0;
+
+                    /* Build index */
+                    for (i = 0; i < numTypes; i++) {
+                        TypeListEntry* te = (TypeListEntry*)(typeList + i * sizeof(TypeListEntry));
+                        ResType resType = read_be32((UInt8*)&te->resType);
+                        UInt16 count = read_be16((UInt8*)&te->count) + 1;
+                        UInt16 refListOff = read_be16((UInt8*)&te->refListOffset);
+
+                        gTypeIdx[i].type = resType;
+                        gTypeIdx[i].firstRefIndex = gRefIdxCount;
+                        gTypeIdx[i].count = count;
+
+                        /* Index all resources of this type */
+                        /* Reference list offset is from start of type list (Inside Macintosh rule) */
+                        UInt32 refListStart = typeListOff + refListOff;
+
+                        /* Skip if reference list is out of bounds */
+                        if (refListStart + count * sizeof(RefListEntry) > mapSize) {
+                            continue;
+                        }
+
+                        UInt8* refList = (UInt8*)map + refListStart;
+
+                        for (int j = 0; j < count; j++) {
+                            RefListEntry* ref = (RefListEntry*)(refList + j * sizeof(RefListEntry));
+                            ResID id = (ResID)read_be16((UInt8*)&ref->resID);
+                            UInt16 nameOff = read_be16((UInt8*)&ref->nameOffset);
+
+                            /* Validate name offset */
+                            if (nameOff != 0xFFFF && nameListOff != 0xFFFF) {
+                                UInt32 actualNameOff = nameListOff + nameOff;
+                                if (actualNameOff >= mapSize) {
+                                    nameOff = 0xFFFF;  /* Invalid name, mark as none */
+                                }
+                            }
+
+                            gRefIdx[gRefIdxCount].type = resType;
+                            gRefIdx[gRefIdxCount].id = id;
+                            gRefIdx[gRefIdxCount].refOffset = (UInt8*)ref - (UInt8*)map;
+                            gRefIdx[gRefIdxCount].nameOffset = nameOff;
+                            gRefIdxCount++;
+                        }
+                    }
+
+                    /* Sort reference index for binary search */
+                    SortRefIndex(gRefIdx, gRefIdxCount);
+
+                    serial_puts("[ResourceMgr] Built index for ");
+                    /* Would print count but no printf in freestanding */
+                    serial_puts(" resources\n");
+                }
+            } else {
+                serial_puts("[ResourceMgr] Warning: Invalid type/name list offsets\n");
+            }
+        } else {
+            serial_puts("[ResourceMgr] Warning: Invalid resource map offset\n");
+        }
+    }
+
+}
+
 /* Initialize Resource Manager */
 void InitResourceManager(void) {
     int i;
@@ -357,160 +533,7 @@ void InitResourceManager(void) {
 
 parse_resources:
 
-    /* Parse resource header and map */
-    if (gResMgr.resFiles[0].dataSize >= sizeof(ResourceHeader)) {
-        ResourceHeader* hdr = (ResourceHeader*)gResMgr.resFiles[0].data;
-        UInt32 mapOffset = read_be32((UInt8*)&hdr->mapOffset);
-
-        /* Bounds check map offset */
-        if (mapOffset + sizeof(ResMapHeader) <= gResMgr.resFiles[0].dataSize) {
-            ResMapHeader* map = (ResMapHeader*)(gResMgr.resFiles[0].data + mapOffset);
-            gResMgr.resFiles[0].map = map;
-            serial_puts("[ResourceMgr] Resource map loaded successfully\n");
-
-            /* Build index for fast lookups */
-            UInt16 typeListOff = read_be16((UInt8*)&map->typeListOffset);
-            UInt16 nameListOff = read_be16((UInt8*)&map->nameListOffset);
-            UInt32 mapSize = gResMgr.resFiles[0].dataSize - mapOffset;
-            gResMgr.resFiles[0].mapSize = mapSize;
-
-            /* Validate offsets - Inside Macintosh: offsets are from map start */
-            if (typeListOff != 0xFFFF && typeListOff + 2 <= (int)mapSize &&
-                (nameListOff == 0xFFFF || nameListOff < mapSize)) {
-
-                UInt8* typeList = (UInt8*)map + typeListOff;
-                UInt16 numTypes = read_be16(typeList) + 1;
-
-                /* Bounds check: ensure type list fits in map */
-                UInt32 typeListSize = 2 + ((UInt32)numTypes * sizeof(TypeListEntry));
-                if (typeListOff + typeListSize > mapSize) {
-                    serial_puts("[ResourceMgr] Warning: Type list exceeds map bounds\n");
-                    gResMgr.resError = mapReadErr;
-                    return;
-                }
-
-                typeList += 2;
-
-                /* Count total resources for index allocation */
-                UInt32 totalRefs = 0;
-                for (i = 0; i < numTypes; i++) {
-                    TypeListEntry* te = (TypeListEntry*)(typeList + i * sizeof(TypeListEntry));
-                    UInt16 count = read_be16((UInt8*)&te->count) + 1;
-                    UInt16 refListOff = read_be16((UInt8*)&te->refListOffset);
-
-                    /* Validate count is reasonable */
-                    if (count > 1024) {
-                        serial_puts("[ResourceMgr] Warning: Excessive resource count, skipping\n");
-                        continue;
-                    }
-
-                    /* Bounds check reference list with overflow protection */
-                    UInt32 refListStart = typeListOff + refListOff;
-                    UInt32 refListSize = (UInt32)count * sizeof(RefListEntry);
-
-                    /* Check for multiplication overflow */
-                    if (count > 0 && refListSize / count != sizeof(RefListEntry)) {
-                        serial_puts("[ResourceMgr] Warning: Size calculation overflow\n");
-                        continue;
-                    }
-
-                    /* Check bounds */
-                    if (refListStart >= mapSize || refListStart + refListSize > mapSize) {
-                        serial_puts("[ResourceMgr] Warning: Reference list exceeds map bounds\n");
-                        continue;
-                    }
-
-                    /* Check totalRefs won't overflow */
-                    if (totalRefs + count < totalRefs) {
-                        serial_puts("[ResourceMgr] Warning: Total resource count overflow\n");
-                        break;
-                    }
-
-                    totalRefs += count;
-                }
-
-                /* Note: overflow checks removed - UInt16/UInt32 can never overflow
-                 * SIZE_MAX on 64-bit systems. On 32-bit systems, these types are
-                 * still small enough that realistic counts won't overflow. */
-
-                /* Allocate index arrays */
-                Handle typeIdxH = NewHandle(numTypes * sizeof(TypeIndex));
-                Handle refIdxH = NewHandle(totalRefs * sizeof(RefIndex));
-
-                if (!typeIdxH || !refIdxH) {
-                    /* Clean up any successfully allocated handles */
-                    if (typeIdxH) {
-                        DisposeHandle(typeIdxH);
-                    }
-                    if (refIdxH) {
-                        DisposeHandle(refIdxH);
-                    }
-                    serial_puts("[ResourceMgr] Warning: Could not allocate index\n");
-                } else if (typeIdxH && refIdxH) {
-                    HLock(typeIdxH);
-                    HLock(refIdxH);
-                    gTypeIdx = (TypeIndex*)*typeIdxH;
-                    gRefIdx = (RefIndex*)*refIdxH;
-                    gTypeIdxCount = numTypes;
-                    gRefIdxCount = 0;
-
-                    /* Build index */
-                    for (i = 0; i < numTypes; i++) {
-                        TypeListEntry* te = (TypeListEntry*)(typeList + i * sizeof(TypeListEntry));
-                        ResType resType = read_be32((UInt8*)&te->resType);
-                        UInt16 count = read_be16((UInt8*)&te->count) + 1;
-                        UInt16 refListOff = read_be16((UInt8*)&te->refListOffset);
-
-                        gTypeIdx[i].type = resType;
-                        gTypeIdx[i].firstRefIndex = gRefIdxCount;
-                        gTypeIdx[i].count = count;
-
-                        /* Index all resources of this type */
-                        /* Reference list offset is from start of type list (Inside Macintosh rule) */
-                        UInt32 refListStart = typeListOff + refListOff;
-
-                        /* Skip if reference list is out of bounds */
-                        if (refListStart + count * sizeof(RefListEntry) > mapSize) {
-                            continue;
-                        }
-
-                        UInt8* refList = (UInt8*)map + refListStart;
-
-                        for (int j = 0; j < count; j++) {
-                            RefListEntry* ref = (RefListEntry*)(refList + j * sizeof(RefListEntry));
-                            ResID id = (ResID)read_be16((UInt8*)&ref->resID);
-                            UInt16 nameOff = read_be16((UInt8*)&ref->nameOffset);
-
-                            /* Validate name offset */
-                            if (nameOff != 0xFFFF && nameListOff != 0xFFFF) {
-                                UInt32 actualNameOff = nameListOff + nameOff;
-                                if (actualNameOff >= mapSize) {
-                                    nameOff = 0xFFFF;  /* Invalid name, mark as none */
-                                }
-                            }
-
-                            gRefIdx[gRefIdxCount].type = resType;
-                            gRefIdx[gRefIdxCount].id = id;
-                            gRefIdx[gRefIdxCount].refOffset = (UInt8*)ref - (UInt8*)map;
-                            gRefIdx[gRefIdxCount].nameOffset = nameOff;
-                            gRefIdxCount++;
-                        }
-                    }
-
-                    /* Sort reference index for binary search */
-                    SortRefIndex(gRefIdx, gRefIdxCount);
-
-                    serial_puts("[ResourceMgr] Built index for ");
-                    /* Would print count but no printf in freestanding */
-                    serial_puts(" resources\n");
-                }
-            } else {
-                serial_puts("[ResourceMgr] Warning: Invalid type/name list offsets\n");
-            }
-        } else {
-            serial_puts("[ResourceMgr] Warning: Invalid resource map offset\n");
-        }
-    }
+    ParseSystemMap();
 
     serial_puts("[ResourceMgr] Resource Manager initialized\n");
     gResMgr.resError = noErr;
@@ -800,6 +823,8 @@ Handle GetResource(ResType theType, ResID theID) {
         }
         return h;
     }
+
+    if (SysResIsRemoved(theType, theID)) { gResMgr.resError = resNotFound; return NULL; }
 
     RM_LOG("[GETRES] cache check\n");
 
@@ -1382,6 +1407,130 @@ void ResFile_Close(SInt16 refNum) {
 }
 
 /* Add resource to in-memory cache (for test/dynamic resources) */
+/* ---- writing the System file back ----
+ * The System resource file (file 0) is edited in memory - AddResource, RemoveResource, a changed resource's handle - and written to
+ * the volume as one new fork image, built from the old image and the edits. The volume is reached through a writer the kernel
+ * registers (the Resource Manager lives in the ROM, which has no file system of its own). Writes are deferred a couple of
+ * seconds so a burst of edits is one write. */
+#define kResChangedAttr 0x02
+#define kFlushDelay 120                       /* ticks */
+
+static SystemForkWriter gForkWriter;
+static Boolean gSysDirty;
+static UInt32 gSysDirtyTick;
+
+void ResMgr_SetSystemForkWriter(SystemForkWriter writer) { gForkWriter = writer; }
+
+static void MarkSystemDirty(void) { if (!gSysDirty) { gSysDirty = true; gSysDirtyTick = TickCount(); } }
+
+typedef struct { ResType type; ResID id; UInt8 attrs; const UInt8* name; const UInt8* data; UInt32 len; } SysEnt;
+
+/* The data of the resource a map entry points at, or NULL if the image is damaged. */
+static const UInt8* MapEntryData(const ResFile* f, const RefListEntry* ref, UInt32* len) {
+    const ResourceHeader* hdr = (const ResourceHeader*)f->data;
+    UInt32 base = read_be32((const UInt8*)&hdr->dataOffset), off = base + (((UInt32)ref->dataOffsetHi << 16) | read_be16((const UInt8*)&ref->dataOffsetLo));
+    if (off + 4 > f->dataSize) return NULL;
+    *len = read_be32(f->data + off);
+    return (off + 4 + *len <= f->dataSize) ? f->data + off + 4 : NULL;
+}
+
+/* Builds the fork image: header, data, map (types, references, names). Returns it in a handle (locked), or NULL. */
+static Handle BuildSystemFork(UInt32* outSize) {
+    ResFile* f = &gResMgr.resFiles[0];
+    if (!f->map || !gRefIdx) return NULL;
+    UInt32 cap = gRefIdxCount + gHandleCount;
+    Handle eh = NewHandle(cap * sizeof(SysEnt));
+    if (!eh) return NULL;
+    HLock(eh);
+    SysEnt* e = (SysEnt*)*eh; UInt32 n = 0;
+    UInt16 nameListOff = read_be16((const UInt8*)&f->map->nameListOffset);
+
+    for (UInt32 i = 0; i < gRefIdxCount; i++) {                         /* what the file already holds */
+        ResType t = gRefIdx[i].type; ResID id = gRefIdx[i].id;
+        if (SysResIsRemoved(t, id)) continue;
+        const RefListEntry* ref = (const RefListEntry*)((const UInt8*)f->map + gRefIdx[i].refOffset);
+        UInt32 len = 0; const UInt8* d = MapEntryData(f, ref, &len);
+        if (!d) { DisposeHandle(eh); return NULL; }
+        Handle h = CacheLookup(t, id); HandleInfo* inf = h ? FindHandleInfo(h) : NULL;
+        if (inf && (inf->attributes & kResChangedAttr) && *h) { d = (const UInt8*)*h; len = GetHandleSize(h); }
+        e[n++] = (SysEnt){ t, id, ref->attributes & (UInt8)~kResChangedAttr, gRefIdx[i].nameOffset != 0xFFFF && nameListOff != 0xFFFF ? (const UInt8*)f->map + nameListOff + gRefIdx[i].nameOffset : NULL, d, len };
+    }
+    for (UInt32 i = 0; i < RM_HANDLE_CAP; i++) {                        /* what was added since */
+        HandleInfo* inf = &gHandleInfo[i];
+        if (!inf->h || !inf->added || inf->homeFile != 0 || !*inf->h || SysResIsRemoved(inf->type, inf->id)) continue;
+        if (n >= cap) break;
+        e[n++] = (SysEnt){ inf->type, inf->id, inf->attributes & (UInt8)~kResChangedAttr, inf->name[0] ? inf->name : NULL, (const UInt8*)*inf->h, GetHandleSize(inf->h) };
+    }
+
+    /* the types, in order of first appearance, and the sizes */
+    UInt32 nTypes = 0, dataLen = 0, namesLen = 0;
+    ResType* types = (ResType*)(void*)0; Handle th = NewHandle((n ? n : 1) * sizeof(ResType));
+    if (!th) { DisposeHandle(eh); return NULL; }
+    HLock(th); types = (ResType*)*th;
+    for (UInt32 i = 0; i < n; i++) {
+        Boolean seen = false;
+        for (UInt32 k = 0; k < nTypes; k++) if (types[k] == e[i].type) { seen = true; break; }
+        if (!seen) types[nTypes++] = e[i].type;
+        dataLen += 4 + e[i].len;
+        if (e[i].name) namesLen += 1 + e[i].name[0];
+    }
+    const UInt32 kHdr = 256, kMapHdr = 28;
+    UInt32 listOff = kMapHdr + 2 + nTypes * 8 + n * 12, mapLen = listOff + namesLen, total = kHdr + dataLen + mapLen;
+    Handle oh = (dataLen < 0x1000000u) ? NewHandle(total) : NULL;
+    if (!oh) { DisposeHandle(th); DisposeHandle(eh); return NULL; }
+    HLock(oh);
+    UInt8* o = (UInt8*)*oh; memset(o, 0, total);
+    UInt32 mapOff = kHdr + dataLen;
+    write_be32(o, kHdr); write_be32(o + 4, mapOff); write_be32(o + 8, dataLen); write_be32(o + 12, mapLen);
+    UInt8* m = o + mapOff;
+    write_be32(m, kHdr); write_be32(m + 4, mapOff); write_be32(m + 8, dataLen); write_be32(m + 12, mapLen);
+    write_be16(m + 22, (UInt16)read_be16((const UInt8*)&f->map->attributes) & (UInt16)~0x0020);       /* the file's attributes, without "map changed" */
+    write_be16(m + 24, (UInt16)kMapHdr); write_be16(m + 26, (UInt16)listOff);
+    UInt8* tl = m + kMapHdr; write_be16(tl, (UInt16)(nTypes - 1));
+    UInt32 dpos = 0, npos = 0, refsDone = 0;
+    for (UInt32 k = 0; k < nTypes; k++) {
+        UInt32 count = 0; for (UInt32 i = 0; i < n; i++) if (e[i].type == types[k]) count++;
+        UInt8* te = tl + 2 + k * 8; write_be32(te, types[k]); write_be16(te + 4, (UInt16)(count - 1)); write_be16(te + 6, (UInt16)(2 + nTypes * 8 + refsDone * 12));
+        UInt8* re = tl + 2 + nTypes * 8 + refsDone * 12;
+        for (UInt32 i = 0; i < n; i++) {
+            if (e[i].type != types[k]) continue;
+            write_be16(re, (UInt16)e[i].id);
+            write_be16(re + 2, e[i].name ? (UInt16)npos : 0xFFFF);
+            re[4] = e[i].attrs; re[5] = (UInt8)(dpos >> 16); write_be16(re + 6, (UInt16)dpos);
+            re += 12;
+            write_be32(o + kHdr + dpos, e[i].len); memcpy(o + kHdr + dpos + 4, e[i].data, e[i].len); dpos += 4 + e[i].len;
+            if (e[i].name) { memcpy(m + listOff + npos, e[i].name, 1 + e[i].name[0]); npos += 1 + e[i].name[0]; }
+        }
+        refsDone += count;
+    }
+    DisposeHandle(th); DisposeHandle(eh);
+    *outSize = total;
+    return oh;
+}
+
+/* Writes the System file's resource fork now. */
+static OSErr WriteSystemFile(void) {
+    if (!gForkWriter) return -44;                    /* wPrErr: nothing to write to yet */
+    UInt32 size = 0;
+    Handle img = BuildSystemFork(&size);
+    if (!img) return mapReadErr;
+    OSErr err = gForkWriter(*img, size);
+    if (err != noErr) { DisposeHandle(img); return err; }
+    /* The new image becomes the file: read its map afresh. Resources already loaded keep their handles. */
+    ResFile* f = &gResMgr.resFiles[0];
+    if (f->mapHandle) DisposeHandle(f->mapHandle);
+    f->data = (UInt8*)*img; f->dataSize = size; f->mapHandle = img; f->map = NULL;
+    ParseSystemMap();
+    for (UInt32 i = 0; i < RM_HANDLE_CAP; i++) if (gHandleInfo[i].h && gHandleInfo[i].homeFile == 0) { gHandleInfo[i].added = 0; gHandleInfo[i].attributes &= (UInt8)~kResChangedAttr; }
+    gRemovedCount = 0; gSysDirty = false;
+    serial_puts("[ResourceMgr] System file's resource fork written\n");
+    return noErr;
+}
+
+void ResMgr_FlushIfDue(void) {
+    if (gSysDirty && TickCount() - gSysDirtyTick >= kFlushDelay) { OSErr e = WriteSystemFile(); if (e != noErr) gSysDirtyTick = TickCount(); }
+}
+
 void AddResource(Handle theData, ResType theType, ResID theID, ConstStr255Param name) {
     if (!theData) {
         gResMgr.resError = paramErr;
@@ -1396,40 +1545,50 @@ void AddResource(Handle theData, ResType theType, ResID theID, ConstStr255Param 
     CacheInsert(theType, theID, theData);
 
     /* Record handle info */
-    UInt16 nameOff = (name && name[0] > 0) ? 1 : 0;  /* Simplified name handling */
+    UInt16 nameOff = (name && name[0] > 0) ? 1 : 0;
     UInt32 dataLen = GetHandleSize(theData);
     RecordHandleInfo(theData, theType, theID, nameOff, dataLen, gResMgr.curResFile, 0);
+    HandleInfo* info = FindHandleInfo(theData);
+    if (info) {
+        info->added = 1;
+        info->name[0] = 0;
+        if (name && name[0] && name[0] < sizeof info->name) memcpy(info->name, name, (size_t)name[0] + 1);
+    }
+    if (gResMgr.curResFile == 0) MarkSystemDirty();
 
     gResMgr.resError = noErr;
 }
 
 void RemoveResource(Handle theResource) {
-    (void)theResource;
-    gResMgr.resError = rmvResFailed;
+    HandleInfo* info = theResource ? FindHandleInfo(theResource) : NULL;
+    if (!info) {                                              /* a resource not loaded yet has no handle to name it by */
+        gResMgr.resError = rmvResFailed;
+        return;
+    }
+    if (info->homeFile != 0 || gRemovedCount >= RM_REMOVED_CAP) { gResMgr.resError = rmvResFailed; return; }
+    gRemoved[gRemovedCount].type = info->type; gRemoved[gRemovedCount].id = info->id; gRemovedCount++;
+    for (UInt32 i = 0; i < RM_CACHE_CAP; i++) if (gCache[i].h == theResource) gCache[i].type = 0xFFFFFFFFu;   /* keeps the probe chain, matches nothing */
+    MarkSystemDirty();
+    gResMgr.resError = noErr;
 }
 
-/* A changed resource lives on in memory (the handle is the cached copy GetResource returns).
- * Writing the fork back needs a writable volume: the System file's fork is read from the
- * boot volume, and the kernel cannot write HFS+ yet, so WriteResource/UpdateResFile report a
- * write-protected volume (wPrErr) for now. */
-#define kResChangedAttr 0x02
-
+/* A changed resource lives on in memory (the handle is the cached copy GetResource returns) and is written with the file. */
 void ChangedResource(Handle theResource) {
     HandleInfo* info = theResource ? FindHandleInfo(theResource) : NULL;
     if (!info) { gResMgr.resError = resNotFound; return; }
     info->attributes |= kResChangedAttr;
+    if (info->homeFile == 0) MarkSystemDirty();
     gResMgr.resError = noErr;
 }
 
 void WriteResource(Handle theResource) {
     HandleInfo* info = theResource ? FindHandleInfo(theResource) : NULL;
     if (!info) { gResMgr.resError = resNotFound; return; }
-    gResMgr.resError = -44;      /* wPrErr: no writable volume for the resource fork yet */
+    gResMgr.resError = info->homeFile == 0 ? WriteSystemFile() : -44;
 }
 
 void UpdateResFile(SInt16 refNum) {
-    (void)refNum;
-    gResMgr.resError = -44;
+    gResMgr.resError = refNum == 0 ? WriteSystemFile() : -44;      /* only the System file has a volume to go back to so far */
 }
 
 /* Get/set resource attributes */

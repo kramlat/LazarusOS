@@ -21,7 +21,7 @@ uint32_t    FinderLabel_DefaultColor(int label);
 
 /* The System file holds them: STR# -16505 (seven names) and clut -16505 (seven colours), in the
  * Label menu's order (Essential first). Load reads them over the defaults; Sync writes the model
- * back into those resources (kept in memory; written to the volume once the kernel can write it). */
+ * back into those resources (the Resource Manager writes the System file back a moment after a change). */
 #define kFinderLabelsResID (-16505)
 void FinderLabel_LoadFromResources(void);
 void FinderLabel_SyncToResources(void);
