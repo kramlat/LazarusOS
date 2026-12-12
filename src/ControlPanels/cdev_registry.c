@@ -7,6 +7,9 @@
 #include "FS/vfs.h"
 #include "FS/hfs_types.h"
 #include <string.h>
+#include "WindowManager/WindowManager.h"
+#include "QuickDraw/QuickDraw.h"
+#include "ProcessMgr/ProcessMgr.h"
 #include "ControlPanels/control_strip.h"
 #include "ControlPanels/keyboard_cdev.h"
 #include "ControlPanels/mouse_cdev.h"
@@ -55,7 +58,14 @@ static void register_builtins(void) {
 bool Cdev_Open(const char* name) {
     register_builtins();
     for (int i = 0; i < g_count; i++) {
-        if (strcmp(g_panels[i].name, name) == 0) { g_panels[i].open(); return true; }
+        if (strcmp(g_panels[i].name, name) == 0) {
+            g_panels[i].open();
+            /* the Window Manager repaints a new window's content after the panel's first draw (when the ring-3 Finder
+             * opened it), so the panel is painted again by an update that comes after that */
+            WindowPtr w = FrontWindow();
+            if (w) { GrafPtr keep; GetPort(&keep); SetPort((GrafPtr)w); Rect pr = w->port.portRect; InvalRect(&pr); SetPort(keep); PostEvent(updateEvt, (unsigned long)(uintptr_t)w); }
+            return true;
+        }
     }
     return false;
 }
