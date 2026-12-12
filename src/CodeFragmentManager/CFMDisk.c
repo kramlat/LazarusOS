@@ -113,6 +113,30 @@ OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoad
 
 /* ---- System Folder:Extensions ----------------------------------------------------------- */
 
+static DirID ExtensionsDir(VRefNum* v);
+
+/* A shared library for a ring-3 process: System Folder:Extensions:<libName>, the LO64 member of its 'cfrg', loaded into the process's own
+ * address space through its load target. */
+OSErr CFM_LoadUserLibrary(const CFMLoadTarget* target, const char* libName, CFragConnectionID* connID) {
+    VRefNum v; DirID ext = ExtensionsDir(&v); CatEntry e;
+    if (!ext || !VFS_Lookup(v, ext, libName, &e) || e.kind == kNodeDir) return cfragNoLibraryErr;
+    uint8_t* data = NULL; uint32_t dsize = 0; OSErr err = ReadWhole(v, e.id, false, &data, &dsize); if (err) return err;
+    uint32_t off = 0, len = dsize; uint8_t* rf = NULL; uint32_t rsize = 0;
+    if (ReadWhole(v, e.id, true, &rf, &rsize) == 0) {
+        uint32_t co, cl; CFragMember m;
+        if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
+            err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
+            if (!err && m.where == kOnDiskFlat) { off = m.offset; len = m.length; } else if (!err) err = cfragFragmentUsageErr;
+        }
+        DisposePtr((Ptr)rf);
+    }
+    if (!err && (off > dsize || (len == 0 || off + len > dsize))) { if (off > dsize) err = cfragFileSizeErr; else len = dsize - off; }
+    char msg[256] = "";
+    if (!err) err = GetMemFragmentEx(data + off, len, libName, 0, target, connID, NULL, msg);
+    DisposePtr((Ptr)data);
+    return err;
+}
+
 static DirID ExtensionsDir(VRefNum* v) {
     *v = VFS_GetBootVRef();
     CatEntry sf, ex;

@@ -18,6 +18,7 @@
 #include "System71StdLib.h"
 #include "TimeManager/TimeBase.h"
 #include "main.h"
+#include "CodeFragmentManager/CFMDisk.h"
 #include "Finder/finder_confirm.h"
 #include "stdio.h"
 
@@ -90,6 +91,12 @@ static void* as_alloc(UserSpace* as, size_t bytes, uint64_t* va, uint64_t flags)
     as->next_va += pages * PAGE;
     *va = v;
     return (void*)(uintptr_t)pa;
+}
+/* More memory for the running process (a user library's heap grows with it): zeroed, read-write, no-execute; 0 if it cannot be had. */
+uint64_t UserMode_AllocPages(size_t bytes) {
+    if (!g_cur || !bytes || bytes > (64ull << 20)) return 0;
+    uint64_t va = 0;
+    return as_alloc(g_cur, bytes, &va, F_U | F_W | g_nx) ? va : 0;
 }
 /* a fragment's block starts read-write and no-execute; once it is relocated each section gets its real protection */
 static void* cfm_user_alloc(void* ctx, size_t bytes, uint64_t* loadAddr) { return as_alloc((UserSpace*)ctx, bytes, loadAddr, F_U | F_W | g_nx); }
@@ -354,7 +361,7 @@ static void reap(void) {
         serial_puts(b); serial_puts(" ended, status "); serial_hex((uint64_t)(int64_t)p->status); serial_puts("\n");
         if (g_shell.pid && p->pid == g_shell.pid) { g_shell.dead = 1; g_shell.pid = 0; }     /* the shell went: the supervisor will start it again */
         UserToolbox_ProcessExit(&p->tb);                                      /* its windows go with it */
-        CloseConnection(&p->conn);
+        CloseConnection(&p->conn); CFM_CloseTarget(&p->as);
         as_free(&p->as);
         PhysPages_Free(p->kstack_pa, KSTACK_PAGES);
         p->state = P_FREE;
@@ -520,9 +527,9 @@ uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* nam
     memset(p, 0, sizeof *p);
     if (!as_new(&p->as) || !map_system_page(&p->as)) { as_free(&p->as); return 0; }
 
-    CFMLoadTarget tgt = { cfm_user_alloc, &p->as, g_sysSyms, SYS_COUNT + UT_COUNT - UT_FIRST, cfm_user_protect };
+    CFMLoadTarget tgt = { cfm_user_alloc, &p->as, g_sysSyms, SYS_COUNT + UT_COUNT - UT_FIRST, cfm_user_protect, CFM_LoadUserLibrary };
     char msg[256] = ""; void* main_ = NULL;
-    if (GetMemFragmentEx(pef, len, name, 0, &tgt, &p->conn, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); as_free(&p->as); return 0; }
+    if (GetMemFragmentEx(pef, len, name, 0, &tgt, &p->conn, &main_, msg) != 0) { serial_puts("USER: load failed: "); serial_puts(msg + 1); serial_puts("\n"); CFM_CloseTarget(&p->as); as_free(&p->as); return 0; }
     void* entry = NULL;
     if (FindSymbol(p->conn, "user_main", &entry, NULL) != 0) { serial_puts("USER: no user_main\n"); CloseConnection(&p->conn); as_free(&p->as); return 0; }
 

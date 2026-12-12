@@ -83,7 +83,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1426,6 +1426,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a4 && !CopyOut((uint64_t)a4, &fd, sizeof fd)) return kParamErr;
             return 0;
         }
+        case UT_ALLOCPAGES: return (long)UserMode_AllocPages((size_t)a0);         /* (bytes): the address of new zeroed memory in this process, 0 if none */
         case UT_WATCHFS: {                                     /* (): from now on, mounts and folder changes arrive as events */
             VFS_SetMountCallback(WatchMounted); VFS_SetChangeCallback(WatchChanged);
             tb->watchFS = 1; return 0;

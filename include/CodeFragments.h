@@ -103,7 +103,11 @@ typedef struct CFMLoadTarget {
     /* called once the fragment is relocated, for each of its sections: kind 0 = code (execute), 3 = constant data
      * (read only), 1/2 = data (read-write); the section's pages are [loadAddr, loadAddr + bytes), page-aligned. */
     void (*protect)(void* ctx, uint64_t loadAddr, size_t bytes, int kind);
+    /* a fragment imports a shared library (not InterfaceLib) by name: load it into this same address space, as a connection of its
+     * own, and return it (NULL: such imports are unresolved). One instance per address space, found again by the next import. */
+    OSErr (*loadLibrary)(const struct CFMLoadTarget* self, const char* libName, CFragConnectionID* connID);
 } CFMLoadTarget;
+void CFM_CloseTarget(void* ctx);              /* closes every connection made into this address space (the process ended) */
 OSErr GetMemFragmentEx(const void* memAddr, UInt32 length, const char* fragName, CFragLoadOptions options, const CFMLoadTarget* target,
                        CFragConnectionID* connID, void** mainAddr, char* errMessage);
 OSErr GetSharedLibrary(const char* libName, CFragArchitecture archType, CFragLoadOptions options,

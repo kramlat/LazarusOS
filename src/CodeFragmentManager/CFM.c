@@ -178,6 +178,14 @@ static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
         if (c->hasTarget && c->target.syms && strcmp(lib, "InterfaceLib") == 0) {   /* a user fragment: its own system-call stubs */
             const CFMSymbol* ts = (const CFMSymbol*)c->target.syms;
             for (SInt32 k = 0; k < c->target.symCount; k++) if (strcmp(ts[k].name, name) == 0) { addr = ts[k].addr; found = 1; break; }
+        } else if (c->hasTarget && r < 0) {                              /* a user fragment's other library: its instance in this address space, loaded on first use */
+            int k;
+            for (k = 0; k < MAX_CONN; k++) if (gConn[k].used && gConn[k].hasTarget && &gConn[k] != c && gConn[k].target.ctx == c->target.ctx && strcmp(gConn[k].name, lib) == 0) break;
+            if (k == MAX_CONN && c->target.loadLibrary) {
+                CFragConnectionID lid = 0;
+                if (c->target.loadLibrary(&c->target, lib, &lid) == 0) k = (int)lid - 1;
+            }
+            if (k >= 0 && k < MAX_CONN && FindSymbol(k + 1, name, &addr, NULL) == 0) found = 1;
         } else if (r >= 0) {
             for (SInt32 k = 0; k < gRegistry[r].count; k++) if (strcmp(gRegistry[r].syms[k].name, name) == 0) { addr = gRegistry[r].syms[k].addr; found = 1; break; }
         } else {                                                        /* another loaded fragment of that name */
@@ -503,6 +511,10 @@ OSErr GetSharedLibrary(const char* libName, CFragArchitecture archType, CFragLoa
     *connID = id;
     if (mainAddr) *mainAddr = NULL;
     return 0;
+}
+
+void CFM_CloseTarget(void* ctx) {
+    for (int i = 0; i < MAX_CONN; i++) if (gConn[i].used && gConn[i].hasTarget && gConn[i].target.ctx == ctx) FreeConn(&gConn[i]);
 }
 
 OSErr CloseConnection(CFragConnectionID* connID) {

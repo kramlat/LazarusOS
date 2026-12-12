@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "SystemTypes.h"
+#include "CodeFragments.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,6 +16,7 @@ extern "C" {
 
 void CFM_ShowBootIcons(void);
 int CFM_ExtensionPresent(const char* name, unsigned type);
+OSErr CFM_LoadUserLibrary(const CFMLoadTarget* target, const char* libName, CFragConnectionID* connID);   /* a shared library from Extensions, loaded into a ring-3 process (its load target) */
 
 #ifdef __cplusplus
 }

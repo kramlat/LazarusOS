@@ -72,7 +72,7 @@ enum {
     UT_TESETSELECT, UT_TEGETSELECT, UT_TECUT, UT_TECOPY, UT_TEPASTE, UT_TEDELETE, UT_TEINSERT, UT_TECALTEXT, UT_TESCROLL, UT_TESELVIEW,
     UT_TEGETOFFSET, UT_TEGETPOINT, UT_TESETRECTS, UT_TEINFO,                                 /* TextEdit */
     UT_STDGETFILE, UT_STDPUTFILE, UT_TESETSTYLE, UT_CONFIRM3, UT_GETOPENDOC, UT_COPYBITS1, UT_STDPUTFORMAT, UT_DRAWPICT, UT_SYSFOLDER, UT_PICTPIXELS, UT_DRAWPIXELS, UT_APPFILE, UT_CONFIRM,                                                              /* Standard File (modal: the kernel runs the dialog inside the call; other processes wait) */
-    UT_FSMAKESPEC, UT_FSPCREATE, UT_FSPDELETE, UT_FSPCATMOVE, UT_FSPOPENDF, UT_FSPOPENRF, UT_PBHGETVINFO, UT_COPYITEM, UT_DELETETREE, UT_UNIQUENAME, UT_UNMOUNTVOL, UT_FINDFOLDER, UT_WATCHFS,   /* the File Manager's FSSpec calls and volume info, on the same volume layer as the HFS-style ones above */
+    UT_FSMAKESPEC, UT_FSPCREATE, UT_FSPDELETE, UT_FSPCATMOVE, UT_FSPOPENDF, UT_FSPOPENRF, UT_PBHGETVINFO, UT_COPYITEM, UT_DELETETREE, UT_UNIQUENAME, UT_UNMOUNTVOL, UT_FINDFOLDER, UT_WATCHFS, UT_ALLOCPAGES,   /* the File Manager's FSSpec calls and volume info, on the same volume layer as the HFS-style ones above */
     UT_COUNT
 };
 void UserToolbox_SyncMenuBar(void);   /* the menu bar follows the front window's application */
@@ -89,6 +89,7 @@ int  UserMode_RangeOK(uint64_t va, uint64_t len);
 void UserMode_UserAccess(int on);                                     /* stac / clac around the kernel's own reads of user memory */
 void UserMode_YieldProcess(void);
 void UserMode_SetInToolbox(int on);                                   /* no timer preemption while inside a Toolbox call */
+uint64_t UserMode_AllocPages(size_t bytes);                           /* more zeroed read-write memory for the running process: its address, or 0 */
 uint64_t UserMode_CurrentUserRsp(const long* frame);                  /* the user stack pointer saved in a call frame */
 
 #endif
