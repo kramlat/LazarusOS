@@ -1,4 +1,6 @@
 /* System 7.1 Kernel Main Entry Point */
+#include "Finder/shutdown_check.h"
+#include "TimeManager/TimeBase.h"
 #include "ControlPanels/SystemSettings.h"
 #include "ResourceMgr/SystemFileWriter.h"
 #include "multiboot.h"
@@ -968,7 +970,8 @@ static void init_system71(void) {
 
             Cdev_ScanControlPanels();
             SystemSettings_Apply();
-            SystemFile_Init();                       /* from here on, changes to the System file's resources are written back */
+            SystemFile_Init();
+            ShutdownCheck_Begin();                   /* was the last shut down proper? make the file this session's ends */                       /* from here on, changes to the System file's resources are written back */
 
             ControlStrip_ScanModulesFolder();       /* the Control Strip's modules: 'sdev' files in Control Strip Modules */
         }
@@ -1944,7 +1947,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif
         {  ControlStrip_Tick();  AppList_Tick(); AppPalette_Tick();  DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
-        { ProcessMgr_Supervise();  UserToolbox_SyncMenuBar(); }   /* keep the ring-3 shell running */
+        { ProcessMgr_Supervise();  UserToolbox_SyncMenuBar(); if (TickCount() > 900) ShutdownCheck_Offer(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */
 

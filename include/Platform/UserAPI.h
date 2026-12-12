@@ -103,6 +103,7 @@ extern long  LZGetAppFile(long* out, unsigned char* name);
 extern long  LZPictPixels(const void* args);
 extern short LZDrawPixels(const void* args);
 extern long  LZSetting(long key, long value, long set);
+extern long  LZVolCheck(long op, long a, char* buf, long size);   /* the volume checker: see the UT_VOLCHECK case in the Toolbox bridge */
 extern long  LZClock(long set, long secs);                          /* the system's date and time, seconds since 1904; set = 1 makes it read secs */
 extern long  LZLabelName(long index, char* buf, long size);
 extern long  LZLabelEdit(long op, long label, const char* name, unsigned long argb);

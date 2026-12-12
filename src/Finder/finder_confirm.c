@@ -53,6 +53,12 @@ static void draw_message(const char* msg) {
     }
 }
 
+/* The OK button is as wide as its label needs (76 at least): the left edge of it, and so the right edge of Cancel plus 10. */
+static short ok_left(const char* okLabel) {
+    short w = (short)(TextWidth(okLabel, 0, (short)strlen(okLabel)) + 24);
+    return (short)(W - 14 - (w < 76 ? 76 : w));
+}
+
 static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* cancelLabel) {
     Rect all = w->port.portRect; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0); ForeColor(blackColor);
@@ -64,11 +70,12 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
         Icon_Draw32(&ih, 18, 18, false);
     }
     Rect r;
-    SetRect(&r, W - 90, H - 40, W - 14, H - 14); FrameRect(&r); InsetRect(&r, -3, -3); FrameRect(&r);   /* OK is the default button */
-    MoveTo((short)(W - 52 - TextWidth(okLabel, 0, (short)strlen(okLabel)) / 2), H - 22); DrawText(okLabel, 0, (short)strlen(okLabel));
+    short ol = ok_left(okLabel);
+    SetRect(&r, ol, H - 40, W - 14, H - 14); FrameRect(&r); InsetRect(&r, -3, -3); FrameRect(&r);   /* OK is the default button */
+    MoveTo((short)((ol + W - 14) / 2 - TextWidth(okLabel, 0, (short)strlen(okLabel)) / 2), H - 22); DrawText(okLabel, 0, (short)strlen(okLabel));
     if (cancelLabel) {   /* an alert has only OK */
-        SetRect(&r, W - 176, H - 40, W - 100, H - 14); FrameRect(&r);
-        MoveTo((short)(W - 138 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
+        SetRect(&r, ol - 86, H - 40, ol - 10, H - 14); FrameRect(&r);
+        MoveTo((short)(ol - 48 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
     }
 }
 Boolean Finder_ErrorAlert(const char* message) { g_confirmStop = true; Boolean r = Finder_Confirm(message, "OK", (const char*)0); g_confirmStop = false; return r; }
@@ -90,8 +97,9 @@ Boolean Finder_Confirm(const char* message, const char* okLabel, const char* can
         Point m; GetMouse(&m); GlobalToLocal(&m);
         Boolean down = (GetMouseButtons() & 1) != 0;
         if (down && !wasDown && m.v >= H - 42 && m.v < H - 12) {
-            if (m.h >= W - 93 && m.h < W - 11) { ok = true; done = true; }
-            else if (cancelLabel && m.h >= W - 176 && m.h < W - 100) { done = true; }
+            short ol = ok_left(okLabel);
+            if (m.h >= ol - 3 && m.h < W - 11) { ok = true; done = true; }
+            else if (cancelLabel && m.h >= ol - 86 && m.h < ol - 10) { done = true; }
         }
         wasDown = down;
     }

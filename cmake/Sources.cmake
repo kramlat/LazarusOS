@@ -48,6 +48,7 @@ set(LZ_KERNEL_SOURCES
     src/Finder/suitcase.c
     src/Finder/resfork_edit.c
     src/Finder/suitcase_ops.c
+    src/Finder/shutdown_check.c
     src/ResourceMgr/SystemFileWriter.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c
@@ -119,6 +120,7 @@ set(LZ_KERNEL_SOURCES
     src/FS/hfsplus/hfsplus.c
     src/FS/trash.c
     src/FS/vfs_ops.c
+    src/FS/volcheck.c
     src/DeskManager/DeskManagerCore.c
     src/DeskManager/DeskManagerStubs.c
     src/DeskManager/BuiltinDAs.c

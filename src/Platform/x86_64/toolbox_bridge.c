@@ -16,6 +16,7 @@
 #include "FS/vfs.h"
 #include "Finder/FinderLabels.h"
 #include "ColorPicker/GetColor.h"
+#include "FS/volcheck.h"
 #include "MenuManager/AppleMenuOptions.h"
 #include "ControlPanels/SystemSettings.h"
 #include "FS/vfs_ops.h"
@@ -87,7 +88,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1442,6 +1443,24 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             size_t n = strlen(nm);
             if (a2 <= 0 || !CopyOut((uint64_t)a1, nm, n + 1 < (size_t)a2 ? n + 1 : (size_t)a2)) return -1;
             return (long)n;
+        }
+        case UT_VOLCHECK: {    /* (op, a, buf, size): the volume checker (FS/volcheck.h). 0: the name of the a-th mounted volume into buf, its volume reference as the result (-1 past the last); 1: begin checking volume a; 2: one step, 1 while there is more; 3: report line a into buf, its length (-1 past the last); 4: how many lines (a = 0), problems (1) or items looked at (2) */
+            if (a0 == 0) {
+                VRefNum v; VolumeControlBlock vcb;
+                if (!VFS_VolumeAt((int)a1, &v) || !VFS_GetVolumeInfo(v, &vcb)) return -1;
+                if (a3 > 0 && !CopyOut((uint64_t)a2, vcb.name, strlen(vcb.name) + 1 < (size_t)a3 ? strlen(vcb.name) + 1 : (size_t)a3)) return -1;
+                return (long)v;
+            }
+            if (a0 == 1) return VolCheck_Begin((VRefNum)a1) ? 0 : -1;
+            if (a0 == 2) return VolCheck_Step() ? 1 : 0;
+            if (a0 == 3) {
+                char line[kVolCheckLineMax];
+                int n = VolCheck_Line((int)a1, line, (int)sizeof line);
+                if (n < 0 || a3 <= 0 || !CopyOut((uint64_t)a2, line, (size_t)n + 1 < (size_t)a3 ? (size_t)n + 1 : (size_t)a3)) return -1;
+                return n;
+            }
+            if (a0 == 4) return a1 == 0 ? VolCheck_Lines() : a1 == 1 ? VolCheck_Problems() : (long)VolCheck_Visited();
+            return -1;
         }
         case UT_CLOCK:      /* (set, secs): the system's date and time in seconds since 1904 (ControlPanels/SystemSettings.h); with set = 1 the clock is made to read secs first */
             if (a0) SystemClock_Set((UInt32)a1);
