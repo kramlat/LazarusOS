@@ -91,6 +91,7 @@ struct VFSFile {
     HPVol*   hpVol;         /* HFS+ backing: the volume, and this file's catalog record */
     HPEntry* hpEntry;
     uint32_t hpPos;
+    bool     dirty;         /* an HFS+ file written since it was opened: the buffer goes back to the disk on close */
 };
 
 /* Helper: Find volume by vref */
@@ -320,7 +321,7 @@ void VFS_Shutdown(void) {
     /* Unmount all volumes */
     for (int i = 0; i < VFS_MAX_VOLUMES; i++) {
         if (g_vfs.volumes[i].mounted) {
-            if (g_vfs.volumes[i].hp) { DisposePtr((Ptr)g_vfs.volumes[i].hp); g_vfs.volumes[i].hp = NULL; }
+            if (g_vfs.volumes[i].hp) { HP_Flush(g_vfs.volumes[i].hp); DisposePtr((Ptr)g_vfs.volumes[i].hp); g_vfs.volumes[i].hp = NULL; }
             else { HFS_CatalogClose(&g_vfs.volumes[i].catalog); HFS_VolumeUnmount(&g_vfs.volumes[i].volume); }
             g_vfs.volumes[i].mounted = false;
         }
@@ -778,6 +779,51 @@ static int vfs_hp_read(void* ctx, uint64_t off, void* buf, uint32_t len) {
     return 0;
 }
 
+static int vfs_hp_write(void* ctx, uint64_t off, const void* buf, uint32_t len) {
+    static uint8_t bounce[512];
+    int drive = (int)(intptr_t)ctx;
+    const uint8_t* in = buf;
+    while (len) {
+        uint64_t lba = off / 512;
+        uint32_t skip = (uint32_t)(off % 512);
+        if (skip == 0 && len >= 512) {                          /* whole sectors straight from the caller's buffer */
+            uint32_t secs = len / 512;
+            if (hal_storage_write_blocks(drive, lba, secs, in) != noErr) return -1;
+            in += (size_t)secs * 512; off += (uint64_t)secs * 512; len -= secs * 512;
+            continue;
+        }
+        uint32_t n = 512 - skip; if (n > len) n = len;           /* a partial sector: read, patch, write back */
+        if (hal_storage_read_blocks(drive, lba, 1, bounce) != noErr) return -1;
+        memcpy(bounce + skip, in, n);
+        if (hal_storage_write_blocks(drive, lba, 1, bounce) != noErr) return -1;
+        in += n; off += n; len -= n;
+    }
+    return 0;
+}
+
+/* A change to an HFS+ volume: stamp the time it happens, then (afterwards) write the header back and tell whoever lists the folder. */
+static HPVol* hp_begin(VFSVolume* vol) {
+    uint32_t now = 0;
+    GetDateTime(&now);
+    if (now) vol->hp->now = now;
+    return vol->hp;
+}
+
+static bool hp_end(VFSVolume* vol, int result, DirID changed) {
+    if (result != HP_OK) return false;
+    if (HP_Flush(vol->hp) != HP_OK) return false;
+    VFS_DirectoryChanged(vol->vref, changed);
+    return true;
+}
+
+/* Rewrites one Finder-info word set of an item on an HFS+ volume. */
+static bool hp_edit_info(VFSVolume* vol, FileID id, void (*edit)(HPEntry*, const void*), const void* arg) {
+    HPEntry e;
+    if (!HP_GetByID(vol->hp, id, &e)) return false;
+    edit(&e, arg);
+    return hp_end(vol, HP_SetFinderInfo(hp_begin(vol), id, e.finderInfo), e.parent);
+}
+
 /* Finds an HFS+ volume on the drive - in a GPT partition, or filling the disk - and mounts it as a VFS volume. */
 bool VFS_MountHFSPlus(int drive, const char* fallbackName, VRefNum* vrefOut) {
     if (!g_vfs.initialized) return false;
@@ -798,10 +844,10 @@ bool VFS_MountHFSPlus(int drive, const char* fallbackName, VRefNum* vrefOut) {
             const uint8_t* e = ent + byteOff % 512;
             uint64_t first; memcpy(&first, e + 32, 8);
             bool used = false; for (int k = 0; k < 16; k++) if (e[k]) used = true;
-            if (used && first && HP_Mount(hp, vfs_hp_read, (void*)(intptr_t)drive, first * 512)) ok = true;
+            if (used && first && HP_MountRW(hp, vfs_hp_read, vfs_hp_write, (void*)(intptr_t)drive, first * 512)) ok = true;
         }
     } else {
-        ok = HP_Mount(hp, vfs_hp_read, (void*)(intptr_t)drive, 0);
+        ok = HP_MountRW(hp, vfs_hp_read, vfs_hp_write, (void*)(intptr_t)drive, 0);
     }
     if (!ok) { DisposePtr((Ptr)hp); return false; }
 
@@ -834,7 +880,7 @@ bool VFS_Unmount(VRefNum vref) {
         return false;
     }
 
-    if (vol->hp) { DisposePtr((Ptr)vol->hp); vol->hp = NULL; }
+    if (vol->hp) { HP_Flush(vol->hp); DisposePtr((Ptr)vol->hp); vol->hp = NULL; }
     else {
         HFS_CatalogClose(&vol->catalog);
         HFS_VolumeUnmount(&vol->volume);
@@ -1074,8 +1120,13 @@ bool VFS_SetVolumeName(VRefNum vref, const char* newName) {
     if (!g_vfs.initialized || !newName || !*newName || strlen(newName) > 27 || strchr(newName, ':')) return false;
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
-    char* dst = vol->hp ? vol->name : vol->volume.volName;
-    size_t cap = vol->hp ? sizeof vol->name : sizeof vol->volume.volName;
+    if (vol->hp) {
+        if (!hp_end(vol, HP_Move(hp_begin(vol), HP_ROOT_FOLDER, HP_ROOT_PARENT, newName), HP_ROOT_FOLDER)) return false;
+        strncpy(vol->name, newName, sizeof vol->name - 1); vol->name[sizeof vol->name - 1] = '\0';
+        return true;
+    }
+    char* dst = vol->volume.volName;
+    size_t cap = sizeof vol->volume.volName;
     strncpy(dst, newName, cap - 1);
     dst[cap - 1] = '\0';
     VFS_DirectoryChanged(vref, 2);
@@ -1325,6 +1376,21 @@ void VFS_CloseFile(VFSFile* file) {
         return;
     }
 
+    if (file->hpVol && file->memData) {                                 /* an HFS+ file that was opened, changed and is now closed: the buffer is the file */
+        VFSVolume* hv = VFS_FindVolume(file->vref);
+        if (hv && hv->hp == file->hpVol && file->dirty) {
+            HPVol* hp = hp_begin(hv);
+            int r = file->memSize ? HP_WriteFork(hp, file->fileID, file->rsrc, 0, file->memData, file->memSize) : HP_OK;
+            if (r == HP_OK) r = HP_SetForkSize(hp, file->fileID, file->rsrc, file->memSize);
+            HPEntry e;
+            DirID parent = HP_GetByID(hp, file->fileID, &e) ? e.parent : HP_ROOT_FOLDER;
+            if (!hp_end(hv, r, parent)) say("[VFS] HFS+ write of file %u failed (%d)\n", (unsigned)file->fileID, r);
+        }
+        DisposePtr((Ptr)file->memData);
+        DisposePtr((Ptr)file);
+        return;
+    }
+
     /* A resource fork written in the overlay persists into its own buffer */
     if (file->rsrc && file->memData && file->memSize > 0 && file->fileID != 0) {
         VFSVolume* rv = VFS_FindVolume(file->vref);
@@ -1461,6 +1527,7 @@ bool VFS_WriteFile(VFSFile* file, const void* buffer, uint32_t length, uint32_t*
     }
 
     memcpy(file->memData + file->memPosition, buffer, length);
+    file->dirty = true;
     file->memPosition += length;
     if (file->memPosition > file->memSize) {
         file->memSize = file->memPosition;
@@ -1489,6 +1556,7 @@ bool VFS_SetFileSize(VFSFile* file, uint32_t size) {
         file->memPosition = keep; return true;
     }
     file->memSize = size; if (file->memPosition > size) file->memPosition = size;
+    file->dirty = true;
     return true;
 }
 
@@ -1509,6 +1577,14 @@ bool VFS_MoveOverlay(VRefNum vref, FileID id, DirID newParent,
                      const char* newName, const CatEntry* current) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted || !current) return false;
+
+    if (vol->hp) {
+        HPEntry e;
+        if (!HP_GetByID(vol->hp, id, &e)) return false;
+        if (!hp_end(vol, HP_Move(hp_begin(vol), id, newParent, newName ? newName : e.name), e.parent)) return false;
+        if ((uint32_t)newParent != e.parent) VFS_DirectoryChanged(vref, newParent);
+        return true;
+    }
 
     /* Check if already in overlay */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
@@ -1577,6 +1653,8 @@ bool VFS_CreateFolder(VRefNum vref, DirID parent, const char* name, DirID* newID
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
 
+    if (vol->hp) { uint32_t id = 0; if (!hp_end(vol, HP_CreateFolder(hp_begin(vol), parent, name, &id), parent)) return false; *newID = id; return true; }
+
     VFSOverlayEntry* oe = VFS_AllocOverlay(vol);
     if (!oe) return false;
 
@@ -1610,6 +1688,8 @@ bool VFS_CreateFile(VRefNum vref, DirID parent, const char* name,
 
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
+
+    if (vol->hp) { uint32_t id = 0; if (!hp_end(vol, HP_CreateFile(hp_begin(vol), parent, name, type, creator, &id), parent)) return false; *newID = id; return true; }
 
     VFSOverlayEntry* oe = VFS_AllocOverlay(vol);
     if (!oe) return false;
@@ -1647,6 +1727,14 @@ bool VFS_Rename(VRefNum vref, FileID id, const char* newName) {
 
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
+
+    if (vol->hp) {
+        HPEntry e;
+        if (!HP_GetByID(vol->hp, id, &e)) return false;
+        if (!hp_end(vol, HP_Move(hp_begin(vol), id, id == HP_ROOT_FOLDER ? HP_ROOT_PARENT : e.parent, newName), e.parent)) return false;
+        if (id == HP_ROOT_FOLDER) { strncpy(vol->name, newName, sizeof vol->name - 1); vol->name[sizeof vol->name - 1] = '\0'; }
+        return true;
+    }
 
     /* Check if already in overlay */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
@@ -1698,6 +1786,12 @@ bool VFS_Delete(VRefNum vref, FileID id) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
 
+    if (vol->hp) {
+        HPEntry e;
+        if (!HP_GetByID(vol->hp, id, &e)) return false;
+        return hp_end(vol, HP_Delete(hp_begin(vol), id), e.parent);
+    }
+
     /* Check if it's an overlay-created entry */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
     if (oe) {
@@ -1744,6 +1838,28 @@ bool VFS_Delete(VRefNum vref, FileID id) {
 }
 
 /* The overlay record for an item, made from its catalog record if it has none yet. */
+typedef struct { int16_t h, v; } LocArg;
+static void hp_edit_loc(HPEntry* e, const void* a) {
+    const LocArg* l = a;
+    e->finderInfo[2] = (e->finderInfo[2] & 0xFFFF0000u) | (uint16_t)l->v;
+    e->finderInfo[3] = (e->finderInfo[3] & 0x0000FFFFu) | ((uint32_t)(uint16_t)l->h << 16);
+}
+typedef struct { int16_t t, l, b, r, mode; } WinArg;
+static void hp_edit_win(HPEntry* e, const void* a) {
+    const WinArg* w = a;
+    e->finderInfo[0] = ((uint32_t)(uint16_t)w->t << 16) | (uint16_t)w->l;
+    e->finderInfo[1] = ((uint32_t)(uint16_t)w->b << 16) | (uint16_t)w->r;
+    e->finderInfo[3] = (e->finderInfo[3] & 0xFFFF0000u) | (uint16_t)w->mode;
+}
+typedef struct { uint32_t type, creator; uint16_t flags; } InfoArg;
+static void hp_edit_type(HPEntry* e, const void* a) {
+    const InfoArg* i = a;
+    if (!e->isFolder) { e->finderInfo[0] = i->type; e->finderInfo[1] = i->creator; }
+    uint32_t fl = e->finderInfo[2] >> 16;
+    fl = (i->flags & kFinderFlagHidden) ? fl | 0x4000u : fl & ~0x4000u;                      /* CatEntry.flags carries one bit: Finder-invisible */
+    e->finderInfo[2] = (fl << 16) | (e->finderInfo[2] & 0xFFFFu);
+}
+
 static VFSOverlayEntry* VFS_OverlayFor(VFSVolume* vol, FileID id) {
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
     if (oe) return oe;
@@ -1767,6 +1883,7 @@ static VFSOverlayEntry* VFS_OverlayFor(VFSVolume* vol, FileID id) {
 bool VFS_SetItemLocation(VRefNum vref, FileID id, int16_t h, int16_t v) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
+    if (vol->hp) { LocArg l = { h, v }; return hp_edit_info(vol, id, hp_edit_loc, &l); }
     VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
     if (!oe) return false;
     oe->entry.locH = h; oe->entry.locV = v;
@@ -1785,6 +1902,7 @@ bool VFS_GetItemLocation(VRefNum vref, FileID id, int16_t* h, int16_t* v) {
 bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
+    if (vol->hp) { WinArg w = { top, left, bottom, right, viewMode }; return hp_edit_info(vol, id, hp_edit_win, &w); }
     VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
     if (!oe) return false;
     oe->entry.rectT = top; oe->entry.rectL = left; oe->entry.rectB = bottom; oe->entry.rectR = right;
@@ -1796,6 +1914,8 @@ bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags) {
     VFSVolume* vol = VFS_FindVolume(vref);
     if (!vol || !vol->mounted) return false;
+
+    if (vol->hp) { InfoArg i = { type, creator, flags }; return hp_edit_info(vol, id, hp_edit_type, &i); }
 
     /* Check if already in overlay */
     VFSOverlayEntry* oe = VFS_FindOverlay(vol, id);
