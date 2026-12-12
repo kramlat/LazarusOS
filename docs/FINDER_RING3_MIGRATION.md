@@ -33,7 +33,7 @@ Bridge limits (raise when a stage needs it): `UT_MAX_WINDOWS` 8, `UT_MAX_MENUS` 
    columns (HFS+ catalog `bsdInfo` -> `HPEntry` -> `CatEntry` -> the `LZItemPerms` bridge call; labels by name through `LZLabelName`).
    Not yet: Date Created and Comments columns, column resizing and dragging, per-folder column choices (Show Permissions is
    Finder-wide), chmod/chown from Get Info.
-3. **File operations**: Duplicate, Make Alias, Put Away, Move to Trash, Get Info (window), rename, Undo, Cut/Copy/Paste via
+3. **File operations (done; audited 2026-12-12)**: Duplicate, Make Alias, Put Away, Move to Trash, Get Info (window), rename, Undo, Cut/Copy/Paste via
    the Scrap Manager, drag between windows, type-ahead, Tab.
 4. **Desktop and Trash**: a backdrop "desktop window" owned by the Finder (volume icons, Trash, desktop folder items),
    drag to Trash, Empty Trash, Eject, Restart, Shut Down (Special menu), About This Computer, Find.
