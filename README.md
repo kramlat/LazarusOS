@@ -28,6 +28,17 @@ sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtoo
 
 The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.
 
+The image is fat: the `Lazarus Kernel` file holds the x86_64, aarch64 and riscv64 kernels (`scripts/mkfat.pl`, format in `efi/fatkernel.h`), and the EFI System Partition carries all three UEFI loaders (`BOOTX64.EFI`, `BOOTAA64.EFI`, `BOOTRISCV64.EFI`), so the same `disk.img` boots on whichever CPU's firmware it is given. The `default` preset builds all three (the aarch64 and riscv64 parts are sub-builds under `build/default/arm64` and `riscv64`); `--target qemu` boots it as x86_64, `--target qemu-arm64` and `--target qemu-riscv64` as the others (needs `qemu-system-aarch64`/`-riscv64` and the `edk2-aarch64`/`edk2-riscv64` firmware). `--preset host` builds an x86_64-only image.
+
+Each other CPU can also be built alone, in its own folder, and booted directly without firmware: `cmake --preset arm64` or `riscv64`, build, then `--target run`.
+
+```bash
+sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
+    imagemagick perl python3 qemu-system-x86 ovmf
+```
+
+The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.
+
 The aarch64 kernel is a separate build: `cmake --preset arm64 && cmake --build --preset arm64` (into `build/arm64`), then `--target qemu` boots it through the edk2 firmware with the aarch64 UEFI loader (`efi/aarch64`) on a FAT ESP. This needs `qemu-system-aarch64` and the `edk2-aarch64` firmware.
 
 The riscv64 kernel is built the same way: `cmake --preset riscv64 && cmake --build --preset riscv64`, then `--target run` boots it directly under OpenSBI with `qemu-system-riscv64`, and `--target qemu` boots it through the edk2 firmware with the riscv64 UEFI loader (`efi/riscv64`).

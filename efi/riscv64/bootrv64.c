@@ -1,7 +1,7 @@
 /*
  * bootrv64.c - LazarusOS EFI loader for riscv64 (stage 1)
  *
- * The riscv64 sibling of bootaa64.c: loads kernel_rv64.elf from the FAT EFI System Partition (bootelf.c), leaves boot services, and
+ * The riscv64 sibling of bootaa64.c: loads its slice of the fat kernel from the HFS+ System Folder (bootelf.c), leaves boot services, and
  * enters the kernel the way OpenSBI does: S-mode, a0 = the boot hart id, a1 = the device tree. The firmware runs with paging
  * off, so nothing needs switching off; only the instruction stream has to be synchronised with the freshly written image.
  */
@@ -27,12 +27,11 @@ __attribute__((noreturn)) static void enter_kernel(uint64_t entry, uint64_t hart
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st);
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
 {
-    static const CHAR16 kernel[] = { 'k','e','r','n','e','l','_','r','v','6','4','.','e','l','f', 0 };
     LzBoot b;
     EFI_STATUS s;
     lz_init(st);
     lz_say("LazarusOS EFI loader (bootrv64)\n");
-    if ((s = lz_load_kernel(image, st, kernel, EM_RISCV, &b))) return s;
+    if ((s = lz_load_kernel(image, st, EM_RISCV, &b))) return s;
 
     RISCV_EFI_BOOT_PROTOCOL *rb = 0;
     UINTN hart = 0;

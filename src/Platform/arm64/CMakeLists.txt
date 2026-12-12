@@ -28,5 +28,12 @@ add_custom_command(TARGET kernel8 POST_BUILD
     COMMAND "${CMAKE_OBJCOPY}" -O binary "$<TARGET_FILE:kernel8>" "$<TARGET_FILE_DIR:kernel8>/kernel8.img"
     COMMENT "kernel8.img")
 
-# The UEFI loader and the qemu target (firmware boot) live with the other loaders.
+# Direct boot (QEMU loads the ELF itself, no firmware): --target run.
+set(LAZARUS_QEMU_DISPLAY "none" CACHE STRING "QEMU -display backend for the run target")
+add_custom_target(run
+    COMMAND qemu-system-aarch64 -M virt -cpu cortex-a53 -m 1G -device virtio-gpu-pci -serial stdio -display ${LAZARUS_QEMU_DISPLAY}
+            -kernel "$<TARGET_FILE:kernel8>"
+    DEPENDS kernel8 USES_TERMINAL VERBATIM)
+
+# The UEFI loader.
 add_subdirectory("${CMAKE_SOURCE_DIR}/efi/aarch64" efi)

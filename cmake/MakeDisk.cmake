@@ -1,4 +1,4 @@
-# Builds disk.img with scripts/mkdisk.pl. Run as: cmake -DSRC= -DGEN= -DBIN= -DKERNEL= -DPERL= -DOUT= -P MakeDisk.cmake
+# Builds disk.img with scripts/mkdisk.pl. Run as: cmake -DSRC= -DGEN= -DBIN= -DKERNEL=(the fat kernel) -DLOADERS=(NAME=FILE;...) -DPERL= -DOUT= -P MakeDisk.cmake
 # (it is a script, not a plain command, because mkdisk takes the argument lists the generator scripts wrote to args.txt files.)
 function(args_of dir outvar)
     file(READ "${GEN}/${dir}/args.txt" text)
@@ -53,6 +53,12 @@ set(items
     "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
     "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin")
 
-run(${PERL} scripts/mkdisk.pl "${GEN}/bootx86_64.efi" "${KERNEL}" "${GEN}/toolbox.rom" "${OUT}"
+set(loader_items)
+foreach(l IN LISTS LOADERS)
+    string(REPLACE "=" ":" l "${l}")
+    list(APPEND loader_items "e:${l}")
+endforeach()
+
+run(${PERL} scripts/mkdisk.pl "${KERNEL}" "${GEN}/toolbox.rom" "${OUT}" ${loader_items}
     "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
     ${pats} ${fref} ${menudef} ${windef} ${cdef} ${sunvars} ${items})

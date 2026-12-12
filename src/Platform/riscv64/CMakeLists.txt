@@ -17,6 +17,5 @@ add_custom_target(run
             -kernel "$<TARGET_FILE:kernel_rv64>"
     DEPENDS kernel_rv64 USES_TERMINAL VERBATIM)
 
-# The UEFI loader and the qemu target (firmware boot) live with the other loaders.
-set(LAZARUS_QEMU_FLAGS "" CACHE STRING "Extra arguments for the qemu target")
+# The UEFI loader.
 add_subdirectory("${CMAKE_SOURCE_DIR}/efi/riscv64" efi)

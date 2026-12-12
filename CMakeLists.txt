@@ -31,6 +31,7 @@ option(LAZARUS_ALERT_SMOKE_TEST "Alert dialog smoke test" OFF)
 option(LAZARUS_SPEECH_SMOKE_TEST "Speech Manager smoke test" OFF)
 option(LAZARUS_SEED_HELLO "Seed the HelloWin test application into Applications" OFF)
 option(LAZARUS_SEGLOADER_TEST_BOOT "Boot into the segment loader test harness" OFF)
+option(LAZARUS_FAT "Build the aarch64 and riscv64 kernels and loaders too and put them in the image (needs those cross toolchains)" ON)
 set(LAZARUS_OVMF_CODE "/usr/share/edk2/x64/OVMF_CODE.4m.fd" CACHE FILEPATH "OVMF firmware code (for the qemu target)")
 set(LAZARUS_OVMF_VARS "/usr/share/edk2/x64/OVMF_VARS.4m.fd" CACHE FILEPATH "OVMF variable store template (for the qemu target)")
 set(LAZARUS_QEMU_FLAGS "" CACHE STRING "Extra arguments for the qemu target")
@@ -365,21 +366,52 @@ add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
     COMMAND ${PERL} scripts/mksoundset.pl "${GEN}/Zinc_Sounds.rsrc" "Zinc Sounds"
     DEPENDS scripts/mksoundset.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 
+# ---- the fat kernel and the other CPUs -----------------------------------------------------------------------------------
+# The "Lazarus Kernel" file holds one kernel per CPU (scripts/mkfat.pl). The aarch64 and riscv64 kernels and their UEFI loaders
+# are separate builds of this same source tree (src/Platform/arm64, riscv64) with their own cross toolchains, run as
+# sub-builds under build/<name>; the x86_64 kernel is this build's own. Without LAZARUS_FAT the image carries x86_64 only.
+set(LZ_FAT_SLICES 62=$<TARGET_FILE:kernel>)
+set(LZ_FAT_INPUTS)
+set(LZ_LOADERS "BOOTX64.EFI=${GEN}/bootx86_64.efi")
+if(LAZARUS_FAT)
+    include(ExternalProject)
+    function(lz_other_cpu name toolchain machine slice_path loader_path loader_name targets)
+        ExternalProject_Add(${name}_build
+            SOURCE_DIR "${CMAKE_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/${name}"
+            CMAKE_GENERATOR Ninja
+            CMAKE_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/toolchains/${toolchain}.cmake -DLAZARUS_TARGET=${name}
+            BUILD_COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/${name}" --target ${targets}
+            INSTALL_COMMAND "" BUILD_ALWAYS ON
+            BUILD_BYPRODUCTS "${CMAKE_BINARY_DIR}/${name}/${slice_path}" "${CMAKE_BINARY_DIR}/${name}/${loader_path}")
+        set(LZ_FAT_SLICES ${LZ_FAT_SLICES} ${machine}=${CMAKE_BINARY_DIR}/${name}/${slice_path} PARENT_SCOPE)
+        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${slice_path}" PARENT_SCOPE)
+        set(LZ_LOADERS ${LZ_LOADERS} "${loader_name}=${CMAKE_BINARY_DIR}/${name}/${loader_path}" PARENT_SCOPE)
+        set(LZ_OTHER_CPU_TARGETS ${LZ_OTHER_CPU_TARGETS} ${name}_build PARENT_SCOPE)
+        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${loader_path}" PARENT_SCOPE)
+    endfunction()
+    lz_other_cpu(arm64 aarch64-elf 183 src/Platform/arm64/kernel8.elf src/Platform/arm64/efi/bootaa64.efi BOOTAA64.EFI "kernel8;bootaa64")
+    lz_other_cpu(riscv64 riscv64-elf 243 src/Platform/riscv64/kernel_rv64.elf src/Platform/riscv64/efi/bootrv64.efi BOOTRISCV64.EFI "kernel_rv64;bootrv64")
+endif()
+add_custom_command(OUTPUT "${GEN}/lazarus_kernel.fat"
+    COMMAND ${PERL} scripts/mkfat.pl "${GEN}/lazarus_kernel.fat" ${LZ_FAT_SLICES}
+    DEPENDS scripts/mkfat.pl kernel ${LZ_FAT_INPUTS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+
 set(LZ_DISK_INPUTS
-    "${GEN}/bootx86_64.efi" "$<TARGET_FILE:kernel>" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
+    "${GEN}/bootx86_64.efi" "${GEN}/lazarus_kernel.fat" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${CMAKE_BINARY_DIR}/lib/AppearanceLib.pef"
-    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc")
+    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
+    ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
-            -DKERNEL=$<TARGET_FILE:kernel> -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
+            "-DKERNEL=${GEN}/lazarus_kernel.fat" "-DLOADERS=${LZ_LOADERS}" -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
             -P "${CMAKE_SOURCE_DIR}/cmake/MakeDisk.cmake"
-    DEPENDS ${LZ_DISK_INPUTS} kernel scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
+    DEPENDS ${LZ_DISK_INPUTS} scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef efi_loader toolbox_rom)
+add_dependencies(disk_image AppearanceLib_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu
@@ -392,6 +424,28 @@ add_custom_target(qemu
             -drive if=pflash,format=raw,file=${CMAKE_BINARY_DIR}/OVMF_VARS.fd
             -drive format=raw,file=${CMAKE_BINARY_DIR}/disk.img
     DEPENDS disk_image USES_TERMINAL VERBATIM COMMAND_EXPAND_LISTS)
+if(LAZARUS_FAT)    # the same disk image under the other CPUs' firmware (edk2 on QEMU virt)
+    set(LAZARUS_AA64_FIRMWARE "/usr/share/edk2/aarch64/QEMU_EFI.fd" CACHE FILEPATH "edk2 aarch64 firmware (for the qemu-arm64 target)")
+    set(LAZARUS_AA64_VARS "/usr/share/edk2/aarch64/QEMU_VARS.fd" CACHE FILEPATH "edk2 aarch64 variable store template")
+    set(LAZARUS_RV64_FIRMWARE "/usr/share/edk2/riscv64/RISCV_VIRT_CODE.fd" CACHE FILEPATH "edk2 riscv64 firmware (for the qemu-riscv64 target)")
+    set(LAZARUS_RV64_VARS "/usr/share/edk2/riscv64/RISCV_VIRT_VARS.fd" CACHE FILEPATH "edk2 riscv64 variable store template")
+    set(LAZARUS_QEMU_DISPLAY "gtk" CACHE STRING "QEMU -display backend for the qemu-arm64 target (none for a headless run)")
+    add_custom_target(qemu-arm64
+        COMMAND ${CMAKE_COMMAND} -DVARS=${CMAKE_BINARY_DIR}/QEMU_VARS.fd -DTEMPLATE=${LAZARUS_AA64_VARS} -P "${CMAKE_SOURCE_DIR}/cmake/KeepFile.cmake"
+        COMMAND qemu-system-aarch64 -M virt -cpu cortex-a53 -m 1G -device virtio-gpu-pci -serial stdio -display ${LAZARUS_QEMU_DISPLAY}
+                -name LazarusOS ${LAZARUS_QEMU_FLAGS}
+                -drive if=pflash,format=raw,readonly=on,file=${LAZARUS_AA64_FIRMWARE}
+                -drive if=pflash,format=raw,file=${CMAKE_BINARY_DIR}/QEMU_VARS.fd
+                -drive format=raw,if=virtio,file=${CMAKE_BINARY_DIR}/disk.img
+        DEPENDS disk_image USES_TERMINAL VERBATIM COMMAND_EXPAND_LISTS)
+    add_custom_target(qemu-riscv64
+        COMMAND ${CMAKE_COMMAND} -DVARS=${CMAKE_BINARY_DIR}/RISCV_VIRT_VARS.fd -DTEMPLATE=${LAZARUS_RV64_VARS} -P "${CMAKE_SOURCE_DIR}/cmake/KeepFile.cmake"
+        COMMAND qemu-system-riscv64 -M virt -m 1G -smp 1 -nographic -serial mon:stdio -name LazarusOS ${LAZARUS_QEMU_FLAGS}
+                -drive if=pflash,format=raw,unit=0,readonly=on,file=${LAZARUS_RV64_FIRMWARE}
+                -drive if=pflash,format=raw,unit=1,file=${CMAKE_BINARY_DIR}/RISCV_VIRT_VARS.fd
+                -drive format=raw,if=none,id=disk,file=${CMAKE_BINARY_DIR}/disk.img -device virtio-blk-pci,drive=disk
+        DEPENDS disk_image USES_TERMINAL VERBATIM COMMAND_EXPAND_LISTS)
+endif()
 add_custom_target(lint COMMAND ${PERL} scripts/lint.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_target(lint-strict COMMAND ${PERL} scripts/lint.pl --strict WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_target(check-exports COMMAND bash tools/check_exports.sh "$<TARGET_FILE:kernel>" "${CMAKE_BINARY_DIR}"

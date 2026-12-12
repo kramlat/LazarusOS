@@ -1,20 +1,21 @@
 #include "bootelf.h"
+#include "fatkernel.h"
+#include "rsrcfork.h"
+#include "FS/hfsplus.h"
 
+#define AllocateAnyPages      0
+#define AllocateAddr          2
 #define LoaderCode            1
 #define LoaderData            2
-#define AllocateAddr          2
-#define FILE_MODE_READ        1ULL
 #define EFI_LOAD_ERROR        EFI_ERR(1)
 #define PT_LOAD               1
+#define SYSV_FAT              0x4C5A4654u      /* 'LZFT': a System whose kernel file is fat */
 
 typedef struct { uint8_t ident[16]; uint16_t type, machine; uint32_t version; uint64_t entry, phoff, shoff;
                  uint32_t flags; uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx; } Elf64_Ehdr;
 typedef struct { uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, memsz, align; } Elf64_Phdr;
 
-static const EFI_GUID GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
-static const EFI_GUID GUID_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
-static const EFI_GUID GUID_FILE_INFO    = {0x09576e92, 0x6d3f, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
-static const EFI_GUID GUID_DTB          = {0xb1b621d5, 0xf19c, 0x41a5, {0x83,0x0b,0xd9,0x15,0x2c,0x69,0xaa,0xe0}};
+static const EFI_GUID GUID_DTB = {0xb1b621d5, 0xf19c, 0x41a5, {0x83,0x0b,0xd9,0x15,0x2c,0x69,0xaa,0xe0}};
 
 /* gcc emits calls to these even when freestanding */
 void *memcpy(void *d, const void *s, size_t n);
@@ -52,61 +53,115 @@ static int guid_eq(const EFI_GUID *a, const EFI_GUID *b) {
     return 1;
 }
 
-EFI_STATUS lz_load_kernel(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_, const CHAR16 *kernel_name, uint16_t elf_machine, LzBoot *b)
+/* ---- the HFS+ volume, read with the shared driver through the firmware's BlockIo ---- */
+static HPVol *g_vol;
+static uint8_t *g_bounce;
+#define BOUNCE_PAGES 64
+
+/* Block-read callback over a UEFI BlockIo handle: any byte offset/length, bounced through aligned blocks. */
+static int bio_read(void *ctx, uint64_t off, void *buf, uint32_t len) {
+    EFI_BLOCK_IO *b = ctx;
+    uint32_t bs = b->Media->BlockSize;
+    uint8_t *dst = buf;
+    if (bs == 0 || bs > BOUNCE_PAGES * 4096u) return -1;
+    while (len) {
+        uint64_t lba = off / bs; uint32_t within = (uint32_t)(off % bs);
+        uint32_t nblocks = (within + len + bs - 1) / bs, maxb = (BOUNCE_PAGES * 4096u) / bs;
+        if (nblocks > maxb) nblocks = maxb;
+        if (lba + nblocks > b->Media->LastBlock + 1) return -1;
+        if (b->ReadBlocks(b, b->Media->MediaId, lba, (UINTN)nblocks * bs, g_bounce)) return -1;
+        uint32_t avail = nblocks * bs - within, n = len < avail ? len : avail;
+        memcpy(dst, g_bounce + within, n);
+        dst += n; off += n; len -= n;
+    }
+    return 0;
+}
+
+static int find_hfsplus_volume(EFI_BOOT_SERVICES *BS) {
+    UINTN count = 0; EFI_HANDLE *handles = 0;
+    if (BS->LocateHandleBuffer(2 /*ByProtocol*/, &GUID_BLOCK_IO, 0, &count, &handles) || !handles) return 0;
+    for (UINTN i = 0; i < count; i++) {
+        EFI_BLOCK_IO *bio;
+        if (BS->HandleProtocol(handles[i], &GUID_BLOCK_IO, (void **)&bio) || !bio || !bio->Media || !bio->Media->MediaPresent) continue;
+        if (HP_Mount(g_vol, bio_read, bio, 0)) return 1;
+    }
+    return 0;
+}
+
+EFI_STATUS lz_load_kernel(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_, uint16_t elf_machine, LzBoot *b)
 {
-    EFI_BOOT_SERVICES *BS = ST->BootServices;
+    EFI_BOOT_SERVICES *BS = st_->BootServices;
     EFI_STATUS st;
     b->image = image; b->st = st_;
 
     BS->SetWatchdogTimer(0, 0, 0, 0);             /* the firmware resets us after 5 minutes otherwise */
 
-    /* The volume we were started from, and the kernel in its root. */
-    EFI_LOADED_IMAGE *li = 0;
-    if ((st = BS->HandleProtocol(image, &GUID_LOADED_IMAGE, (void **)&li)) || !li) return lz_die("no loaded-image protocol", st);
-    EFI_SIMPLE_FS *fs = 0;
-    if ((st = BS->HandleProtocol(li->DeviceHandle, &GUID_SIMPLE_FS, (void **)&fs)) || !fs) return lz_die("the boot volume is not readable", st);
-    EFI_FILE *root = 0, *f = 0;
-    if ((st = fs->OpenVolume(fs, &root))) return lz_die("cannot open the boot volume", st);
-    if ((st = root->Open(root, &f, kernel_name, FILE_MODE_READ, 0))) return lz_die("the kernel is not on the boot volume", st);
+    uint64_t a = 0;
+    if ((st = BS->AllocatePages(AllocateAnyPages, LoaderData, BOUNCE_PAGES, &a))) return lz_die("no memory for block reads", st);
+    g_bounce = (uint8_t *)a;
+    if ((st = BS->AllocatePages(AllocateAnyPages, LoaderData, (sizeof(HPVol) + 0xFFF) >> 12, &a))) return lz_die("no memory for the volume", st);
+    g_vol = (HPVol *)a;
 
-    uint8_t info[256];                            /* EFI_FILE_INFO: the size is the second 64-bit word */
-    UINTN isz = sizeof info;
-    if ((st = f->GetInfo(f, &GUID_FILE_INFO, &isz, info))) return lz_die("cannot size the kernel", st);
-    UINTN fsize = (UINTN)((uint64_t *)info)[1];
-    uint64_t fa = 0;
-    if ((st = BS->AllocatePages(0, LoaderData, (fsize + 0xFFF) >> 12, &fa))) return lz_die("no memory for the kernel file", st);
-    UINTN got = fsize;
-    if ((st = f->Read(f, &got, (void *)fa)) || got != fsize) return lz_die("cannot read the kernel", st);
-    f->Close(f); root->Close(root);
-    lz_say("kernel file: "); lz_say_hex(fsize); lz_say(" bytes\n");
+    /* 1. The Volume partition and its blessed System Folder. */
+    if (!find_hfsplus_volume(BS)) return lz_die("no HFS+ (Mac OS Extended) volume found", 0);
+    uint32_t blessed = HP_BlessedFolderID(g_vol);
+    if (!blessed) return lz_die("the HFS+ volume has no blessed System Folder", 0);
 
-    /* The ELF64 segments, at their physical addresses. */
-    const Elf64_Ehdr *eh = (const Elf64_Ehdr *)fa;
-    if (fsize < sizeof *eh || eh->ident[0] != 0x7F || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F' ||
-        eh->ident[4] != 2 || eh->machine != elf_machine) return lz_die("the kernel is not an ELF64 image for this CPU", 0);
+    /* 2. The System file: a fat System has the sysv tag 'LZFT', and its boot resource names the kernel file. */
+    HPEntry se;
+    if (!HP_LookupChild(g_vol, blessed, "System", &se) || se.isFolder || !se.rsrcFork.logicalSize) return lz_die("the System Folder has no System file", 0);
+    uint64_t sz = se.rsrcFork.logicalSize;
+    if ((st = BS->AllocatePages(AllocateAnyPages, LoaderData, (sz + 0xFFF) >> 12, &a))) return lz_die("no memory for the System resource fork", st);
+    if (HP_ReadFork(g_vol, &se, true, 0, (void *)a, sz) != (int64_t)sz) return lz_die("cannot read the System resource fork", 0);
+    const uint8_t *fork = (const uint8_t *)a;
+    uint32_t vl, bl;
+    const uint8_t *sv = rf_find(fork, sz, 0x73797376u /* 'sysv' */, 0, &vl);
+    if (!sv || vl < 3 || (uint32_t)(3 + sv[2]) + 4 > vl || rf32(sv + 3 + sv[2]) != SYSV_FAT) return lz_die("the System file is not a fat LazarusOS System (sysv tag 'LZFT')", 0);
+    const uint8_t *bt = rf_find(fork, sz, 0x626F6F74u /* 'boot' */, 1, &bl);
+    if (!bt || bl < 9 || rf16(bt) != 1 || 8u + 1 + bt[8] > bl || bt[8] == 0 || bt[8] >= 63) return lz_die("the System file has no usable boot resource", 0);
+    char kernel_name[64];
+    memcpy(kernel_name, bt + 9, bt[8]); kernel_name[bt[8]] = 0;
+
+    /* 3. This CPU's slice of the kernel file, segment by segment, straight to its load address. */
+    HPEntry ke;
+    if (!HP_LookupChild(g_vol, blessed, kernel_name, &ke) || ke.isFolder) return lz_die("the System Folder has no kernel file", 0);
+    lz_say(kernel_name); lz_say(": "); lz_say_hex(ke.dataFork.logicalSize); lz_say(" bytes\n");
+    uint8_t fat[LZ_FAT_HEADER_SIZE];
+    uint64_t kbase, ksize;
+    if (HP_ReadFork(g_vol, &ke, false, 0, fat, sizeof fat) != (int64_t)sizeof fat) return lz_die("cannot read the kernel", 0);
+    if (!lz_fat_find(fat, elf_machine, &kbase, &ksize)) return lz_die("the kernel file has no slice for this CPU", 0);
+    if (kbase + ksize > ke.dataFork.logicalSize) return lz_die("the kernel file is truncated", 0);
+
+    Elf64_Ehdr eh;
+    if (HP_ReadFork(g_vol, &ke, false, kbase, &eh, sizeof eh) != (int64_t)sizeof eh) return lz_die("cannot read the kernel", 0);
+    if (eh.ident[0] != 0x7F || eh.ident[1] != 'E' || eh.ident[2] != 'L' || eh.ident[3] != 'F' || eh.ident[4] != 2 || eh.machine != elf_machine)
+        return lz_die("the kernel slice is not an ELF64 image for this CPU", 0);
+    if (eh.phnum == 0 || eh.phnum > 16 || eh.phentsize != sizeof(Elf64_Phdr)) return lz_die("the kernel has odd program headers", 0);
+    Elf64_Phdr ph[16];
+    if (HP_ReadFork(g_vol, &ke, false, kbase + eh.phoff, ph, (uint64_t)eh.phnum * sizeof(Elf64_Phdr)) != (int64_t)(eh.phnum * sizeof(Elf64_Phdr)))
+        return lz_die("cannot read the kernel's program headers", 0);
     uint64_t lo = ~0ULL, hi = 0;
-    for (unsigned i = 0; i < eh->phnum; i++) {
-        const Elf64_Phdr *ph = (const Elf64_Phdr *)(fa + eh->phoff + (uint64_t)i * eh->phentsize);
-        if (ph->type != PT_LOAD || !ph->memsz) continue;
-        uint64_t base = ph->paddr & ~0xFFFULL, end = (ph->paddr + ph->memsz + 0xFFF) & ~0xFFFULL;
-        uint64_t a = base;                    /* loader-code memory: firmware that enforces W^X keeps it executable */
-        if ((st = BS->AllocatePages(AllocateAddr, LoaderCode, (end - base) >> 12, &a))) {
-            lz_say("segment at "); lz_say_hex(ph->paddr); lz_say(": "); return lz_die("cannot claim the kernel's load address", st);
+    for (unsigned i = 0; i < eh.phnum; i++) {
+        if (ph[i].type != PT_LOAD || !ph[i].memsz) continue;
+        uint64_t base = ph[i].paddr & ~0xFFFULL, end = (ph[i].paddr + ph[i].memsz + 0xFFF) & ~0xFFFULL;
+        uint64_t at = base;                   /* loader-code memory: firmware that enforces W^X keeps it executable */
+        if ((st = BS->AllocatePages(AllocateAddr, LoaderCode, (end - base) >> 12, &at))) {
+            lz_say("segment at "); lz_say_hex(ph[i].paddr); lz_say(": "); return lz_die("cannot claim the kernel's load address", st);
         }
         memset((void *)base, 0, end - base);
-        memcpy((void *)ph->paddr, (const void *)(fa + ph->offset), ph->filesz);
-        if (ph->paddr < lo) lo = ph->paddr;
+        if (HP_ReadFork(g_vol, &ke, false, kbase + ph[i].offset, (void *)ph[i].paddr, ph[i].filesz) != (int64_t)ph[i].filesz) return lz_die("cannot read a kernel segment", 0);
+        if (ph[i].paddr < lo) lo = ph[i].paddr;
         if (end > hi) hi = end;
     }
     if (lo >= hi) return lz_die("the kernel has no loadable segment", 0);
-    b->entry = eh->entry; b->lo = lo; b->hi = hi;
-    lz_say("kernel at "); lz_say_hex(lo); lz_say(" - "); lz_say_hex(hi); lz_say(", entry "); lz_say_hex(eh->entry); lz_say("\n");
+    b->entry = eh.entry; b->lo = lo; b->hi = hi;
+    lz_say("kernel at "); lz_say_hex(lo); lz_say(" - "); lz_say_hex(hi); lz_say(", entry "); lz_say_hex(eh.entry); lz_say("\n");
 
-    /* The device tree the firmware built. */
+    /* 4. The device tree the firmware built. */
     b->dtb = 0;
     for (UINTN i = 0; i < ST->NumberOfTableEntries; i++)
         if (guid_eq(&ST->ConfigurationTable[i].VendorGuid, &GUID_DTB)) b->dtb = (uint64_t)ST->ConfigurationTable[i].VendorTable;
-    lz_say("device tree at "); lz_say_hex(b->dtb); lz_say("");
+    lz_say("device tree at "); lz_say_hex(b->dtb);
     if (!b->dtb) lz_say(" (the firmware gave none)");
     lz_say("\n");
     return EFI_SUCCESS;

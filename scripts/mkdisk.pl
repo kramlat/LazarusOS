@@ -1,13 +1,19 @@
 #!/usr/bin/perl
 # Builds the LazarusOS disk image: a GPT disk with
-#   1. an EFI System Partition (FAT) holding only the loader, \EFI\BOOT\BOOTX64.EFI
-#   2. the Volume partition, HFS+ (Mac OS Extended), holding the OS: a blessed "System Folder" with the
-#      kernel ("Lazarus Kernel") and the "Toolbox ROM", plus anything under resources/volume/.
-# Usage: mkdisk.pl LOADER.efi KERNEL.elf TOOLBOX.rom OUT.img
+#   1. an EFI System Partition (FAT) holding only the loaders, \EFI\BOOT\BOOTX64.EFI, BOOTAA64.EFI, ...: whichever matches the
+#      machine's firmware runs
+#   2. the Volume partition, HFS+ (Mac OS Extended), holding the OS: a blessed "System Folder" with the fat kernel
+#      ("Lazarus Kernel", one file with every CPU's kernel in it, see scripts/mkfat.pl) and the "Toolbox ROM", plus anything
+#      under resources/volume/.
+# Usage: mkdisk.pl KERNEL.fat TOOLBOX.rom OUT.img [e:BOOTX64.EFI:LOADER ...] [FORK.rsrc ...]
 # Needs: sfdisk, mkfs.fat, mtools (mmd, mcopy), dd, and scripts/mkhfsplus.pl. No root required.
 use strict; use warnings;
 use File::Temp qw(tempdir); use File::Path qw(make_path); use File::Copy qw(copy);
-my ($loader, $kernel, $rom, $out, @forks) = @ARGV; die "usage: mkdisk.pl LOADER KERNEL ROM OUT [FORK.rsrc ...]\n" unless defined $out;
+my ($kernel, $rom, $out, @forks) = @ARGV; die "usage: mkdisk.pl KERNEL.fat ROM OUT [e:NAME:LOADER ...] [FORK.rsrc ...]\n" unless defined $out;
+# "e:NAME:FILE" puts FILE on the EFI System Partition as \EFI\BOOT\NAME
+my @loaders = map { [ (split /:/, $_, 3)[1, 2] ] } grep { /^e:/ } @forks;
+@forks = grep { !/^e:/ } @forks;
+die "no loader given (e:BOOTX64.EFI:FILE)\n" unless @loaders;
 my $ESP_SECTORS = 32768;      # 16 MiB
 my $VOL_MB      = $ENV{VOLUME_MB} || 96;
 my $VOL_SECTORS = $VOL_MB * 2048;
@@ -55,9 +61,9 @@ run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 # The System file: its resource fork is the System resource file (merged from the given forks).
 if (@forks) {
     open my $sf, '>', "$t/vol/System Folder/System" or die; close $sf;     # empty data fork
-    # sysv 0: u16 version (0x0760), Pascal build string, 'LZ64' (a LazarusOS x86_64 System);
+    # sysv 0: u16 version (0x0760), Pascal build string, 'LZFT' (a fat LazarusOS System: its kernel file has a slice per CPU);
     # boot 1: u16 version, u16 flags, u32 boot screen colour, Pascal kernel name, Pascal ROM name.
-    open my $sv, '>:raw', "$t/sysv.bin" or die; print $sv pack('n C/a* a4', 0x0760, 'LazarusOS 0.1 (x86_64)', 'LZ64'); close $sv;
+    open my $sv, '>:raw', "$t/sysv.bin" or die; print $sv pack('n C/a* a4', 0x0760, 'LazarusOS 0.1', 'LZFT'); close $sv;
     open my $bt, '>:raw', "$t/boot.bin" or die; print $bt pack('nnN C/a* C/a*', 1, 0, 0xFFFFFF, 'Lazarus Kernel', 'Toolbox ROM'); close $bt;
     push @forks, "r:sysv:0:System Version:$t/sysv.bin", "r:boot:1:Boot:$t/boot.bin";
     # arguments "r:TYPE:ID:NAME:FILE" add one resource; anything else is a fork to import
@@ -71,7 +77,7 @@ run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'LazarusOS Root' -b 'System Folder'
 run("truncate -s 16M $t/esp.img");
 run("mkfs.fat -F 16 -n LAZARUSEFI $t/esp.img >/dev/null");
 run("mmd -i $t/esp.img ::/EFI ::/EFI/BOOT");
-run("mcopy -i $t/esp.img $loader ::/EFI/BOOT/BOOTX64.EFI");
+run("mcopy -i $t/esp.img '$_->[1]' ::/EFI/BOOT/$_->[0]") for @loaders;
 
 # the GPT disk
 run("truncate -s " . ($TOTAL * 512) . " $out");

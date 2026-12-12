@@ -38,8 +38,9 @@
     {
       "name": "host",
       "displayName": "Host compiler",
-      "description": "The same build with the system compiler, for machines without the cross toolchains (CI)",
-      "inherits": "base"
+      "description": "The same build with the system compiler, for machines without the cross toolchains (CI): an x86_64-only image",
+      "inherits": "base",
+      "cacheVariables": { "LAZARUS_FAT": "OFF" }
     },
     {
       "name": "debug",

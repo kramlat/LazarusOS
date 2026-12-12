@@ -17,6 +17,8 @@
  */
 
 #include "efi.h"
+#include "rsrcfork.h"
+#include "fatkernel.h"
 #ifndef LZ_GOP_W
 #define LZ_GOP_W 1024              /* preferred video mode; override with -DLZ_GOP_W=.. -DLZ_GOP_H=.. */
 #define LZ_GOP_H 768
@@ -468,33 +470,6 @@ static void dump_free(void) {
     }
 }
 
-/* ---- reading the System file's resource fork (the classic format) ---- */
-static uint32_t rf32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-static uint16_t rf16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
-
-/* Finds resource (type, id) in a resource fork; returns its data and length, or 0. */
-static const uint8_t *rf_find(const uint8_t *f, uint64_t n, uint32_t type, int16_t id, uint32_t *len) {
-    if (n < 256) return 0;
-    uint32_t dOff = rf32(f), mOff = rf32(f + 4), mLen = rf32(f + 12);
-    if ((uint64_t)mOff + mLen > n || mLen < 30) return 0;
-    const uint8_t *m = f + mOff, *t = m + rf16(m + 24);
-    int nt = (int16_t)rf16(t) + 1;
-    for (int i = 0; i < nt; i++) {
-        const uint8_t *te = t + 2 + 8 * i;
-        if (rf32(te) != type) continue;
-        int cnt = rf16(te + 4) + 1;
-        for (int j = 0; j < cnt; j++) {
-            const uint8_t *re = t + rf16(te + 6) + 12 * j;
-            if ((int16_t)rf16(re) != id) continue;
-            uint32_t off = rf32(re + 4) & 0xFFFFFF;
-            if ((uint64_t)dOff + off + 4 > n) return 0;
-            *len = rf32(f + dOff + off);
-            return f + dOff + off + 4;
-        }
-    }
-    return 0;
-}
-
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 {
     ST = st_; g_rt = (EFI_RUNTIME_SERVICES *)st_->RuntimeServices;
@@ -534,15 +509,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
             sysfork_addr = a; sysfork_size = sz;
             say("System resource fork: "); say_hex(sz); say(" bytes\n");
 
-            /* sysv 0: u16 version, Pascal build string, then 'LZ64' for a LazarusOS x86_64 System */
+            /* sysv 0: u16 version, Pascal build string, then 'LZFT' for a fat LazarusOS System (the kernel file holds a slice per CPU) */
             uint32_t vl; const uint8_t *sv = rf_find((const uint8_t *)a, sz, 0x73797376u /* 'sysv' */, 0, &vl);
-            uint32_t tag = 0;                                  /* what this System says it is: 'LZ64', 'PPC ', 'M68K', ... */
+            uint32_t tag = 0;                                  /* what this System says it is: 'LZFT', 'PPC ', 'M68K', ... */
             if (sv && vl >= 3 && (uint32_t)(3 + sv[2]) + 4 <= vl) tag = rf32(sv + 3 + sv[2]);
-            if (tag != 0x4C5A3634u /* 'LZ64' */) {
+            if (tag != 0x4C5A4654u /* 'LZFT' */) {
                 /* A System file for another CPU (68k System 6/7, PowerPC Mac OS 9, ...) or with no 'sysv'.
                  * Classic Sad Mac code words: 0F = "System software exception", 03 = "illegal / unsupported
                  * CPU instruction set" - anyone who knows the old codes reads it at a glance. */
-                say("\nLAZARUS: the System file is not for this CPU: LazarusOS x86_64 needs a System with sysv tag 'LZ64'");
+                say("\nLAZARUS: the System file is not for this CPU: LazarusOS needs a System with sysv tag 'LZFT'");
                 if (sv) { char t[5] = { (char)(tag >> 24), (char)(tag >> 16), (char)(tag >> 8), (char)tag, 0 }; say(" (found '"); say(t); say("')"); }
                 say("\n");
                 sad_sun(0x0000000Fu, 0x00000003u);
@@ -594,8 +569,14 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     HPEntry ke;
     if (!HP_LookupChild(&g_vol, blessed, kernel_name, &ke) || ke.isFolder) die("System Folder has no kernel file (see the System file's boot resource)", 0);
     say(kernel_name); say(": "); say_hex(ke.dataFork.logicalSize); say(" bytes\n");
+    /* The kernel file is fat: find this CPU's slice (x86_64 = ELF machine 62), whose ELF image the offsets below are relative to. */
+    static uint8_t fat[LZ_FAT_HEADER_SIZE];        /* static: a 4 KiB stack frame would call the stack probe, which the loader does not have */
+    uint64_t kbase, ksize;
+    if (HP_ReadFork(&g_vol, &ke, false, 0, fat, sizeof fat) != (int64_t)sizeof fat) die("cannot read the kernel", 0);
+    if (!lz_fat_find(fat, 62, &kbase, &ksize)) die("Lazarus Kernel has no x86_64 slice", 0);
+    if (kbase + ksize > ke.dataFork.logicalSize) die("Lazarus Kernel is truncated", 0);
     Elf64_Ehdr ehdr, *eh = &ehdr;
-    if (HP_ReadFork(&g_vol, &ke, false, 0, &ehdr, sizeof ehdr) != (int64_t)sizeof ehdr) die("cannot read the kernel", 0);
+    if (HP_ReadFork(&g_vol, &ke, false, kbase, &ehdr, sizeof ehdr) != (int64_t)sizeof ehdr) die("cannot read the kernel", 0);
     if (eh->ident[0] != 0x7f || eh->ident[1] != 'E' || eh->ident[2] != 'L' || eh->ident[3] != 'F')
         die("Lazarus Kernel is not an ELF file", 0);
     if (eh->ident[4] != 2 || eh->machine != 62)
@@ -603,7 +584,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     if (eh->phnum == 0 || eh->phnum > 16 || eh->phentsize != sizeof(Elf64_Phdr)) die("Lazarus Kernel has odd program headers", 0);
 
     Elf64_Phdr ph[16];
-    if (HP_ReadFork(&g_vol, &ke, false, eh->phoff, ph, (uint64_t)eh->phnum * sizeof(Elf64_Phdr)) != (int64_t)(eh->phnum * sizeof(Elf64_Phdr)))
+    if (HP_ReadFork(&g_vol, &ke, false, kbase + eh->phoff, ph, (uint64_t)eh->phnum * sizeof(Elf64_Phdr)) != (int64_t)(eh->phnum * sizeof(Elf64_Phdr)))
         die("cannot read the kernel's program headers", 0);
     uint64_t lo = ~0ULL, hi = 0;
     for (int i = 0; i < eh->phnum; i++) {
@@ -623,7 +604,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     for (int i = 0; i < eh->phnum; i++) {
         if (ph[i].type != 1 || ph[i].memsz == 0) continue;
         memset((void *)ph[i].paddr, 0, ph[i].memsz);
-        if (HP_ReadFork(&g_vol, &ke, false, ph[i].offset, (void *)ph[i].paddr, ph[i].filesz) != (int64_t)ph[i].filesz)
+        if (HP_ReadFork(&g_vol, &ke, false, kbase + ph[i].offset, (void *)ph[i].paddr, ph[i].filesz) != (int64_t)ph[i].filesz)
             die("cannot read a kernel segment", 0);
     }
 
