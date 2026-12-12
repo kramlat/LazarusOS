@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-enum { kPanelGeneral = 0, kPanelMouse, kPanelCount };
+enum { kPanelGeneral = 0, kPanelMouse, kPanelKeyboard, kPanelCount };
 #define SETTING_KEY(panel, n) (((panel) << 8) | (n))
 
 /* The Mouse panel's settings. */
@@ -19,6 +19,12 @@ enum {
     kMouseSpeed = SETTING_KEY(kPanelMouse, 1),     /* 1 (slow) to 10 (fast): the pointer's tracking speed */
     kMouseSwapButtons,                              /* 0 or 1 */
     kMouseDoubleClickAssist                         /* 0 or 1 */
+};
+
+/* The Keyboard panel's settings. */
+enum {
+    kKeyboardRate = SETTING_KEY(kPanelKeyboard, 1),  /* 1 (slow) to 4 (fast): how quickly a held key repeats */
+    kKeyboardDelay                                    /* 0 (no repeat), 1 (long) to 4 (short): how long a key is held before it repeats */
 };
 
 void SystemSettings_Apply(void);                   /* start-up: read every panel's file and apply what the kernel applies itself */

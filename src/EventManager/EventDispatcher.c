@@ -26,7 +26,6 @@
 #include "MenuManager/MenuManager.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/Sound.h"
-#include "ControlPanels/Keyboard.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "QuickDraw/QuickDraw.h"
@@ -158,10 +157,6 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-
-    if (KeyboardPanel_HandleEvent(event)) {
-        return true;
-    }
 
     if (DesktopPatterns_HandleEvent(event)) {
         return true;

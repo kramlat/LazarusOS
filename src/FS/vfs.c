@@ -1071,7 +1071,6 @@ bool VFS_PopulateSystemFolder(void) {
             "Date & Time",
             "Appearance",
             "Apple Menu Options",
-            "Keyboard",
             "Labels",
             "Monitors & Sound",
             "Sound",

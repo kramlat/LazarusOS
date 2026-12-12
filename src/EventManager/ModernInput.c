@@ -45,6 +45,9 @@ static UInt8 g_mouseButtonState = 0;
 static KeyMap g_keyMapState = {0};
 static EventMgrGlobals g_eventGlobals = {0};
 
+/* The key held down that repeats (ProcessModernInput). */
+static struct { Boolean active; UInt16 key, modifiers; SInt32 message; UInt32 next; } g_repeat;
+
 /**
  * Update mouse state (called by mouse input system)
  */
@@ -473,11 +476,30 @@ void ProcessModernInput(void)
                     SInt32 message = (SInt32)(charCode & 0xFF) | ((SInt32)(keyCode & 0xFF) << 8);
 
                     PostEventWithModifiers(isPressed ? keyDown : keyUp, message, modifiers);
+                    if (isPressed) {
+                        /* The newest key is the one that repeats, after the Keyboard panel's delay. */
+                        static const UInt8 kDelayTicks[] = { 0, 60, 40, 24, 12 };
+                        g_repeat.key = keyCode;
+                        g_repeat.message = message;
+                        g_repeat.modifiers = modifiers;
+                        g_repeat.next = timestamp + kDelayTicks[SystemSettings_Peek(kKeyboardDelay)];
+                        g_repeat.active = SystemSettings_Peek(kKeyboardDelay) != 0;
+                    }
                 }
             }
+            if (!isPressed && g_repeat.active && g_repeat.key == keyCode) g_repeat.active = false;
         }
 
         memcpy(g_modernInput.lastKeyMap, running, sizeof(KeyMap));
+
+        if (g_repeat.active) {
+            static const UInt8 kRateTicks[] = { 0, 8, 5, 3, 2 };
+            UInt32 now = TickCount();
+            if ((SInt32)(now - g_repeat.next) >= 0) {
+                PostEventWithModifiers(autoKey, g_repeat.message, g_repeat.modifiers);
+                g_repeat.next = now + kRateTicks[SystemSettings_Peek(kKeyboardRate)];
+            }
+        }
     }
 }
 

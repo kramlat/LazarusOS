@@ -38,6 +38,7 @@ set(items
     "p:System Folder/Apple Menu Items/Jigsaw Puzzle:APPL/jigz:${BIN}/lib/Jigsaw.pef:${BIN}/Jigsaw.rsrc"
     "p:System Folder/Control Panels/General Controls:APPC/misc:${BIN}/lib/GeneralControls.pef:${BIN}/GeneralControls.rsrc"
     "p:System Folder/Control Panels/Mouse:APPC/mous:${BIN}/lib/MousePanel.pef:${BIN}/MousePanel.rsrc"
+    "p:System Folder/Control Panels/Keyboard:APPC/kycp:${BIN}/lib/KeyboardPanel.pef:${BIN}/KeyboardPanel.rsrc"
     "p:System Folder/Scrapbook File:sbkt/sbkt:-:${BIN}/ScrapbookFile.rsrc"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"

@@ -52,7 +52,6 @@
 #include "DialogManager/DialogManager.h"
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/Sound.h"
-#include "ControlPanels/Keyboard.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "ProcessMgr/ProcessTypes.h"
@@ -3184,7 +3183,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         } else if (strcmp(name, "Keyboard") == 0) {
             FINDER_LOG_DEBUG("FW: Opening Keyboard control panel\n");
 
-            KeyboardPanel_Open();
+            Cdev_Open("Keyboard");
         } else if (strcmp(name, "Control Strip") == 0) {
             FINDER_LOG_DEBUG("FW: Toggling Control Strip palette\n");
 

@@ -21,6 +21,8 @@ static Panel g_panel[kPanelCount] = {
         { 0, 0, 1 } } },                          /* check disk */
     [kPanelMouse] = { "Mouse", 0x6D6F7573u /* mous */, 3, {
         { 5, 1, 10 }, { 0, 0, 1 }, { 0, 0, 1 } } },
+    [kPanelKeyboard] = { "Keyboard", 0x6B796370u /* kycp */, 2, {
+        { 3, 1, 4 }, { 3, 0, 4 } } },
 };
 
 static Boolean find(long key, Panel** p, int* i) {

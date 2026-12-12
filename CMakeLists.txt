@@ -179,6 +179,7 @@ lz_pef(Scrapbook src/Apps/Scrapbook/scrapbook_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Jigsaw src/Apps/JigsawPuzzle/jigsaw_app.c DEPENDS ${LZ_USER_API})
 lz_pef(GeneralControls src/Apps/GeneralControls/general_controls_app.c DEPENDS ${LZ_USER_API} include/ControlPanels/GeneralControls.h include/ControlPanels/SystemSettings.h)
 lz_pef(MousePanel src/Apps/Mouse/mouse_app.c DEPENDS ${LZ_USER_API} include/ControlPanels/SystemSettings.h)
+lz_pef(KeyboardPanel src/Apps/Keyboard/keyboard_app.c DEPENDS ${LZ_USER_API} include/ControlPanels/SystemSettings.h)
 if(LAZARUS_SEED_HELLO)
     lz_pef(HelloWin tests/user/hellowin.c)
 endif()
@@ -208,6 +209,7 @@ lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc)
 lz_app_rsrc(Jigsaw.rsrc JigsawPuzzle JigsawPuzzle.icons.rsrc)
 lz_app_rsrc(GeneralControls.rsrc GeneralControls GeneralControls.icons.rsrc)
 lz_app_rsrc(MousePanel.rsrc Mouse Mouse.icons.rsrc)
+lz_app_rsrc(KeyboardPanel.rsrc Keyboard Keyboard.icons.rsrc)
 file(GLOB LZ_SCRAPBOOK_PNG CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/scrapbook/*.png")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     COMMAND ${PERL} scripts/mkscrapbook.pl "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
@@ -216,8 +218,8 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
 # The applications are files on the volume (Applications, Apple Menu Items), built into the disk image: none is part of the kernel.
 set(LZ_APP_FILES
     "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
-    "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc"
-    "${CMAKE_BINARY_DIR}/lib/GeneralControls.pef" "${CMAKE_BINARY_DIR}/lib/MousePanel.pef" "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
+    "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc" "${CMAKE_BINARY_DIR}/KeyboardPanel.rsrc"
+    "${CMAKE_BINARY_DIR}/lib/GeneralControls.pef" "${CMAKE_BINARY_DIR}/lib/MousePanel.pef" "${CMAKE_BINARY_DIR}/lib/KeyboardPanel.pef" "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
     "${CMAKE_BINARY_DIR}/lib/Scrapbook.pef" "${CMAKE_BINARY_DIR}/lib/Jigsaw.pef")
 set_source_files_properties(src/Platform/x86_64/libtest_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/LibTest.pef")
 set_source_files_properties(src/Platform/x86_64/userhello_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/UserHello.pef")
@@ -286,7 +288,7 @@ if(LAZARUS_SEED_HELLO)
     add_dependencies(kernel HelloWin_pef)
 endif()
 foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
-          "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc")
+          "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc" "${CMAKE_BINARY_DIR}/KeyboardPanel.rsrc")
     get_filename_component(n "${f}" NAME_WE)
     add_custom_target(${n}_rsrc DEPENDS "${f}")
     add_dependencies(kernel ${n}_rsrc)
@@ -434,7 +436,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

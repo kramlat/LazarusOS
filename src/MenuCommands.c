@@ -27,7 +27,6 @@
 #include "ControlPanels/DesktopPatterns.h"
 #include "ControlPanels/Sound.h"
 #include "ControlPanels/CdevRegistry.h"
-#include "ControlPanels/Keyboard.h"
 #include "ControlPanels/ControlStrip.h"
 #include "Datetime/datetime_cdev.h"
 #include "DeskManager/Notepad.h"
@@ -619,7 +618,7 @@ static void HandleAppleMenu(short item)
 
     if (strcmp(itemName, "Keyboard...") == 0) {
         MENU_LOG_DEBUG("Apple Menu > Keyboard...\n");
-        KeyboardPanel_Open();
+        Cdev_Open("Keyboard");
         return;
     }
 
@@ -690,7 +689,7 @@ static void HandleControlPanelsMenu(short item)
 
     if (strcmp(itemName, "Keyboard...") == 0) {
         MENU_LOG_DEBUG("Control Panels > Keyboard...\n");
-        KeyboardPanel_Open();
+        Cdev_Open("Keyboard");
         return;
     }
 

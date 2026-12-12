@@ -12,12 +12,10 @@
 #include "QuickDraw/QuickDraw.h"
 #include "ProcessMgr/ProcessMgr.h"
 #include "ControlPanels/control_strip.h"
-#include "ControlPanels/keyboard_cdev.h"
 #include "ControlPanels/sound_cdev.h"
 #include "Datetime/datetime_cdev.h"
 #include "System71StdLib.h"
 #include "ControlPanels/cdev_registry.h"
-#include "ControlPanels/Keyboard.h"
 #include "ControlPanels/Sound.h"
 
 
@@ -47,7 +45,6 @@ static void register_builtins(void) {
     Cdev_Register("Monitors & Sound", OpenMonitorsSoundCdev);
     Cdev_Register("Date & Time", DateTimePanel_Open);
     Cdev_Register("Sound", SoundPanel_Open);
-    Cdev_Register("Keyboard", KeyboardPanel_Open);
     Cdev_Register("Labels", LabelsPanel_Open);
     Cdev_Register("Apple Menu Options", AppleMenuOptionsPanel_Open);
     Cdev_Register("Control Strip", ControlStripPanel_Open);
