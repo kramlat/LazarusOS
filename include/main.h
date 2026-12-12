@@ -44,5 +44,7 @@ extern QDGlobals qd;
 /* Shared with other source files (formerly extern copies) */
 extern const char userhello_pef[];
 extern const char userhello_pef_end[];
+extern const char libtest_pef[];
+extern const char libtest_pef_end[];
 
 #endif /* INCLUDE_MAIN_H */

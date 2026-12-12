@@ -22,4 +22,7 @@ add_subdirectory("${CMAKE_SOURCE_DIR}/efi/riscv64" efi)
 
 # The code fragments of this CPU that go into the fat files (cmake/Fragment.cmake).
 include(Fragment)
+include(UserLibs)
 lz_fragment(AppearanceLib "${CMAKE_SOURCE_DIR}/src/Appearance/Appearance.c")
+lz_fragment(MemoryLib "${CMAKE_SOURCE_DIR}/src/UserLib/MemoryLib.c")
+lz_fragment(ResourceLib "${CMAKE_SOURCE_DIR}/src/UserLib/ResourceLib.c" IMPORT ${LZ_RESOURCELIB_IMPORTS})

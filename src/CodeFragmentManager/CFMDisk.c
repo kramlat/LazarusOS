@@ -161,6 +161,16 @@ static void WriteFork(VRefNum v, FileID id, Boolean rsrc, uint64_t addr, uint64_
     VFS_CloseFile(f);
 }
 
+/* Where the loader's other hand-over folders go in the kernel's RAM volume (a stopgap until it mounts the HFS+ volume itself). */
+static DirID HandedOverFolder(uint32_t folder) {
+    VRefNum v = VFS_GetBootVRef(); CatEntry sf, e;
+    if (folder == BOOT_FOLDER_APPLICATIONS) return VFS_Lookup(v, 2, "Applications", &e) ? e.id : 0;
+    if (!VFS_Lookup(v, 2, "System Folder", &sf)) return 0;
+    if (folder == BOOT_FOLDER_SYSTEM) return sf.id;
+    if (folder == BOOT_FOLDER_APPLEMENU) return VFS_Lookup(v, sf.id, "Apple Menu Items", &e) ? e.id : 0;
+    return 0;
+}
+
 void CFM_SeedBootExtensions(void) {
     for (uint32_t i = 0; i < g_boot_extension_count; i++)          /* the picture arena first: the decoders need it */
         if (g_boot_extensions[i].folder == BOOT_FOLDER_ARENA) Img_ArenaInit((void*)(uintptr_t)g_boot_extensions[i].data_addr, (size_t)g_boot_extensions[i].data_size);
@@ -180,12 +190,19 @@ void CFM_SeedBootExtensions(void) {
             }
             continue;
         }
-        if (x->folder != BOOT_FOLDER_EXTENSIONS) continue;
+        DirID into = x->folder == BOOT_FOLDER_EXTENSIONS ? dir : HandedOverFolder(x->folder);
+        if (!into) continue;                                                   /* the arena, and folders this kernel does not know */
         CatEntry e; FileID id = 0;
-        if (VFS_Lookup(v, dir, x->name, &e)) id = e.id;
-        else if (!VFS_CreateFile(v, dir, x->name, x->type, x->creator, &id)) continue;
+        if (VFS_Lookup(v, into, x->name, &e)) id = e.id;
+        else if (!VFS_CreateFile(v, into, x->name, x->type, x->creator, &id)) continue;
         WriteFork(v, id, false, x->data_addr, x->data_size);
         WriteFork(v, id, true, x->rsrc_addr, x->rsrc_size);
+        if (x->folder != BOOT_FOLDER_EXTENSIONS) serial_printf("CFM: %s placed in %s\n", x->name, x->folder == BOOT_FOLDER_APPLICATIONS ? "Applications" : x->folder == BOOT_FOLDER_APPLEMENU ? "Apple Menu Items" : "the System Folder");
+    }
+    {   /* the System file's own resource fork, so a program reads it through the file system like any other */
+        uint32_t size = 0; const void* fork = rom_client_system_fork(&size);
+        CatEntry sf, se;
+        if (fork && size && VFS_Lookup(v, 2, "System Folder", &sf) && VFS_Lookup(v, sf.id, "System", &se)) WriteFork(v, se.id, true, (uint64_t)(uintptr_t)fork, size);
     }
 }
 

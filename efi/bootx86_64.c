@@ -390,12 +390,16 @@ static uint8_t g_bounce[256 * 1024] __attribute__((aligned(4096)));
 /* The 'shlb' and 'INIT' files of System Folder:Extensions, collected for the kernel (see 1c in efi_main). */
 static BootExtension g_ext[BOOT_EXT_MAX]; static uint32_t g_ext_count;
 static size_t cstrlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
+/* One folder's files, both forks, for the kernel's RAM volume. u points at the BOOT_FOLDER_* the files belong to; Extensions only
+ * hands over the libraries and INITs, the others every file. */
 static bool ext_cb(void *u, const HPEntry *e) {
-    (void)u;
-    if (e->isFolder || (e->type != 0x73686C62u /* 'shlb' */ && e->type != 0x494E4954u /* 'INIT' */) || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
+    uint32_t folder = *(const uint32_t *)u;
+    if (e->isFolder || e->name[0] == '.' || g_ext_count >= BOOT_EXT_MAX || cstrlen(e->name) > 31) return true;
+    if (folder == BOOT_FOLDER_EXTENSIONS && e->type != 0x73686C62u /* 'shlb' */ && e->type != 0x494E4954u /* 'INIT' */) return true;
+    if (folder == BOOT_FOLDER_SYSTEM && e->type != 0x73626B74u /* 'sbkt': the Scrapbook File */) return true;
     BootExtension *x = &g_ext[g_ext_count];
     memset(x, 0, sizeof *x); memcpy(x->name, e->name, cstrlen(e->name) + 1);
-    x->type = e->type; x->creator = e->creator; x->folder = BOOT_FOLDER_EXTENSIONS;
+    x->type = e->type; x->creator = e->creator; x->folder = folder;
     for (int fork = 0; fork < 2; fork++) {
         uint64_t sz = fork ? e->rsrcFork.logicalSize : e->dataFork.logicalSize;
         if (!sz || sz > (16u << 20)) continue;
@@ -554,8 +558,13 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
      * and the kernel (whose file system is still in RAM) seeds its Extensions folder with them. */
     {
         HPEntry ef;
+        uint32_t folderExt = BOOT_FOLDER_EXTENSIONS, folderApps = BOOT_FOLDER_APPLICATIONS, folderMenu = BOOT_FOLDER_APPLEMENU, folderSys = BOOT_FOLDER_SYSTEM;
+        HPEntry xe;
+        if (HP_LookupChild(&g_vol, HP_ROOT_FOLDER, "Applications", &xe) && xe.isFolder) HP_Enumerate(&g_vol, xe.id, ext_cb, &folderApps);
+        if (HP_LookupChild(&g_vol, blessed, "Apple Menu Items", &xe) && xe.isFolder) HP_Enumerate(&g_vol, xe.id, ext_cb, &folderMenu);
+        HP_Enumerate(&g_vol, blessed, ext_cb, &folderSys);
         if (HP_LookupChild(&g_vol, blessed, "Extensions", &ef) && ef.isFolder) {
-            HP_Enumerate(&g_vol, ef.id, ext_cb, NULL);
+            HP_Enumerate(&g_vol, ef.id, ext_cb, &folderExt);
             say("shared libraries: "); say_hex(g_ext_count); say("\n");
         }
         HPEntry ap, dp;

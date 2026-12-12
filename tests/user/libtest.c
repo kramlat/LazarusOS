@@ -1,0 +1,72 @@
+/* libtest.c - a ring-3 program that uses the shared libraries MemoryLib and ResourceLib: the Code Fragment Manager loads them into its
+ * address space when it imports them. user_main returns a bit mask of what worked. */
+#include "UserLib/MemoryLib.h"
+#include "UserLib/ResourceLib.h"
+#include "UserMain.h"
+
+[[noreturn]] extern void LZExit(int status);
+extern short LZGetBootVRef(void);
+extern short HDelete(short vRefNum, long dirID, ConstStr255Param name);
+
+int user_main(long mode) {
+    (void)mode;
+    int ok = 0;
+    short v = LZGetBootVRef();
+
+    /* handles: grow in place and move, keeping the bytes */
+    Handle h = NewHandle(100);
+    if (h) {
+        for (int i = 0; i < 100; i++) (*h)[i] = (char)i;
+        SetHandleSize(h, 5000);
+        if (MemError() == 0 && GetHandleSize(h) == 5000 && (*h)[99] == 99 && (*h)[0] == 0) ok |= 1;
+        DisposeHandle(h);
+    }
+
+    /* the heap grows by itself and takes its memory back */
+    {
+        Size before = FreeMem();
+        static Handle hs[600]; int made = 0;
+        for (int i = 0; i < 600; i++) { hs[i] = NewHandle(4000); if (hs[i]) made++; }
+        Size during = FreeMem();
+        for (int i = 0; i < 600; i += 2) if (hs[i]) DisposeHandle(hs[i]);
+        for (int i = 1; i < 600; i += 2) if (hs[i]) DisposeHandle(hs[i]);
+        Size after = FreeMem();
+        if (made == 600) ok |= 2;
+        if (after >= before && during < after) ok |= 4;                 /* what was taken came back, merged */
+        Handle big = NewHandle(2 * 1024 * 1024);                        /* ... as one block again */
+        if (big) { ok |= 8; DisposeHandle(big); }
+    }
+
+    /* the System file is in the chain: the startup caption is a 'STR ' in it */
+    {
+        Handle s = GetResource(0x53545220 /* 'STR ' */, -20242);
+        if (s && ResError() == 0 && (*s)[0] > 0 && (*s)[1] == 'W') ok |= 16;
+        if (CountResources(0x53545220) >= 3) ok |= 32;
+    }
+
+    /* a resource file of its own: create, add, close, open again, read back */
+    {
+        HCreateResFile(v, 2, (ConstStr255Param)"\x09ZLibTest2");
+        short rf = HOpenResFile(v, 2, (ConstStr255Param)"\x09ZLibTest2", 3);
+        Handle a = NewHandle(5);
+        if (rf > 0 && a) {
+            for (int i = 0; i < 5; i++) (*a)[i] = (char)('a' + i);
+            AddResource(a, 0x54455854 /* TEXT */, 128, (ConstStr255Param)"\x05First");
+            ChangedResource(a); UpdateResFile(rf);
+            CloseResFile(rf);
+            rf = HOpenResFile(v, 2, (ConstStr255Param)"\x09ZLibTest2", 1);
+            Handle r = Get1Resource(0x54455854, 128);
+            if (rf > 0 && r && GetHandleSize(r) == 5 && (*r)[4] == 'e') ok |= 64;
+            if (rf > 0) CloseResFile(rf);
+        }
+        if (HDelete(v, 2, (ConstStr255Param)"\x09ZLibTest2") == 0) ok |= 128;
+    }
+
+    /* BlockMove copes with overlap */
+    {
+        char b[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+        BlockMove(b, b + 2, 6);
+        if (b[2] == 1 && b[7] == 6) ok |= 256;
+    }
+    LZExit(ok);
+}

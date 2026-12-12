@@ -1,4 +1,4 @@
-# Builds disk.img with scripts/mkdisk.pl. Run as: cmake -DSRC= -DGEN= -DBIN= -DKERNEL=(the fat kernel) -DLOADERS=(NAME=FILE;...) -DPERL= -DOUT= -P MakeDisk.cmake
+# Builds disk.img with scripts/mkdisk.pl. Run as: cmake -DSRC= -DGEN= -DBIN= -DKERNEL=(the fat kernel) -DLOADERS=(NAME=FILE;...) -DLIBS=(library names) -DPERL= -DOUT= -P MakeDisk.cmake
 # (it is a script, not a plain command, because mkdisk takes the argument lists the generator scripts wrote to args.txt files.)
 function(args_of dir outvar)
     file(READ "${GEN}/${dir}/args.txt" text)
@@ -32,7 +32,6 @@ set(items
     "r:STR :-20240:Debugger Installed:${GEN}/str_20240.bin"
     "r:STR :-20238:Extensions Disabled:${GEN}/str_20238.bin"
     "r:PICT:128:LazarusOS:${GEN}/about_logo.pict"
-    "x:AppearanceLib:${GEN}/AppearanceLib.fat.pef:${GEN}/AppearanceLib.cfrg"
     "p:Applications/SimpleText:APPL/ttxt:${BIN}/lib/SimpleText.pef:${BIN}/SimpleText.rsrc"
     "p:Applications/MacPaint:APPL/MPNT:${BIN}/lib/MacPaint.pef:${BIN}/MacPaint.rsrc"
     "p:System Folder/Apple Menu Items/Scrapbook:APPL/sbkt:${BIN}/lib/Scrapbook.pef:${BIN}/Scrapbook.rsrc"
@@ -58,6 +57,11 @@ set(items
     "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
     "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin")
 
+set(lib_items)
+foreach(lib IN LISTS LIBS)
+    list(APPEND lib_items "x:${lib}:${GEN}/${lib}.fat.pef:${GEN}/${lib}.cfrg")
+endforeach()
+
 set(loader_items)
 foreach(l IN LISTS LOADERS)
     string(REPLACE "=" ":" l "${l}")
@@ -66,4 +70,4 @@ endforeach()
 
 run(${PERL} scripts/mkdisk.pl "${KERNEL}" "${GEN}/toolbox.rom" "${OUT}" ${loader_items}
     "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
-    ${pats} ${fref} ${menudef} ${windef} ${cdef} ${sunvars} ${items})
+    ${pats} ${fref} ${menudef} ${windef} ${cdef} ${sunvars} ${lib_items} ${items})

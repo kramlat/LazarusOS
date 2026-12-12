@@ -143,7 +143,7 @@ endforeach()
 # imports from InterfaceLib. lz_pef(<name> <source> [DEPENDS files...]) defines target <name>_pef and ${CMAKE_BINARY_DIR}/lib/<name>.pef.
 set(LZ_RING3_C_FLAGS ${LZ_COMMON_C_FLAGS} -fPIC -fno-plt)
 function(lz_pef name source)
-    cmake_parse_arguments(P "" "" "DEPENDS" ${ARGN})
+    cmake_parse_arguments(P "" "" "DEPENDS;IMPORT" ${ARGN})
     add_library(${name}_so SHARED "${source}")
     set_target_properties(${name}_so PROPERTIES OUTPUT_NAME ${name} PREFIX "" NO_SONAME ON
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib" POSITION_INDEPENDENT_CODE ON)
@@ -159,8 +159,12 @@ function(lz_pef name source)
         list(APPEND deps "${CMAKE_SOURCE_DIR}/${d}")
     endforeach()
     set_source_files_properties("${source}" PROPERTIES OBJECT_DEPENDS "${deps}")
+    set(import_args)
+    foreach(i IN LISTS P_IMPORT)
+        list(APPEND import_args --import ${i})
+    endforeach()
     add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/lib/${name}.pef"
-        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib --name ${name}
+        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib ${import_args} --name ${name}
                 "$<TARGET_FILE:${name}_so>" "${CMAKE_BINARY_DIR}/lib/${name}.pef"
         DEPENDS ${name}_so scripts/elf2pef.pl
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -178,6 +182,11 @@ if(LAZARUS_SEED_HELLO)
 endif()
 # The Appearance Manager as a shared library file (System Folder:Extensions), made from the same source the ROM builds.
 lz_pef(AppearanceLib src/Appearance/Appearance.c DEPENDS include/Appearance/Appearance.h)
+# The Memory Manager and the Resource Manager for ring 3: shared libraries too. ResourceLib imports its handles from MemoryLib.
+include(UserLibs)
+lz_pef(MemoryLib src/UserLib/MemoryLib.c)
+lz_pef(ResourceLib src/UserLib/ResourceLib.c IMPORT ${LZ_RESOURCELIB_IMPORTS})
+lz_pef(LibTest tests/user/libtest.c IMPORT ${LZ_USERLIB_IMPORTS})
 
 # An application's resource fork (icons and bundle): copied from src/Apps/<dir>/resources/<file>, or empty when it is absent.
 function(lz_app_rsrc out dir file)
@@ -206,6 +215,7 @@ set(LZ_APP_FILES
     "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
     "${CMAKE_BINARY_DIR}/lib/Scrapbook.pef" "${CMAKE_BINARY_DIR}/lib/Jigsaw.pef")
+set_source_files_properties(src/Platform/x86_64/libtest_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/LibTest.pef")
 set_source_files_properties(src/Platform/x86_64/userhello_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/UserHello.pef")
 
 # ---- the Toolbox ROM -----------------------------------------------------------------------------------------------------
@@ -267,7 +277,7 @@ set_target_properties(kernel PROPERTIES OUTPUT_NAME kernel SUFFIX .elf LINK_DEPE
 target_link_options(kernel PRIVATE -nostdlib -no-pie -static
     "-Wl,-T,${CMAKE_SOURCE_DIR}/src/Platform/x86_64/linker.ld" "-Wl,--just-symbols=${GEN}/rom_exports.elf")
 add_custom_target(rom_exports DEPENDS "${GEN}/rom_exports.elf" "${GEN}/rom_imports.S")
-add_dependencies(kernel rom_exports UserHello_pef)
+add_dependencies(kernel rom_exports UserHello_pef LibTest_pef)
 if(LAZARUS_SEED_HELLO)
     add_dependencies(kernel HelloWin_pef)
 endif()
@@ -359,34 +369,48 @@ add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
 # are separate builds of this same source tree (src/Platform/arm64, riscv64) with their own cross toolchains, run as
 # sub-builds under build/<name>; the x86_64 kernel is this build's own. Without LAZARUS_FAT the image carries x86_64 only.
 set(LZ_FAT_SLICES 62=$<TARGET_FILE:kernel>)
-set(LZ_APPEARANCE_FRAGMENTS "${CMAKE_BINARY_DIR}/lib/AppearanceLib.pef")   # the library as one fragment per CPU, x86_64 first
+set(LZ_FAT_LIBS AppearanceLib MemoryLib ResourceLib)                       # the shared libraries, each as one fragment per CPU
+foreach(lib IN LISTS LZ_FAT_LIBS)
+    set(LZ_FRAGMENTS_${lib} "${CMAKE_BINARY_DIR}/lib/${lib}.pef")             # x86_64 first
+endforeach()
 set(LZ_FAT_INPUTS)
 set(LZ_LOADERS "BOOTX64.EFI=${GEN}/bootx86_64.efi")
 if(LAZARUS_FAT)
     include(ExternalProject)
     function(lz_other_cpu name toolchain machine slice_path loader_path loader_name targets)
-        set(fragment_path lib/AppearanceLib.pef)
+        set(fragment_paths)
+        set(lib_targets)
+        foreach(lib IN LISTS LZ_FAT_LIBS)
+            list(APPEND fragment_paths "${CMAKE_BINARY_DIR}/${name}/lib/${lib}.pef")
+            list(APPEND lib_targets ${lib}_pef)
+        endforeach()
         ExternalProject_Add(${name}_build
             SOURCE_DIR "${CMAKE_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/${name}"
             CMAKE_GENERATOR Ninja
             CMAKE_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_SOURCE_DIR}/cmake/toolchains/${toolchain}.cmake -DLAZARUS_TARGET=${name}
-            BUILD_COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/${name}" --target ${targets}
+            BUILD_COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/${name}" --target ${targets} ${lib_targets}
             INSTALL_COMMAND "" BUILD_ALWAYS ON
             BUILD_BYPRODUCTS "${CMAKE_BINARY_DIR}/${name}/${slice_path}" "${CMAKE_BINARY_DIR}/${name}/${loader_path}"
-                "${CMAKE_BINARY_DIR}/${name}/${fragment_path}")
+                ${fragment_paths})
         set(LZ_FAT_SLICES ${LZ_FAT_SLICES} ${machine}=${CMAKE_BINARY_DIR}/${name}/${slice_path} PARENT_SCOPE)
         set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${slice_path}" PARENT_SCOPE)
         set(LZ_LOADERS ${LZ_LOADERS} "${loader_name}=${CMAKE_BINARY_DIR}/${name}/${loader_path}" PARENT_SCOPE)
         set(LZ_OTHER_CPU_TARGETS ${LZ_OTHER_CPU_TARGETS} ${name}_build PARENT_SCOPE)
-        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${loader_path}" "${CMAKE_BINARY_DIR}/${name}/${fragment_path}" PARENT_SCOPE)
-        set(LZ_APPEARANCE_FRAGMENTS ${LZ_APPEARANCE_FRAGMENTS} "${CMAKE_BINARY_DIR}/${name}/${fragment_path}" PARENT_SCOPE)
+        set(LZ_FAT_INPUTS ${LZ_FAT_INPUTS} "${CMAKE_BINARY_DIR}/${name}/${loader_path}" ${fragment_paths} PARENT_SCOPE)
+        foreach(lib IN LISTS LZ_FAT_LIBS)
+            set(LZ_FRAGMENTS_${lib} ${LZ_FRAGMENTS_${lib}} "${CMAKE_BINARY_DIR}/${name}/lib/${lib}.pef" PARENT_SCOPE)
+        endforeach()
     endfunction()
-    lz_other_cpu(arm64 aarch64-elf 183 src/Platform/arm64/kernel8.elf src/Platform/arm64/efi/bootaa64.efi BOOTAA64.EFI "kernel8;bootaa64;AppearanceLib_pef")
-    lz_other_cpu(riscv64 riscv64-elf 243 src/Platform/riscv64/kernel_rv64.elf src/Platform/riscv64/efi/bootrv64.efi BOOTRISCV64.EFI "kernel_rv64;bootrv64;AppearanceLib_pef")
+    lz_other_cpu(arm64 aarch64-elf 183 src/Platform/arm64/kernel8.elf src/Platform/arm64/efi/bootaa64.efi BOOTAA64.EFI "kernel8;bootaa64")
+    lz_other_cpu(riscv64 riscv64-elf 243 src/Platform/riscv64/kernel_rv64.elf src/Platform/riscv64/efi/bootrv64.efi BOOTRISCV64.EFI "kernel_rv64;bootrv64")
 endif()
-add_custom_command(OUTPUT "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg"
-    COMMAND ${PERL} scripts/mkfatpef.pl --name AppearanceLib "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg" ${LZ_APPEARANCE_FRAGMENTS}
-    DEPENDS scripts/mkfatpef.pl AppearanceLib_pef ${LZ_APPEARANCE_FRAGMENTS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set(LZ_LIB_FILES)
+foreach(lib IN LISTS LZ_FAT_LIBS)
+    add_custom_command(OUTPUT "${GEN}/${lib}.fat.pef" "${GEN}/${lib}.cfrg"
+        COMMAND ${PERL} scripts/mkfatpef.pl --name ${lib} "${GEN}/${lib}.fat.pef" "${GEN}/${lib}.cfrg" ${LZ_FRAGMENTS_${lib}}
+        DEPENDS scripts/mkfatpef.pl ${lib}_pef ${LZ_FRAGMENTS_${lib}} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    list(APPEND LZ_LIB_FILES "${GEN}/${lib}.fat.pef" "${GEN}/${lib}.cfrg")
+endforeach()
 add_custom_command(OUTPUT "${GEN}/lazarus_kernel.fat"
     COMMAND ${PERL} scripts/mkfat.pl "${GEN}/lazarus_kernel.fat" ${LZ_FAT_SLICES}
     DEPENDS scripts/mkfat.pl kernel ${LZ_FAT_INPUTS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -395,18 +419,18 @@ set(LZ_DISK_INPUTS
     "${GEN}/bootx86_64.efi" "${GEN}/lazarus_kernel.fat" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
-    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" "${GEN}/AppearanceLib.fat.pef" "${GEN}/AppearanceLib.cfrg"
+    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
     ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
-            "-DKERNEL=${GEN}/lazarus_kernel.fat" "-DLOADERS=${LZ_LOADERS}" -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
+            "-DKERNEL=${GEN}/lazarus_kernel.fat" "-DLOADERS=${LZ_LOADERS}" "-DLIBS=${LZ_FAT_LIBS}" -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
             -P "${CMAKE_SOURCE_DIR}/cmake/MakeDisk.cmake"
     DEPENDS ${LZ_DISK_INPUTS} scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

@@ -64,6 +64,8 @@ static RomHost g_host = {
 
 const BootExtension *g_boot_extensions; uint32_t g_boot_extension_count;
 
+const void *rom_client_system_fork(uint32_t *size) { *size = g_host.system_fork_size; return g_host.system_fork; }
+
 /* Called first thing from boot_main, before anything can allocate. */
 void rom_client_boot(uint32_t magic, uint32_t *mb2_info) {
     if (magic != MULTIBOOT2_BOOTLOADER_MAGIC || !mb2_info) rom_panic("not booted by the LazarusOS loader");

@@ -24,6 +24,7 @@ void rom_client_boot(uint32_t magic, uint32_t *mb2_info);
 
 /* Shared with other source files (formerly extern copies) */
 extern const BootExtension* g_boot_extensions;
+const void* rom_client_system_fork(uint32_t* size);      /* the System file's resource fork the loader read (NULL: none) */
 extern uint32_t g_boot_extension_count;
 
 #endif /* INCLUDE_TOOLBOX_ROM_CLIENT_H */
