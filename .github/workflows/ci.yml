@@ -11,6 +11,11 @@ permissions:
   contents: read
   issues: write
 
+# Runs on one branch queue up, so two of them never both find no open issue and file two.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-x86_64:
     name: Build x86_64 UEFI image
@@ -52,11 +57,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           { echo "The build failed on \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
-            echo; echo "Run: ${RUN_URL}"; echo; echo '```'
+            echo; echo "Commit: $(git log -1 --format='%h %s (%an)')"; echo "Run: ${RUN_URL}"; echo; echo '```'
             grep -E "error|FAILED|undefined reference" "$RUNNER_TEMP/build.txt" | head -n 40 || true
             echo '```'; } > "$RUNNER_TEMP/build-body.md"
           gh label create build-failure --color B60205 --description "the CI build failed" 2>/dev/null || true
           N=$(gh issue list --label build-failure --state open --json number --jq '.[0].number // empty')
+          # an open issue is only bumped, never duplicated: each comment names the commit, so the first one is where it regressed
           if [ -n "$N" ]; then gh issue comment "$N" --body-file "$RUNNER_TEMP/build-body.md"
           else gh issue create --label build-failure --title "Build failures on ${GITHUB_REF_NAME}" --body-file "$RUNNER_TEMP/build-body.md"; fi
 
@@ -82,10 +88,11 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           { echo "scripts/lint.pl --strict failed on \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
-            echo; echo "Run: ${RUN_URL}"; echo; echo '```'; tail -n 1 "$RUNNER_TEMP/lint.txt"
+            echo; echo "Commit: $(git log -1 --format='%h %s (%an)')"; echo "Run: ${RUN_URL}"; echo; echo '```'; tail -n 1 "$RUNNER_TEMP/lint.txt"
             head -n 50 "$RUNNER_TEMP/lint.txt"; echo '```'; } > "$RUNNER_TEMP/body.md"
           gh label create lint --color D93F0B --description "scripts/lint.pl findings" 2>/dev/null || true
           N=$(gh issue list --label lint --state open --json number --jq '.[0].number // empty')
+          # an open issue is only bumped, never duplicated: each comment names the commit, so the first one is where it regressed
           if [ -n "$N" ]; then gh issue comment "$N" --body-file "$RUNNER_TEMP/body.md"
           else gh issue create --label lint --title "Lint failures on ${GITHUB_REF_NAME}" --body-file "$RUNNER_TEMP/body.md"; fi
 
