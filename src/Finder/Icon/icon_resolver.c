@@ -273,8 +273,8 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (!fk->isFolder) {                                   /* a clipping wears the icon the System file's 'fmap' gives its type (none yet: the default) */
-        const IconFamily* cf = Icon_ByID(Clipping_IconID(fk->type));
+    if (!fk->isFolder) {                                   /* a clipping or a desk accessory wears the icon the System file's 'fmap' gives its type */
+        const IconFamily* cf = Icon_ByID(Finder_FmapIconID(fk->type));
         if (cf) { out->fam = cf; out->selected = false; return true; }
     }
     if (fk->type == FOURCC('t','b','x','i') && fk->creator == FOURCC('c','h','r','p')) {   /* the Toolbox ROM */

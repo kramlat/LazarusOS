@@ -54,7 +54,7 @@ Boolean Clipping_KindName(UInt32 type, char* out, size_t outSize) {
     memcpy(out, s + 1, s[0]); out[s[0]] = 0;
     return true;
 }
-SInt16 Clipping_IconID(UInt32 type) {
+SInt16 Finder_FmapIconID(UInt32 type) {
     Handle h = GetResource(FOURCC('f','m','a','p'), -6046);
     if (!h) return 0;
     const unsigned char* r = fmap_row(h, type);

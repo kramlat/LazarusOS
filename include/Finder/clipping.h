@@ -19,8 +19,8 @@ Boolean Clipping_Create(VRefNum vref, DirID dir, UInt32 flavor, const void* data
 /* What the System file's tables say about a clipping type ('fmap' 9710 -> 'STR#' 9700 for the kind name, 'fmap' -6046 for the icon):
  * the name copied to out (true), or false when the type is no clipping. */
 Boolean Clipping_KindName(UInt32 type, char* out, size_t outSize);
-/* The 'ICN#' ID of the icon a clipping type wears, 0 when the table has none for it. */
-SInt16 Clipping_IconID(UInt32 type);
+/* The 'ICN#' ID the System's 'fmap' -6046 gives a file type (a clipping, a desk accessory), 0 when the table has none for it. */
+SInt16 Finder_FmapIconID(UInt32 type);
 /* Follow the pointer with an dragRect until the button comes up (the Drag Manager holds the item), then drop on a folder window or the desktop. */
 OSErr Clipping_DragOut(UInt32 flavor, const Rect* dragRect, const void* data, long len);
 #endif
