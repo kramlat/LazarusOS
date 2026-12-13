@@ -60,6 +60,7 @@ Planned, in rough order:
 2. A split of the file system: a built-in boot reader plus a loadable HFS and HFS+ driver, with HFS-wrapper support.
 3. Read-only NTFS, exFAT with AppleDouble forks, and Linux file systems for reading other volumes.
 4. More of the classic applications, and the remaining Finder pieces now being moved to ring 3 ([Finder to ring 3](docs/FINDER_RING3_MIGRATION.md)).
+5. Qubes OS support: run as a Xen guest (standalone HVM first, then the Xen platform pieces, qrexec for copy and file transfer between qubes, and the GUI agent so each window appears on the Qubes desktop). Testing waits for a stable enough build and a Qubes machine.
 
 ## Documentation
 
