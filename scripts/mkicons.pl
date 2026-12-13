@@ -30,6 +30,10 @@ my @ICONS = (
     [-3703, 'folder_appearance',           4, 8],
     [-3704, 'folder_application_support',  4, 8],
     [-3705, 'folder_applications',         4, 8],
+    [-3706, 'folder_colorsync_profiles',            4, 8],
+    [-3707, 'folder_contextual_menu_items',         4, 8],
+    [-3708, 'folder_control_strip_modules',         4, 8],
+    [-3709, 'folder_documents',                     4, 8],
     [-3991, 'desk_accessory',              2, 3],
     [-3996, 'application',                 2, 3],
 );

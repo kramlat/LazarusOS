@@ -248,8 +248,13 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
             isSys = (ft == FOURCC('m','a','c','s')); isFonts = (ft == FOURCC('f','o','n','t')); isExt = (ft == FOURCC('e','x','t','n'));
             isCtrl = (ft == FOURCC('c','t','r','l')); isAmnu = (ft == FOURCC('a','m','n','u')); isHelp = (ft == FOURCC('f','h','l','p'));
         }
-        if (ft == FOURCC('a','p','p','r') || ft == FOURCC('a','s','u','p')) {   /* the Appearance and Application Support folders wear their own art */
-            const IconFamily* nf = Icon_ByID(ft == FOURCC('a','p','p','r') ? -3703 : -3704);
+        static const struct { OSType type; int16_t icon; } kOwnArt[] = {   /* nested System Folder folders with art of their own */
+            { FOURCC('a','p','p','r'), -3703 }, { FOURCC('a','s','u','p'), -3704 }, { FOURCC('p','r','o','f'), -3706 },
+            { FOURCC('c','m','n','u'), -3707 }, { FOURCC('c','d','i','s'), -3708 },
+        };
+        for (unsigned i = 0; i < sizeof kOwnArt / sizeof kOwnArt[0]; i++) {
+            if (ft != kOwnArt[i].type) continue;
+            const IconFamily* nf = Icon_ByID(kOwnArt[i].icon);
             if (nf) { out->fam = nf; out->selected = false; return true; }
         }
         if (ft) {                                   /* a 'ufd#' descriptor (Applications, Documents, the user's own folders) names its icon */

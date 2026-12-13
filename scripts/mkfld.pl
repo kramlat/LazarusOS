@@ -17,7 +17,7 @@ my @fld = (
 );
 my @nfd = (
   ['asup','macs','Application Support'], ['appr','macs','Appearance'], ['thme','appr','Theme Files'], ['dspt','appr','Desktop Pictures'],
-  ['cmnu','macs','Contextual Menu Items'], ['cdis','macs','Control Strip Modules'], ['fhlp','macs','Help'],
+  ['prof','macs','ColorSync Profiles'], ['cmnu','macs','Contextual Menu Items'], ['cdis','macs','Control Strip Modules'], ['fhlp','macs','Help'],
   ['ilnk','macs','Internet Plug-Ins'], ['mscr','macs','Mac OS ReadMe Files'], ['slib','macs','Shared Libraries'],
   ['scrp','macs','Scripting Additions'], ['text','macs','Text Encodings'], ['favs','macs','Favorites'], ['vinf','sdic','Voices'],
   ['usrs','','Users'], ['cusr','usrs','User'],            # the Users folder, and the user's home folder inside it
@@ -28,7 +28,7 @@ my @nfd = (
 # be added later beside this one, for the common desktop items and the user's own.
 my @ufd = (
   ['desk','',-3992,'Desktop Folder'], ['trsh','',0,'Trash'],       # the Trash gets no icon from here: the Finder draws it as the trash can
-  ['apps','',-3705,'Applications'], ['docs','',141,'Documents'],
+  ['apps','',-3705,'Applications'], ['docs','',-3709,'Documents'],
   ['pdoc','cusr',142,'Pictures'], ['mdoc','cusr',143,'Videos'], ['down','cusr',144,'Downloads'],
 );
 sub pstr { my $s = pack('C/a*', $_[0]); $s .= "\0" if length($s) % 2; $s }

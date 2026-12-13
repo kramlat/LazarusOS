@@ -237,6 +237,22 @@ emit_mono() {
   echo
   emit_png gFolderApplications16_ARGB 16 resources/icons/folder_applications.svg 8
   echo
+  emit_png gFolderColorSyncProfiles32_ARGB 32 resources/icons/folder_colorsync_profiles.svg 4
+  echo
+  emit_png gFolderColorSyncProfiles16_ARGB 16 resources/icons/folder_colorsync_profiles.svg 8
+  echo
+  emit_png gFolderContextualMenuItems32_ARGB 32 resources/icons/folder_contextual_menu_items.svg 4
+  echo
+  emit_png gFolderContextualMenuItems16_ARGB 16 resources/icons/folder_contextual_menu_items.svg 8
+  echo
+  emit_png gFolderControlStripModules32_ARGB 32 resources/icons/folder_control_strip_modules.svg 4
+  echo
+  emit_png gFolderControlStripModules16_ARGB 16 resources/icons/folder_control_strip_modules.svg 8
+  echo
+  emit_png gFolderDocuments32_ARGB 32 resources/icons/folder_documents.svg 4
+  echo
+  emit_png gFolderDocuments16_ARGB 16 resources/icons/folder_documents.svg 8
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"

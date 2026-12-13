@@ -157,6 +157,26 @@ static IconFamily gFolderApplicationsIF = {
     .small = {16, 16, kIconColor32, gFolderApplications16_ARGB_mask1, gFolderApplications16_ARGB_img1, gFolderApplications16_ARGB},
     .hasSmall = true
 };
+static IconFamily gFolderColorSyncProfilesIF = {
+    .large = {32, 32, kIconColor32, gFolderColorSyncProfiles32_ARGB_mask1, gFolderColorSyncProfiles32_ARGB_img1, gFolderColorSyncProfiles32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderColorSyncProfiles16_ARGB_mask1, gFolderColorSyncProfiles16_ARGB_img1, gFolderColorSyncProfiles16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gFolderContextualMenuItemsIF = {
+    .large = {32, 32, kIconColor32, gFolderContextualMenuItems32_ARGB_mask1, gFolderContextualMenuItems32_ARGB_img1, gFolderContextualMenuItems32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderContextualMenuItems16_ARGB_mask1, gFolderContextualMenuItems16_ARGB_img1, gFolderContextualMenuItems16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gFolderControlStripModulesIF = {
+    .large = {32, 32, kIconColor32, gFolderControlStripModules32_ARGB_mask1, gFolderControlStripModules32_ARGB_img1, gFolderControlStripModules32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderControlStripModules16_ARGB_mask1, gFolderControlStripModules16_ARGB_img1, gFolderControlStripModules16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gFolderDocumentsIF = {
+    .large = {32, 32, kIconColor32, gFolderDocuments32_ARGB_mask1, gFolderDocuments32_ARGB_img1, gFolderDocuments32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderDocuments16_ARGB_mask1, gFolderDocuments16_ARGB_img1, gFolderDocuments16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -367,6 +387,10 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3703: return &gFolderAppearanceIF;                     /* the Appearance folder, folder type 'appr' */
         case 3704: return &gFolderAppSupportIF;                     /* the Application Support folder, 'asup' */
         case 3705: return &gFolderApplicationsIF;                   /* the Applications folder, 'apps' */
+        case 3706: return &gFolderColorSyncProfilesIF;           /* the ColorSync Profiles folder, folder type 'prof' */
+        case 3707: return &gFolderContextualMenuItemsIF;         /* the Contextual Menu Items folder, 'cmnu' */
+        case 3708: return &gFolderControlStripModulesIF;         /* the Control Strip Modules folder, 'cdis' */
+        case 3709: return &gFolderDocumentsIF;                   /* the Documents folder, 'docs' */
         case 3702: return &gHelpFolderIF;                           /* the Help folder, folder type 'fhlp' */
         case 3700: return &gSuitcaseIF;                             /* the generic suitcase, type 'suit' */
         case 3991: return &gDeskAccessoryIF;                        /* the generic desk accessory, the System fmap's dfil */
