@@ -5,6 +5,7 @@
  * with the kernel's explicit user-access bracket (SMAP). A window is named by a token that only the owner's table resolves.
  */
 #include "Appearance/Appearance.h"
+#include "FontManager/OutlineFont.h"
 #include "Finder/wallpaper_menu.h"
 #include "Finder/desktop_manager.h"
 #include "MenuManager/ContextualMenu.h"
@@ -88,7 +89,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1470,6 +1471,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             if (a0 == 2) return DrawThemeGenericWell(&r, kThemeStateActive, true);
             if (a0 == 3) { ThemeButtonDrawInfo di = { a2 ? kThemeStatePressed : kThemeStateActive, a2 ? kThemeButtonOn : kThemeButtonOff, 0 }; return DrawThemeButton(&r, kThemeBevelButton, &di, 0, 0, 0, 0); }
             return -1;
+        }
+        case UT_FONTLIST: {   /* (index, buf, size): the installed fonts, as the Fonts folder holds them - the System font (Chicago) first, then each outline family; the name goes into buf as a C string and the result is the font ID, or -1 past the last */
+            char* out = (char*)a1; short id; const char* nm;
+            if (a0 < 0) return -1;
+            if (a0 == 0) { id = 0; nm = "Chicago"; }
+            else { const OutlineFamilyInfo* f = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!f) return -1; id = f->id; nm = f->name; }
+            if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
+            return id;
         }
         case UT_CLOCK:      /* (set, secs): the system's date and time in seconds since 1904 (ControlPanels/SystemSettings.h); with set = 1 the clock is made to read secs first */
             if (a0) SystemClock_Set((UInt32)a1);

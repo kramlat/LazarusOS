@@ -32,7 +32,9 @@ static void* g_about;
 static int  g_untitled;
 static int  g_quit;
 static char g_text[MAXTEXT + 2];
-static const short kFontID[4]  = { 0, 3, 4, 2 };            /* Chicago, Geneva, Monaco, New York */
+enum { kMaxFonts = 32 };
+static short g_fontID[kMaxFonts];                           /* the installed fonts, in menu order: the System font (Chicago), then the outline families */
+static int   g_nFonts;
 static const short kSizeVal[6] = { 9, 10, 12, 14, 18, 24 };
 
 static unsigned char g_ps[4][256]; static int g_psi;
@@ -173,7 +175,11 @@ static void build_menus(void) {
     g_menu[0] = 0;                                   /* the Apple menu is the system's: it is not an application's to make */
     g_menu[1] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[1], ps("New/N;Open\xC9/O;(-;Close/W;Save/S;Save As\xC9;(-;Quit/Q"));
     g_menu[2] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[2], ps("Undo/Z;(-;Cut/X;Copy/C;Paste/V;Clear;(-;Select All/A"));
-    g_menu[3] = NewMenu(mFont, ps("Font")); AppendMenu(g_menu[3], ps("Chicago;Geneva;Monaco;New York"));
+    g_menu[3] = NewMenu(mFont, ps("Font"));
+    for (char name[48]; g_nFonts < kMaxFonts; g_nFonts++) {      /* the names go in as item text, so no menu metacharacter in one can be misread */
+        long id = LZFontList(g_nFonts, name, sizeof name); if (id < 0) break;
+        g_fontID[g_nFonts] = (short)id; AppendMenu(g_menu[3], ps("x")); SetMenuItemText(g_menu[3], (short)(g_nFonts + 1), ps(name));
+    }
     g_menu[4] = NewMenu(mSize, ps("Size")); AppendMenu(g_menu[4], ps("9 Point;10 Point;12 Point;14 Point;18 Point;24 Point"));
     g_menu[5] = NewMenu(mStyle, ps("Style")); AppendMenu(g_menu[5], ps("Plain;Bold/B;Italic/I;Underline/U"));
     for (int i = 1; i < 6; i++) InsertMenu(g_menu[i], 0);
@@ -189,7 +195,7 @@ static void adjust_menus(void) {
         long sel[2]; LZTEGetSelect(d->te, sel); int has = sel[1] > sel[0];
         if (has) { EnableItem(em, eCut); EnableItem(em, eCopy); EnableItem(em, eClear); } else { DisableItem(em, eCut); DisableItem(em, eCopy); DisableItem(em, eClear); }
         EnableItem(em, ePaste); EnableItem(em, eSelectAll);
-        for (int i = 0; i < 4; i++) CheckItem(g_menu[3], (short)(i + 1), kFontID[i] == d->font);
+        for (int i = 0; i < g_nFonts; i++) CheckItem(g_menu[3], (short)(i + 1), g_fontID[i] == d->font);
         for (int i = 0; i < 6; i++) CheckItem(g_menu[4], (short)(i + 1), kSizeVal[i] == d->size);
         CheckItem(g_menu[5], 1, d->face == 0); CheckItem(g_menu[5], 2, (d->face & 1) != 0); CheckItem(g_menu[5], 3, (d->face & 2) != 0); CheckItem(g_menu[5], 4, (d->face & 4) != 0);
     } else {
@@ -232,7 +238,7 @@ static void do_menu(long r) {
         else if (i == eClear) { TEDelete(d->te); d->dirty = 1; follow_caret(d); redraw_text(d); }
         else if (i == eSelectAll) { TESetSelect(0, 32767, d->te); redraw_text(d); }
     }
-    else if (m == mFont && d && i >= 1 && i <= 4) { d->font = kFontID[i - 1]; restyle(d); }
+    else if (m == mFont && d && i >= 1 && i <= g_nFonts) { d->font = g_fontID[i - 1]; restyle(d); }
     else if (m == mSize && d && i >= 1 && i <= 6) { d->size = kSizeVal[i - 1]; restyle(d); }
     else if (m == mStyle && d) {
         if (i == 1) d->face = 0; else d->face ^= (i == 2 ? 1 : i == 3 ? 2 : 4);
