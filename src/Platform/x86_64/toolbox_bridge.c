@@ -32,6 +32,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_label.h"
 #include "DragManager/DragManager.h"
+#include "SoundManager/SoundManager.h"
 #include "PictLite.h"
 #include "main.h"
 #include "Finder/Icon/icon_port.h"
@@ -89,7 +90,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1479,6 +1480,15 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             else { const OutlineFamilyInfo* fam = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!fam) return -1; id = fam->id; nm = fam->name; }
             if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
             return id;
+        }
+        case UT_PLAYSND: {   /* (data, len): play a 'snd ' resource held in the caller's memory (up to 128 KB), without waiting for it to finish; 0, or -1 */
+            if (a1 < 8 || a1 > 128 * 1024) return -1;
+            Handle sh = NewHandle((Size)a1);
+            if (!sh) return -1;
+            if (!CopyIn(*sh, (uint64_t)a0, (size_t)a1)) { DisposeHandle(sh); return -1; }
+            OSErr pe = SndPlay(NULL, (SndListHandle)sh, true);
+            DisposeHandle(sh);
+            return pe == noErr ? 0 : -1;
         }
         case UT_APPLEMENU: {   /* (set, packed): the Apple Menu Options (MenuManager/AppleMenuOptions.h) packed as submenus | remember << 1 | documents << 8 | applications << 16 | servers << 24; with set = 1 the packed value is made the options (the Apple menu is rebuilt), and the result is the options now */
             if (a0) {

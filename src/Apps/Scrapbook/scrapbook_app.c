@@ -1,7 +1,7 @@
 /*
  * Scrapbook as a ring-3 application: an LO64 PEF fragment that is the data fork of Applications/Scrapbook ('APPL' 'sbkt').
  * Original code written against the Toolbox as the kernel exports it to user processes (include/Platform/UserAPI.h).
- * It shows the pictures (PICT) and texts (TEXT) held in the resource fork of the System Folder's "Scrapbook File", one at a
+ * It shows the pictures (PICT), texts (TEXT) and sounds ('snd ') held in the resource fork of the System Folder's "Scrapbook File", one at a
  * time. The window follows the layout of the original's dialog items: a framed area for the item, a horizontal bar
  * under it that pages through the items, and two information boxes below. Copy puts the item on the Clipboard; Paste adds
  * the Clipboard's picture or text as a new item at the end; Cut and Clear remove the item. Every change is written to the file.
@@ -16,6 +16,7 @@
 #define PICTMAX   (128 * 1024)               /* a picture the Clipboard and the drawing call can carry */
 #define kPICT     FOURCC('P','I','C','T')
 #define kTEXT     FOURCC('T','E','X','T')
+#define kSND      FOURCC('s','n','d',' ')
 #define kSBKT     FOURCC('s','b','k','t')       /* the type and creator of a Scrapbook file */
 enum { mFile = 300, mEdit };
 enum { fOpen = 1, fClose = 3, fQuit };
@@ -36,6 +37,7 @@ static short g_ref;                          /* the Scrapbook File's resource fi
 static void* g_win; static long g_bar;
 static void* g_about;
 static long  g_menu[2];
+static long  g_play;                         /* the Play button, there while the item shown is a sound */
 static int   g_quit;
 static unsigned char g_clip[PICTMAX];        /* the Clipboard's bytes for Copy and Paste */
 
@@ -59,7 +61,7 @@ static void load_items(void) {                       /* the pictures and texts i
     g_n = 0;
     RMType t; short id; unsigned char nm[32];
     for (int i = 0; GetResEntry(g_ref, i, &t, &id, nm, 0) && g_n < RM_ENTS; i++) {
-        if (t != kPICT && t != kTEXT) continue;
+        if (t != kPICT && t != kTEXT && t != kSND) continue;
         int at = g_n++;
         while (at > 0 && g_item[at - 1].id > id) { g_item[at] = g_item[at - 1]; at--; }
         g_item[at].type = t; g_item[at].id = id;
@@ -153,9 +155,86 @@ static void draw_text(char** h) {                    /* the text, wrapped at the
         if (i < len && t[i] == '\r') i++;
     }
 }
-static void label(short x, short y, const char* name, const Line* value) {   /* "Name:" in bold, its value after it */
+static void label_at(short x, short y, const char* name, const Line* value, short off) {   /* "Name:" in bold, its value `off` pixels after it */
     TextFace(1); MoveTo(x, y); DrawString(ps(name));
-    TextFace(0); MoveTo((short)(x + 56), y); DrawString(value->s);
+    TextFace(0); MoveTo((short)(x + off), y); DrawString(value->s);
+}
+static void label(short x, short y, const char* name, const Line* value) { label_at(x, y, name, value, 56); }
+
+/* ---- sounds ------------------------------------------------------------------------------------------------------- */
+static unsigned be16(const unsigned char* p) { return (unsigned)(p[0] << 8 | p[1]); }
+static unsigned long be32(const unsigned char* p) { return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3]; }
+
+/* What a 'snd ' resource holds: the frames, the playback rate in Hz, the bits a sample, the channels (bits is 0 when the sound is compressed).
+ * Format 1 and 2 resources both lead to a sound header through their bufferCmd or soundCmd. */
+typedef struct SndInfo { long frames, rate; int bits, channels; } SndInfo;
+static int snd_info(const unsigned char* p, long n, SndInfo* si) {
+    si->frames = si->rate = 0; si->bits = si->channels = 0;
+    if (n < 8) return 0;
+    unsigned format = be16(p); long at = 2;
+    if (format == 1) { unsigned synths = be16(p + at); at += 2 + 6L * synths; }
+    else if (format == 2) { at += 2 + 6; }                     /* the reference count and the one data format reference */
+    else return 0;
+    if (at + 2 > n) return 0;
+    unsigned cmds = be16(p + at); at += 2;
+    for (unsigned i = 0; i < cmds && at + 8 <= n; i++, at += 8) {
+        unsigned cmd = be16(p + at);
+        if ((cmd & 0x7FFF) != 80 && (cmd & 0x7FFF) != 81) continue;      /* soundCmd, bufferCmd */
+        long off = (long)be32(p + at + 4);
+        if (off < 0 || off + 22 > n) return 0;
+        const unsigned char* h = p + off; unsigned encode = h[20];
+        si->rate = (long)(be32(h + 8) >> 16);
+        if (encode == 0) { si->frames = (long)be32(h + 4); si->bits = 8; si->channels = 1; return 1; }
+        if (off + 64 > n) return 0;
+        si->channels = (int)be32(h + 4); si->frames = (long)be32(h + 22);
+        si->bits = encode == 0xFF ? (int)be16(h + 48) : 0;            /* 0xFE: compressed */
+        return 1;
+    }
+    return 0;
+}
+static void sync_play_button(void) {                  /* a sound shows a Play Sound button under the speaker; nothing else does */
+    int wanted = g_n > 0 && g_ref && g_item[g_cur].type == kSND;
+    if (wanted && !g_play) { Rect r = { 120, 112, 140, 272 }; g_play = NewControl(g_win, &r, ps("Play Sound"), 1, 0, 0, 1, 0, 0); }
+    else if (!wanted && g_play) { DisposeControl(g_play); g_play = 0; }
+}
+/* A speaker with sound waves, original pixel art drawn in cells: the picture for a sound, as in the classic Scrapbook. */
+static void draw_speaker(void) {
+    static const char* const art[] = {
+        ".......k..............",
+        "......kk.......k......",
+        ".....kkk........k.....",
+        ".kkkkkkk....k....k....",
+        ".kwwwkkk.....k....k...",
+        ".kwwwkkk......k...k...",
+        ".kwwwkkk......k...k...",
+        ".kwwwkkk......k...k...",
+        ".kwwwkkk.....k....k...",
+        ".kkkkkkk....k....k....",
+        ".....kkk........k.....",
+        "......kk.......k......",
+        ".......k..............",
+    };
+    const int cell = 5, rows = (int)(sizeof art / sizeof art[0]);
+    int cols = 0; while (art[0][cols]) cols++;
+    int x0 = kArea.left + ((kArea.right - kArea.left) - cols * cell) / 2, y0 = kArea.top + 30;
+    for (int y = 0; y < rows; y++)
+        for (int x = 0; x < cols; x++) {
+            unsigned long c;
+            switch (art[y][x]) {
+                case 'k': c = 0xFF2B2B2Bu; break;
+                case 'w': c = 0xFFC8C8C8u; break;
+                default: continue;
+            }
+            Rect r = { (short)(y0 + y * cell), (short)(x0 + x * cell), (short)(y0 + y * cell + cell), (short)(x0 + x * cell + cell) };
+            LZFillRGB(&r, c);
+        }
+}
+static void play_sound(void) {
+    if (g_n == 0 || !g_ref || g_item[g_cur].type != kSND) return;
+    char** h = Get1Resource(kSND, g_item[g_cur].id); if (!h) { SysBeep(1); return; }
+    long len = GetHandleSize(h);
+    if (len > PICTMAX || LZPlaySound(*h, len) != 0) SysBeep(1);
+    ReleaseResource(h);
 }
 static void draw_info(char** h, int picW, int picH, int shown) {
     Rect l = kInfoLeft, r = kInfoRight;
@@ -165,7 +244,7 @@ static void draw_info(char** h, int picW, int picH, int shown) {
     const Item* it = &g_item[g_cur];
     Line a = {{0}}, b = {{0}}, c = {{0}}, d = {{0}}, e = {{0}};
     put_num(&a, g_cur + 1); put_text(&a, " of "); put_num(&a, g_n);
-    put_text(&b, it->type == kPICT ? "picture" : "text");
+    put_text(&b, it->type == kPICT ? "picture" : it->type == kSND ? "sound" : "text");
     long size = h ? GetHandleSize(h) : 0;
     put_num(&c, (size + 1023) / 1024); put_text(&c, "K");
     label((short)(l.left + 6), (short)(l.top + 11), "Item:", &a);
@@ -174,6 +253,21 @@ static void draw_info(char** h, int picW, int picH, int shown) {
     if (it->type == kPICT && picW > 0) { put_num(&d, picW); put_text(&d, " by "); put_num(&d, picH); put_text(&d, " pixels"); }
     else if (it->type == kTEXT) { put_num(&d, size); put_text(&d, " characters"); }
     put_pascal(&e, it->name);
+    if (it->type == kSND) {                                              /* the sound's own figures */
+        SndInfo si; Line len = {{0}}, bits = {{0}}, rate = {{0}};
+        if (h && snd_info((const unsigned char*)*h, GetHandleSize(h), &si) && si.rate > 0) {
+            long tenths = (si.frames * 10 + si.rate / 2) / si.rate;
+            if (tenths < 10) put_text(&len, "Less than 1 sec.");
+            else { put_num(&len, tenths / 10); put_text(&len, "."); put_num(&len, tenths % 10); put_text(&len, " sec."); }
+            if (si.bits) { put_num(&bits, si.bits); put_text(&bits, " bit"); } else put_text(&bits, "compressed");
+            put_num(&rate, si.rate); put_text(&rate, " Hz");
+            if (si.channels == 2) put_text(&rate, ", stereo");
+        } else { put_text(&len, "unknown"); put_text(&bits, "unknown"); put_text(&rate, "unknown"); }
+        label_at((short)(r.left + 6), (short)(r.top + 11), "Duration:", &len, 62);
+        label_at((short)(r.left + 6), (short)(r.top + 22), "Bit depth:", &bits, 62);
+        label_at((short)(r.left + 6), (short)(r.top + 32), "Rate:", &rate, 62);
+        return;
+    }
     TextFace(1); MoveTo((short)(r.left + 6), (short)(r.top + 11)); DrawString(ps(it->type == kPICT ? "Dimensions:" : "Length:"));
     TextFace(0); MoveTo((short)(r.left + 82), (short)(r.top + 11)); DrawString(d.s);
     if (it->type == kPICT && shown < 100) { Line s = {{0}}; put_text(&s, "(shown at "); put_num(&s, shown); put_text(&s, "%)"); MoveTo((short)(r.left + 82), (short)(r.top + 22)); DrawString(s.s); }
@@ -186,10 +280,11 @@ static void draw_window(void) {
     if (g_n > 0 && g_ref) {
         const Item* it = &g_item[g_cur];
         h = Get1Resource(it->type, it->id);
-        if (h) { if (it->type == kPICT) shown = draw_picture(h, &picW, &picH); else draw_text(h); }
+        if (h) { if (it->type == kPICT) shown = draw_picture(h, &picW, &picH); else if (it->type == kSND) draw_speaker(); else draw_text(h); }
     }
     draw_info(h, picW, picH, shown);
     if (h) ReleaseResource(h);
+    sync_play_button();
     DrawControls(g_win);
 }
 
@@ -281,6 +376,7 @@ static void content_click(EventRecord* e) {
     if (FrontWindow() != g_win) { SelectWindow(g_win); return; }
     Point lp = e->where; SetPort(g_win); GlobalToLocal(&lp);
     long c = 0; short cp = FindControl(lp, g_win, &c);
+    if (cp && c && c == g_play) { if (TrackControl(c, lp, 0)) play_sound(); return; }
     if (cp && c && c == g_bar) {
         short tp = TrackControl(c, lp, 0);
         if (tp == 20 || tp == 22) show_item(g_cur - 1);
@@ -306,7 +402,8 @@ static void handle_key(EventRecord* e) {
         return;
     }
     if (g_about && FrontWindow() == g_about) { DisposeWindow(g_about); g_about = 0; return; }
-    if (ch == 0x1E || ch == 0x1C) show_item(g_cur - 1);                             /* Up or Left: the previous item */
+    if (ch == ' ' || ch == '\r') play_sound();                                      /* Space or Return: play the sound shown */
+    else if (ch == 0x1E || ch == 0x1C) show_item(g_cur - 1);                             /* Up or Left: the previous item */
     else if (ch == 0x1F || ch == 0x1D) show_item(g_cur + 1);                        /* Down or Right: the next */
 }
 
@@ -336,6 +433,7 @@ int user_main(long arg) {
         }
     }
     if (g_about) DisposeWindow(g_about);
+    if (g_play) DisposeControl(g_play);
     if (g_bar) DisposeControl(g_bar);
     if (g_win) DisposeWindow(g_win);
     if (g_ref) CloseResFile(g_ref);

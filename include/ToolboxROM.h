@@ -190,6 +190,7 @@ typedef struct RomHost {
     /* Sound Manager */ \
     X(OSErr,  SoundManagerInit,           (void),                            ()) \
     X(OSErr,  SoundEffects_Play,          (SoundEffectId effect),            (effect)) \
+    X(OSErr,  SndPlay,                    (SndChannelPtr chan, SndListHandle sndHandle, Boolean async), (chan, sndHandle, async)) \
     X(OSErr,  SoundManager_PlayPCM,       (const uint8_t* data, uint32_t sizeBytes, uint32_t sampleRate, uint8_t channels, uint8_t bitsPerSample), (data, sizeBytes, sampleRate, channels, bitsPerSample)) \
     X(void,   StartupChime,               (void),                            ()) \
     X(void,   SysBeep,                    (short duration),                  (duration)) \
