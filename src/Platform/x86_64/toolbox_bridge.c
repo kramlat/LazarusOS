@@ -1251,7 +1251,9 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
         case UT_KIND: {   /* (type, isFolder, buf, size): the Finder's kind name for an item */
             const char* k = "document";
             unsigned t = (unsigned)a0;
+            char clipKind[32];
             if (a1) k = "folder";
+            else if (Clipping_KindName(t, clipKind, sizeof clipKind)) k = clipKind;
             else if (t == 0x4150504C) k = "application program";
             else if (t == 0x54455854) k = "text document";
             else if (t == 0x50494354) k = "picture";

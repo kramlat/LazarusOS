@@ -18,6 +18,7 @@ run(${PERL} scripts/mklabels_rsrc.pl "${GEN}")
 run(${PERL} scripts/mkdsat.pl "${GEN}/dsat2.bin")
 run(${PERL} scripts/mkfld.pl "${GEN}")
 run(${PERL} scripts/mkfmn2.pl "${GEN}")
+run(${PERL} scripts/mkfmap.pl "${GEN}")
 
 args_of(pats pats)
 args_of(fref fref)
@@ -67,6 +68,9 @@ set(items
     "r:fld#:0:Folder descriptors:${GEN}/fld.bin"
     "r:nfd#:0:Nested folder descriptors:${GEN}/nfd.bin"
     "r:ufd#:0:User folder descriptors:${GEN}/ufd.bin"
+    "r:fmap:-6046:File icons:${GEN}/fmap_icons.bin"
+    "r:fmap:9710:Clipping kinds:${GEN}/fmap_kinds.bin"
+    "r:STR#:9700:Clipping kind names:${GEN}/kinds_str.bin"
     "r:fmn2:129:Finder menu:${GEN}/fmn2_129.bin"
     "r:fmn2:130:Finder menu:${GEN}/fmn2_130.bin"
     "r:fmn2:131:Finder menu:${GEN}/fmn2_131.bin"

@@ -6,6 +6,7 @@
  */
 
 #include <stdlib.h>
+#include "Finder/clipping.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -274,8 +275,11 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
     /* Kind — use type code for more specific descriptions */
     {
         const char* kindStr = "document";
+        char clipKind[32];
         if (sCurrentEntry.kind == kNodeDir) {
             kindStr = "folder";
+        } else if (Clipping_KindName(sCurrentEntry.type, clipKind, sizeof clipKind)) {
+            kindStr = clipKind;
         } else {
             switch (sCurrentEntry.type) {
                 case 0x4150504C: kindStr = "application"; break;

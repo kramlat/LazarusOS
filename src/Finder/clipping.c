@@ -11,6 +11,9 @@
 #include "FS/vfs_ops.h"
 #include "PS2Controller.h"
 #include "Image/ImageMem.h"
+#include "MemoryMgr/MemoryManager.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "ResourceManager.h"
 #include <string.h>
 
 #define kPayloadID 256
@@ -26,6 +29,36 @@ UInt32 Clipping_TypeFor(UInt32 flavor) {
 }
 static const char* clip_name(UInt32 t) {
     return t == kClipText ? "text clipping" : t == kClipPicture ? "picture clipping" : t == kClipSound ? "sound clipping" : "clipping";
+}
+/* (The tables stay loaded: the Resource Manager keeps them, and a release makes the next fetch of the same resource fail.)
+ * The row of a System 'fmap' table for this type: 8 bytes, the type and then the table's own value, ended by a row of zeros. */
+static const unsigned char* fmap_row(Handle h, UInt32 type) {
+    long n = GetHandleSize(h);
+    const unsigned char* p = (const unsigned char*)*h;
+    for (long i = 0; i + 8 <= n; i += 8) {
+        UInt32 t = ((UInt32)p[i] << 24) | ((UInt32)p[i + 1] << 16) | ((UInt32)p[i + 2] << 8) | p[i + 3];
+        if (t == 0) break;
+        if (t == type) return p + i;
+    }
+    return NULL;
+}
+Boolean Clipping_KindName(UInt32 type, char* out, size_t outSize) {
+    Handle h = GetResource(FOURCC('f','m','a','p'), 9710);
+    if (!h || !outSize) return false;
+    const unsigned char* r = fmap_row(h, type);
+    long index = r ? (long)(((UInt32)r[4] << 24) | ((UInt32)r[5] << 16) | ((UInt32)r[6] << 8) | r[7]) : -1;
+    if (index < 0 || index > 254) return false;
+    unsigned char s[256];
+    GetIndString(s, 9700, (SInt16)(index + 1));
+    if (!s[0] || (size_t)s[0] + 1 > outSize) return false;
+    memcpy(out, s + 1, s[0]); out[s[0]] = 0;
+    return true;
+}
+SInt16 Clipping_IconID(UInt32 type) {
+    Handle h = GetResource(FOURCC('f','m','a','p'), -6046);
+    if (!h) return 0;
+    const unsigned char* r = fmap_row(h, type);
+    return r ? (SInt16)(((unsigned)r[4] << 8) | r[5]) : 0;
 }
 static void put16(unsigned char* p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
 static void put32(unsigned char* p, unsigned long v) { p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16); p[2] = (unsigned char)(v >> 8); p[3] = (unsigned char)v; }

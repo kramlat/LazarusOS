@@ -37,6 +37,7 @@
 #include "Finder/Icon/icon_label.h"
 #include "Finder/Icon/icon_system.h"
 #include "Finder/finder.h"
+#include "Finder/clipping.h"
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/ControlManager.h"   /* ZincScrollBar_* */
@@ -2170,6 +2171,9 @@ static void FormatMacDateShort(uint32_t macTime, char* out, int outSize) {
  */
 static const char* GetFileKindString(const FolderItem* item) {
     if (item->isFolder) return "folder";
+
+    static char clipKind[32];                                        /* a clipping's kind comes from the System file's tables */
+    if (Clipping_KindName(item->type, clipKind, sizeof clipKind)) return clipKind;
 
     /* Match by type code — common Mac OS file types */
     switch (item->type) {

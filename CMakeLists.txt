@@ -454,7 +454,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             "-DKERNEL=${GEN}/lazarus_kernel.fat" "-DLOADERS=${LZ_LOADERS}" "-DLIBS=${LZ_FAT_LIBS}" -DPERL=${PERL} -DOUT=${CMAKE_BINARY_DIR}/disk.img
             -P "${CMAKE_SOURCE_DIR}/cmake/MakeDisk.cmake"
     DEPENDS ${LZ_DISK_INPUTS} scripts/mkdisk.pl scripts/mkhfsplus.pl scripts/mkrsrc.pl
-            scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl cmake/MakeDisk.cmake
+            scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl scripts/mkfmap.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
 add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})

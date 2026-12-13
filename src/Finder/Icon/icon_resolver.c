@@ -8,6 +8,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/desktop_db.h"
 #include "Finder/finder.h"
+#include "Finder/clipping.h"
 #include "FS/vfs.h"
 #include <stddef.h>
 #include <string.h>
@@ -158,13 +159,13 @@ static IconCacheEntry* Icon_AddToCache(uint32_t type, uint32_t creator, int16_t 
     return entry;
 }
 
-/* The icon a folder type's 'ufd#' descriptor names ('ICN#' ID in the System file), kept in storage of its own: the loader
- * hands back pointers into one shared buffer, so a second folder icon would otherwise overwrite the first. */
-#define UFD_ICON_SLOTS 8
+/* An icon of the System file by its resource ID (a folder type's 'ufd#' descriptor names one, and so does the 'fmap' of the
+ * clippings), kept in storage of its own: the loader hands back pointers into one shared buffer, so a second icon would
+ * otherwise overwrite the first. */
+#define UFD_ICON_SLOTS 12
 static struct { int16_t id; bool valid; IconFamily fam; uint8_t img[128], mask[128]; } gUfdIcons[UFD_ICON_SLOTS];
 
-static const IconFamily* Icon_FolderTypeIcon(OSType folderType) {
-    int16_t id = FolderMgr_IconIDForType(folderType);
+static const IconFamily* Icon_ByID(int16_t id) {
     if (!id) return NULL;
     int freeSlot = -1;
     for (int i = 0; i < UFD_ICON_SLOTS; i++) {
@@ -184,6 +185,7 @@ static const IconFamily* Icon_FolderTypeIcon(OSType folderType) {
     gUfdIcons[freeSlot].id = id; gUfdIcons[freeSlot].valid = true;
     return &gUfdIcons[freeSlot].fam;
 }
+static const IconFamily* Icon_FolderTypeIcon(OSType folderType) { return Icon_ByID(FolderMgr_IconIDForType(folderType)); }
 
 /* Resolve icon for file/folder */
 bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
@@ -270,6 +272,10 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->fam = IconSys_Appearance();
         out->selected = false;
         return true;
+    }
+    if (!fk->isFolder) {                                   /* a clipping wears the icon the System file's 'fmap' gives its type (none yet: the default) */
+        const IconFamily* cf = Icon_ByID(Clipping_IconID(fk->type));
+        if (cf) { out->fam = cf; out->selected = false; return true; }
     }
     if (fk->type == FOURCC('t','b','x','i') && fk->creator == FOURCC('c','h','r','p')) {   /* the Toolbox ROM */
         out->fam = IconSys_ToolboxRom();
