@@ -34,6 +34,7 @@ my @ICONS = (
     [-3707, 'folder_contextual_menu_items',         4, 8],
     [-3708, 'folder_control_strip_modules',         4, 8],
     [-3709, 'folder_documents',                     4, 8],
+    [-3710, 'control_strip_module',                 4, 8],
     [-3991, 'desk_accessory',              2, 3],
     [-3996, 'application',                 2, 3],
 );

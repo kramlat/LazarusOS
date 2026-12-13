@@ -153,9 +153,9 @@ emit_mono() {
   echo
   emit_svg gControlPanel16_ARGB 16 resources/icons/control_panel.svg 4
   echo
-  emit_svg gControlPanelsFolder32_ARGB 32 resources/icons/control_panels_folder.svg 15
+  emit_png gControlPanelsFolder32_ARGB 32 resources/icons/folder_control_panels.svg 4
   echo
-  emit_svg gControlPanelsFolder16_ARGB 16 resources/icons/control_panels_folder.svg 30
+  emit_png gControlPanelsFolder16_ARGB 16 resources/icons/folder_control_panels.svg 8
   echo
   emit_svg gAlertStop32_ARGB 32 resources/icons/alert_stop.svg 3
   echo
@@ -252,6 +252,10 @@ emit_mono() {
   emit_png gFolderDocuments32_ARGB 32 resources/icons/folder_documents.svg 4
   echo
   emit_png gFolderDocuments16_ARGB 16 resources/icons/folder_documents.svg 8
+  echo
+  emit_png gControlStripModule32_ARGB 32 resources/icons/control_strip_module.svg 4
+  echo
+  emit_png gControlStripModule16_ARGB 16 resources/icons/control_strip_module.svg 8
   echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done

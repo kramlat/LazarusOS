@@ -177,6 +177,11 @@ static IconFamily gFolderDocumentsIF = {
     .small = {16, 16, kIconColor32, gFolderDocuments16_ARGB_mask1, gFolderDocuments16_ARGB_img1, gFolderDocuments16_ARGB},
     .hasSmall = true
 };
+static IconFamily gControlStripModuleIF = {
+    .large = {32, 32, kIconColor32, gControlStripModule32_ARGB_mask1, gControlStripModule32_ARGB_img1, gControlStripModule32_ARGB},
+    .small = {16, 16, kIconColor32, gControlStripModule16_ARGB_mask1, gControlStripModule16_ARGB_img1, gControlStripModule16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -391,6 +396,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3707: return &gFolderContextualMenuItemsIF;         /* the Contextual Menu Items folder, 'cmnu' */
         case 3708: return &gFolderControlStripModulesIF;         /* the Control Strip Modules folder, 'cdis' */
         case 3709: return &gFolderDocumentsIF;                   /* the Documents folder, 'docs' */
+        case 3710: return &gControlStripModuleIF;                   /* the generic Control Strip module, type 'sdev' */
         case 3702: return &gHelpFolderIF;                           /* the Help folder, folder type 'fhlp' */
         case 3700: return &gSuitcaseIF;                             /* the generic suitcase, type 'suit' */
         case 3991: return &gDeskAccessoryIF;                        /* the generic desk accessory, the System fmap's dfil */
