@@ -11,7 +11,7 @@
 #   mkdsat.pl OUT.bin
 use strict; use warnings;
 my $out = shift or die "usage: mkdsat.pl OUT.bin\n";
-my $icon = `magick resources/icons/jolly_roger.png -background white -alpha remove -trim +repage -filter Lanczos -resize 62x62 -gravity center -background white -extent 64x64 -colorspace Gray -threshold 50% -depth 8 gray:-`;
+my $icon = `rsvg-convert resources/icons/jolly_roger.svg | magick png:- -background white -alpha remove -trim +repage -filter Lanczos -resize 62x62 -gravity center -background white -extent 64x64 -colorspace Gray -threshold 50% -depth 8 gray:-`;
 die "icon\n" unless length($icon) == 64 * 64;
 my $bits = ''; for my $y (0 .. 63) { for my $x (0 .. 7) { my $b = 0; for my $k (0 .. 7) { $b = ($b << 1) | (ord(substr($icon, $y * 64 + $x * 8 + $k, 1)) < 128 ? 1 : 0); } $bits .= chr($b); } }
 my %msg = (

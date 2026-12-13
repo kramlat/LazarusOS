@@ -10,8 +10,8 @@ OUT=include/folder32.h
 
 emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
   # The outline must stay ~1 output pixel wide, so the SVG stroke is scaled per size.
-  # With a sun size, resources/icons/menu_sun.png is composed onto the folder: this
-  # is the System Folder icon (see resources/icons/system_folder.png for the art).
+  # With a sun size, resources/icons/menu_sun.svg is composed onto the folder: this
+  # is the System Folder icon (see resources/icons/system_folder.svg for the art).
   echo "static const uint32_t $1[$2*$2] = {"
   tmp=$(mktemp --suffix=.svg)
   base=$(mktemp --suffix=.png)
@@ -19,7 +19,7 @@ emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
   magick -background none "$tmp" -trim +repage \
          -filter Lanczos -resize "$(($2-2))x$(($2-2))" -gravity center -background none -extent "$2x$2" "$base"
   if [ -n "$4" ]; then
-    magick "$base" \( resources/icons/menu_sun.png -background none -trim +repage -filter Lanczos -resize "$4x$4" \) \
+    rsvg-convert resources/icons/menu_sun.svg | magick "$base" \( png:- -background none -trim +repage -filter Lanczos -resize "$4x$4" \) \
            -gravity center -geometry "+0+${5:-0}" -composite "$base"
   fi
   magick "$base" -channel A -threshold 50% +channel "$ICONTMP/$1.png"
@@ -109,13 +109,13 @@ emit_mono() {
   echo
   emit gSysFolder16_ARGB 16 30 9 1
   echo
-  emit_png gSysFile32_ARGB 32 resources/icons/system_file.png 4
+  emit_png gSysFile32_ARGB 32 resources/icons/system_file.svg 4
   echo
-  emit_png gSysFile16_ARGB 16 resources/icons/system_file.png 7
+  emit_png gSysFile16_ARGB 16 resources/icons/system_file.svg 7
   echo
-  emit_png gDoc32_ARGB 32 resources/icons/generic_file.png 4
+  emit_png gDoc32_ARGB 32 resources/icons/generic_file.svg 4
   echo
-  emit_png gDoc16_ARGB 16 resources/icons/generic_file.png 8
+  emit_png gDoc16_ARGB 16 resources/icons/generic_file.svg 8
   echo
   emit_svg gHardDisk32_ARGB 32 resources/icons/hard_disk.svg 2
   echo
@@ -173,53 +173,53 @@ emit_mono() {
   echo
   emit_svg gFontSuitcase16_ARGB 16 resources/icons/font_suitcase.svg 4
   echo
-  emit_png gExtensionsFolder32_ARGB 32 resources/icons/extensions_folder.png 4
+  emit_png gExtensionsFolder32_ARGB 32 resources/icons/extensions_folder.svg 4
   echo
-  emit_png gExtensionsFolder16_ARGB 16 resources/icons/extensions_folder.png 8
+  emit_png gExtensionsFolder16_ARGB 16 resources/icons/extensions_folder.svg 8
   echo
-  emit_png gInit32_ARGB 32 resources/icons/init_default.png 3
+  emit_png gInit32_ARGB 32 resources/icons/init_default.svg 3
   echo
-  emit_png gInit16_ARGB 16 resources/icons/init_default.png 6
+  emit_png gInit16_ARGB 16 resources/icons/init_default.svg 6
   echo
-  emit_png gAppearance32_ARGB 32 resources/icons/appearance.png 1
+  emit_png gAppearance32_ARGB 32 resources/icons/appearance.svg 1
   echo
-  emit_png gAppearance16_ARGB 16 resources/icons/appearance.png 2
+  emit_png gAppearance16_ARGB 16 resources/icons/appearance.svg 2
   echo
-  emit_png gToolboxRom32_ARGB 32 resources/icons/toolbox_rom.png 1
+  emit_png gToolboxRom32_ARGB 32 resources/icons/toolbox_rom.svg 1
   echo
-  emit_png gToolboxRom16_ARGB 16 resources/icons/toolbox_rom.png 2
+  emit_png gToolboxRom16_ARGB 16 resources/icons/toolbox_rom.svg 2
   echo
-  emit_png gClipping32_ARGB 32 resources/icons/clipping.png 4
+  emit_png gClipping32_ARGB 32 resources/icons/clipping.svg 4
   echo
-  emit_png gClipping16_ARGB 16 resources/icons/clipping.png 8
+  emit_png gClipping16_ARGB 16 resources/icons/clipping.svg 8
   echo
-  emit_png gClippingText32_ARGB 32 resources/icons/clipping_text.png 4
+  emit_png gClippingText32_ARGB 32 resources/icons/clipping_text.svg 4
   echo
-  emit_png gClippingText16_ARGB 16 resources/icons/clipping_text.png 8
+  emit_png gClippingText16_ARGB 16 resources/icons/clipping_text.svg 8
   echo
-  emit_png gClippingPicture32_ARGB 32 resources/icons/clipping_picture.png 4
+  emit_png gClippingPicture32_ARGB 32 resources/icons/clipping_picture.svg 4
   echo
-  emit_png gClippingPicture16_ARGB 16 resources/icons/clipping_picture.png 8
+  emit_png gClippingPicture16_ARGB 16 resources/icons/clipping_picture.svg 8
   echo
-  emit_png gClippingSound32_ARGB 32 resources/icons/clipping_sound.png 4
+  emit_png gClippingSound32_ARGB 32 resources/icons/clipping_sound.svg 4
   echo
-  emit_png gClippingSound16_ARGB 16 resources/icons/clipping_sound.png 8
+  emit_png gClippingSound16_ARGB 16 resources/icons/clipping_sound.svg 8
   echo
-  emit_png gApplication32_ARGB 32 resources/icons/application.png 2
+  emit_png gApplication32_ARGB 32 resources/icons/application.svg 2
   echo
-  emit_png gApplication16_ARGB 16 resources/icons/application.png 3
+  emit_png gApplication16_ARGB 16 resources/icons/application.svg 3
   echo
-  emit_png gDeskAccessory32_ARGB 32 resources/icons/desk_accessory.png 2
+  emit_png gDeskAccessory32_ARGB 32 resources/icons/desk_accessory.svg 2
   echo
-  emit_png gDeskAccessory16_ARGB 16 resources/icons/desk_accessory.png 3
+  emit_png gDeskAccessory16_ARGB 16 resources/icons/desk_accessory.svg 3
   echo
-  emit_png gSuitcase32_ARGB 32 resources/icons/suitcase.png 2
+  emit_png gSuitcase32_ARGB 32 resources/icons/suitcase.svg 2
   echo
-  emit_png gSuitcase16_ARGB 16 resources/icons/suitcase.png 3
+  emit_png gSuitcase16_ARGB 16 resources/icons/suitcase.svg 3
   echo
-  emit_png gDASuitcase32_ARGB 32 resources/icons/da_suitcase.png 2
+  emit_png gDASuitcase32_ARGB 32 resources/icons/da_suitcase.svg 2
   echo
-  emit_png gDASuitcase16_ARGB 16 resources/icons/da_suitcase.png 3
+  emit_png gDASuitcase16_ARGB 16 resources/icons/da_suitcase.svg 3
   echo
   emit_png gHelpFolder32_ARGB 32 resources/icons/folder_help.svg 4
   echo

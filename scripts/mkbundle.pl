@@ -1,14 +1,14 @@
 #!/usr/bin/perl
 # Builds the resource fork that gives a file its own icon, the classic way: a BNDL (bundle) naming the file's creator,
 # a FREF (file reference) mapping its file type to a local icon number, and the icon family itself.
-#   mkbundle.pl OUT.rsrc CREATOR TYPE ICON.png [NAME]
+#   mkbundle.pl OUT.rsrc CREATOR TYPE ICON.svg|png [NAME]
 # Resources written (all ID 128): BNDL, FREF, ICN# + ics# (1-bit, with mask), icl8 + ics8 (8-bit, the standard Mac
 # palette), and the signature resource (type CREATOR, ID 0, a version-less Pascal string of NAME).
-# Needs ImageMagick (magick) and scripts/mkrsrc.pl. The outline of the artwork is thickened before it is scaled so it
+# Needs ImageMagick (magick), rsvg-convert (for SVG art) and scripts/mkrsrc.pl. The outline of the artwork is thickened before it is scaled so it
 # survives at 32 and 16 pixels (as scripts/gen_folder_icon.sh does).
 use strict; use warnings; use File::Temp qw(tempdir);
 my ($out, $creator, $type, $png, $name) = @ARGV;
-die "usage: mkbundle.pl OUT.rsrc CREATOR TYPE ICON.png [NAME]\n" unless defined $png;
+die "usage: mkbundle.pl OUT.rsrc CREATOR TYPE ICON.svg|png [NAME]\n" unless defined $png;
 die "creator and type are four characters\n" unless length($creator) == 4 && length($type) == 4;
 $name //= $creator;
 my $t = tempdir(CLEANUP => 1);
@@ -32,7 +32,8 @@ sub nearest { my ($r, $g, $b) = @_; my ($best, $bd) = (0, 1e12);
 sub render {
     my ($size, $dilate) = @_;
     my $pad = "$t/pad.png"; my $rgba = "$t/r$size.rgba";
-    system("magick '$png' -bordercolor none -border 24 '$pad'") == 0 or die;
+    my $src = $png =~ /\.svg$/ ? "rsvg-convert '$png' | magick png:-" : "magick '$png'";
+    system("$src -bordercolor none -border 24 '$pad'") == 0 or die;
     my $dims = `magick identify -format '%wx%h' '$pad'`;
     system("magick '$pad' \\( -size $dims xc:black \\) \\( '$pad' -background white -alpha remove -colorspace Gray -threshold 25% -negate -morphology Dilate Disk:$dilate \\) "
          . "-composite -trim +repage -filter Lanczos -resize " . ($size - 2) . "x" . ($size - 2) . " -gravity center -background none -extent ${size}x$size "

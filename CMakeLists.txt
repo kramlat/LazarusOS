@@ -41,6 +41,7 @@ set(LAZARUS_ALL_LOCALES en fr de es ja zh ko ru uk pl cs sq bg hr da nl et fi el
 find_program(PERL perl REQUIRED)
 find_program(PYTHON3 python3 REQUIRED)
 find_program(MAGICK NAMES magick convert REQUIRED)
+find_program(RSVG rsvg-convert REQUIRED)
 find_program(MINGW_GCC x86_64-w64-mingw32-gcc REQUIRED)
 set(CMAKE_SHARED_LIBRARY_LINK_C_FLAGS "")   # no -rdynamic on the kernel
 # nm and objcopy come with the compiler: the cross binutils under a toolchain file, the host ones without.
@@ -318,11 +319,12 @@ add_custom_target(toolbox_rom DEPENDS "${GEN}/toolbox.rom")
 # install is needed. It lives on the FAT EFI System Partition and reads the kernel and the Toolbox ROM from the blessed System
 # Folder of the HFS+ partition with the shared read-only HFS+ driver (src/FS/hfsplus).
 add_custom_command(OUTPUT "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict"
+    COMMAND ${RSVG} resources/icons/menu_sun.svg -o "${GEN}/startup_sun_art.png"
     COMMAND ${MAGICK} -size 250x185 xc:white
-            "(" resources/icons/menu_sun.png -background none -trim +repage -resize x172 ")"
+            "(" "${GEN}/startup_sun_art.png" -background none -trim +repage -resize x172 ")"
             -gravity center -composite "${GEN}/startup_sun.png"
     COMMAND ${PERL} scripts/mkpict.pl "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict" 48
-    DEPENDS resources/icons/menu_sun.png scripts/mkpict.pl
+    DEPENDS resources/icons/menu_sun.svg scripts/mkpict.pl
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 set(LZ_EFI_SOURCES efi/bootx86_64.c efi/pict_blob.S efi/virtio_shim.c src/Platform/x86_64/virtio_pci.c src/Platform/x86_64/virtio_snd.c)
 file(GLOB LZ_EFI_DEPS CONFIGURE_DEPENDS efi/*.c efi/*.h efi/*.S efi/shim/* src/FS/hfsplus/* include/FS/hfsplus.h include/BootCard.h include/PictLite.h include/jollyroger.h src/SoundManager/boot_chime_data.h)
@@ -378,8 +380,8 @@ add_custom_command(OUTPUT "${GEN}/virtio_audio.rsrc"
     COMMAND ${PERL} scripts/mkrsrc.pl "${GEN}/virtio_audio.rsrc"
     DEPENDS scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_command(OUTPUT "${GEN}/virtio_monitors.rsrc"
-    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/virtio_monitors.rsrc" QEMU INIT resources/icons/init_qemu.png "Virtio Monitors Extension"
-    DEPENDS resources/icons/init_qemu.png scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/virtio_monitors.rsrc" QEMU INIT resources/icons/init_qemu.svg "Virtio Monitors Extension"
+    DEPENDS resources/icons/init_qemu.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_command(OUTPUT "${GEN}/LazarusOS_Zinc.rsrc"
     COMMAND ${PERL} scripts/mktheme.pl "${GEN}/LazarusOS_Zinc.rsrc" "LazarusOS Zinc"
     DEPENDS scripts/mktheme.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
