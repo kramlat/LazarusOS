@@ -271,6 +271,11 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
+    if (fk->type == FOURCC('c','h','r','p') && fk->creator == FOURCC('t','b','x','i')) {   /* the Toolbox ROM */
+        out->fam = IconSys_ToolboxRom();
+        out->selected = false;
+        return true;
+    }
     /* Control panels (cdev, or APPC: an application carrying CDEV resources) have one default icon
      * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
      * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */

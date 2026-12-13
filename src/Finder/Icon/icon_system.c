@@ -97,6 +97,12 @@ static IconFamily gAppearanceIF = {
     .hasSmall = true
 };
 
+static IconFamily gToolboxRomIF = {
+    .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
+    .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
+    .hasSmall = true
+};
+
 static IconFamily gInitIF = {
     .large = {32, 32, kIconColor32, gInit32_ARGB_mask1, gInit32_ARGB_img1, gInit32_ARGB},
     .small = {16, 16, kIconColor32, gInit16_ARGB_mask1, gInit16_ARGB_img1, gInit16_ARGB},
@@ -289,6 +295,7 @@ const IconFamily* IconSys_ControlPanel(void)  { return &gControlPanelIF; }
 const IconFamily* IconSys_ExtensionsFolder(void) { return &gExtensionsFolderIF; }
 const IconFamily* IconSys_Init(void)          { return &gInitIF; }
 const IconFamily* IconSys_Appearance(void)    { return &gAppearanceIF; }
+const IconFamily* IconSys_ToolboxRom(void)    { return &gToolboxRomIF; }
 const IconFamily* IconSys_AlertStop(void)     { return &gAlertStopIF; }
 const IconFamily* IconSys_AlertNote(void)     { return &gAlertNoteIF; }
 const IconFamily* IconSys_AlertCaution(void)  { return &gAlertCautionIF; }
