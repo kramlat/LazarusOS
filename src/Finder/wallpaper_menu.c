@@ -140,11 +140,13 @@ Boolean Wallpaper_FillRect(const Rect* r, VRefNum v, DirID dir) {
     int s = SlotFor(v, dir);
     if (!gSlot[s].has) return false;
     uint16_t tw = gSlot[s].w, th = gSlot[s].h;
+    GrafPtr gp; GetPort(&gp);
+    int gx = gp ? gp->portBits.bounds.left - gp->portRect.left : 0, gy = gp ? gp->portBits.bounds.top - gp->portRect.top : 0;   /* SetPixel takes global coordinates; the tiling stays on the local ones */
     for (short y = r->top; y < r->bottom; y++) {
         const uint32_t* row = &gSlot[s].px[(unsigned)(y % th + th) % th * tw];
         for (short x = r->left; x < r->right; x++) {
             uint32_t c = row[(unsigned)(x % tw + tw) % tw];
-            QDPlatform_SetPixel(x, y, pack_color((uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c));
+            QDPlatform_SetPixel(x + gx, y + gy, pack_color((uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c));
         }
     }
     return true;
