@@ -139,6 +139,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The release page's description: what LazarusOS is, what changed since the previous release (the commit subjects), the downloads and how to run them
+      - name: Describe the release
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+          if [ -n "$PREV" ]; then RANGE="${PREV}..HEAD"; else RANGE="HEAD"; fi
+          COUNT=$(git rev-list --count --no-merges "$RANGE")
+          {
+            echo "## LazarusOS ${{ steps.version.outputs.VERSION }}"
+            echo
+            echo "A continuation of the classic Macintosh operating system for modern 64-bit PCs: a System 7-style desktop, a Toolbox written from scratch, and a Finder and applications that run as ring-3 processes on a modern kernel. Experimental: it boots to a working desktop in QEMU and on at least one real machine, but hardware coverage is thin and many subsystems are partial."
+            echo
+            echo "**Commit:** ${{ steps.get_sha.outputs.SHA }}"
+            echo
+            if [ -n "$PREV" ]; then echo "### What changed since ${PREV} (${COUNT} commits)"; else echo "### What is in it (${COUNT} commits)"; fi
+            echo
+            git log --no-merges --pretty='- %s (%h)' "$RANGE" | head -60
+            if [ "$COUNT" -gt 60 ]; then echo "- ... and $((COUNT - 60)) more"; fi
+            echo
+            cat .github/release-footer.md
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create or Update Release
         uses: softprops/action-gh-release@v2
         with:
@@ -148,27 +170,6 @@ jobs:
           prerelease: false
           files: |
             lazarusos-*.img
-          body: |
-            ## LazarusOS ${{ steps.version.outputs.VERSION }}
-
-            **Commit:** ${{ steps.get_sha.outputs.SHA }}
-
-            ### Downloads
-
-            - `lazarusos-<lang>.img`: fat UEFI disk image for one locale (`en`, `es`, `fr`, `de`, `zh`, `tw`): one image boots on x86_64, aarch64 and riscv64 UEFI machines
-            - `lazarusos-all-languages.img`: the same fat image with every locale
-
-            Release builds carry no git build line in About This Computer.
-
-            ### Running
-
-            Write an image to a USB stick for a UEFI machine (Secure Boot off), or boot the x86_64 side in QEMU with OVMF (the aarch64 and riscv64 sides boot under edk2 on QEMU `virt`):
-
-            ```bash
-            qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -vga none \
-              -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-              -drive if=pflash,format=raw,file=OVMF_VARS.fd \
-              -drive format=raw,file=lazarusos-en.img -serial stdio
-            ```
+          body_path: release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
