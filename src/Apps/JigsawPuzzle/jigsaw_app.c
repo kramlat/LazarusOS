@@ -19,6 +19,8 @@
 
 #define kPICT     FOURCC('P','I','C','T')
 #define kCLUT     FOURCC('c','l','u','t')
+#define kSND      FOURCC('s','n','d',' ')
+enum { sndScatter = 128, sndJoin, sndWin };                  /* the sounds of the application's resources */
 #define MARGIN    48                               /* the room around the picture: the window is only a little larger than it */
 #define MINWINW   300
 #define IMGW      360                              /* the largest picture (a bigger one is shrunk to fit) */
@@ -98,6 +100,16 @@ static void fix_menus(void);
 static void puzzle_copy(Puzzle* to, const Puzzle* from) {            /* by hand: a program here has no memcpy of its own */
     unsigned char* d = (unsigned char*)to; const unsigned char* c = (const unsigned char*)from;
     for (unsigned long i = 0; i < sizeof(Puzzle); i++) d[i] = c[i];
+}
+
+static void play(int id) {                                           /* one of the application's sounds; none if the resources lack it */
+    if (!g_appRef) return;
+    UseResFile(g_appRef);
+    char** h = Get1Resource(kSND, (short)id);
+    if (!h) return;
+    long len = GetHandleSize(h);
+    if (len > 0) LZPlaySound(*h, len);
+    ReleaseResource(h);
 }
 
 /* ---- the shapes ---------------------------------------------------------------------------------------------------------- */
@@ -301,7 +313,7 @@ static void settle(int group) {                                      /* a group 
     if (first < 0) return;
     const Piece* f = &g_pz.p[first];
     int dx = home_x(f) - f->x, dy = home_y(f) - f->y;
-    if (iabs(dx) <= SNAP && iabs(dy) <= SNAP) { move_group(group, dx, dy); fasten(group); fasten_to_back(); return; }
+    if (iabs(dx) <= SNAP && iabs(dy) <= SNAP) { move_group(group, dx, dy); fasten(group); fasten_to_back(); play(sndJoin); return; }
     for (int again = 1; again;) {
         again = 0;
         for (int i = 0; i < g_pz.n && !again; i++) {
@@ -316,7 +328,7 @@ static void settle(int group) {                                      /* a group 
                 if (iabs(ex - a->x) > SNAP || iabs(ey - a->y) > SNAP) continue;
                 move_group(group, ex - a->x, ey - a->y);
                 if (b->locked) fasten(group);
-                int into = b->group; join(group, into); group = into; again = 1;
+                int into = b->group; join(group, into); group = into; again = 1; play(sndJoin);
             }
         }
     }
@@ -534,6 +546,7 @@ static void start_puzzle(int size) {
     if (!cut_all()) { g_pz.broken = 0; g_pz.n = 0; SysBeep(1); }
     g_dirty = g_pz.broken;
     paint_all(); fix_menus();
+    if (g_pz.broken) play(sndScatter);
 }
 static int hit_piece(Point lp) {                                      /* the loose piece on top at this point, or -1 */
     for (int k = g_pz.n - 1; k >= 0; k--) {
@@ -571,7 +584,7 @@ static void drag_piece(int idx, Point start) {
     g_dirty = 1;
     paint_all();
     fix_menus();
-    if (solved()) { SysBeep(1); LZConfirm(ps("Congratulations! You have completed the puzzle."), ps("OK"), ps("")); }
+    if (solved()) { play(sndWin); LZConfirm(ps("Congratulations! You have completed the puzzle."), ps("OK"), ps("")); }
 }
 
 static void solve_puzzle(void) {                                      /* the pieces move to their places, a click stops it */

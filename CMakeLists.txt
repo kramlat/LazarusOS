@@ -210,7 +210,10 @@ endfunction()
 lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc)
 lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc)
 lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc)
-lz_app_rsrc(Jigsaw.rsrc JigsawPuzzle JigsawPuzzle.icons.rsrc)
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Jigsaw.rsrc"
+    COMMAND ${PERL} scripts/mkjigsaw.pl "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
+    DEPENDS scripts/mkjigsaw.pl scripts/mkrsrc.pl src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 lz_app_rsrc(GeneralControls.rsrc GeneralControls GeneralControls.icons.rsrc)
 lz_app_rsrc(MousePanel.rsrc Mouse Mouse.icons.rsrc)
 lz_app_rsrc(KeyboardPanel.rsrc Keyboard Keyboard.icons.rsrc)
