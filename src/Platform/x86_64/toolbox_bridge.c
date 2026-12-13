@@ -91,7 +91,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag", "LZGetDrop"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -254,6 +254,22 @@ Boolean UserToolbox_PostMenuChoice(short menuID, short item) {
         if (!tb || tb->isFinder || !OwnsMenuID(tb, menuID)) continue;
         EventRecord ev; memset(&ev, 0, sizeof ev);
         ev.what = 15; ev.message = 0xFD000000u | ((unsigned)(menuID & 0xFFF) << 12) | (unsigned)(item & 0xFFF);
+        Post(tb, &ev);
+        return true;
+    }
+    return false;
+}
+
+/* An item dropped on a window of a ring-3 program: the bytes wait here and the program is told with a 'drop' event (the program collects them with UT_GETDROP). */
+static unsigned char g_dropData[128 * 1024]; static UInt32 g_dropFlavor; static long g_dropLen;
+Boolean UserToolbox_DeliverDrop(WindowPtr w, UInt32 flavor, const void* data, long len) {
+    if (!w || !data || len <= 0 || len > (long)sizeof g_dropData) return false;
+    for (int p = 1; p <= 16; p++) {
+        UserToolbox* tb = UserMode_ToolboxOfPid(p);
+        if (!tb || !TokenOf(tb, w)) continue;
+        memcpy(g_dropData, data, (size_t)len); g_dropFlavor = flavor; g_dropLen = len;
+        EventRecord ev; memset(&ev, 0, sizeof ev);
+        ev.what = 15; ev.message = 0x64726F70u;           /* 'drop' */
         Post(tb, &ev);
         return true;
     }
@@ -1481,6 +1497,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             else { const OutlineFamilyInfo* fam = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!fam) return -1; id = fam->id; nm = fam->name; }
             if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
             return id;
+        }
+        case UT_GETDROP: {   /* (flavor*, buffer, max): the item dropped on this program's window, once; its length, or 0 */
+            if (g_dropLen <= 0 || g_dropLen > (long)a2) return 0;
+            if (!CopyOut((uint64_t)a0, &g_dropFlavor, sizeof g_dropFlavor) || !CopyOut((uint64_t)a1, g_dropData, (size_t)g_dropLen)) return 0;
+            long n = g_dropLen; g_dropLen = 0; return n;
         }
         case UT_CLIPDRAG: {  /* (flavor, outline Rect* in global coordinates, data, len): the Drag Manager follows the pointer; a drop on the desktop or a folder window makes a clipping file; 0, or an error */
             Rect r; static unsigned char cbuf[128 * 1024];

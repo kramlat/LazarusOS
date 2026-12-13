@@ -355,8 +355,18 @@ static int read_file(short vref, long dir, const unsigned char* name, long* len)
     *len = n;
     return ok && n == eof;
 }
+static int read_clipping(short vref, long dir, const unsigned char* name, long* len) {   /* the PICT (ID 256) of a clipping file's resource fork into g_clip */
+    short ref = HOpenResFile(vref, dir, name, 1);
+    if (ref <= 0) return 0;
+    int ok = 0;
+    char** h = Get1Resource(kPICT, 256);
+    if (h) { long n = GetHandleSize(h); if (n >= 40 && n <= PICTMAX) { for (long i = 0; i < n; i++) g_clip[i] = (unsigned char)(*h)[i]; *len = n; ok = 1; } ReleaseResource(h); }
+    CloseResFile(ref);
+    return ok;
+}
 static void open_picture_file(short vref, long dir, const unsigned char* name) {   /* a PICT file: 512 bytes of header, then the picture */
     long len = 0;
+    if (read_clipping(vref, dir, name, &len)) { new_picture(uOpen, g_clip, len); return; }              /* a picture clipping: its picture is in the resource fork */
     if (!read_file(vref, dir, name, &len)) { LZConfirm(ps("The file could not be used for a puzzle."), ps("OK"), ps("")); return; }
     const unsigned char* d = g_clip; long n = len;
     if (len > 512 + 40 && be16(g_clip + 512 + 8) > be16(g_clip + 512 + 4) && be16(g_clip + 512 + 6) > be16(g_clip + 512 + 2)) { d = g_clip + 512; n = len - 512; }
@@ -676,6 +686,7 @@ int user_main(long arg) {
         if (!WaitNextEvent(0xFFFF, &e, 4, 0) || !e.what) continue;
         g_when = (unsigned)e.when; g_rng ^= g_when;
         if (e.what == 15 && (e.message >> 24) == 0xFD) { fix_menus(); do_menu((long)((((e.message >> 12) & 0xFFF) << 16) | (e.message & 0xFFF))); HiliteMenu(0); }   /* a choice from the system's menu bar */
+        else if (e.what == 15 && e.message == 0x64726F70u) { unsigned long fl = 0; long n = LZGetDrop(&fl, g_clip, PICTMAX); if (n > 0 && fl == kPICT) { new_picture(uPaste, g_clip, n); SelectWindow(g_win); } else SysBeep(1); }   /* a picture dropped on the window: a clipping's */
         else if (e.what == 1) handle_mouse(&e);
         else if (e.what == 3 || e.what == 5) handle_key(&e);
         else if (e.what == 6) {

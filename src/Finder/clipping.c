@@ -2,6 +2,7 @@
 #include "Finder/clipping.h"
 #include "Finder/finder.h"
 #include "Finder/desktop_manager.h"
+#include "Platform/x86_64/toolbox_bridge.h"
 #include "DragManager/DragManager.h"
 #include "EventManager/EventGlobals.h"
 #include "EventManager/ModernInput.h"
@@ -105,6 +106,8 @@ OSErr Clipping_DragOut(UInt32 flavor, const Rect* dragRect, const void* data, lo
             CatEntry e;
             if (VFS_GetByID(v, fid, &e)) { Point where = cur; err = Desktop_PlaceNewItem(v, fid, e.name, where, e.type, e.creator, false); }
         }
+    } else if (part == inContent && hit && UserToolbox_DeliverDrop(hit, flavor, data, len)) {
+        err = noErr;                                                  /* a program's own window takes it */
     }
     DisposeDrag(drag);
     return err;

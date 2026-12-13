@@ -24,6 +24,7 @@ void UserToolbox_AppFileOf(UserToolbox* tb, short* vref, long* id, unsigned long
 Boolean UserToolbox_ForwardFinderCommand(unsigned cmd);
 Boolean UserToolbox_PostMenuChoice(short menuID, short item);
 Boolean UserToolbox_PostToFinder(unsigned cmd);
+Boolean UserToolbox_DeliverDrop(WindowPtr w, UInt32 flavor, const void* data, long len);
 Boolean UserToolbox_PostFinderArg(unsigned cmd, long arg);
 Boolean UserToolbox_PostDeskClick(Point where, unsigned clicks, unsigned mods);
 short UserToolbox_FrontFinderView(void);
