@@ -440,6 +440,7 @@ static void draw_tab_options(void) {
 
 static void draw_all(void) {
     SetPort((GrafPtr)gWin);
+    HideCursor();
     Rect all = gWin->port.portRect;
     Appearance_PaintRectRGB(&all, 0xFFD9D9D9u);
     gNHits = 0;
@@ -453,6 +454,7 @@ static void draw_all(void) {
         default:             draw_tab_options(); break;
     }
     ForeColor(33);
+    ShowCursor();
 }
 
 /* ---- behaviour ---------------------------------------------------------------------- */
@@ -463,9 +465,11 @@ static void select_index(int i) {
     if (i == gIndex) return;
     gIndex = i;
     load_tile(gIndex);
+    HideCursor();                                            /* the preview is written pixel by pixel: the pointer must not be under it, or its saved background goes stale */
     draw_preview();
     draw_counter();
     draw_bar();
+    ShowCursor();
 }
 
 static void track_bar(Point pt) {
@@ -477,6 +481,11 @@ static void track_bar(Point pt) {
     Point startPt = pt;
     UInt32 nextAction = 0; Boolean first = true;
     gBarPressed = part; draw_bar();
+    if (part != 5) {                                         /* an arrow or page click steps at once: a quick click may be over before the first poll */
+        int step = (part == 1 || part == 2) ? 1 : 8;
+        select_index(gIndex + ((part == 1 || part == 3) ? -step : step));
+        nextAction = TickCount() + 20; first = false;
+    }
     while (StillDown()) {
         EventPumpYield();                                    /* the button state is only refreshed by the input pump: without it the release is never seen */
         Point m; GetMouse(&m);
