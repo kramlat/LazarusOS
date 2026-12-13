@@ -271,7 +271,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (fk->type == FOURCC('c','h','r','p') && fk->creator == FOURCC('t','b','x','i')) {   /* the Toolbox ROM */
+    if (fk->type == FOURCC('t','b','x','i') && fk->creator == FOURCC('c','h','r','p')) {   /* the Toolbox ROM */
         out->fam = IconSys_ToolboxRom();
         out->selected = false;
         return true;
