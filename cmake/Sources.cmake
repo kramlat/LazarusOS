@@ -50,6 +50,7 @@ set(LZ_KERNEL_SOURCES
     src/Finder/suitcase_ops.c
     src/Finder/shutdown_check.c
     src/ResourceMgr/SystemFileWriter.c
+    src/ResourceMgr/SystemPreferences.c
     src/MenuManager/MenuManagerCore.c
     src/MenuManager/MenuBarServer.c
     src/MenuManager/MenuSelection.c

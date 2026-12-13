@@ -78,6 +78,7 @@
 #include "CodeFragmentManager/CFMLibraries.h"
 #include "ControlManager/ControlDefProcs.h"
 #include "ControlPanels/cdev_registry.h"
+#include "ResourceMgr/SystemPreferences.h"
 #include "ControlPanels/control_strip.h"
 #include "EventManager/AppSwitcher.h"
 #include "ExtensionManager/CDEFLoader.h"
@@ -969,6 +970,7 @@ static void init_system71(void) {
             /* APPC and cdev files in Control Panels are picked up as control panels */
 
             Cdev_ScanControlPanels();
+            SystemPreferences_Open();                             /* the desktop patterns live in System Preferences */
             SystemSettings_Apply();
             SystemFile_Init();
             ShutdownCheck_Begin();                   /* was the last shut down proper? make the file this session's ends */                       /* from here on, changes to the System file's resources are written back */
