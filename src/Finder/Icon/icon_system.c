@@ -127,6 +127,11 @@ static IconFamily gDeskAccessoryIF = {
     .small = {16, 16, kIconColor32, gDeskAccessory16_ARGB_mask1, gDeskAccessory16_ARGB_img1, gDeskAccessory16_ARGB},
     .hasSmall = true
 };
+static IconFamily gSuitcaseIF = {
+    .large = {32, 32, kIconColor32, gSuitcase32_ARGB_mask1, gSuitcase32_ARGB_img1, gSuitcase32_ARGB},
+    .small = {16, 16, kIconColor32, gSuitcase16_ARGB_mask1, gSuitcase16_ARGB_img1, gSuitcase16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -332,6 +337,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3801: return &gClippingPictureIF;
         case 3802: return &gClippingTextIF;
         case 3803: return &gClippingSoundIF;
+        case 3992: return &gSuitcaseIF;                             /* the generic suitcase, type 'suit' */
         case 3991: return &gDeskAccessoryIF;                        /* the generic desk accessory, the System fmap's dfil */
         case 3996: return &gApplicationIF;                          /* the generic application, the System fmap's APPL */
         default:   return NULL;
