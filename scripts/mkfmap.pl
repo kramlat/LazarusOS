@@ -11,7 +11,7 @@ use strict; use warnings;
 my $d = shift or die "usage: mkfmap.pl OUTDIR\n";
 my @clip = (['clpu', -3800, 'clipping'], ['clpp', -3801, 'picture clipping'], ['clpt', -3802, 'text clipping'], ['clps', -3803, 'sound clipping']);
 sub out { my ($n, $bytes) = @_; open my $f, '>:raw', "$d/$n" or die "$d/$n: $!"; print $f $bytes; close $f; }
-my @icons = ((map { [$_->[0], $_->[1]] } @clip), (map { [$_, -3991] } qw(dfil APPD DRVR deka)), ["suit", -3992], ["DFIL", -3995]);
+my @icons = ((map { [$_->[0], $_->[1]] } @clip), (map { [$_, -3991] } qw(dfil APPD DRVR deka)), ["suit", -3700], ["DFIL", -3701]);
 out('fmap_icons.bin', join('', map { pack('a4 n n', $_->[0], $_->[1] & 0xFFFF, $_->[1] & 0xFFFF) } @icons) . "\0" x 8);
 out('fmap_kinds.bin', join('', map { pack('a4 N', $clip[$_][0], $_) } 0 .. $#clip) . "\0" x 8);
 out('kinds_str.bin', pack('n', scalar @clip) . join('', map { pack('C a*', length $_->[2], $_->[2]) } @clip));

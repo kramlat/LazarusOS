@@ -243,10 +243,10 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         OSType ft = (fk->vref && fk->fileID) ? FolderMgr_TypeOf((VRefNum)fk->vref, (DirID)fk->fileID) : 0;
         /* The flags below come from the type when there is one; the caller's record is not touched. */
         Boolean isSys = fk->isSystemFolder, isFonts = fk->isFontsFolder, isExt = fk->isExtensionsFolder;
-        Boolean isCtrl = fk->isControlPanelsFolder, isAmnu = fk->isAppleMenuFolder;
+        Boolean isCtrl = fk->isControlPanelsFolder, isAmnu = fk->isAppleMenuFolder, isHelp = false;
         if (ft) {
             isSys = (ft == FOURCC('m','a','c','s')); isFonts = (ft == FOURCC('f','o','n','t')); isExt = (ft == FOURCC('e','x','t','n'));
-            isCtrl = (ft == FOURCC('c','t','r','l')); isAmnu = (ft == FOURCC('a','m','n','u'));
+            isCtrl = (ft == FOURCC('c','t','r','l')); isAmnu = (ft == FOURCC('a','m','n','u')); isHelp = (ft == FOURCC('f','h','l','p'));
         }
         if (ft) {                                   /* a 'ufd#' descriptor (Applications, Documents, the user's own folders) names its icon */
             const IconFamily* uf = Icon_FolderTypeIcon(ft);
@@ -256,7 +256,8 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
                  : isFonts ? IconSys_FontsFolder()
                  : isExt   ? IconSys_ExtensionsFolder()
                  : isCtrl  ? IconSys_ControlPanelsFolder()
-                 : isAmnu  ? IconSys_AppleMenuFolder() : IconSys_DefaultFolder();
+                 : isAmnu  ? IconSys_AppleMenuFolder()
+                 : isHelp  ? IconSys_HelpFolder() : IconSys_DefaultFolder();
         out->selected = false;
         return true;
     }

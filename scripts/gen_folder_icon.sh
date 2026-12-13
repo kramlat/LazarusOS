@@ -1,6 +1,6 @@
 #!/bin/sh
 # Regenerate include/folder32.h (32x32 + 16x16 colour folder, System Folder, System file and generic document icons, AARRGGBB)
-# from resources/icons/folder.svg. Needs ImageMagick 7 and od.
+# from resources/icons/folder.svg. Needs ImageMagick 7, rsvg-convert and od.
 # Alpha is hard-thresholded: the icon port writes pixels without blending, so a
 # partly transparent edge would show as a fringe of the wrong colour.
 set -e
@@ -31,14 +31,17 @@ emit() {  # name size stroke-width-in-svg-units [sun-size [sun-y-offset]]
   echo "};"
 }
 
-# emit_png NAME SIZE SRC DILATE: like emit, but from a PNG. The art's outlines are
+# emit_png NAME SIZE SRC DILATE: like emit, but from a PNG or an SVG (drawn on a ~450px canvas). The art's outlines are
 # a few pixels on a ~450px canvas, which scale away entirely at 32px, so the dark
 # outline is thickened first (DILATE = radius in source pixels) and then scaled.
 emit_png() {
   echo "static const uint32_t $1[$2*$2] = {"
   base=$(mktemp --suffix=.png); pad=$(mktemp --suffix=.png)
   # Pad first: art whose outline touches the canvas edge needs room for the thickening.
-  magick "$3" -bordercolor none -border 24 "$pad"
+  case "$3" in
+    *.svg) rsvg-convert "$3" | magick png:- -bordercolor none -border 24 "$pad" ;;
+    *)     magick "$3" -bordercolor none -border 24 "$pad" ;;
+  esac
   dims=$(magick identify -format '%wx%h' "$pad")
   magick "$pad" \( -size "$dims" xc:black \) \
          \( "$pad" -background white -alpha remove -colorspace Gray -threshold 25% -negate -morphology Dilate "Disk:$4" \) \
@@ -217,6 +220,10 @@ emit_mono() {
   emit_png gDASuitcase32_ARGB 32 resources/icons/da_suitcase.png 2
   echo
   emit_png gDASuitcase16_ARGB 16 resources/icons/da_suitcase.png 3
+  echo
+  emit_png gHelpFolder32_ARGB 32 resources/icons/folder_help.svg 4
+  echo
+  emit_png gHelpFolder16_ARGB 16 resources/icons/folder_help.svg 8
   echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done

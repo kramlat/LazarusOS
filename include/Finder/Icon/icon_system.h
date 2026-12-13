@@ -14,6 +14,7 @@ const IconFamily* IconSys_AlertStop(void);      /* StopAlert: red octagon, white
 const IconFamily* IconSys_AlertNote(void);      /* NoteAlert: a face in profile, speaking (ICON 1) */
 const IconFamily* IconSys_AlertCaution(void);   /* CautionAlert: yellow triangle, ! (ICON 2) */
 const IconFamily* IconSys_ExtensionsFolder(void);   /* the Extensions folder: a puzzle piece on a folder */
+const IconFamily* IconSys_HelpFolder(void);         /* the Help folder: a question mark on a folder */
 const IconFamily* IconSys_Init(void);            /* default for an INIT (extension) when the creator is not known: the puzzle piece */
 const IconFamily* IconSys_Appearance(void);     /* the Appearance control panel (APPC / creator 'apcp') */
 const IconFamily* IconSys_ToolboxRom(void);       /* the Toolbox ROM file (type 'tbxi', creator 'chrp') */
