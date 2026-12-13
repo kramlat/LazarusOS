@@ -1786,6 +1786,30 @@ Handle GetResourceCopy(ResType theType, ResID theID) {
     return NULL;
 }
 
+/* Sets the data of one resource of the System file, adding it if the file has none of that type and ID; the change is written by
+ * UpdateResFile(0) or, a couple of seconds on, the flush. */
+Boolean SetSystemResourceData(ResType theType, ResID theID, const void* data, UInt32 len) {
+    if (!data || !len || !gResMgr.resFiles[0].inUse) return false;
+    ResFile* file = &gResMgr.resFiles[0];
+    RefListEntry* ref = ResMap_FindResource(file, theType, theID);
+    Handle h = NewHandle((Size)len);
+    if (!h || (UInt32)GetHandleSize(h) != len) return false;
+    memcpy(*h, data, len);
+    if (!ref) {                                                           /* not in the file: a new resource */
+        SInt16 saved = gResMgr.curResFile; gResMgr.curResFile = 0;
+        AddResource(h, theType, theID, NULL);
+        gResMgr.curResFile = saved;
+        return true;
+    }
+    /* in the file: the new handle takes the old one's place in the cache, marked changed, and BuildSystemFork writes it out */
+    Boolean cached = false;
+    for (UInt32 i = 0; i < RM_CACHE_CAP; i++) if (gCache[i].h && gCache[i].type == theType && gCache[i].id == theID) { gCache[i].h = h; cached = true; }
+    if (!cached) CacheInsert(theType, theID, h);
+    RecordHandleInfo(h, theType, theID, 0, len, 0, (UInt8)(ref->attributes | kResChangedAttr));
+    MarkSystemDirty();
+    return true;
+}
+
 Boolean GetIndResourceID(ResType theType, SInt16 index, ResID* id) {
     for (int i = 0; i < MAX_RES_FILES && index > 0; i++) {
         ResFile* file = &gResMgr.resFiles[i];

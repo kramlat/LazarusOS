@@ -75,6 +75,7 @@ void ResMgr_FlushIfDue(void);
 SInt16 CountResources(ResType theType);
 SInt16 Count1Resources(ResType theType);
 Handle GetIndResource(ResType theType, SInt16 index);
+Boolean SetSystemResourceData(ResType theType, ResID theID, const void* data, UInt32 len);   /* overwrites (or adds) one resource of the System file; UpdateResFile(0) writes it */
 Handle GetResourceCopy(ResType theType, ResID theID);   /* a fresh handle holding a copy of the resource, owned by the caller: nothing is cached or remembered (for big resources that are looked at once) */
 Boolean GetIndResourceID(ResType theType, SInt16 index, ResID* id);   /* the ID of the index'th resource of the type across the open files, read from the map (nothing is loaded) */
 Handle Get1IndResource(ResType theType, SInt16 index);

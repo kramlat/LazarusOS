@@ -127,6 +127,7 @@ typedef struct RomHost {
     X(Handle, GetResource,         (ResType t, ResID id),                    (t, id)) \
     X(Handle, Get1Resource,        (ResType t, ResID id),                    (t, id)) \
     X(Handle, GetIndResource,      (ResType t, SInt16 i),                    (t, i)) \
+    X(Boolean, SetSystemResourceData, (ResType t, ResID id, const void* data, UInt32 len), (t, id, data, len)) \
     X(Handle, GetResourceCopy,     (ResType t, ResID id),                    (t, id)) \
     X(Boolean, GetIndResourceID,   (ResType t, SInt16 i, ResID* id),         (t, i, id)) \
     X(Handle, Get1IndResource,     (ResType t, SInt16 i),                    (t, i)) \

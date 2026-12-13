@@ -26,8 +26,8 @@ args_of(windef windef)
 args_of(cdef cdef)
 args_of(sunvars sunvars)
 
-# System Folder:Preferences:System Preferences holds the desktop patterns (the 'ppat' resources; the original copy is in the resource fork of the Appearance control panel): the marble under IDs 16 and 128, then the generated tiles
-set(prefs_args -r "ppat:128:Marble Purple:${GEN}/marble_purple.ppat" -r "ppat:16:Marble Purple:${GEN}/marble_purple.ppat")
+# System Folder:Preferences:System Preferences holds the desktop patterns (the 'ppat' resources; the original copy is in the resource fork of the Appearance control panel): the marble under ID 128, then the generated tiles
+set(prefs_args -r "ppat:128:Marble Purple:${GEN}/marble_purple.ppat")
 foreach(a IN LISTS pats)
     string(REGEX REPLACE "^r:" "" a "${a}")
     list(APPEND prefs_args -r "${a}")
@@ -40,6 +40,7 @@ set(items
     "r:STR :-20240:Debugger Installed:${GEN}/str_20240.bin"
     "r:STR :-20238:Extensions Disabled:${GEN}/str_20238.bin"
     "r:PICT:128:LazarusOS:${GEN}/about_logo.pict"
+    "r:ppat:16:Marble Purple:${GEN}/marble_purple.ppat"      # the desktop pattern: in the System file, overwritten when one is chosen
     "p:Applications/SimpleText:APPL/ttxt:${BIN}/lib/SimpleText.pef:${BIN}/SimpleText.rsrc"
     "p:Applications/MacPaint:APPL/MPNT:${BIN}/lib/MacPaint.pef:${BIN}/MacPaint.rsrc"
     "p:System Folder/Apple Menu Items/Scrapbook:APPL/sbkt:${BIN}/lib/Scrapbook.pef:${BIN}/Scrapbook.rsrc"

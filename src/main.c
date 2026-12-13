@@ -997,9 +997,10 @@ static void init_system71(void) {
               unsigned vol = PRAM_GetByte(kPramVolume), alert = PRAM_GetByte(kPramAlertSound);
               if (vol <= 7) SetSysBeepVolume((long)vol);
               if (alert < 9) SoundManager_SetAlertEffect((int)(1 + alert)); }
+            SystemPreferences_Open();                             /* the desktop patterns live in System Preferences (read into the picture arena, so after it is set up) */
+            SystemPreferences_ApplyDesktopPattern();              /* ppat 16 (in the System file): showing before the wallpaper is laid out over it */
             {  /* the saved wallpaper goes behind the startup card */
               if (Wallpaper_Restore()) BootScreen_ShowWallpaper(); }
-            SystemPreferences_Open();                             /* the desktop patterns live in System Preferences (read into the picture arena, so after it is set up) */
             { if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */

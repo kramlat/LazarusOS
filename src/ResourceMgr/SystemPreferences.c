@@ -6,7 +6,9 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "FS/vfs.h"
 #include "System71StdLib.h"
+#include "PatternMgr/pattern_manager.h"
 #include <stdio.h>
+#include <string.h>
 
 bool SystemPreferences_Open(void) {
     VRefNum v = VFS_GetBootVRef();
@@ -22,4 +24,13 @@ bool SystemPreferences_Open(void) {
     if (!ok || OpenResMemory((const unsigned char*)buf, size) < 0) { Img_Free(buf); return false; }
     { char d[96]; snprintf(d, sizeof d, "[ResourceMgr] System Preferences opened: %u bytes, %d ppats\n", (unsigned)size, (int)CountResources(0x70706174u)); serial_puts(d); }
     return true;
+}
+
+bool SystemPreferences_ApplyDesktopPattern(void) {
+    DesktopPref pref;
+    memset(&pref, 0, sizeof pref);
+    pref.usePixPat = true; pref.patID = 16; pref.ppatID = kDesktopPatternID;
+    pref.backColor.red = pref.backColor.green = pref.backColor.blue = 0xC000;
+    PM_Init();
+    return PM_ApplyDesktopPref(&pref);
 }

@@ -18,6 +18,8 @@
 #include "StandardFile/StandardFile.h"
 #include "PatternMgr/pattern_resources.h"
 #include "ResourceMgr/ResourceMgr.h"
+#include "ResourceMgr/SystemPreferences.h"
+#include "ResourceMgr/SystemFileWriter.h"
 #include "WindowManager/WindowManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
@@ -510,8 +512,12 @@ static void track_bar(Point pt) {
 
 static void set_desktop_pattern(void) {
     DesktopPref pref = gPref;
-    pref.usePixPat = index_is_ppat(gIndex);
-    if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
+    if (SystemFile_SetDesktopPattern(gTile, gTileW, gTileH)) {      /* the choice becomes ppat 16 in the System file, which the desktop shows at every start */
+        pref.usePixPat = true; pref.ppatID = kDesktopPatternID;
+    } else {                                                 /* could not write the file: still show it for this session */
+        pref.usePixPat = index_is_ppat(gIndex);
+        if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
+    }
     PM_SaveDesktopPref(&pref);
     PM_ApplyDesktopPref(&pref);
     Wallpaper_Refresh();                                     /* a picture stays; the new pattern shows behind it */
