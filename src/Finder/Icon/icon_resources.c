@@ -23,8 +23,117 @@
 static uint8_t gIconBitmap[128];
 static uint8_t gIconMask[128];
 
+/* ---- 'icns': the Icon Services family, 24-bit colour with an 8-bit mask --------------------------------------------------
+ * ih32/il32/is32 hold the red, green and blue planes, each run-length packed (a control byte below 0x80 copies n + 1 bytes,
+ * 0x80 and up repeats the next byte n - 0x80 + 3 times); h8mk/l8mk/s8mk are the masks; ICN# and ics# the 1-bit versions.
+ * The icon port writes pixels without blending, so the mask is cut at half: a pixel is drawn whole or not at all. */
+#define ICNS_SLOTS 24
+static struct {
+    int16_t id;
+    bool    ok;                                                      /* a slot is taken once its family has loaded */
+    IconFamily fam;
+    uint32_t large[32 * 32], small[16 * 16];
+    uint8_t  limg[128], lmask[128], simg[32], smask[32];
+} gIcns[ICNS_SLOTS];
+
+static uint32_t Be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
+
+/* Unpack one packed channel of N bytes from [*p, end); false when the data runs out. */
+static bool IcnsUnpack(const uint8_t** p, const uint8_t* end, uint8_t* dst, int n) {
+    int got = 0;
+    while (got < n) {
+        if (*p >= end) return false;
+        uint8_t c = *(*p)++;
+        if (c < 0x80) {
+            int len = c + 1;
+            if (*p + len > end || got + len > n) return false;
+            memcpy(dst + got, *p, (size_t)len);
+            *p += len; got += len;
+        } else {
+            int len = c - 0x80 + 3;
+            if (*p >= end || got + len > n) return false;
+            memset(dst + got, **p, (size_t)len);
+            (*p)++; got += len;
+        }
+    }
+    return true;
+}
+
+/* Colour pixels (ARGB) of one size from its packed planes and its mask. */
+static bool IcnsColour(const uint8_t* rgb, const uint8_t* rgbEnd, const uint8_t* mask, int n, uint32_t* dst) {
+    uint8_t plane[3][32 * 32];
+    const uint8_t* p = rgb;
+    for (int c = 0; c < 3; c++) if (!IcnsUnpack(&p, rgbEnd, plane[c], n * n)) return false;
+    for (int i = 0; i < n * n; i++) {
+        uint32_t a = mask[i] >= 128 ? 0xFFu : 0;
+        dst[i] = a ? ((a << 24) | ((uint32_t)plane[0][i] << 16) | ((uint32_t)plane[1][i] << 8) | plane[2][i]) : 0;
+    }
+    return true;
+}
+
+/* The 'icns' resource of an icon ID as an icon family (32x32 needed, 16x16 when it has one); the family lives in the cache. */
+static const IconFamily* IcnsFamily(int16_t id) {
+    int freeSlot = -1;
+    for (int i = 0; i < ICNS_SLOTS; i++) {
+        if (gIcns[i].ok && gIcns[i].id == id) return &gIcns[i].fam;
+        if (!gIcns[i].ok && freeSlot < 0) freeSlot = i;
+    }
+    if (freeSlot < 0) return NULL;                                   /* more icons than slots: the other sources serve it */
+
+    Handle h = GetResource(FOURCC('i','c','n','s'), id);              /* kept loaded: fetching the same resource twice fails */
+    if (!h) return NULL;
+    LoadResource(h);
+    SInt32 size = GetHandleSize(h);
+    const uint8_t* d = (const uint8_t*)*h;
+    if (!d || size < 8 || Be32(d) != FOURCC('i','c','n','s') || Be32(d + 4) > (uint32_t)size) return NULL;
+
+    const uint8_t *il32 = NULL, *l8mk = NULL, *is32 = NULL, *s8mk = NULL, *icn = NULL, *ics = NULL;
+    uint32_t il32Len = 0, is32Len = 0;
+    for (uint32_t o = 8; o + 8 <= Be32(d + 4);) {
+        uint32_t type = Be32(d + o), len = Be32(d + o + 4);
+        if (len < 8 || o + len > Be32(d + 4)) break;
+        const uint8_t* body = d + o + 8;
+        uint32_t blen = len - 8;
+        if (type == FOURCC('i','l','3','2'))      { il32 = body; il32Len = blen; }
+        else if (type == FOURCC('l','8','m','k') && blen == 1024) l8mk = body;
+        else if (type == FOURCC('i','s','3','2')) { is32 = body; is32Len = blen; }
+        else if (type == FOURCC('s','8','m','k') && blen == 256)  s8mk = body;
+        else if (type == FOURCC('I','C','N','#') && blen == 256)  icn = body;
+        else if (type == FOURCC('i','c','s','#') && blen == 64)   ics = body;
+        o += len;
+    }
+    if (!il32 || !l8mk || !IcnsColour(il32, il32 + il32Len, l8mk, 32, gIcns[freeSlot].large)) return NULL;
+
+    IconFamily* f = &gIcns[freeSlot].fam;
+    memset(f, 0, sizeof *f);
+    f->large.w = 32; f->large.h = 32; f->large.depth = kIconColor32;
+    f->large.argb32 = gIcns[freeSlot].large;
+    if (icn) {
+        memcpy(gIcns[freeSlot].limg, icn, 128);
+        memcpy(gIcns[freeSlot].lmask, icn + 128, 128);
+        f->large.img1b = gIcns[freeSlot].limg;
+        f->large.mask1b = gIcns[freeSlot].lmask;
+    }
+    if (is32 && s8mk && IcnsColour(is32, is32 + is32Len, s8mk, 16, gIcns[freeSlot].small)) {
+        f->small.w = 16; f->small.h = 16; f->small.depth = kIconColor32;
+        f->small.argb32 = gIcns[freeSlot].small;
+        if (ics) {
+            memcpy(gIcns[freeSlot].simg, ics, 32);
+            memcpy(gIcns[freeSlot].smask, ics + 32, 32);
+            f->small.img1b = gIcns[freeSlot].simg;
+            f->small.mask1b = gIcns[freeSlot].smask;
+        }
+        f->hasSmall = true;
+    }
+    gIcns[freeSlot].id = id;
+    gIcns[freeSlot].ok = true;
+    return f;
+}
+
 /* Load icon family by resource ID */
 bool IconRes_LoadFamilyByID(int16_t rsrcID, IconFamily* out) {
+    const IconFamily* c = IcnsFamily(rsrcID);                     /* the System file's 24-bit family comes first */
+    if (c) { *out = *c; return true; }
     const IconFamily* own = IconSys_ArtByID(rsrcID);              /* art drawn for LazarusOS wins over every stand-in */
     if (own) { *out = *own; return true; }
 

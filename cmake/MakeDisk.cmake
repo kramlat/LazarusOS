@@ -77,6 +77,7 @@ set(items
     "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
     "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin"
     "${GEN}/System_Sounds.rsrc"
+    "${GEN}/System_Icons.rsrc"
     "${SRC}/resources/system/KeyboardLayouts.rsrc")
 
 set(lib_items)

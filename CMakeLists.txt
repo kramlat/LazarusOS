@@ -391,6 +391,10 @@ add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
 add_custom_command(OUTPUT "${GEN}/System_Sounds.rsrc"
     COMMAND ${PERL} scripts/mksystemsnd.pl "${GEN}/System_Sounds.rsrc"
     DEPENDS scripts/mksystemsnd.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+file(GLOB LZ_ICON_SVGS CONFIGURE_DEPENDS resources/icons/*.svg)
+add_custom_command(OUTPUT "${GEN}/System_Icons.rsrc"
+    COMMAND ${PERL} scripts/mkicons.pl "${GEN}/System_Icons.rsrc"
+    DEPENDS scripts/mkicons.pl scripts/mkrsrc.pl ${LZ_ICON_SVGS} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 
 # ---- the fat kernel and the other CPUs -----------------------------------------------------------------------------------
 # The "System" file's data fork ("Lazarus Kernel") holds one kernel per CPU (scripts/mkfat.pl), and a shared library is a fat PEF64 file: one fragment per
@@ -449,7 +453,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
-    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
+    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
     ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
