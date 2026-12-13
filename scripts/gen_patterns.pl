@@ -47,5 +47,44 @@ for my $f (@fam) {
     $id++;
   }
 }
+
+# ---- the long run: tiles from 16x16 to 256x256, square and not, seamless at any size ----------------------------------
+# Sides are multiples of 16, 16 to 256. Every family draws on whole cycles of its tile (sine terms with integer cycle
+# counts, periods that divide 16), so any such size tiles cleanly.
+my @sizes = ([16,16],[32,16],[16,48],[48,48],[64,32],[32,96],[64,64],[64,64],[80,80],[128,64],[96,160],[128,128],
+             [16,64],[112,16],[256,16],[16,256],[192,64],[256,256]);
+use constant PI2 => 6.283185307179586;
+sub cyc { my ($n, $per) = @_; my $c = int($n / $per); return $c < 1 ? 1 : $c; }
+sub hsh { my ($x, $y, $s) = @_; my $h = (($x * 374761393 + $y * 668265263 + $s * 2246822519) ^ ($x * $y * 3266489917 + 1)) & 0xFFFFFFFF; $h = (($h ^ ($h >> 13)) * 1274126177) & 0xFFFFFFFF; return ($h ^ ($h >> 16)) & 0xFFFF; }
+sub ramp { my ($t, $d, $m, $l) = @_; $t = 0 if $t < 0; $t = 1 if $t > 1; return $t < 0.5 ? mix($d, $m, $t * 2) : mix($m, $l, $t * 2 - 1); }
+my @big = (
+ ['Ripples', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my $f=1+$k%3; my $a=PI2*$x*cyc($w,16)*$f/$w; my $b=PI2*$y*cyc($h,16)*$f/$h; ramp((sin($a)+sin($b)+0.5*sin($a+$b))/5+0.5, $d,$m,$l) }],
+ ['Marble', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my ($u,$v)=($x/$w,$y/$h); my $f=1+$k%2; my $t=sin(PI2*(cyc($w,32)*$f*$u*2 + 0.9*sin(PI2*cyc($h,32)*$v))); ramp(0.5+0.5*$t*abs($t)**0.5, $d,$m,$l) }],
+ ['Granite', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my $r=hsh($x%$w,$y%$h,$k); $r%29==0 ? $d : ramp(0.55+0.45*($r/65535), $d,$m,$l) }],
+ ['Linen', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my $c=(($x%4<2) xor ($y%4<2)) ? 0.35 : 0.7; my $r=hsh($x%$w,$y%$h,$k)/65535; ramp($c+0.25*$r-0.1, $d,$m,$l) }],
+ ['Stripes', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my $q=($k%3==0)?$x%16:($k%3==1)?$y%16:($x+$y)%16; $q<3 ? $d : ($q<5 ? $m : $l) }],
+ ['Dots', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my $c=($k%2)?8:16; my ($u,$v)=(($x%$c)-$c/2,($y%$c)-$c/2); my $r=sqrt($u*$u+$v*$v); my $R=$c/4; $r<$R-1 ? $d : ($r<$R+0.5 ? $m : $l) }],
+ ['Lattice', sub { my ($x,$y,$w,$h,$d,$m,$l,$k)=@_; my ($u,$v)=($x%16,$y%16); my $e=($u==0||$v==0) ? 1 : (($u==8&&$v>3&&$v<13)||($v==8&&$u>3&&$u<13) ? 2 : 0); $e==1 ? $d : ($e==2 ? $m : $l) }],
+);
+my $c = 0;
+for my $f (@big) {
+  my ($fname, $fn) = @$f;
+  for my $p (@pal) {
+    my ($pn, $d, $m, $l) = @$p;
+    for my $k (0..4) {
+      my ($w, $h) = @{ $sizes[$c++ % @sizes] };
+      my $ppm = "$out/t$id.ppm"; open my $o, '>:raw', $ppm or die; print $o "P6\n$w $h\n255\n";
+      for my $y (0..$h-1) { for my $x (0..$w-1) { my $col = $fn->($x,$y,$w,$h,$d,$m,$l,$k); print $o pack('CCC', @$col); } }
+      close $o;
+      (my $nm = "$pn $fname ${w}x$h") =~ s/ /_/g;
+      my $ppat = sprintf("%s/%d_%s.ppat", $out, $id, $nm);
+      system("magick $ppm png:$out/t$id.png") == 0 or die;
+      system("perl ${here}mkppat.pl $out/t$id.png $ppat >/dev/null") == 0 or die;
+      unlink $ppm, "$out/t$id.png";
+      push @args, sprintf('r:ppat:%d:%s:%s', $id, $nm, $ppat);
+      $id++;
+    }
+  }
+}
 open my $af, '>', "$out/args.txt" or die; print $af join(" ", @args), "\n"; close $af;
 print "generated ", $id - 129, " tiles\n";

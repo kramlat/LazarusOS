@@ -58,7 +58,7 @@ enum { kTabThemes, kTabAppearance, kTabFonts, kTabDesktop, kTabSound, kTabOption
 static const char* const kTabNames[kTabCount] = { "Themes", "Appearance", "Fonts", "Desktop", "Sound", "Options" };
 
 /* the Desktop tab's pattern list: every 'PAT ' 16..47 and every 'ppat' that is really in the resource chain and decodes */
-#define kMaxPatterns  192
+#define kMaxPatterns  512
 #define kTotal        gTotal
 typedef struct { Boolean ppat; int16_t id; } PatEntry;
 static PatEntry gList[kMaxPatterns];

@@ -21,7 +21,7 @@ typedef enum {
 } WallpaperMode;
 
 /* out receives sw*sh pixels (0xFFRRGGBB). Pictures with transparency are laid over the background, which is the tile (tw*th pixels,
- * sides powers of two, repeated by screen position - the desktop pattern) when one is given, else the colour `bg`; the edges a
+ * repeated by screen position - the desktop pattern) when one is given, else the colour `bg`; the edges a
  * Center or Fit picture leaves exposed show it. Returns false on a bad argument. */
 bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, const uint32_t* tile, int tw, int th, uint32_t* out);
 

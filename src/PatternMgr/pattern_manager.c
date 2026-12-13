@@ -226,7 +226,7 @@ Handle PM_LoadPPAT(int16_t id) {
     return LoadPPATResource(id);
 }
 
-/* The tile and its real size (a power of two, 8..512 on each side). */
+/* The tile and its real size (any size up to 512 on each side). */
 bool PM_GetColorPatternEx(uint32_t** patternData, uint16_t* w, uint16_t* h) {
     if (gPM.hasColorPattern && patternData && w && h) {
         *patternData = gPM.colorPattern; *w = gPM.patW; *h = gPM.patH;

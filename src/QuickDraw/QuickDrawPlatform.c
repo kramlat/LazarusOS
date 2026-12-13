@@ -1113,8 +1113,8 @@ void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
             for (int y = top; y < bottom; y++) {
                 for (int x = left; x < right; x++) {
                     /* Get pattern pixel (8x8 tile) using absolute screen position */
-                    int patRow = y & (patH - 1);                  /* tile sides are powers of two */
-                    int patCol = x & (patW - 1);
+                    int patRow = y % patH;                        /* any tile size */
+                    int patCol = x % patW;
                     uint32_t patColor = colorPattern[patRow * patW + patCol];
 
                     /* Extract RGB from ARGB */

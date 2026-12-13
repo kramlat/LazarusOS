@@ -2,12 +2,12 @@
 # Builds a classic 'ppat' (pixel pattern) resource from an image, in the layout Inside Macintosh /
 # the Desktop Patterns control panel use: a 28-byte PixPat header, a 50-byte PixMap, the pixel data,
 # and (for indexed depths) a color table. Direct color is stored as 32-bit xRGB, so the tile keeps every
-# colour exactly; the tile keeps the image's own size (power-of-two sides, 8..128).
+# colour exactly; the tile keeps the image's own size (sides 8..512, even).
 #   mkppat.pl IMAGE OUT.ppat
 use strict; use warnings;
 my ($img, $out) = @ARGV; die "usage: mkppat.pl IMAGE OUT.ppat\n" unless defined $out;
 my ($w, $h) = split ' ', `magick identify -format '%w %h' '$img'`;
-for my $d ($w, $h) { die "tile sides must be powers of two between 8 and 512 (got ${w}x$h)\n" unless $d >= 8 && $d <= 512 && ($d & ($d - 1)) == 0; }
+for my $d ($w, $h) { die "tile sides must be even numbers between 8 and 512 (got ${w}x$h)\n" unless $d >= 8 && $d <= 512 && $d % 2 == 0; }
 my $rgb = `magick '$img' -background white -alpha remove -depth 8 rgb:-`;
 die "bad image data\n" unless length($rgb) == $w * $h * 3;
 # 8x8 1-bit fallback for 1-bit displays: the tile scaled to 8x8 and thresholded at mid-grey

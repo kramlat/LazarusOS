@@ -26,7 +26,7 @@
 
 #define kWallpaperMenuID 137
 #define kWallMax 64
-#define kTileMax 128
+#define kTileMax 256
 #define kSlots   6
 #define kPpat    0x70706174u      /* 'ppat' */
 

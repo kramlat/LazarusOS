@@ -75,7 +75,7 @@ static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int
     PM_Init();                                              /* idempotent: the default pattern is there even at boot, before the desktop starts */
     uint32_t one[64]; const uint32_t* tile = 0; int tw = 8, th = 8;     /* what shows past the picture's edges: the active desktop pattern */
     { uint32_t* cp = 0; uint16_t cw = 0, ch = 0;
-      if (PM_GetColorPatternEx(&cp, &cw, &ch) && cp && cw && ch && !(cw & (cw - 1)) && !(ch & (ch - 1))) { tile = cp; tw = cw; th = ch; }
+      if (PM_GetColorPatternEx(&cp, &cw, &ch) && cp && cw && ch) { tile = cp; tw = cw; th = ch; }
       else { Pattern bp; PM_GetBackPat(&bp);
              for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) one[y * 8 + x] = (bp.pat[y] >> (7 - x)) & 1 ? 0x000000u : 0xFFFFFFu;
              tile = one; } }

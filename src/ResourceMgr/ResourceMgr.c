@@ -1771,6 +1771,21 @@ Handle GetIndResource(ResType theType, SInt16 index) {
     return NULL;
 }
 
+Handle GetResourceCopy(ResType theType, ResID theID) {
+    for (int n = 0; n < MAX_RES_FILES; n++) {
+        int i = (gResMgr.curResFile - n + MAX_RES_FILES) % MAX_RES_FILES;     /* the current file first, then the older ones, then the rest */
+        ResFile* file = &gResMgr.resFiles[i];
+        if (!file->inUse) continue;
+        RefListEntry* ref = ResMap_FindResource(file, theType, theID);
+        if (!ref) continue;
+        Handle h = ResFile_LoadResource(file, ref);
+        gResMgr.resError = h ? noErr : resNotFound;
+        return h;
+    }
+    gResMgr.resError = resNotFound;
+    return NULL;
+}
+
 Boolean GetIndResourceID(ResType theType, SInt16 index, ResID* id) {
     for (int i = 0; i < MAX_RES_FILES && index > 0; i++) {
         ResFile* file = &gResMgr.resFiles[i];

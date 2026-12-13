@@ -1,9 +1,12 @@
 /* SystemPreferences.c - opens System Folder:Preferences:System Preferences as a resource file (see SystemPreferences.h) */
 #include "ResourceMgr/SystemPreferences.h"
 #include "ResourceManager.h"
+#include "ResourceMgr/ResourceMgr.h"
+#include "Image/ImageMem.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "FS/vfs.h"
 #include "System71StdLib.h"
+#include <stdio.h>
 
 bool SystemPreferences_Open(void) {
     VRefNum v = VFS_GetBootVRef();
@@ -13,11 +16,10 @@ bool SystemPreferences_Open(void) {
     VFSFile* file = VFS_OpenFile(v, f.id, true);
     if (!file) return false;
     uint32_t size = VFS_GetFileSize(file), got = 0;
-    Ptr buf = size ? NewPtr((Size)size) : NULL;               /* kept for as long as the system runs: the resource file is read in place */
+    uint8_t* buf = size ? (uint8_t*)Img_Malloc(size) : NULL;   /* kept for as long as the system runs (the resource file is read in place); the picture arena, not the 6 MB application heap */
     bool ok = buf && VFS_ReadFile(file, buf, size, &got) && got == size;
     VFS_CloseFile(file);
-    if (!ok) { return false; }
-    if (OpenResMemory((const unsigned char*)buf, size) < 0) { return false; }
-    serial_puts("[ResourceMgr] System Preferences opened\n");
+    if (!ok || OpenResMemory((const unsigned char*)buf, size) < 0) { Img_Free(buf); return false; }
+    { char d[96]; snprintf(d, sizeof d, "[ResourceMgr] System Preferences opened: %u bytes, %d ppats\n", (unsigned)size, (int)CountResources(0x70706174u)); serial_puts(d); }
     return true;
 }

@@ -970,7 +970,6 @@ static void init_system71(void) {
             /* APPC and cdev files in Control Panels are picked up as control panels */
 
             Cdev_ScanControlPanels();
-            SystemPreferences_Open();                             /* the desktop patterns live in System Preferences */
             SystemSettings_Apply();
             SystemFile_Init();
             ShutdownCheck_Begin();                   /* was the last shut down proper? make the file this session's ends */                       /* from here on, changes to the System file's resources are written back */
@@ -1000,6 +999,7 @@ static void init_system71(void) {
               if (alert < 9) SoundManager_SetAlertEffect((int)(1 + alert)); }
             {  /* the saved wallpaper goes behind the startup card */
               if (Wallpaper_Restore()) BootScreen_ShowWallpaper(); }
+            SystemPreferences_Open();                             /* the desktop patterns live in System Preferences (read into the picture arena, so after it is set up) */
             { if (!BootKeys_ExtensionsOff()) CFM_ShowBootIcons(); }
             CFM_LoadExtensions();
             /* the first library, in use: AppearanceLib's GetThemeMetric, called through the fragment */

@@ -211,7 +211,7 @@ bool DecodePixPat(const uint8_t* d, size_t n, uint32_t* out, uint16_t* outW, uin
     int w = right - left, h = bottom - top;
     uint16_t pixelSize = ReadBE16(pm + 32);
     uint32_t tableOff = (uint32_t)ReadBE16(pm + 42) << 16 | ReadBE16(pm + 44);
-    if (w < 1 || h < 1 || w > PIXPAT_MAX || h > PIXPAT_MAX || (w & (w - 1)) || (h & (h - 1))) return false;
+    if (w < 1 || h < 1 || w > PIXPAT_MAX || h > PIXPAT_MAX) return false;     /* any size up to PIXPAT_MAX: tiles of 16, 48, 96... are fine */
     if (patType == 2 && pixelSize < 16) return false;                      /* an RGB pattern is direct color */
     if (pixelSize != 1 && pixelSize != 2 && pixelSize != 4 && pixelSize != 8 && pixelSize != 16 && pixelSize != 32) return false;
     if ((uint32_t)dataOff + (uint32_t)rowBytes * (uint32_t)h > n || rowBytes * 8u < (uint32_t)w * pixelSize) return false;
@@ -335,40 +335,8 @@ bool DecodePPAT8(const uint8_t* p, size_t n, uint32_t outRGBA[64]) {
 }
 
 Handle LoadPPATResource(int16_t id) {
-
-
-
-    /* CRITICAL FIX: Use serial_puts instead of sprintf to avoid ARM64 hang */
-    serial_puts("LoadPPATResource: Loading ppat\n");
-    uart_flush();
-
-    Handle h = GetResource(kPixPatternResourceType, id);
-    if (!h) {
-        serial_puts("LoadPPATResource: Failed to get ppat\n");
-        uart_flush();
-        return NULL;
-    }
-
-    serial_puts("LoadPPATResource: Got ppat handle\n");
-    uart_flush();
-
-    /* Return a duplicate the caller owns; leave original in the resource map */
-    Size sz = GetHandleSize(h);
-    serial_puts("LoadPPATResource: Got size\n");
-    uart_flush();
-
-    Handle dup = NewHandle(sz);
-    if (!dup) {
-        serial_puts("LoadPPATResource: Failed to allocate handle\n");
-        return NULL;
-    }
-
-    HLock(h);
-    HLock(dup);
-    memcpy(*dup, *h, sz);
-    HUnlock(dup);
-    HUnlock(h);                                              /* the resource manager keeps (caches) its own handle: releasing it would leave the cache pointing at freed memory */
-
-    serial_puts("LoadPPATResource: Success\n");
-    return dup;
+    /* a copy the caller owns; the Resource Manager does not cache it (a pattern list loads hundreds of them) */
+    Handle h = GetResourceCopy(kPixPatternResourceType, id);
+    if (!h) serial_puts("LoadPPATResource: Failed to get ppat\n");
+    return h;
 }
