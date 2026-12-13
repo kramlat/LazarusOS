@@ -19,12 +19,10 @@
 
 #define kPICT     FOURCC('P','I','C','T')
 #define kCLUT     FOURCC('c','l','u','t')
-#define WINW      604                              /* the window's content, from the original's layout */
-#define WINH      408
+#define MARGIN    48                               /* the room around the picture: the window is only a little larger than it */
+#define MINWINW   300
 #define IMGW      360                              /* the largest picture (a bigger one is shrunk to fit) */
 #define IMGH      240
-#define BOARDX    16                               /* where the picture goes together */
-#define BOARDY    16
 #define MAXC      12
 #define MAXR      9
 #define MAXP      100
@@ -65,7 +63,8 @@ static Puzzle   g_pz, g_undo;
 static int      g_undoKind, g_undoIsRedo;
 static unsigned g_img[IMGW * IMGH], g_undoImg[IMGW * IMGH];
 static unsigned g_pool[POOLMAX];
-static unsigned g_band[WINW * BANDH];
+static unsigned g_band[(IMGW + 2 * MARGIN) * BANDH];
+static int      g_ww = MINWINW, g_wh = 200, g_bx = MARGIN, g_by = MARGIN;   /* the window's content, and where the picture goes together in it */
 static unsigned char g_mask[32768];
 static signed char g_sv[MAXR][MAXC], g_sh[MAXR][MAXC];    /* the tab (+1: from the left / upper piece, -1: from the right / lower) of each inner edge */
 static int      g_u, g_hr, g_hc, g_nw;             /* the tab's measures, from the piece size */
@@ -150,7 +149,7 @@ static int cut_piece(Piece* p, int* used) {                          /* its pixe
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         unsigned px = 0;
         if (g_mask[y * w + x]) {
-            px = g_img[(ay + y) * g_pz.iw + ax + x];
+            px = g_img[(ay + y) * g_pz.iw + ax + x] | 0xFF000000u;       /* a piece is solid whatever the picture says */
             int edge = (x == 0 || !g_mask[y * w + x - 1]) || (x == w - 1 || !g_mask[y * w + x + 1]) || (y == 0 || !g_mask[(y - 1) * w + x]) || (y == h - 1 || !g_mask[(y + 1) * w + x]);
             if (edge && !(x == 0 && ax == 0) && !(y == 0 && ay == 0)) px = shade(px);
         }
@@ -227,7 +226,7 @@ static void piece_rect(const Piece* p, Rect* r) {
 static void paint_band(int left, int top, int width, int rows) {     /* the window's pixels of this band, put together in memory */
     unsigned bg = g_bg, light = 0xFF000000u | ((((bg >> 16) & 0xFF) + 255) / 2 << 16) | ((((bg >> 8) & 0xFF) + 255) / 2 << 8) | (((bg & 0xFF) + 255) / 2), dark = shade(bg);
     for (int i = 0; i < width * rows; i++) g_band[i] = bg;
-    int bl = BOARDX, bt = BOARDY, br = BOARDX + g_pz.iw, bb = BOARDY + g_pz.ih;
+    int bl = g_bx, bt = g_by, br = g_bx + g_pz.iw, bb = g_by + g_pz.ih;
     for (int y = 0; y < rows; y++) {
         int wy = top + y;
         if (wy < bt - 1 || wy > bb) continue;
@@ -249,7 +248,7 @@ static void paint_band(int left, int top, int width, int rows) {     /* the wind
     }
 }
 static void paint_rect(int left, int top, int right, int bottom) {  /* the window's content in this rectangle (window coordinates), through the band buffer */
-    left = imax(left, 0); top = imax(top, 0); right = imin(right, WINW); bottom = imin(bottom, WINH);
+    left = imax(left, 0); top = imax(top, 0); right = imin(right, g_ww); bottom = imin(bottom, g_wh);
     if (right <= left || bottom <= top || !g_win) return;
     SetPort(g_win);
     for (int y = top; y < bottom; y += BANDH) {
@@ -259,11 +258,17 @@ static void paint_rect(int left, int top, int right, int bottom) {  /* the windo
         LZDrawPixels(&a);
     }
 }
-static void paint_all(void) { paint_rect(0, 0, WINW, WINH); }
+static void sync_window(int resize) {                                  /* the window fits the picture, with the picture in the middle */
+    int w = imax(MINWINW, g_pz.iw + 2 * MARGIN), h = g_pz.ih + 2 * MARGIN;
+    if (w == g_ww && h == g_wh && g_bx == (w - g_pz.iw) / 2) return;
+    g_ww = w; g_wh = h; g_bx = (w - g_pz.iw) / 2; g_by = MARGIN;
+    if (resize && g_win) SizeWindow(g_win, (short)g_ww, (short)g_wh, 1);
+}
+static void paint_all(void) { sync_window(1);  paint_rect(0, 0, g_ww, g_wh); }
 
 /* ---- the pieces ----------------------------------------------------------------------------------------------------------- */
-static int home_x(const Piece* p) { return BOARDX + cell_x(p->col); }
-static int home_y(const Piece* p) { return BOARDY + cell_y(p->row); }
+static int home_x(const Piece* p) { return g_bx + cell_x(p->col); }
+static int home_y(const Piece* p) { return g_by + cell_y(p->row); }
 
 static void to_front(int group) {                                    /* the pieces of this group, in their order, on top */
     short tmp[MAXP]; int n = 0;
@@ -516,12 +521,13 @@ static void start_puzzle(int size) {
     for (int r = 0; r < g_pz.rows; r++) for (int c = 0; c < g_pz.cols; c++) {
         int i = r * g_pz.cols + c; Piece* p = &g_pz.p[i];
         p->col = (unsigned char)c; p->row = (unsigned char)r; p->group = (short)(i + 1); p->locked = 0; g_pz.order[i] = (short)i;
-        int right = BOARDX + g_pz.iw + 8, bottom = BOARDY + g_pz.ih + 8, minx = 6, maxx = WINW - cw - 6, miny = 6, maxy = WINH - ch - 6, x, y;
-        int zone = (int)(rnd() % 3);
-        if (zone == 0 && WINW - right > cw + 12) { minx = right; maxx = WINW - cw - 6; }
-        else if (zone == 1 && WINH - bottom > ch + 12) { miny = bottom; maxy = WINH - ch - 6; }
-        else if (WINW - right > cw + 12) { minx = right; maxx = WINW - cw - 6; }
-        x = minx + (int)(rnd() % (unsigned)imax(1, maxx - minx + 1)); y = miny + (int)(rnd() % (unsigned)imax(1, maxy - miny + 1));
+        int ov = g_hc + g_hr + 2;                                    /* a tab reaches this far past its piece */
+        int minx = ov, maxx = g_ww - cw - ov, miny = ov, maxy = g_wh - ch - ov, x = minx, y = miny;
+        for (int tries = 0; tries < 40; tries++) {                   /* the pieces lie around the picture's place, not on it */
+            x = minx + (int)(rnd() % (unsigned)imax(1, maxx - minx + 1)); y = miny + (int)(rnd() % (unsigned)imax(1, maxy - miny + 1));
+            int cx = x + cw / 2, cy = y + ch / 2;
+            if (cx < g_bx || cx >= g_bx + g_pz.iw || cy < g_by || cy >= g_by + g_pz.ih) break;
+        }
         p->x = (short)x; p->y = (short)y;
     }
     for (int k = g_pz.n - 1; k > 0; k--) { int j = (int)(rnd() % (unsigned)(k + 1)); short t = g_pz.order[k]; g_pz.order[k] = g_pz.order[j]; g_pz.order[j] = t; }
@@ -555,7 +561,7 @@ static void drag_piece(int idx, Point start) {
         Rect before, after; group_bounds(group, &before);
         int dx = m.h - last.h, dy = m.v - last.v;
         dx = imax(dx, -before.left); dy = imax(dy, -before.top);
-        dx = imin(dx, WINW - before.right); dy = imin(dy, WINH - before.bottom);
+        dx = imin(dx, g_ww - before.right); dy = imin(dy, g_wh - before.bottom);
         move_group(group, dx, dy); group_bounds(group, &after); moved = 1;
         paint_rect(imin(before.left, after.left), imin(before.top, after.top), imax(before.right, after.right), imax(before.bottom, after.bottom));
         last = m;
@@ -807,7 +813,8 @@ int user_main(long arg) {
     load_colors();
     default_picture();
     build_menus();
-    Rect b = { 36, 140, 36 + WINH + 25, 140 + WINW + 12 };
+    sync_window(0);
+    Rect b = { 36, 140, 36 + g_wh + 25, 140 + g_ww + 12 };
     g_win = NewWindow(0, &b, ps("Jigsaw Puzzle"), 1, 4, (void*)-1, 1, 0);
     if (!g_win) return 1;
     SetPort(g_win);
