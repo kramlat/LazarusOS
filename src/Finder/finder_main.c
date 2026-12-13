@@ -511,29 +511,7 @@ void HandleKeyDown(EventRecord* event) {
 
     /* Check for command key shortcuts */
     if (event->modifiers & cmdKey) {
-        /* Cmd+Shift+3 = Screenshot (classic Mac shortcut, FKEY 3) */
-        if (charCode == '3' && (event->modifiers & shiftKey)) {
-
-
-
-
-
-            /* Flash the screen white (visual feedback for screenshot) */
-            InvertRect(&qd.screenBits.bounds);
-            hal_framebuffer_present();
-
-            /* Brief pause for visual effect */
-
-            MicrosecondDelay(100000);  /* 100ms flash */
-
-            /* Restore screen */
-            InvertRect(&qd.screenBits.bounds);
-            hal_framebuffer_present();
-
-            /* Camera shutter sound */
-            SysBeep(1);
-            return;
-        }
+        /* Cmd+Shift+3, 4, 5 and 6 (screenshots) are handled in EventManager/EventDispatcher.c: they work in any program. */
 
         /* Cmd+Shift+Delete = Empty Trash (power-user shortcut) */
         /* Cmd+Delete = Move selected to Trash */

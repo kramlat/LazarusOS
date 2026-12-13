@@ -37,6 +37,7 @@
 #include "ControlPanels/cdev_monsound.h"
 #include "DeskManager/Notepad.h"
 #include "Finder/finder_main.h"
+#include "Finder/screenshot.h"
 #include "Finder/font_suitcase.h"
 #include "MenuManager/MenuAppIcon.h"
 #include "MenuManager/MenuBarServer.h"
@@ -585,6 +586,13 @@ Boolean HandleKeyDownEvent(EventRecord* event)
                 return true;
             default: break;
         }
+    }
+
+    /* Command-Shift-3, 4, 5 and 6, wherever they are pressed: the screen, or an area of it, onto the Clipboard or into a picture clipping. */
+    ScreenshotMode shot;
+    if (cmdKeyDown && (event->modifiers & shiftKey) && Screenshot_ModeForKey((UInt16)((event->message & keyCodeMask) >> 8), &shot)) {
+        (void)Screenshot_Take(shot);
+        return true;
     }
 
     if (cmdKeyDown) {

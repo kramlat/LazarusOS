@@ -19,7 +19,7 @@
 #define kPayloadID 256
 #define kDragResID 128
 #define kDropRefused (-1850)         /* the Drag Manager's 'drag not accepted' */
-#define MAXCLIP (128 * 1024)
+#define MAXCLIP (8 * 1024 * 1024)       /* a screenshot (Command-Shift-6) is a picture of the whole desktop */
 
 UInt32 Clipping_TypeFor(UInt32 flavor) {
     if (flavor == FOURCC('T','E','X','T')) return kClipText;
