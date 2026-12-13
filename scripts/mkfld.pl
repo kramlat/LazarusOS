@@ -28,7 +28,7 @@ my @nfd = (
 # be added later beside this one, for the common desktop items and the user's own.
 my @ufd = (
   ['desk','',-3992,'Desktop Folder'], ['trsh','',0,'Trash'],       # the Trash gets no icon from here: the Finder draws it as the trash can
-  ['apps','',140,'Applications'], ['docs','',141,'Documents'],
+  ['apps','',-3705,'Applications'], ['docs','',141,'Documents'],
   ['pdoc','cusr',142,'Pictures'], ['mdoc','cusr',143,'Videos'], ['down','cusr',144,'Downloads'],
 );
 sub pstr { my $s = pack('C/a*', $_[0]); $s .= "\0" if length($s) % 2; $s }

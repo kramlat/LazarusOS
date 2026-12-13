@@ -142,6 +142,21 @@ static IconFamily gHelpFolderIF = {
     .small = {16, 16, kIconColor32, gHelpFolder16_ARGB_mask1, gHelpFolder16_ARGB_img1, gHelpFolder16_ARGB},
     .hasSmall = true
 };
+static IconFamily gFolderAppearanceIF = {
+    .large = {32, 32, kIconColor32, gFolderAppearance32_ARGB_mask1, gFolderAppearance32_ARGB_img1, gFolderAppearance32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderAppearance16_ARGB_mask1, gFolderAppearance16_ARGB_img1, gFolderAppearance16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gFolderAppSupportIF = {
+    .large = {32, 32, kIconColor32, gFolderAppSupport32_ARGB_mask1, gFolderAppSupport32_ARGB_img1, gFolderAppSupport32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderAppSupport16_ARGB_mask1, gFolderAppSupport16_ARGB_img1, gFolderAppSupport16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gFolderApplicationsIF = {
+    .large = {32, 32, kIconColor32, gFolderApplications32_ARGB_mask1, gFolderApplications32_ARGB_img1, gFolderApplications32_ARGB},
+    .small = {16, 16, kIconColor32, gFolderApplications16_ARGB_mask1, gFolderApplications16_ARGB_img1, gFolderApplications16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -349,6 +364,9 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3802: return &gClippingTextIF;
         case 3803: return &gClippingSoundIF;
         case 3701: return &gDASuitcaseIF;                           /* a desk accessory suitcase, type 'DFIL' */
+        case 3703: return &gFolderAppearanceIF;                     /* the Appearance folder, folder type 'appr' */
+        case 3704: return &gFolderAppSupportIF;                     /* the Application Support folder, 'asup' */
+        case 3705: return &gFolderApplicationsIF;                   /* the Applications folder, 'apps' */
         case 3702: return &gHelpFolderIF;                           /* the Help folder, folder type 'fhlp' */
         case 3700: return &gSuitcaseIF;                             /* the generic suitcase, type 'suit' */
         case 3991: return &gDeskAccessoryIF;                        /* the generic desk accessory, the System fmap's dfil */

@@ -225,6 +225,18 @@ emit_mono() {
   echo
   emit_png gHelpFolder16_ARGB 16 resources/icons/folder_help.svg 8
   echo
+  emit_png gFolderAppearance32_ARGB 32 resources/icons/folder_appearance.svg 4
+  echo
+  emit_png gFolderAppearance16_ARGB 16 resources/icons/folder_appearance.svg 8
+  echo
+  emit_png gFolderAppSupport32_ARGB 32 resources/icons/folder_application_support.svg 4
+  echo
+  emit_png gFolderAppSupport16_ARGB 16 resources/icons/folder_application_support.svg 8
+  echo
+  emit_png gFolderApplications32_ARGB 32 resources/icons/folder_applications.svg 4
+  echo
+  emit_png gFolderApplications16_ARGB 16 resources/icons/folder_applications.svg 8
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
