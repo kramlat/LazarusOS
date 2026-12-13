@@ -12,6 +12,7 @@ const IconFamily* IconSys_AppleMenuFolder(void); /* the Apple Menu Items folder:
 const IconFamily* IconSys_ControlPanelsFolder(void);   /* the Control Panels folder: a slider on a folder */
 const IconFamily* IconSys_AlertStop(void);      /* StopAlert: red octagon, white hand (ICON 0) */
 const IconFamily* IconSys_AlertNote(void);      /* NoteAlert: a face in profile, speaking (ICON 1) */
+const IconFamily* IconSys_AlertDirtyStartup(void); /* the "not shut down properly" dialog: a disk, marked */
 const IconFamily* IconSys_AlertCaution(void);   /* CautionAlert: yellow triangle, ! (ICON 2) */
 const IconFamily* IconSys_ExtensionsFolder(void);   /* the Extensions folder: a puzzle piece on a folder */
 const IconFamily* IconSys_HelpFolder(void);         /* the Help folder: a question mark on a folder */

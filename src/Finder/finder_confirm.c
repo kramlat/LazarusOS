@@ -25,6 +25,7 @@
 #include "QuickDraw/QDRegions.h"
 #include "SystemInternal.h"
 #include "TimeManager/TimeBase.h"
+static Boolean g_confirmDirty;                            /* the next dialog is the improper-shutdown one, with its own icon */
 static Boolean g_confirmStop;                              /* the next dialog shows the Stop icon: an error, not a note */
 
 
@@ -85,11 +86,12 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
     {   /* the Note alert icon: this dialog informs and offers, it does not warn */
 
 
-        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = g_confirmStop ? IconSys_AlertStop() : IconSys_AlertNote();
+        IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = g_confirmDirty ? IconSys_AlertDirtyStartup() : g_confirmStop ? IconSys_AlertStop() : IconSys_AlertNote();
         Icon_Draw32(&ih, 18, 18, false);
     }
     draw_buttons(okLabel, cancelLabel, 0);
 }
+Boolean Finder_ConfirmDirtyStartup(const char* message, const char* okLabel, const char* cancelLabel) { g_confirmDirty = true; Boolean r = Finder_Confirm(message, okLabel, cancelLabel); g_confirmDirty = false; return r; }
 Boolean Finder_ErrorAlert(const char* message) { g_confirmStop = true; Boolean r = Finder_Confirm(message, "OK", (const char*)0); g_confirmStop = false; return r; }
 
 Boolean Finder_Confirm(const char* message, const char* okLabel, const char* cancelLabel) {

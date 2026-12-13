@@ -253,6 +253,10 @@ emit_mono() {
   echo
   emit_png gFolderDocuments16_ARGB 16 resources/icons/folder_documents.svg 8
   echo
+  emit_png gAlertDirtyStartup32_ARGB 32 resources/icons/alert_dirty_startup.svg 1
+  echo
+  emit_png gAlertDirtyStartup16_ARGB 16 resources/icons/alert_dirty_startup.svg 1
+  echo
   emit_png gControlStripModule32_ARGB 32 resources/icons/control_strip_module.svg 4
   echo
   emit_png gControlStripModule16_ARGB 16 resources/icons/control_strip_module.svg 8

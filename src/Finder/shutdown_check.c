@@ -52,7 +52,7 @@ void ShutdownCheck_Ask(void) {
     paint_bare_desktop();
     InitCursor(); ShowCursor();                            /* the pointer is there to answer with */
     SysBeep(1);
-    g_wantFirstAid = Finder_Confirm("Your computer was not shut down properly. To avoid this, always choose Shut Down from the Special menu before turning the power off. Disk First Aid can check the disk for damage.",
+    g_wantFirstAid = Finder_ConfirmDirtyStartup("Your computer was not shut down properly. To avoid this, always choose Shut Down from the Special menu before turning the power off. Disk First Aid can check the disk for damage.",
                                     "Disk First Aid", "Continue");
 }
 

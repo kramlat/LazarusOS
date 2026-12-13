@@ -177,6 +177,11 @@ static IconFamily gFolderDocumentsIF = {
     .small = {16, 16, kIconColor32, gFolderDocuments16_ARGB_mask1, gFolderDocuments16_ARGB_img1, gFolderDocuments16_ARGB},
     .hasSmall = true
 };
+static IconFamily gAlertDirtyStartupIF = {
+    .large = {32, 32, kIconColor32, gAlertDirtyStartup32_ARGB_mask1, gAlertDirtyStartup32_ARGB_img1, gAlertDirtyStartup32_ARGB},
+    .small = {16, 16, kIconColor32, gAlertDirtyStartup16_ARGB_mask1, gAlertDirtyStartup16_ARGB_img1, gAlertDirtyStartup16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gControlStripModuleIF = {
     .large = {32, 32, kIconColor32, gControlStripModule32_ARGB_mask1, gControlStripModule32_ARGB_img1, gControlStripModule32_ARGB},
     .small = {16, 16, kIconColor32, gControlStripModule16_ARGB_mask1, gControlStripModule16_ARGB_img1, gControlStripModule16_ARGB},
@@ -406,6 +411,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
 }
 const IconFamily* IconSys_AlertStop(void)     { return &gAlertStopIF; }
 const IconFamily* IconSys_AlertNote(void)     { return &gAlertNoteIF; }
+const IconFamily* IconSys_AlertDirtyStartup(void) { return &gAlertDirtyStartupIF; }
 const IconFamily* IconSys_AlertCaution(void)  { return &gAlertCautionIF; }
 const IconFamily* IconSys_ControlPanelsFolder(void) { return &gControlPanelsFolderIF; }
 const IconFamily* IconSys_AppleMenuFolder(void) { return &gAppleMenuFolderIF; }
