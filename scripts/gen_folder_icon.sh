@@ -186,6 +186,14 @@ emit_mono() {
   echo
   emit_png gToolboxRom16_ARGB 16 resources/icons/toolbox_rom.png 2
   echo
+  emit_png gClipping32_ARGB 32 resources/icons/clipping.png 4
+  echo
+  emit_png gClipping16_ARGB 16 resources/icons/clipping.png 8
+  echo
+  emit_png gClippingText32_ARGB 32 resources/icons/clipping_text.png 4
+  echo
+  emit_png gClippingText16_ARGB 16 resources/icons/clipping_text.png 8
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"

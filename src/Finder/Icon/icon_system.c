@@ -97,6 +97,16 @@ static IconFamily gAppearanceIF = {
     .hasSmall = true
 };
 
+static IconFamily gClippingIF = {
+    .large = {32, 32, kIconColor32, gClipping32_ARGB_mask1, gClipping32_ARGB_img1, gClipping32_ARGB},
+    .small = {16, 16, kIconColor32, gClipping16_ARGB_mask1, gClipping16_ARGB_img1, gClipping16_ARGB},
+    .hasSmall = true
+};
+static IconFamily gClippingTextIF = {
+    .large = {32, 32, kIconColor32, gClippingText32_ARGB_mask1, gClippingText32_ARGB_img1, gClippingText32_ARGB},
+    .small = {16, 16, kIconColor32, gClippingText16_ARGB_mask1, gClippingText16_ARGB_img1, gClippingText16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -296,6 +306,13 @@ const IconFamily* IconSys_ExtensionsFolder(void) { return &gExtensionsFolderIF; 
 const IconFamily* IconSys_Init(void)          { return &gInitIF; }
 const IconFamily* IconSys_Appearance(void)    { return &gAppearanceIF; }
 const IconFamily* IconSys_ToolboxRom(void)    { return &gToolboxRomIF; }
+const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our own for an icon ID of the System tables; the others are in the imported table */
+    switch (id < 0 ? -id : id) {
+        case 3800: return &gClippingIF;
+        case 3802: return &gClippingTextIF;
+        default:   return NULL;
+    }
+}
 const IconFamily* IconSys_AlertStop(void)     { return &gAlertStopIF; }
 const IconFamily* IconSys_AlertNote(void)     { return &gAlertNoteIF; }
 const IconFamily* IconSys_AlertCaution(void)  { return &gAlertCautionIF; }

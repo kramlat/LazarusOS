@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include "Resources/icons_generated.h"
 #include "Finder/Icon/icon_standins.h"
+#include "Finder/Icon/icon_system.h"
 #include "ResourceManager.h"
 #include "SystemTypes.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -24,6 +25,9 @@ static uint8_t gIconMask[128];
 
 /* Load icon family by resource ID */
 bool IconRes_LoadFamilyByID(int16_t rsrcID, IconFamily* out) {
+    const IconFamily* own = IconSys_ArtByID(rsrcID);              /* art drawn for LazarusOS wins over every stand-in */
+    if (own) { *out = *own; return true; }
+
     /* First check generated icon table (imported resources) */
     if (IconGen_FindByID(rsrcID, out)) {
         return true;
