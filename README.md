@@ -62,6 +62,7 @@ Planned, in rough order:
 4. More of the classic applications, and the remaining Finder pieces now being moved to ring 3 ([Finder to ring 3](docs/FINDER_RING3_MIGRATION.md)).
 5. Qubes OS support: run as a Xen guest (standalone HVM first, then the Xen platform pieces, qrexec for copy and file transfer between qubes, and the GUI agent so each window appears on the Qubes desktop). Testing waits for a stable enough build and a Qubes machine.
 6. Drivers for more hardware, beyond QEMU's virtual devices: Intel HDA audio (the backend is a stub today), and native storage, network and graphics drivers, picked by what real machines need.
+7. Native Steam Deck support, as the first real-hardware target: boot from USB or the SD card, the built-in screen (a portrait panel, so rotated), the controller and touchscreen as input, then NVMe and the SD card reader, then audio, then Wi-Fi.
 
 ## Documentation
 
