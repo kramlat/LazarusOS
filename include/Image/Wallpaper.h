@@ -29,6 +29,10 @@ bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t 
 bool Wallpaper_Set(const char* fileName, int mode);   /* a file of System Folder:Appearance:Desktop Pictures; saves the choice; false if it cannot be shown */
 void Wallpaper_Remove(void);                          /* back to the desktop pattern; saves */
 bool Wallpaper_Refresh(void);                         /* lay the current picture out again, over the desktop pattern now in use (the pattern is applied after the boot-time restore) */
+uint32_t* Wallpaper_LayoutOver(const uint32_t* tile, int tw, int th, int* w, int* h);   /* the current picture laid out over another pattern, screen-sized, for a preview; free with Wallpaper_LayoutDone; 0 if none */
+void Wallpaper_LayoutDone(uint32_t* buf);
+void Wallpaper_PreviewRelease(void);                  /* drop the decoded copy kept for previews (the Desktop tab closing) */
+bool Wallpaper_CoversPattern(void);                   /* the picture hides the desktop pattern completely */
 bool Wallpaper_Restore(void);                         /* from parameter RAM, at boot; true if a wallpaper is now set */
 bool Wallpaper_Current(char* name, int cap, int* mode);   /* the file and mode in use; false if none */
 int  Wallpaper_Count(void);                           /* files in Desktop Pictures */

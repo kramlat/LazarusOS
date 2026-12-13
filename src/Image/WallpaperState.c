@@ -52,10 +52,17 @@ bool Wallpaper_NameAt(int index, char* name, int cap) {
 }
 
 /* read the file and lay it out; the buffer (screen-sized) is returned, 0 if anything fails */
-static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int* outW, int* outH) {   /* fd 0: System Folder:Appearance:Desktop Pictures */
+static int gPicW, gPicH;                                 /* the picture's own size, for Wallpaper_CoversPattern */
+static ImageRGBA gPrevImg; static bool gPrevOk; static char gPrevName[32]; static int gPrevV; static long gPrevD;   /* the decoded picture the Desktop tab's preview lays out again for each pattern it browses */
+
+static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int* outW, int* outH, const uint32_t* ovTile, int ovW, int ovH) {   /* fd 0: System Folder:Appearance:Desktop Pictures */
     int sw = (int)(desk_width ? desk_width : fb_width), sh = (int)(desk_height ? desk_height : fb_height);
     if (sw <= 0 || sh <= 0) return 0;
     uint8_t* data = 0; uint32_t size = 0; bool owned = false;
+    ImageRGBA img; bool ok;
+    if (ovTile && gPrevOk && gPrevD == (long)fd && gPrevV == (int)fv && !strcmp(gPrevName, fileName)) { img = gPrevImg; ok = true; }
+    else {
+    if (ovTile) Wallpaper_PreviewRelease();
     {
         DirID d = fd; VRefNum v = fv; CatEntry e;
         if (!d) v = PicturesDir(&d);
@@ -67,20 +74,23 @@ static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int
         if (!data || !VFS_ReadFile(f, data, size, &got) || got != size) { VFS_CloseFile(f); Img_Free(data); return 0; }
         VFS_CloseFile(f);
     }
-    ImageRGBA img;
-    bool ok = Image_Decode(data, size, &img);
+    ok = Image_Decode(data, size, &img);
     if (owned) Img_Free(data);
     if (!ok) { serial_puts("Wallpaper: cannot decode the picture\n"); return 0; }
+    if (ovTile) { gPrevImg = img; gPrevOk = true; strncpy(gPrevName, fileName, 31); gPrevName[31] = 0; gPrevV = (int)fv; gPrevD = (long)fd; }
+    }
+    gPicW = img.w; gPicH = img.h;
     uint32_t* buf = (uint32_t*)Img_Malloc((size_t)sw * (size_t)sh * 4);
     PM_Init();                                              /* idempotent: the default pattern is there even at boot, before the desktop starts */
     uint32_t one[64]; const uint32_t* tile = 0; int tw = 8, th = 8;     /* what shows past the picture's edges: the active desktop pattern */
-    { uint32_t* cp = 0; uint16_t cw = 0, ch = 0;
+    if (ovTile) { tile = ovTile; tw = ovW; th = ovH; }
+    else { uint32_t* cp = 0; uint16_t cw = 0, ch = 0;
       if (PM_GetColorPatternEx(&cp, &cw, &ch) && cp && cw && ch) { tile = cp; tw = cw; th = ch; }
       else { Pattern bp; PM_GetBackPat(&bp);
              for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) one[y * 8 + x] = (bp.pat[y] >> (7 - x)) & 1 ? 0x000000u : 0xFFFFFFu;
              tile = one; } }
     if (buf && !Wallpaper_Compose(&img, mode, sw, sh, BG_COLOUR, tile, tw, th, buf)) { Img_Free(buf); buf = 0; }
-    Image_Free(&img);
+    if (!ovTile) Image_Free(&img);
     if (!buf) { serial_puts("Wallpaper: no memory to lay the picture out\n"); return 0; }
     *outW = sw; *outH = sh;
     return buf;
@@ -96,7 +106,8 @@ static void Save(void) {
 bool Wallpaper_Set(const char* fileName, int mode) {
     if (!fileName || mode < 0 || mode >= WP_MODES) return false;
     int w = 0, h = 0;
-    uint32_t* buf = Build(0, 0, fileName, mode, &w, &h);
+    Wallpaper_PreviewRelease();
+    uint32_t* buf = Build(0, 0, fileName, mode, &w, &h, 0, 0, 0);
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
     strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode; gFolderD = 0;
@@ -109,7 +120,8 @@ bool Wallpaper_SetFile(int vref, long dir, const char* fileName, int mode) {
     if (!fileName || mode < 0 || mode >= WP_MODES) return false;
     if (dir == 0 || ((long)pd == dir && (int)pv == vref)) return Wallpaper_Set(fileName, mode);   /* in the Desktop Pictures folder: remembered across restarts */
     int w = 0, h = 0;
-    uint32_t* buf = Build((VRefNum)vref, (DirID)dir, fileName, mode, &w, &h);   /* anywhere else: for this session; the folder's file system is in RAM */
+    Wallpaper_PreviewRelease();
+    uint32_t* buf = Build((VRefNum)vref, (DirID)dir, fileName, mode, &w, &h, 0, 0, 0);   /* anywhere else: for this session; the folder's file system is in RAM */
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
     strncpy(gName, fileName, 31); gName[31] = 0; gMode = mode; gFolderV = vref; gFolderD = dir;
@@ -130,6 +142,7 @@ bool Wallpaper_Relayout(void) { return gMode >= 0 && Wallpaper_SetMode(gMode); }
 bool Wallpaper_SetMode(int mode) { return gMode >= 0 && (gFolderD ? Wallpaper_SetFile(gFolderV, gFolderD, gName, mode) : Wallpaper_Set(gName, mode)); }
 
 void Wallpaper_Remove(void) {
+    Wallpaper_PreviewRelease();
     PM_SetWallpaper(0, 0, 0);
     gMode = -1; gName[0] = 0;
     Save();
@@ -141,7 +154,7 @@ bool Wallpaper_Restore(void) {
     char name[32]; PRAM_Read(kPramWallName, name, 32); name[31] = 0;
     if (!name[0]) return false;
     int w = 0, h = 0;
-    uint32_t* buf = Build(0, 0, name, m - 1, &w, &h);
+    uint32_t* buf = Build(0, 0, name, m - 1, &w, &h, 0, 0, 0);
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
     strcpy(gName, name); gMode = m - 1;
@@ -151,7 +164,7 @@ bool Wallpaper_Restore(void) {
 bool Wallpaper_Refresh(void) {
     if (gMode < 0) return false;
     int w = 0, h = 0;
-    uint32_t* buf = Build(gFolderD ? (VRefNum)gFolderV : 0, (DirID)gFolderD, gName, gMode, &w, &h);
+    uint32_t* buf = Build(gFolderD ? (VRefNum)gFolderV : 0, (DirID)gFolderD, gName, gMode, &w, &h, 0, 0, 0);
     if (!buf) return false;
     PM_SetWallpaper(buf, w, h);
     return true;
@@ -162,4 +175,23 @@ bool Wallpaper_Current(char* name, int cap, int* mode) {
     if (name && cap > 0) { strncpy(name, gName, (size_t)cap - 1); name[cap - 1] = 0; }
     if (mode) *mode = gMode;
     return true;
+}
+
+uint32_t* Wallpaper_LayoutOver(const uint32_t* tile, int tw, int th, int* w, int* h) {
+    if (gMode < 0 || !tile) return 0;
+    return Build(gFolderD ? (VRefNum)gFolderV : 0, (DirID)gFolderD, gName, gMode, w, h, tile, tw, th);
+}
+
+void Wallpaper_LayoutDone(uint32_t* buf) { Img_Free(buf); }
+
+void Wallpaper_PreviewRelease(void) { if (gPrevOk) Image_Free(&gPrevImg); gPrevOk = false; }
+
+bool Wallpaper_CoversPattern(void) {
+    if (gMode < 0) return false;
+    int sw = (int)(desk_width ? desk_width : fb_width), sh = (int)(desk_height ? desk_height : fb_height);
+    switch (gMode) {
+        case WP_CENTER: return gPicW >= sw && gPicH >= sh;
+        case WP_FIT:    return (long)gPicW * sh >= (long)gPicH * sw - gPicH && (long)gPicW * sh <= (long)gPicH * sw + gPicH;   /* the picture's shape is the screen's */
+        default:        return true;                    /* tile, scale and fill reach every edge */
+    }
 }

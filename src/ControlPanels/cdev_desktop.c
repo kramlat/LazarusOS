@@ -274,11 +274,10 @@ static void load_tile(int i) {
 
 /* ---- the Desktop tab's pattern preview and scroll bar -------------------------------- */
 
-static Boolean gBrowsing;                                    /* the pattern bar has been used since the picture was placed: the preview shows the pattern being browsed, not the picture */
-
 static void draw_preview(void) {
-    const uint32_t* wp; int wpW, wpH;
-    if (!gBrowsing && PM_GetWallpaper(&wp, &wpW, &wpH)) {                    /* the picture as laid out, shrunk to the preview */
+    int wpW = 0, wpH = 0;
+    uint32_t* wp = Wallpaper_LayoutOver(gTile, gTileW, gTileH, &wpW, &wpH);          /* the picture as laid out over the pattern being browsed, shrunk to the preview */
+    if (wp) {
         int pw = kPrevR - kPrevL - 2, ph = kPrevB - kPrevT - 2;
         for (int y = 0; y < ph; y++) {
             int sy0 = (int)((int64_t)y * wpH / ph), sy1 = (int)((int64_t)(y + 1) * wpH / ph); if (sy1 <= sy0) sy1 = sy0 + 1;
@@ -290,6 +289,7 @@ static void draw_preview(void) {
                 IconPort_WritePixel(kPrevL + 1 + x, kPrevT + 1 + y, 0xFF000000u | (r / n) << 16 | (g / n) << 8 | (b / n));
             }
         }
+        Wallpaper_LayoutDone(wp);
     } else
     for (int y = kPrevT + 1; y < kPrevB - 1; y++) {
         int ty = (((y - kPrevT - 1) / gZoom) % gTileH);
@@ -415,6 +415,7 @@ static void draw_tab_desktop(void) {
     char buf[40]; snprintf(buf, sizeof buf, "%d picture%s in", gPictureCount, gPictureCount == 1 ? "" : "s");
     text_at(276, 174, buf, 0);
     text_at(276, 188, "Desktop Pictures", 0);
+    if (Wallpaper_CoversPattern()) { text_at(276, 212, "The picture covers", 0); text_at(276, 226, "the whole pattern.", 0); }   /* a pattern set now would not show */
 }
 
 static void draw_tab_sound(void) {
@@ -461,7 +462,6 @@ static void select_index(int i) {
     if (i > kTotal - 1) i = kTotal - 1;
     if (i == gIndex) return;
     gIndex = i;
-    gBrowsing = true;
     load_tile(gIndex);
     draw_preview();
     draw_counter();
@@ -500,12 +500,12 @@ static void track_bar(Point pt) {
 }
 
 static void set_desktop_pattern(void) {
-    Wallpaper_Remove();                                      /* a pattern replaces the picture */
     DesktopPref pref = gPref;
     pref.usePixPat = index_is_ppat(gIndex);
     if (pref.usePixPat) pref.ppatID = index_to_id(gIndex); else pref.patID = index_to_id(gIndex);
     PM_SaveDesktopPref(&pref);
     PM_ApplyDesktopPref(&pref);
+    Wallpaper_Refresh();                                     /* a picture stays; the new pattern shows behind it */
     {  WM_InvalidateDisplay_Public(); }      /* PM invalidates in the current (window-local) port; this repaints the real desktop */
     gPref = pref;
 }
@@ -531,7 +531,6 @@ static int drop_down(const Hit* h, const char* const names[], int count, int cur
 
 /* the wallpaper changed (a new picture, a new position, or none): repaint the desktop, and the panel's own preview and buttons */
 static void wallpaper_changed(void) {
-    gBrowsing = false;                                       /* a picture was placed or moved: show it */
     WM_InvalidateDisplay_Public();
     SetPort((GrafPtr)gWin);
     draw_all();
@@ -615,7 +614,6 @@ void OpenDesktopCdev(void) {
     for (int i = 0; i < kHighlightCount; i++) if ((kHighlights[i] & 0xFFFFFFu) == (Appearance_GetHighlightColor() & 0xFFFFFFu)) gOpt.highlight = i;
     gOpt.arrowsTogether = Appearance_GetScrollArrows() == kScrollArrowsTogether;
     scan_folders();
-    gBrowsing = false;
     build_list();
     gPref = PM_GetSavedDesktopPref();
     gIndex = index_from_pref(&gPref);
@@ -630,6 +628,7 @@ void CloseDesktopCdev(void) {
     if (gPrevPort) { SetPort(gPrevPort); gPrevPort = NULL; }
     DisposeWindow(gWin);
     gWin = NULL;
+    Wallpaper_PreviewRelease();
 }
 
 Boolean DesktopPatterns_HandleEvent(EventRecord* event) {
