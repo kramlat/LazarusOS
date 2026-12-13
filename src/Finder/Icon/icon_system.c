@@ -112,6 +112,11 @@ static IconFamily gClippingPictureIF = {
     .small = {16, 16, kIconColor32, gClippingPicture16_ARGB_mask1, gClippingPicture16_ARGB_img1, gClippingPicture16_ARGB},
     .hasSmall = true
 };
+static IconFamily gClippingSoundIF = {
+    .large = {32, 32, kIconColor32, gClippingSound32_ARGB_mask1, gClippingSound32_ARGB_img1, gClippingSound32_ARGB},
+    .small = {16, 16, kIconColor32, gClippingSound16_ARGB_mask1, gClippingSound16_ARGB_img1, gClippingSound16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -316,6 +321,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3800: return &gClippingIF;
         case 3801: return &gClippingPictureIF;
         case 3802: return &gClippingTextIF;
+        case 3803: return &gClippingSoundIF;
         default:   return NULL;
     }
 }
