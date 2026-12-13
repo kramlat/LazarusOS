@@ -33,9 +33,12 @@
 #define SNAP      8                                /* how close is close enough to fasten or join, in pixels */
 #define PICTMAX   (256 * 1024)
 #define NCOLORS   36
+#define kJIGS     FOURCC('J','I','G','S')       /* a saved puzzle's file type; the creator is 'jigz' */
+#define kJGSW     0x4A475357u                     /* 'JGSW': the start of a saved puzzle */
+#define SRCMAX    (128 * 1024)                    /* the picture's own bytes, kept for Copy and for Save */
 
 enum { mFile = 300, mEdit, mOptions };
-enum { fOpen = 1, fClose = 3, fQuit };
+enum { fOpen = 1, fSave, fSaveAs, fClose = 5, fQuit };
 enum { eUndo = 1, eCut = 3, eCopy, ePaste, eClear };
 enum { oStart = 1, oColor, oShow = 4, oSolve };
 enum { uNone, uMove, uPaste, uOpen, uClear };
@@ -68,6 +71,10 @@ static signed char g_sv[MAXR][MAXC], g_sh[MAXR][MAXC];    /* the tab (+1: from t
 static int      g_u, g_hr, g_hc, g_nw;             /* the tab's measures, from the piece size */
 static unsigned g_bg = 0xFF779477;                 /* the background colour */
 static unsigned g_colors[NCOLORS];
+static unsigned char g_src[SRCMAX], g_undoSrc[SRCMAX];   /* the PICT the picture came from */
+static long     g_srcLen, g_undoSrcLen;
+static int      g_dirty, g_hasFile;                /* the puzzle has changed since it was saved; it has a file */
+static short    g_vref; static long g_dir; static unsigned char g_name[34];
 static unsigned char g_clip[PICTMAX + 1024];       /* the Clipboard's picture, or a file's bytes */
 static short    g_appRef;                          /* the application's own resource file, 0 if it did not open */
 static void*    g_win; static void* g_about; static void* g_show;
@@ -172,6 +179,7 @@ static int load_pict(const unsigned char* d, long len) {             /* a pictur
     PictArgs a = { d, len, dw, dh, (unsigned long long)(unsigned long)g_img };
     if (LZPictPixels(&a) < 0) return 0;
     g_pz.iw = dw; g_pz.ih = dh;
+    if (len <= SRCMAX) { for (long i = 0; i < len; i++) g_src[i] = d[i]; g_srcLen = len; } else g_srcLen = 0;
     return 1;
 }
 static void make_default(void) {                                     /* no picture in the resources: a sky and a hill */
@@ -313,13 +321,14 @@ static void settle(int group) {                                      /* a group 
 /* ---- undo ------------------------------------------------------------------------------------------------------------------ */
 static void save_undo(int kind) {                                    /* what is about to change, to come back to */
     puzzle_copy(&g_undo, &g_pz); g_undoKind = kind; g_undoIsRedo = 0;
-    if (kind != uMove) for (int i = 0; i < g_pz.iw * g_pz.ih; i++) g_undoImg[i] = g_img[i];
+    if (kind != uMove) { for (int i = 0; i < g_pz.iw * g_pz.ih; i++) g_undoImg[i] = g_img[i]; for (long i = 0; i < g_srcLen; i++) g_undoSrc[i] = g_src[i]; g_undoSrcLen = g_srcLen; }
 }
 static void do_undo(void) {
     if (!g_undoKind) return;
     static Puzzle t; puzzle_copy(&t, &g_pz); puzzle_copy(&g_pz, &g_undo); puzzle_copy(&g_undo, &t);
     if (g_undoKind != uMove) { int n = IMGW * IMGH; for (int i = 0; i < n; i++) { unsigned v = g_img[i]; g_img[i] = g_undoImg[i]; g_undoImg[i] = v; } }
-    g_undoIsRedo = !g_undoIsRedo;
+    if (g_undoKind != uMove) { long n = g_srcLen > g_undoSrcLen ? g_srcLen : g_undoSrcLen; for (long i = 0; i < n; i++) { unsigned char v = g_src[i]; g_src[i] = g_undoSrc[i]; g_undoSrc[i] = v; } long l = g_srcLen; g_srcLen = g_undoSrcLen; g_undoSrcLen = l; }
+    g_undoIsRedo = !g_undoIsRedo; g_dirty = g_pz.broken;
     if (g_pz.broken && !cut_all()) g_pz.broken = 0;
     paint_all();
 }
@@ -354,6 +363,124 @@ static int read_file(short vref, long dir, const unsigned char* name, long* len)
     FSClose(ref);
     *len = n;
     return ok && n == eof;
+}
+static void do_copy(void) {                                           /* the picture to the Clipboard, as it came */
+    if (g_srcLen <= 0) { SysBeep(1); return; }
+    ScrapCall c = { 0, 0, 0, 0, 0, 0, 0 };
+    LZScrap(1, &c);
+    c.type = (long)kPICT; c.size = g_srcLen; c.data = (unsigned long long)(unsigned long)g_src;
+    if (LZScrap(2, &c) != 0) SysBeep(1);
+}
+
+/* ---- saved puzzles: big-endian, as on disk everywhere here. 'JGSW', version 1, the board, the picture's own PICT bytes (for Copy), the pieces
+ *      (where each is, its group, fastened or loose), the stacking order, then the picture's pixels. -------------------------------------- */
+static unsigned be32(const unsigned char* p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
+static void put16(unsigned char* p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+static void put32(unsigned char* p, unsigned v) { put16(p, v >> 16); put16(p + 2, v & 0xFFFF); }
+static int wr(short ref, const void* b, long n) { long c = n; return FSWrite(ref, &c, b) == 0 && c == n; }
+static int rd(short ref, void* b, long n) { long c = n; return FSRead(ref, &c, b) == 0 && c == n; }
+static int write_puzzle(void) {
+    short ref;
+    if (HOpenDF(g_vref, g_dir, g_name, 3, &ref)) return 0;
+    SetEOF(ref, 0);
+    unsigned char h[32];
+    put32(h, kJGSW); put16(h + 4, 1); put16(h + 6, (unsigned)(g_pz.broken ? 1 : 0)); put16(h + 8, (unsigned)g_pz.iw); put16(h + 10, (unsigned)g_pz.ih);
+    put16(h + 12, (unsigned)g_pz.size); put16(h + 14, (unsigned)g_pz.cols); put16(h + 16, (unsigned)g_pz.rows); put16(h + 18, (unsigned)g_pz.n);
+    put32(h + 20, g_pz.seed); put32(h + 24, g_bg); put32(h + 28, (unsigned)g_srcLen);
+    int ok = wr(ref, h, 32) && (g_srcLen <= 0 || wr(ref, g_src, g_srcLen));
+    if (ok && g_pz.broken) {
+        long o = 0;
+        for (int i = 0; i < g_pz.n; i++) { const Piece* p = &g_pz.p[i]; put16(g_clip + o, (unsigned)(unsigned short)p->x); put16(g_clip + o + 2, (unsigned)(unsigned short)p->y); put16(g_clip + o + 4, (unsigned)(unsigned short)p->group); g_clip[o + 6] = p->locked; g_clip[o + 7] = 0; o += 8; }
+        for (int i = 0; i < g_pz.n; i++) { put16(g_clip + o, (unsigned)(unsigned short)g_pz.order[i]); o += 2; }
+        ok = wr(ref, g_clip, o);
+    }
+    long total = (long)g_pz.iw * g_pz.ih;
+    for (long i = 0; ok && i < total;) {
+        long k = total - i < 4096 ? total - i : 4096;
+        for (long j = 0; j < k; j++) put32(g_clip + 4 * j, g_img[i + j]);
+        ok = wr(ref, g_clip, 4 * k); i += k;
+    }
+    FSClose(ref);
+    return ok;
+}
+static int is_puzzle_file(short vref, long dir, const unsigned char* name) {
+    short ref; unsigned char m[4];
+    if (HOpenDF(vref, dir, name, 1, &ref) != 0) return 0;
+    int ok = rd(ref, m, 4) && be32(m) == kJGSW;
+    FSClose(ref);
+    return ok;
+}
+static void open_picture_file(short vref, long dir, const unsigned char* name);
+static void set_title(void) { if (g_win) SetWTitle(g_win, g_hasFile ? g_name : ps("Jigsaw Puzzle")); }
+static int read_puzzle(short vref, long dir, const unsigned char* name) {   /* 0 when it is not a good puzzle file (the old puzzle stays if that is seen before the picture is read) */
+    static Puzzle t; short ref;
+    if (HOpenDF(vref, dir, name, 1, &ref) != 0) return 0;
+    unsigned char h[32];
+    if (!rd(ref, h, 32) || be32(h) != kJGSW || be16(h + 4) != 1) { FSClose(ref); return 0; }
+    int broken = (int)be16(h + 6), iw = (int)be16(h + 8), ih = (int)be16(h + 10), size = (int)be16(h + 12), cols = (int)be16(h + 14), rows = (int)be16(h + 16), n = (int)be16(h + 18);
+    unsigned seed = be32(h + 20), bg = be32(h + 24); long sl = (long)be32(h + 28);
+    int ok = iw >= 8 && iw <= IMGW && ih >= 8 && ih <= IMGH && sl >= 0 && sl <= SRCMAX;
+    if (ok && broken) ok = size < 3 && cols >= 1 && cols <= MAXC && rows >= 1 && rows <= MAXR && n == cols * rows && n <= MAXP;
+    if (!ok) { FSClose(ref); return 0; }
+    for (unsigned long i = 0; i < sizeof t; i++) ((unsigned char*)&t)[i] = 0;
+    t.broken = broken; t.iw = iw; t.ih = ih; t.size = size; t.seed = seed;
+    if (broken) { t.cols = cols; t.rows = rows; t.n = n; }
+    ok = sl == 0 || rd(ref, g_src, sl);
+    long srcLen = sl;
+    if (ok && broken) {
+        ok = rd(ref, g_clip, (long)n * 8 + (long)n * 2);
+        unsigned char seen[MAXP];
+        for (int i = 0; i < MAXP; i++) seen[i] = 0;
+        for (int i = 0; ok && i < n; i++) {
+            const unsigned char* b = g_clip + i * 8; Piece* p = &t.p[i];
+            p->x = (short)be16(b); p->y = (short)be16(b + 2); p->group = (short)be16(b + 4); p->locked = b[6] ? 1 : 0; p->col = (unsigned char)(i % cols); p->row = (unsigned char)(i / cols);
+            if (p->group < 1 || p->group > n) ok = 0;
+            unsigned o = be16(g_clip + n * 8 + i * 2);
+            if (o >= (unsigned)n || seen[o]) ok = 0; else { seen[o] = 1; t.order[i] = (short)o; }
+        }
+    }
+    long total = (long)iw * ih;
+    for (long i = 0; ok && i < total;) {
+        long k = total - i < 4096 ? total - i : 4096;
+        ok = rd(ref, g_clip, 4 * k);
+        for (long j = 0; ok && j < k; j++) g_img[i + j] = be32(g_clip + 4 * j);
+        i += k;
+    }
+    FSClose(ref);
+    if (ok) { puzzle_copy(&g_pz, &t); g_srcLen = srcLen; g_bg = bg; make_signs(); if (g_pz.broken && !cut_all()) ok = 0; }
+    if (!ok) { default_picture(); g_undoKind = uNone; paint_all(); fix_menus(); LZConfirm(ps("The puzzle file could not be read."), ps("OK"), ps("")); return 1; }
+    g_undoKind = uNone; g_hasFile = 1; g_vref = vref; g_dir = dir; for (int i = 0; i <= name[0] && i < 34; i++) g_name[i] = name[i]; g_dirty = 0;
+    set_title(); paint_all(); fix_menus();
+    return 1;
+}
+static int save_as(void) {
+    StandardFileReply r;
+    LZStandardPutFile(ps("Save puzzle as:"), g_hasFile ? g_name : ps("Untitled Puzzle"), &r);
+    if (!r.sfGood) return 0;
+    if (!r.sfReplacing) HCreate(r.sfFile.vRefNum, r.sfFile.parID, r.sfFile.name, FOURCC('j','i','g','z'), kJIGS);
+    short ov = g_vref; long od = g_dir; unsigned char on[34]; for (int i = 0; i < 34; i++) on[i] = g_name[i];
+    g_vref = r.sfFile.vRefNum; g_dir = r.sfFile.parID; for (int i = 0; i <= r.sfFile.name[0] && i < 34; i++) g_name[i] = r.sfFile.name[i];
+    if (!write_puzzle()) { g_vref = ov; g_dir = od; for (int i = 0; i < 34; i++) g_name[i] = on[i]; SysBeep(1); return 0; }
+    g_hasFile = 1; g_dirty = 0; set_title(); fix_menus(); return 1;
+}
+static int save_doc(void) { if (!g_hasFile) return save_as(); if (!write_puzzle()) { SysBeep(1); return 0; } g_dirty = 0; fix_menus(); return 1; }
+static int confirm_discard(void) {                                    /* 0: the user cancelled */
+    if (!g_dirty || !g_pz.broken) return 1;
+    unsigned char m[96]; int n = 0; const char* a = "Save changes to \xD2"; while (*a) m[1 + n++] = (unsigned char)*a++;
+    if (g_hasFile) for (int i = 1; i <= g_name[0] && n < 70; i++) m[1 + n++] = g_name[i];
+    else { a = "Untitled Puzzle"; while (*a) m[1 + n++] = (unsigned char)*a++; }
+    a = "\xD3 before closing?"; while (*a) m[1 + n++] = (unsigned char)*a++;
+    m[0] = (unsigned char)n;
+    short r = LZConfirm3(m);
+    if (r == 2) return 0;
+    if (r == 1 && !save_doc()) return 0;
+    return 1;
+}
+static void open_any(short vref, long dir, const unsigned char* name) {   /* a saved puzzle, a picture clipping or a PICT file */
+    if (!confirm_discard()) return;
+    if (is_puzzle_file(vref, dir, name)) { read_puzzle(vref, dir, name); return; }
+    open_picture_file(vref, dir, name);
+    g_hasFile = 0; g_dirty = 0; set_title();
 }
 static int read_clipping(short vref, long dir, const unsigned char* name, long* len) {   /* the PICT (ID 256) of a clipping file's resource fork into g_clip */
     short ref = HOpenResFile(vref, dir, name, 1);
@@ -399,6 +526,7 @@ static void start_puzzle(int size) {
     }
     for (int k = g_pz.n - 1; k > 0; k--) { int j = (int)(rnd() % (unsigned)(k + 1)); short t = g_pz.order[k]; g_pz.order[k] = g_pz.order[j]; g_pz.order[j] = t; }
     if (!cut_all()) { g_pz.broken = 0; g_pz.n = 0; SysBeep(1); }
+    g_dirty = g_pz.broken;
     paint_all(); fix_menus();
 }
 static int hit_piece(Point lp) {                                      /* the loose piece on top at this point, or -1 */
@@ -434,8 +562,10 @@ static void drag_piece(int idx, Point start) {
     }
     if (!moved) { g_undoKind = uNone; return; }
     settle(group);
+    g_dirty = 1;
     paint_all();
     fix_menus();
+    if (solved()) { SysBeep(1); LZConfirm(ps("Congratulations! You have completed the puzzle."), ps("OK"), ps("")); }
 }
 
 static void solve_puzzle(void) {                                      /* the pieces move to their places, a click stops it */
@@ -578,7 +708,7 @@ static void show_picture(void) {
 
 /* ---- menus ---------------------------------------------------------------------------------------------------------------- */
 static void build_menus(void) {                                       /* the Apple menu is the system's */
-    g_menu[0] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[0], ps("Open\xC9/O;(-;Close/W;Quit/Q"));
+    g_menu[0] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[0], ps("Open\xC9/O;Save/S;Save As\xC9;(-;Close/W;Quit/Q"));
     g_menu[1] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[1], ps("Undo/Z;(-;Cut/X;Copy/C;Paste/V;Clear"));
     g_menu[2] = NewMenu(mOptions, ps("Options")); AppendMenu(g_menu[2], ps("Start New Puzzle\xC9/N;Set Background Color\xC9/B;(-;Show Picture;Solve Puzzle"));
     for (int i = 0; i < 3; i++) InsertMenu(g_menu[i], 0);
@@ -593,7 +723,9 @@ static void fix_menus(void) {
         for (const char* s = names[g_undoKind]; *s; s++) t[1 + n++] = (unsigned char)*s;
         t[0] = (unsigned char)n; SetMenuItemText(em, eUndo, t); EnableItem(em, eUndo);
     } else { SetMenuItemText(em, eUndo, ps("Undo")); DisableItem(em, eUndo); }
-    DisableItem(em, eCut); DisableItem(em, eCopy); EnableItem(em, ePaste); EnableItem(em, eClear);
+    DisableItem(em, eCut); if (g_srcLen > 0) EnableItem(em, eCopy); else DisableItem(em, eCopy);
+    if (g_dirty || !g_hasFile) EnableItem(g_menu[0], fSave); else DisableItem(g_menu[0], fSave);
+    EnableItem(em, ePaste); EnableItem(em, eClear);
     if (g_pz.broken && !solved()) { EnableItem(om, oShow); EnableItem(om, oSolve); } else { DisableItem(om, oSolve); if (g_pz.broken) EnableItem(om, oShow); else DisableItem(om, oShow); }
 }
 static void show_about(void) {
@@ -616,16 +748,19 @@ static void do_menu(long r) {
     if (!m || !i) return;
     if (m == 128) { if (i == 2) show_about(); }
     else if (m == mFile) {
-        if (i == fOpen) { unsigned long types[1] = { kPICT }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood) open_picture_file(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
-        else if (i == fClose || i == fQuit) g_quit = 1;
+        if (i == fOpen) { unsigned long types[2] = { kPICT, kJIGS }; StandardFileReply sf; LZStandardGetFile(types, 2, &sf); if (sf.sfGood) open_any(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name); }
+        else if (i == fSave) save_doc();
+        else if (i == fSaveAs) save_as();
+        else if (i == fClose || i == fQuit) { if (confirm_discard()) g_quit = 1; }
     }
     else if (m == mEdit) {
         if (i == eUndo) do_undo();
+        else if (i == eCopy) do_copy();
         else if (i == ePaste) do_paste();
         else if (i == eClear) new_picture(uClear, 0, 0);
     }
     else if (m == mOptions) {
-        if (i == oStart) ask_new_puzzle();
+        if (i == oStart) { if (confirm_discard()) ask_new_puzzle(); }
         else if (i == oColor) ask_color();
         else if (i == oShow) show_picture();
         else if (i == oSolve) solve_puzzle();
@@ -648,7 +783,7 @@ static void handle_mouse(EventRecord* e) {
         int i = hit_piece(lp);
         if (i >= 0) drag_piece(i, lp);
     }
-    else if (part == 6) { if (TrackGoAway(g_win, e->where)) g_quit = 1; }
+    else if (part == 6) { if (TrackGoAway(g_win, e->where) && confirm_discard()) g_quit = 1; }
     else if (part == 4) { if (FrontWindow() != g_win) SelectWindow(g_win); DragWindow(g_win, e->where, &drag); }
 }
 static void handle_key(EventRecord* e) {
@@ -663,7 +798,7 @@ static void handle_key(EventRecord* e) {
 }
 static void open_handed_over(void) {                                                /* a picture file the Finder gave us: started with it, or dropped on the icon while running */
     long od[2]; unsigned char on[34];
-    if (LZGetOpenDoc(od, on) > 0) { open_picture_file((short)od[0], od[1], on); if (g_win) SelectWindow(g_win); }
+    if (LZGetOpenDoc(od, on) > 0) { open_any((short)od[0], od[1], on); if (g_win) SelectWindow(g_win); }
 }
 
 int user_main(long arg) {
