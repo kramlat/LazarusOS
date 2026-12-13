@@ -31,6 +31,7 @@
 #include "MemoryMgr/memory_manager_types.h"
 #include "ResourceManager.h"
 #include "PatternMgr/pattern_manager.h"
+#include "Image/Wallpaper.h"
 #include "FS/vfs.h"
 #include "FS/vfs_ops.h"
 #include "Finder/Icon/icon_types.h"
@@ -1089,6 +1090,7 @@ OSErr InitializeDesktopDB(void)
             serial_puts(msg);
             found_working = true;
             PM_SaveDesktopPref(&pref);                       /* what the Appearance panel shows as the current pattern */
+            Wallpaper_Refresh();                             /* a picture restored at boot was laid out over the default pattern: redo it over this one */
             break;  /* Use the first one that works */
         } else {
             snprintf(msg, sizeof(msg), "Desktop: Failed ppat ID %d\n", ppat_ids[i]);

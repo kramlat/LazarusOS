@@ -148,6 +148,15 @@ bool Wallpaper_Restore(void) {
     return true;
 }
 
+bool Wallpaper_Refresh(void) {
+    if (gMode < 0) return false;
+    int w = 0, h = 0;
+    uint32_t* buf = Build(gFolderD ? (VRefNum)gFolderV : 0, (DirID)gFolderD, gName, gMode, &w, &h);
+    if (!buf) return false;
+    PM_SetWallpaper(buf, w, h);
+    return true;
+}
+
 bool Wallpaper_Current(char* name, int cap, int* mode) {
     if (gMode < 0) return false;
     if (name && cap > 0) { strncpy(name, gName, (size_t)cap - 1); name[cap - 1] = 0; }

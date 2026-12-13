@@ -415,7 +415,6 @@ static void draw_tab_desktop(void) {
     char buf[40]; snprintf(buf, sizeof buf, "%d picture%s in", gPictureCount, gPictureCount == 1 ? "" : "s");
     text_at(276, 174, buf, 0);
     text_at(276, 188, "Desktop Pictures", 0);
-    { char cur[32]; if (Wallpaper_Current(cur, sizeof cur, NULL)) { text_at(276, 148, cur, 1); } }
 }
 
 static void draw_tab_sound(void) {
@@ -479,6 +478,7 @@ static void track_bar(Point pt) {
     UInt32 nextAction = 0; Boolean first = true;
     gBarPressed = part; draw_bar();
     while (StillDown()) {
+        EventPumpYield();                                    /* the button state is only refreshed by the input pump: without it the release is never seen */
         Point m; GetMouse(&m);
         int target = gIndex;
         if (part == 5) {

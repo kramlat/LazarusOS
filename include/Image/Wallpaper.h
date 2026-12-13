@@ -28,6 +28,7 @@ bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t 
 /* ---- in the system (WallpaperState.c) ---- */
 bool Wallpaper_Set(const char* fileName, int mode);   /* a file of System Folder:Appearance:Desktop Pictures; saves the choice; false if it cannot be shown */
 void Wallpaper_Remove(void);                          /* back to the desktop pattern; saves */
+bool Wallpaper_Refresh(void);                         /* lay the current picture out again, over the desktop pattern now in use (the pattern is applied after the boot-time restore) */
 bool Wallpaper_Restore(void);                         /* from parameter RAM, at boot; true if a wallpaper is now set */
 bool Wallpaper_Current(char* name, int cap, int* mode);   /* the file and mode in use; false if none */
 int  Wallpaper_Count(void);                           /* files in Desktop Pictures */
