@@ -360,7 +360,6 @@ Handle LoadPPATResource(int16_t id) {
     Handle dup = NewHandle(sz);
     if (!dup) {
         serial_puts("LoadPPATResource: Failed to allocate handle\n");
-        ReleaseResource(h);
         return NULL;
     }
 
@@ -368,8 +367,7 @@ Handle LoadPPATResource(int16_t id) {
     HLock(dup);
     memcpy(*dup, *h, sz);
     HUnlock(dup);
-    HUnlock(h);
-    ReleaseResource(h);
+    HUnlock(h);                                              /* the resource manager keeps (caches) its own handle: releasing it would leave the cache pointing at freed memory */
 
     serial_puts("LoadPPATResource: Success\n");
     return dup;

@@ -75,6 +75,7 @@ void ResMgr_FlushIfDue(void);
 SInt16 CountResources(ResType theType);
 SInt16 Count1Resources(ResType theType);
 Handle GetIndResource(ResType theType, SInt16 index);
+Boolean GetIndResourceID(ResType theType, SInt16 index, ResID* id);   /* the ID of the index'th resource of the type across the open files, read from the map (nothing is loaded) */
 Handle Get1IndResource(ResType theType, SInt16 index);
 void GetIndType(ResType *theType, SInt16 index);
 void Get1IndType(ResType *theType, SInt16 index);

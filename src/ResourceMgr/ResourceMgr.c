@@ -1750,29 +1750,41 @@ SInt16 Count1Resources(ResType theType) {
 
 /* Get indexed resource from current file (1-indexed) */
 Handle GetIndResource(ResType theType, SInt16 index) {
-    ResFile* file;
-    RefListEntry* ref;
-    Handle h;
-
-    if (gResMgr.curResFile < 0) {
-        gResMgr.resError = resNotFound;
-        return NULL;
+    /* like CountResources: the index runs across every open resource file */
+    for (int i = 0; i < MAX_RES_FILES && index > 0; i++) {
+        ResFile* file = &gResMgr.resFiles[i];
+        if (!file->inUse) continue;
+        TypeListEntry* typeEntry = ResMap_FindType(file, theType);
+        if (!typeEntry) continue;
+        SInt16 n = (SInt16)(read_be16((UInt8*)&typeEntry->count) + 1);
+        if (index > n) { index = (SInt16)(index - n); continue; }
+        RefListEntry* ref = ResMap_GetIndResource(file, theType, index);
+        Handle h = ref ? ResFile_LoadResource(file, ref) : NULL;
+        if (h) {                                           /* so GetResInfo can say which resource this is */
+            UInt16 nameOff = read_be16((UInt8*)&ref->nameOffset);
+            RecordHandleInfo(h, theType, (ResID)read_be16((UInt8*)&ref->resID), nameOff != 0xFFFF ? nameOff : 0, (UInt32)GetHandleSize(h), file->refNum, ref->attributes);
+        }
+        gResMgr.resError = h ? noErr : resNotFound;
+        return h;
     }
+    gResMgr.resError = resNotFound;
+    return NULL;
+}
 
-    file = &gResMgr.resFiles[gResMgr.curResFile];
-    ref = ResMap_GetIndResource(file, theType, index);
-    if (!ref) {
-        gResMgr.resError = resNotFound;
-        return NULL;
+Boolean GetIndResourceID(ResType theType, SInt16 index, ResID* id) {
+    for (int i = 0; i < MAX_RES_FILES && index > 0; i++) {
+        ResFile* file = &gResMgr.resFiles[i];
+        if (!file->inUse) continue;
+        TypeListEntry* typeEntry = ResMap_FindType(file, theType);
+        if (!typeEntry) continue;
+        SInt16 n = (SInt16)(read_be16((UInt8*)&typeEntry->count) + 1);
+        if (index > n) { index = (SInt16)(index - n); continue; }
+        RefListEntry* ref = ResMap_GetIndResource(file, theType, index);
+        if (!ref) return false;
+        if (id) *id = (ResID)read_be16((UInt8*)&ref->resID);
+        return true;
     }
-
-    h = ResFile_LoadResource(file, ref);
-    if (h) {
-        gResMgr.resError = noErr;
-    } else {
-        gResMgr.resError = resNotFound;
-    }
-    return h;
+    return false;
 }
 
 /* Get indexed resource from 1-file (usually current file) (1-indexed) */

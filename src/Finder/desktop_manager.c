@@ -1088,6 +1088,7 @@ OSErr InitializeDesktopDB(void)
             snprintf(msg, sizeof(msg), "Desktop: SUCCESS - ppat ID %d loaded!\n", ppat_ids[i]);
             serial_puts(msg);
             found_working = true;
+            PM_SaveDesktopPref(&pref);                       /* what the Appearance panel shows as the current pattern */
             break;  /* Use the first one that works */
         } else {
             snprintf(msg, sizeof(msg), "Desktop: Failed ppat ID %d\n", ppat_ids[i]);

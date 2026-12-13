@@ -17,6 +17,7 @@
 #include "Image/Wallpaper.h"
 #include "StandardFile/StandardFile.h"
 #include "PatternMgr/pattern_resources.h"
+#include "ResourceMgr/ResourceMgr.h"
 #include "WindowManager/WindowManager.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDrawConstants.h"
@@ -56,10 +57,12 @@
 enum { kTabThemes, kTabAppearance, kTabFonts, kTabDesktop, kTabSound, kTabOptions, kTabCount };
 static const char* const kTabNames[kTabCount] = { "Themes", "Appearance", "Fonts", "Desktop", "Sound", "Options" };
 
-/* the Desktop tab's pattern list: PAT 16..47, ppat 128 (marble), ppat 129..(128+kExtraTiles) */
-#define kPatCount     32
-#define kExtraTiles   41
-#define kTotal        (kPatCount + 1 + kExtraTiles)
+/* the Desktop tab's pattern list: every 'PAT ' 16..47 and every 'ppat' that is really in the resource chain and decodes */
+#define kMaxPatterns  192
+#define kTotal        gTotal
+typedef struct { Boolean ppat; int16_t id; } PatEntry;
+static PatEntry gList[kMaxPatterns];
+static int gTotal;
 #define kPrevL   18
 #define kPrevT   44
 #define kPrevR   262
@@ -205,16 +208,45 @@ static void scan_folders(void) {
 
 /* ---- the pattern list --------------------------------------------------------------- */
 
-static Boolean index_is_ppat(int i)  { return i >= kPatCount; }
-static int16_t index_to_id(int i)    { return (int16_t)(i < kPatCount ? 16 + i : (i == kPatCount ? 128 : 129 + (i - kPatCount - 1))); }
+static Boolean index_is_ppat(int i)  { return gList[i].ppat; }
+static int16_t index_to_id(int i)    { return gList[i].id; }
+
+static void list_add(Boolean ppat, int16_t id) {
+    if (gTotal >= kMaxPatterns) return;
+    for (int i = 0; i < gTotal; i++) if (gList[i].ppat == ppat && gList[i].id == id) return;
+    gList[gTotal].ppat = ppat; gList[gTotal].id = id; gTotal++;
+}
+
+/* find the patterns that are there: the 'PAT ' resources, then each 'ppat' in the chain, in ID order, skipping any that will not decode */
+static void build_list(void) {
+    gTotal = 0;
+    for (int16_t id = 16; id < 48; id++) { Pattern pat; if (PM_LoadPAT(id, &pat)) list_add(false, id); }
+    int16_t ids[kMaxPatterns]; int n = 0;
+    short count = CountResources(kPixPatternResourceType);
+    for (short i = 1; i <= count && n < kMaxPatterns; i++) {
+        ResID rid = 0;
+        if (!GetIndResourceID(kPixPatternResourceType, i, &rid)) continue;
+        int seen = 0; for (int k = 0; k < n; k++) if (ids[k] == rid) seen = 1;
+        if (!seen) ids[n++] = (int16_t)rid;
+    }
+    for (int i = 0; i < n; i++) if (ids[i] == 128) for (int k = 0; k < n; k++) if (ids[k] == 16) { ids[i] = ids[--n]; break; }   /* the marble is ppat 16, and 128 is a copy of it */
+    for (int i = 1; i < n; i++) { int16_t v = ids[i]; int j = i - 1; while (j >= 0 && ids[j] > v) { ids[j + 1] = ids[j]; j--; } ids[j + 1] = v; }
+    for (int i = 0; i < n; i++) {
+        Handle h = PM_LoadPPAT(ids[i]);
+        if (!h) continue;
+        HLock(h);
+        uint16_t w, hh;
+        Boolean ok = DecodePixPat((const uint8_t*)*h, (size_t)GetHandleSize(h), gTile, &w, &hh);   /* gTile is scratch here; load_tile fills it afterwards */
+        HUnlock(h); DisposeHandle(h);
+        if (ok) list_add(true, ids[i]);
+    }
+    if (gTotal == 0) list_add(false, 16);
+}
 
 static int index_from_pref(const DesktopPref* p) {
-    if (p->usePixPat) {
-        if (p->ppatID == 16 || p->ppatID == 128) return kPatCount;
-        if (p->ppatID >= 129 && p->ppatID < 129 + kExtraTiles) return kPatCount + 1 + (p->ppatID - 129);
-        return kPatCount;
-    }
-    if (p->patID >= 16 && p->patID < 16 + kPatCount) return p->patID - 16;
+    int16_t id = p->usePixPat ? p->ppatID : p->patID;
+    if (p->usePixPat && id == 128) id = 16;                  /* the marble is the same tile under both IDs */
+    for (int i = 0; i < gTotal; i++) if (gList[i].ppat == (Boolean)p->usePixPat && gList[i].id == id) return i;
     return 0;
 }
 
@@ -580,6 +612,7 @@ void OpenDesktopCdev(void) {
     for (int i = 0; i < kHighlightCount; i++) if ((kHighlights[i] & 0xFFFFFFu) == (Appearance_GetHighlightColor() & 0xFFFFFFu)) gOpt.highlight = i;
     gOpt.arrowsTogether = Appearance_GetScrollArrows() == kScrollArrowsTogether;
     scan_folders();
+    build_list();
     gPref = PM_GetSavedDesktopPref();
     gIndex = index_from_pref(&gPref);
     load_tile(gIndex);
