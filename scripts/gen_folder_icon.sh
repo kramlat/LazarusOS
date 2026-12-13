@@ -214,6 +214,10 @@ emit_mono() {
   echo
   emit_png gSuitcase16_ARGB 16 resources/icons/suitcase.png 3
   echo
+  emit_png gDASuitcase32_ARGB 32 resources/icons/da_suitcase.png 2
+  echo
+  emit_png gDASuitcase16_ARGB 16 resources/icons/da_suitcase.png 3
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
