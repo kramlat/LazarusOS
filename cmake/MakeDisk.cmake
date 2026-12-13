@@ -26,7 +26,7 @@ args_of(windef windef)
 args_of(cdef cdef)
 args_of(sunvars sunvars)
 
-# System Folder:Preferences:System Preferences holds the desktop patterns (the 'ppat' resources): the marble under IDs 16 and 128, then the generated tiles
+# System Folder:Preferences:System Preferences holds the desktop patterns (the 'ppat' resources; the original copy is in the resource fork of the Appearance control panel): the marble under IDs 16 and 128, then the generated tiles
 set(prefs_args -r "ppat:128:Marble Purple:${GEN}/marble_purple.ppat" -r "ppat:16:Marble Purple:${GEN}/marble_purple.ppat")
 foreach(a IN LISTS pats)
     string(REGEX REPLACE "^r:" "" a "${a}")
@@ -58,6 +58,7 @@ set(items
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:Soundblaster 16 Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "p:System Folder/Preferences/System Preferences:pref/macs:-:${GEN}/System_Preferences.rsrc"
+    "p:System Folder/Control Panels/Appearance:APPC/appr:-:${GEN}/System_Preferences.rsrc"
     "r:PICT:-16506:Smiling Sun:${GEN}/startup_sun.pict"
     "r:DSAT:2:System Error:${GEN}/dsat2.bin"
     "r:STR#:-16505:Label names:${GEN}/labels_str.bin"
