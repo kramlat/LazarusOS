@@ -1299,6 +1299,14 @@ static Boolean FW_IsRealDir(WindowPtr w, const FolderWindowState* s) {
     return true;
 }
 
+/* The folder a window shows, when things can be dropped into it (not the Trash, a suitcase or a special view). */
+Boolean FolderWindow_DropTarget(WindowPtr w, VRefNum* vref, DirID* dir) {
+    FolderWindowState* s = (w && IsFolderWindow(w)) ? GetFolderState(w) : NULL;
+    if (!s || !FW_IsRealDir(w, s)) return false;
+    *vref = s->vref; *dir = s->currentDir;
+    return true;
+}
+
 /* ============================================================================
  * Suitcases: dragging resources out of a suitcase window, and files onto one
  * ========================================================================== */
@@ -3194,6 +3202,12 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
             WindowPtr sw = FolderWindow_OpenFolder(state->vref, (DirID)(kSuitcaseDirTag | (ce.id & 0x00FFFFFFu)), pTitle);
             if (sw) PostEvent(updateEvt, (unsigned long)(uintptr_t)sw);
         }
+        return;
+    }
+
+    /* A clipping shows what it holds: the Scrapbook reads its resource fork */
+    if (itemType == FOURCC('c','l','p','t') || itemType == FOURCC('c','l','p','p') || itemType == FOURCC('c','l','p','s') || itemType == FOURCC('c','l','p','u')) {
+        if (!Finder_OpenDocInFragment(FOURCC('s','b','k','t'), state->vref, state->currentDir, name)) Finder_Alert("The Scrapbook is needed to show a clipping.");
         return;
     }
 

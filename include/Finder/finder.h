@@ -200,6 +200,7 @@ Boolean FolderWindow_HasSelection(WindowPtr w);
 short FolderWindow_GetSelectedLabel(WindowPtr w);
 short FolderWindow_FindItemByName(WindowPtr w, const char* name);
 void FolderWindow_ClearSelection(WindowPtr w);
+Boolean FolderWindow_DropTarget(WindowPtr w, VRefNum* vref, DirID* dir);   /* the folder a window shows, if things may be dropped into it */
 /* Say that the folder's files changed; reloads, keeps positions and
  * selection by identity, and repaints. Callers that create, remove or rename
  * files use this instead of reloading or patching items[] themselves. */

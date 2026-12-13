@@ -17,6 +17,7 @@ set(LZ_KERNEL_SOURCES
     src/Finder/desktop_manager.c
     src/Finder/folder_window.c
     src/Finder/finder_alias.c
+    src/Finder/clipping.c
     src/Finder/alias_manager.c
     src/Finder/trash_folder.c
     src/Finder/font_suitcase.c

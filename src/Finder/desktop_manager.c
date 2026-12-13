@@ -2394,13 +2394,18 @@ OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const ch
     }
     if (!VFS_Move(vref, fromDir, id, dir, newName)) return ioErr;
 
+    return Desktop_PlaceNewItem(vref, id, finalName, where, fileType, creator, isFolder);
+}
+
+/* An item that is already in the Desktop Folder: put its icon where it was dropped (the icon's centre is the pointer). */
+OSErr Desktop_PlaceNewItem(VRefNum vref, FileID id, const char* name, Point where, UInt32 fileType, UInt32 creator, Boolean isFolder) {
     Point p = where;
     p.h = (short)(p.h - 20);
     p.v = (short)(p.v - 16);
     p = SnapToGrid(p);
     VFS_SetItemLocation(vref, id, p.h, p.v);
     if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return noErr; }   /* the Finder shows it */
-    return Desktop_AddFileIcon(finalName, p, id, isFolder, fileType, creator);
+    return Desktop_AddFileIcon(name, p, id, isFolder, fileType, creator);
 }
 
 /*

@@ -20,6 +20,7 @@ Boolean Desktop_SelectedAliasable(void);
 OSErr Desktop_MakeAliasOfSelected(void);
 void Desktop_SyncFromDesktopFolder(void);
 OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const char* name, Point where, Boolean isFolder, UInt32 fileType, UInt32 creator);
+OSErr Desktop_PlaceNewItem(VRefNum vref, FileID id, const char* name, Point where, UInt32 fileType, UInt32 creator, Boolean isFolder);
 Boolean Desktop_FinderOwns(void);
 void Desktop_FinderTakes(void);
 int Desktop_RingBegin(Rect* out, int max, const Rect* only, int noWindows);

@@ -33,6 +33,7 @@
 #include "Finder/Icon/icon_label.h"
 #include "DragManager/DragManager.h"
 #include "SoundManager/SoundManager.h"
+#include "Finder/clipping.h"
 #include "PictLite.h"
 #include "main.h"
 #include "Finder/Icon/icon_port.h"
@@ -90,7 +91,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1480,6 +1481,11 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             else { const OutlineFamilyInfo* fam = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!fam) return -1; id = fam->id; nm = fam->name; }
             if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
             return id;
+        }
+        case UT_CLIPDRAG: {  /* (flavor, outline Rect* in global coordinates, data, len): the Drag Manager follows the pointer; a drop on the desktop or a folder window makes a clipping file; 0, or an error */
+            Rect r; static unsigned char cbuf[128 * 1024];
+            if (a3 <= 0 || a3 > (long)sizeof cbuf || !CopyIn(&r, (uint64_t)a1, sizeof r) || !CopyIn(cbuf, (uint64_t)a2, (size_t)a3)) return -1;
+            return Clipping_DragOut((UInt32)a0, &r, cbuf, (long)a3);
         }
         case UT_PLAYSND: {   /* (data, len): play a 'snd ' resource held in the caller's memory (up to 128 KB), without waiting for it to finish; 0, or -1 */
             if (a1 < 8 || a1 > 128 * 1024) return -1;

@@ -372,6 +372,22 @@ static void do_menu(long r) {
 }
 
 /* ---- the event loop -------------------------------------------------------------------------------------------------- */
+/* Dragging the item out: once the pointer has moved a few pixels the Drag Manager takes over, and the item's border follows it. Dropped on the
+ * desktop or a Finder window it becomes a clipping file. */
+static void drag_item(Point start, Point local) {
+    for (;;) {
+        if (!StillDown()) return;                                                 /* a plain click */
+        Point m; GetMouse(&m);
+        if ((m.h > start.h ? m.h - start.h : start.h - m.h) > 4 || (m.v > start.v ? m.v - start.v : start.v - m.v) > 4) break;
+    }
+    const Item* it = &g_item[g_cur];
+    char** h = Get1Resource(it->type, it->id); if (!h) { SysBeep(1); return; }
+    long len = GetHandleSize(h);
+    short dh = (short)(start.h - local.h), dv = (short)(start.v - local.v);     /* the window's origin on the screen */
+    Rect r = kArea; r.left = (short)(r.left + dh); r.right = (short)(r.right + dh); r.top = (short)(r.top + dv); r.bottom = (short)(r.bottom + dv);
+    if (len > PICTMAX || LZClipDrag(it->type, &r, *h, len) != 0) SysBeep(1);
+    ReleaseResource(h);
+}
 static void content_click(EventRecord* e) {
     if (FrontWindow() != g_win) { SelectWindow(g_win); return; }
     Point lp = e->where; SetPort(g_win); GlobalToLocal(&lp);
@@ -382,7 +398,9 @@ static void content_click(EventRecord* e) {
         if (tp == 20 || tp == 22) show_item(g_cur - 1);
         else if (tp == 21 || tp == 23) show_item(g_cur + 1);
         else if (tp == 129) show_item(GetControlValue(c) - 1);
+        return;
     }
+    if (g_n > 0 && g_ref && lp.h >= kArea.left && lp.h < kArea.right && lp.v >= kArea.top && lp.v < kArea.bottom) drag_item(e->where, lp);
 }
 static void handle_mouse(EventRecord* e) {
     void* hit = 0; short part = FindWindow(e->where, &hit);
