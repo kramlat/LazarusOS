@@ -1,0 +1,7 @@
+[Unit]
+Description=Record the weekly LazarusOS video showcase into ~/Videos/Ready
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/LazarusOS
+ExecStart=/usr/bin/perl %h/Projects/LazarusOS/scripts/showcase.pl

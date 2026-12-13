@@ -1,0 +1,9 @@
+# The weekly tour. One step per line: start | wait SECS | key NAME | keys TEXT | move X Y | click X Y | dclick X Y | drag X1 Y1 X2 Y2 | waitserial TEXT
+# Mouse positions are screen pixels (1024x768). Add the week's new things before the closing wait.
+start
+waitserial [SHOWWIN] Redrawing desktop icons before window
+wait 8
+click 14 9
+wait 3
+click 600 500
+wait 4
