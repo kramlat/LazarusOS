@@ -117,7 +117,7 @@ static short gMenuFlash = 3;            /* Flash count */
 static long gLastMenuChoice = 0;        /* Last menu choice */
 
 /* Simple menu handle tracking */
-#define MAX_MENUS 32
+#define MAX_MENUS 64
 static struct {
     short menuID;
     MenuHandle handle;

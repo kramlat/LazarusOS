@@ -10,10 +10,10 @@ my $d = shift or die "usage: mkfmn2.pl OUTDIR\n";
 sub pstr { my $s = pack('C/a*', $_[0]); $s .= "\0" if length($s) % 2; $s }
 my $C = 1;
 # Mac OS 8.5+ Finder layout. An item whose key is "\x1B" is hierarchical: its markChar is the submenu's ID (as classic
-# Menu Manager has it); the submenu is another 'fmn2' (132 Label, 135 Get Info, 136 Arrange).
+# Menu Manager has it); the submenu is another 'fmn2' (132 Label, 135 Get Info, 136 Arrange, 138 New).
 my %menus = (
   129 => ['File', [
-     ['newf','New Folder','N'], ['open','Open','O'], ['prnt','Print','P'], ['trsh','Move To Trash',''], ['-'],
+     ['new ','New',"\x1B",138], ['open','Open','O'], ['prnt','Print','P'], ['trsh','Move To Trash',''], ['-'],
      ['clos','Close Window','W'], ['info','Get Info',"\x1B",135], ['labl','Label',"\x1B",132], ['wall','Finder Wallpaper',"\x1B",137], ['-'],
      ['dupl','Duplicate','D'], ['alis','Make Alias','M'], ['favs','Add To Favorites',''], ['puta','Put Away','Y'], ['-'],
      ['find',"Find\xC9",'F'], ['fgan','Find Again','G'], ['-'],
@@ -31,6 +31,8 @@ my %menus = (
   133 => ['Special', [
      ['empt',"Empty Trash\xC9",''], ['-'], ['ejct','Eject','E'], ['eras',"Erase Disk\xC9",''], ['-'],
      ['slep','Sleep',''], ['hibe','Hibernate',''], ['rest','Restart',''], ['shut','Shut Down',''] ]],
+  138 => ['New', [
+     ['newf','Folder','N'] ]],                                   # Copland's File > New: Folder now; the other things that can be made go here
   135 => ['Get Info', [
      ['ginf','General Information','I'], ['shar',"Sharing\xC9",''], ['memi','Memory',''] ]],
   136 => ['Arrange', [

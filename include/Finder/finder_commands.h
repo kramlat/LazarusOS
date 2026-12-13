@@ -6,7 +6,7 @@
 #define FCMD(a,b,c,d) ((((unsigned)(a)) << 24) | (((unsigned)(b)) << 16) | (((unsigned)(c)) << 8) | (unsigned)(d))
 enum {
     /* File */
-    kCmdNewFolder = FCMD('n','e','w','f'), kCmdOpen = FCMD('o','p','e','n'), kCmdPrint = FCMD('p','r','n','t'), kCmdClose = FCMD('c','l','o','s'),
+    kCmdNewFolder = FCMD('n','e','w','f'), kCmdNewMenu = FCMD('n','e','w',' '), kCmdOpen = FCMD('o','p','e','n'), kCmdPrint = FCMD('p','r','n','t'), kCmdClose = FCMD('c','l','o','s'),
     kCmdGetInfo = FCMD('i','n','f','o'), kCmdSharing = FCMD('s','h','a','r'), kCmdDuplicate = FCMD('d','u','p','l'),
     kCmdMakeAlias = FCMD('a','l','i','s'), kCmdPutAway = FCMD('p','u','t','a'), kCmdFind = FCMD('f','i','n','d'), kCmdFindAgain = FCMD('f','g','a','n'),
     kCmdWallpaper = FCMD('w','a','l','l'),

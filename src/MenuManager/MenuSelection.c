@@ -560,13 +560,36 @@ short TrackPullDownMenu(MenuHandle theMenu, const Rect* menuRect,
  * Command Key Processing
  * ============================================================================ */
 
+/* The command key of one menu's items, then (a hierarchical item) of its submenu: a submenu's item is as enabled as the item that opens it. */
+static Boolean FindCmdInMenu(MenuHandle theMenu, short menuID, char searchChar, Boolean parentEnabled, int depth, MenuCmdSearch* search)
+{
+    short itemCount = CountMItems(theMenu);
+    for (short i = 1; i <= itemCount; i++) {
+        char itemCmd = GetMenuItemCmdKey(theMenu, i);
+        if (itemCmd == searchChar && itemCmd != 0) {
+            search->found = true;
+            search->foundMenuID = menuID;
+            search->foundItem = i;
+            search->enabled = parentEnabled && CheckMenuItemEnabled(theMenu, i);
+            return true;
+        }
+        short sub = 0;
+        GetItemSubmenu(theMenu, i, &sub);
+        if (sub > 0 && depth < 4) {
+            MenuHandle sm = GetMenuHandle(sub);
+            if (sm && FindCmdInMenu(sm, sub, searchChar, parentEnabled && CheckMenuItemEnabled(theMenu, i), depth + 1, search)) return true;
+        }
+    }
+    return false;
+}
+
 /*
  * FindMenuCommand - Find menu item with command key
  */
 Boolean FindMenuCommand(short cmdChar, [[maybe_unused]] unsigned long modifiers, MenuCmdSearch* search)
 {
     MenuBarList* menuBar;
-    int m, i;
+    int m;
     char searchChar;
 
     /* Forward declarations for internal query functions */
@@ -598,30 +621,13 @@ Boolean FindMenuCommand(short cmdChar, [[maybe_unused]] unsigned long modifiers,
     }
 
 
-    /* Search through all menus in menu bar */
+    /* Search through all menus in menu bar, and the hierarchical menus under them */
     for (m = 0; m < menuBar->numMenus; m++) {
         MenuHandle theMenu = GetMenuHandle(menuBar->menus[m].menuID);
         if (theMenu == NULL) {
             continue;
         }
-
-        short itemCount = CountMItems(theMenu);
-
-        /* Search through all items in menu */
-        for (i = 1; i <= itemCount; i++) {
-            char itemCmd = GetMenuItemCmdKey(theMenu, i);
-
-            if (itemCmd == searchChar && itemCmd != 0) {
-                /* Found matching command key */
-                search->found = true;
-                search->foundMenuID = menuBar->menus[m].menuID;
-                search->foundItem = i;
-                search->enabled = CheckMenuItemEnabled(theMenu, i);
-
-                /* Unlock handle before returning */
-                return true;
-            }
-        }
+        if (FindCmdInMenu(theMenu, menuBar->menus[m].menuID, searchChar, true, 0, search)) return true;
     }
 
     /* Unlock handle before returning */

@@ -65,7 +65,7 @@ static Boolean gFinderInitialized = false;
 /* Not const: GetFinderVersion hands out a StringPtr, which is what the
  * Toolbox call returns. Nothing writes through it. */
 static unsigned char gFinderVersion[] = "\x1cMacintosh Finder Version 7.1";
-static MenuHandle gInfoMenu, gArrangeMenu;
+static MenuHandle gInfoMenu, gArrangeMenu, gNewMenu;
 static MenuHandle gAppleMenu, gFileMenu, gEditMenu, gViewMenu, gLabelMenu, gSpecialMenu, gControlPanelsMenu;
 
 
@@ -306,9 +306,10 @@ static OSErr SetupMenus(void)
     gSpecialMenu = FinderMenu_Load(133);
     gInfoMenu = FinderMenu_Load(135);
     gArrangeMenu = FinderMenu_Load(136);
+    gNewMenu = FinderMenu_Load(138);                       /* File > New */
     /* hierarchical menus never pass through InsertMenu, so their sizes are worked out here */
     { MenuHandle w = Wallpaper_BuildMenu(); if (w) CalcMenuSize(w); }
-    CalcMenuSize(gLabelMenu); if (gInfoMenu) CalcMenuSize(gInfoMenu); if (gArrangeMenu) CalcMenuSize(gArrangeMenu);
+    CalcMenuSize(gLabelMenu); if (gInfoMenu) CalcMenuSize(gInfoMenu); if (gArrangeMenu) CalcMenuSize(gArrangeMenu); if (gNewMenu) CalcMenuSize(gNewMenu);
 
     /* The Help menu's contents never change, so it is built once here and
      * reinstalled with the rest of the bar. */

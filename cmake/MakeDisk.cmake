@@ -76,6 +76,9 @@ set(items
     "r:fmn2:131:Finder menu:${GEN}/fmn2_131.bin"
     "r:fmn2:132:Finder menu:${GEN}/fmn2_132.bin"
     "r:fmn2:133:Finder menu:${GEN}/fmn2_133.bin"
+    "r:fmn2:135:Finder menu:${GEN}/fmn2_135.bin"
+    "r:fmn2:136:Finder menu:${GEN}/fmn2_136.bin"
+    "r:fmn2:138:Finder menu:${GEN}/fmn2_138.bin"
     "${GEN}/System_Sounds.rsrc"
     "${GEN}/System_Icons.rsrc"
     "${SRC}/resources/system/KeyboardLayouts.rsrc")

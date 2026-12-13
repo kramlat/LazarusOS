@@ -86,7 +86,7 @@ static short ItemOf(short menuID, unsigned cmd) {
     for (short i = 1; i <= 32; i++) if (FinderMenu_Command(menuID, i) == cmd) return i;
     return 0;
 }
-#define kNewFolderItem  ItemOf(129, kCmdNewFolder)
+#define kNewFolderItem  ItemOf(129, kCmdNewMenu)             /* the File > New item (its submenu holds Folder) */
 #define kOpenItem       ItemOf(129, kCmdOpen)
 #define kPrintItem      ItemOf(129, kCmdPrint)
 #define kCloseItem      ItemOf(129, kCmdClose)
@@ -212,6 +212,7 @@ static void perform_restart(void) {
 /* Forward declarations */
 static void HandleAppleMenu(short item);
 static void HandleFileMenu(short item);
+static void HandleFileCommand(unsigned cmd);
 static void HandleEditMenu(short item);
 static void HandleViewMenu(short item);
 static void HandleLabelMenu(short item);
@@ -249,7 +250,7 @@ void DoMenuCommand(short menuID, short item)
 
     {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
 
-        if (menuID >= 129 && menuID <= 136) {
+        if ((menuID >= 129 && menuID <= 136) || menuID == 138) {
             unsigned c = FinderMenu_Command(menuID, item);
             if (c && UserToolbox_ForwardFinderCommand(c)) return;
         }
@@ -289,6 +290,7 @@ void DoMenuCommand(short menuID, short item)
 
         case 137: { Wallpaper_Choose(item); break; }   /* File > Finder Wallpaper */
         case 135: HandleInfoMenu(item); break;       /* File > Get Info submenu */
+        case 138: HandleFileCommand(FinderMenu_Command(138, item)); break;   /* File > New submenu */
         case 136: HandleViewMenuFor(136, item); break;   /* View > Arrange submenu */
 
         case 134:  /* Control Panels submenu */
@@ -693,10 +695,11 @@ static void HandleControlPanelsMenu(short item)
 /* File Menu Handler - Finder specific */
 static void HandleFileMenu(short item)
 {
+    HandleFileCommand(FinderMenu_Command(129, item));   /* the item's command, from the 'fmn2' resource: nothing here counts items */
+}
 
-
-
-    unsigned cmd = FinderMenu_Command(129, item);       /* the item's command, from the 'fmn2' resource: nothing here counts items */
+static void HandleFileCommand(unsigned cmd)
+{
     switch (cmd) {
         case kCmdNewFolder: {
             MENU_LOG_INFO("File > New Folder\n");
@@ -857,7 +860,7 @@ static void HandleFileMenu(short item)
         }
 
         default:
-            MENU_LOG_WARN("Unknown File menu item: %d\n", item);
+            MENU_LOG_WARN("Unknown File menu command: %08x\n", cmd);
             break;
     }
 }

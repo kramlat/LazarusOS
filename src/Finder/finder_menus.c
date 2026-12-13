@@ -15,14 +15,14 @@
 #include <string.h>
 
 
-#define FM_MAXMENUS 8
+#define FM_MAXMENUS 12
 #define FM_MAXITEMS 32
 static struct { short id; short n; unsigned cmd[FM_MAXITEMS]; } gMenus[FM_MAXMENUS];
 static int gMenuCount;
 
 /* command -> localized string (list, index); the commands not listed keep the resource's text */
 static const struct { unsigned cmd; short list, index; } kLoc[] = {
-    { kCmdNewFolder, kSTRListFinderFileMenu, kStrNewFolder }, { kCmdOpen, kSTRListFinderFileMenu, kStrOpen }, { kCmdPrint, kSTRListFinderFileMenu, kStrPrint },
+    { kCmdOpen, kSTRListFinderFileMenu, kStrOpen }, { kCmdPrint, kSTRListFinderFileMenu, kStrPrint },
     { kCmdSharing, kSTRListFinderFileMenu, kStrSharing },
     { kCmdDuplicate, kSTRListFinderFileMenu, kStrDuplicate }, { kCmdMakeAlias, kSTRListFinderFileMenu, kStrMakeAlias }, { kCmdPutAway, kSTRListFinderFileMenu, kStrPutAway },
     { kCmdFind, kSTRListFinderFileMenu, kStrFindEllipsis }, { kCmdFindAgain, kSTRListFinderFileMenu, kStrFindAgain },

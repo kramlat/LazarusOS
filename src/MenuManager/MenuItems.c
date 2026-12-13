@@ -57,7 +57,7 @@ typedef struct MenuExtData {
 #define checkMark 18
 
 /* Global storage for menu extended data (keyed by menuID) */
-#define MAX_MENUS 32
+#define MAX_MENUS 64
 static struct {
     short menuID;
     MenuExtData* extData;
