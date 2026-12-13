@@ -274,9 +274,11 @@ static void load_tile(int i) {
 
 /* ---- the Desktop tab's pattern preview and scroll bar -------------------------------- */
 
+static Boolean gBrowsing;                                    /* the pattern bar has been used since the picture was placed: the preview shows the pattern being browsed, not the picture */
+
 static void draw_preview(void) {
     const uint32_t* wp; int wpW, wpH;
-    if (PM_GetWallpaper(&wp, &wpW, &wpH)) {                    /* the picture as laid out, shrunk to the preview */
+    if (!gBrowsing && PM_GetWallpaper(&wp, &wpW, &wpH)) {                    /* the picture as laid out, shrunk to the preview */
         int pw = kPrevR - kPrevL - 2, ph = kPrevB - kPrevT - 2;
         for (int y = 0; y < ph; y++) {
             int sy0 = (int)((int64_t)y * wpH / ph), sy1 = (int)((int64_t)(y + 1) * wpH / ph); if (sy1 <= sy0) sy1 = sy0 + 1;
@@ -460,6 +462,7 @@ static void select_index(int i) {
     if (i > kTotal - 1) i = kTotal - 1;
     if (i == gIndex) return;
     gIndex = i;
+    gBrowsing = true;
     load_tile(gIndex);
     draw_preview();
     draw_counter();
@@ -528,7 +531,7 @@ static int drop_down(const Hit* h, const char* const names[], int count, int cur
 
 /* the wallpaper changed (a new picture, a new position, or none): repaint the desktop, and the panel's own preview and buttons */
 static void wallpaper_changed(void) {
-
+    gBrowsing = false;                                       /* a picture was placed or moved: show it */
     WM_InvalidateDisplay_Public();
     SetPort((GrafPtr)gWin);
     draw_all();
@@ -612,6 +615,7 @@ void OpenDesktopCdev(void) {
     for (int i = 0; i < kHighlightCount; i++) if ((kHighlights[i] & 0xFFFFFFu) == (Appearance_GetHighlightColor() & 0xFFFFFFu)) gOpt.highlight = i;
     gOpt.arrowsTogether = Appearance_GetScrollArrows() == kScrollArrowsTogether;
     scan_folders();
+    gBrowsing = false;
     build_list();
     gPref = PM_GetSavedDesktopPref();
     gIndex = index_from_pref(&gPref);
