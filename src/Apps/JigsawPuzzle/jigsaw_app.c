@@ -270,11 +270,18 @@ static void paint_rect(int left, int top, int right, int bottom) {  /* the windo
         LZDrawPixels(&a);
     }
 }
+static void set_title(void);
 static void sync_window(int resize) {                                  /* the window fits the picture, with the picture in the middle */
     int w = imax(MINWINW, g_pz.iw + 2 * MARGIN), h = g_pz.ih + 2 * MARGIN;
     if (w == g_ww && h == g_wh && g_bx == (w - g_pz.iw) / 2) return;
     g_ww = w; g_wh = h; g_bx = (w - g_pz.iw) / 2; g_by = MARGIN;
-    if (resize && g_win) SizeWindow(g_win, (short)g_ww, (short)g_wh, 1);
+    if (!resize || !g_win) return;
+    long pos = LZWinPos(g_win);                                         /* a window is made again, in the same place, at its new size */
+    short left = pos < 0 ? 140 : (short)(pos >> 16), top = pos < 0 ? 36 : (short)(pos & 0xFFFF);
+    DisposeWindow(g_win);
+    Rect b = { top, left, (short)(top + g_wh + 25), (short)(left + g_ww + 12) };
+    g_win = NewWindow(0, &b, ps("Jigsaw Puzzle"), 1, 4, (void*)-1, 1, 0);
+    if (g_win) { SetPort(g_win); set_title(); }
 }
 static void paint_all(void) { sync_window(1);  paint_rect(0, 0, g_ww, g_wh); }
 
@@ -525,6 +532,7 @@ static void count_pieces(int size, int* cols, int* rows) {
     while (*cols * *rows > MAXP) { if (*cols > *rows) (*cols)--; else (*rows)--; }
 }
 static void start_puzzle(int size) {
+    sync_window(1);
     save_undo(uPaste); g_undoKind = uNone;                           /* a new puzzle cannot be undone */
     g_pz.size = size; count_pieces(size, &g_pz.cols, &g_pz.rows); g_pz.n = g_pz.cols * g_pz.rows;
     g_pz.seed = rnd(); g_pz.broken = 1;

@@ -7,9 +7,11 @@ my ($out, $icons) = @ARGV; die "usage: mkjigsaw.pl OUT ICONS_FORK\n" unless defi
 my $pi = 3.14159265358979; my $rate = 22050; my $seed = 12345;
 sub noise { $seed = ($seed * 1103515245 + 12345) & 0x7FFFFFFF; return (($seed >> 8) & 0xFFFF) / 32768 - 1; }
 sub env { my ($t, $a, $d) = @_; return $t < $a ? $t / $a : exp(-($t - $a) / $d); }
-sub snd {                                                    # a standard 'snd ' (format 1) of 8-bit samples
-    my ($secs, $f) = @_; my @s;
-    for my $n (0 .. int($secs * $rate) - 1) { my $v = $f->($n / $rate); $v = 1 if $v > 1; $v = -1 if $v < -1; push @s, int($v * 120) + 128; }
+sub snd {                                                    # a standard 'snd ' (format 1) of 8-bit samples, scaled to be as loud as it can be
+    my ($secs, $f) = @_; my @v = map { $f->($_ / $rate) } 0 .. int($secs * $rate) - 1;
+    my $peak = 0; for (@v) { $peak = abs($_) if abs($_) > $peak; }
+    my $gain = $peak > 0 ? 0.97 / $peak : 1;
+    my @s = map { int($_ * $gain * 127) + 128 } @v;
     return pack('n n n N n  n n N', 1, 1, 5, 0x80, 1, 0x8051, 0, 20) . pack('N N N N N C C', 0, scalar @s, $rate << 16, 0, 0, 0, 60) . pack('C*', @s);
 }
 sub tone { my ($t, $hz, $a, $d) = @_; return env($t, $a, $d) * (sin(2 * $pi * $hz * $t) + 0.35 * sin(4 * $pi * $hz * $t)); }
@@ -20,10 +22,10 @@ my @hits = ([0.00, 1.0, 190], [0.07, 0.8, 230], [0.13, 0.9, 170], [0.22, 0.6, 25
 my %sound = (
     128 => snd(0.7, sub { my $t = shift; my $v = 0;                        # pieces landing on a table: soft, low taps, each a thump with a little paper in it
         for my $h (@hits) { my $l = $t - $h->[0]; next if $l < 0 || $l > 0.12;
-            $v += $h->[1] * (0.7 * thump($l, $h->[2], 0.03) + 0.6 * env($l, 0.0005, 0.008) * lp(\$lpA, noise(), 0.25)); }
+            $v += $h->[1] * (0.7 * thump($l, $h->[2], 0.03) + 0.6 * env($l, 0.0005, 0.008) * lp(\$lpA, noise(), 0.5)); }
         return 0.8 * $v; }),
     129 => snd(0.2, sub { my $t = shift;                                   # a thunk: a low note dropping fast, with a dull knock
-        return 0.9 * thump($t, 110, 0.05) + 0.5 * env($t, 0.0005, 0.01) * lp(\$lpB, noise(), 0.2); }),
+        return 0.9 * thump($t, 110, 0.05) + 0.5 * env($t, 0.0005, 0.01) * lp(\$lpB, noise(), 0.35); }),
     130 => snd(1.1, sub { my $t = shift;                                   # a small fanfare: three short notes and a held one, brassy
         my @n = ([0, 392.0, 0.11], [0.15, 392.0, 0.11], [0.30, 392.0, 0.11], [0.48, 523.25, 0.55]); my $v = 0;
         for my $k (@n) { my $l = $t - $k->[0]; next if $l < 0; my $ph = 2 * $pi * $k->[1] * $l;

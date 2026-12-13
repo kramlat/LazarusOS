@@ -33,6 +33,7 @@ extern void  SizeWindow(void* w, short width, short height, Boolean update);
 extern void  DrawGrowIcon(void* w);
 extern void  SetWTitle(void* w, ConstStr255Param t);
 extern void  GetWindowPortBounds(void* w, Rect* r);
+extern long  LZWinPos(void* w);   /* the frame's global left << 16 | top, or -1 (UT_WINPOS) */
 extern void  GlobalToLocal(Point* pt);
 extern long  NewControl(void* w, const Rect* bounds, ConstStr255Param title, Boolean visible, short value, short min, short max, short procID, long refCon);
 extern void  DisposeControl(long ctl);
