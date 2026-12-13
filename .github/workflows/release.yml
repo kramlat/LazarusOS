@@ -18,6 +18,7 @@ jobs:
   build-release:
     name: Build Release
     runs-on: ubuntu-latest
+    timeout-minutes: 360   # a cold run builds three cross toolchains
     # Only run if: tag push, manual trigger, or CI succeeded
     if: |
       github.event_name == 'push' ||
@@ -58,10 +59,41 @@ jobs:
             mtools \
             dosfstools \
             perl \
-            python3
+            python3 \
+            lld \
+            git curl xz-utils bison flex texinfo pkg-config libgmp-dev libmpfr-dev libmpc-dev
 
-      - name: Build per-language disk images
+      # The fat image (x86_64 + aarch64 + riscv64 kernels and loaders, LAZARUS_FAT) is built with the freestanding cross toolchains of
+      # scripts/build_cross_toolchains.sh, from the same gcc release as the runner's gcc. They take long to build, so /usr/cross is cached,
+      # keyed on the script and the runner's gcc: a hit skips the build.
+      - name: Find the runner's gcc release
+        id: hostgcc
         run: |
+          VER=$(gcc -dumpfullversion)
+          # the release tag's commit (annotated tags list the commit on the peeled "^{}" line)
+          COMMIT=$(git ls-remote --tags https://gcc.gnu.org/git/gcc.git "releases/gcc-${VER}" "releases/gcc-${VER}^{}" | tail -n 1 | cut -f1)
+          [ -n "$COMMIT" ] || { echo "no release tag for gcc $VER" >&2; exit 1; }
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"; echo "COMMIT=$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Cross toolchains (cached)
+        id: cross
+        uses: actions/cache@v4
+        with:
+          path: /usr/cross
+          key: cross-${{ runner.os }}-gcc${{ steps.hostgcc.outputs.VER }}-${{ hashFiles('scripts/build_cross_toolchains.sh') }}
+
+      - name: Build the cross toolchains (x86_64-elf, aarch64-elf, riscv64-elf)
+        if: steps.cross.outputs.cache-hit != 'true'
+        env:
+          GCC_COMMIT: ${{ steps.hostgcc.outputs.COMMIT }}
+        run: |
+          sudo mkdir -p /usr/cross && sudo chown "$USER" /usr/cross
+          scripts/build_cross_toolchains.sh
+          # the cache is saved from /usr/cross as it is now, "current" link included
+
+      - name: Build per-language disk images (each one fat, with x86_64, aarch64 and riscv64)
+        run: |
+          export PATH="/usr/cross/current/bin:$PATH"
           for lang in en es fr de zh tw; do
             echo "Building $lang..."
             rm -rf build
@@ -123,12 +155,14 @@ jobs:
 
             ### Downloads
 
-            - `lazarusos-<lang>.img`: UEFI disk image for one locale (`en`, `es`, `fr`, `de`, `zh`, `tw`)
-            - `lazarusos-all-languages.img`: UEFI disk image with every locale
+            - `lazarusos-<lang>.img`: fat UEFI disk image for one locale (`en`, `es`, `fr`, `de`, `zh`, `tw`): one image boots on x86_64, aarch64 and riscv64 UEFI machines
+            - `lazarusos-all-languages.img`: the same fat image with every locale
+
+            Release builds carry no git build line in About This Computer.
 
             ### Running
 
-            Write an image to a USB stick for an x86_64 UEFI machine (Secure Boot off), or boot it in QEMU with OVMF:
+            Write an image to a USB stick for a UEFI machine (Secure Boot off), or boot the x86_64 side in QEMU with OVMF (the aarch64 and riscv64 sides boot under edk2 on QEMU `virt`):
 
             ```bash
             qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -vga none \
