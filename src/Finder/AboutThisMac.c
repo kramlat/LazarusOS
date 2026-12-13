@@ -23,6 +23,7 @@
 #include "Platform/include/boot.h"
 #include "LocaleManager/LocaleManager.h"
 #include "LocaleManager/StringIDs.h"
+#include "lazarus_build.h"   /* LAZARUS_GIT_HASH: generated into the build folder by cmake/GitVersion.cmake */
 
 /* For debug logging */
 
@@ -501,6 +502,7 @@ Boolean AboutWindow_HandleUpdate(WindowPtr w)
         TextFace(0);
         ToPStr("LazarusOS 0.1", ps);       MoveTo(vx, y);           DrawString(ps);
         ToPStr("LazarusOS ROM 1.0", ps);   MoveTo(rx, y);           DrawString(ps);
+        if (LAZARUS_GIT_HASH[0]) { ToPStr("Build: " LAZARUS_GIT_HASH, ps); MoveTo(rx, y + dy); DrawString(ps); }   /* which commit a git build is ("-dirty" after it: with uncommitted changes); a release has none */
         FormatKB_PStr(mem.totalRAM, ps);   MoveTo(vx, y + dy);      DrawString(ps);
         ToPStr("Off", ps);                 MoveTo(vx, y + 2 * dy);  DrawString(ps);
         FormatKB_PStr(mem.largestFree, ps); MoveTo(vx, y + 3 * dy); DrawString(ps);

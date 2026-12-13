@@ -62,7 +62,8 @@
       "inherits": "default",
       "cacheVariables": {
         "LAZARUS_OPT_LEVEL": "2",
-        "LAZARUS_DEBUG_SYMBOLS": "OFF"
+        "LAZARUS_DEBUG_SYMBOLS": "OFF",
+        "LAZARUS_RELEASE": "ON"
       }
     },
     {

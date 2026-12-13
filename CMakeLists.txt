@@ -282,7 +282,14 @@ if(LAZARUS_SEED_HELLO)
     set_source_files_properties(src/Platform/x86_64/hellowin_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/HelloWin.pef")
 endif()
 set_source_files_properties("${GEN}/strings_en_rsrc.c" "${GEN}/rom_imports_kernel.c" PROPERTIES GENERATED ON)
+# The build's git hash, for About This Computer (a header in the build folder, rewritten only when it changes). Release builds (the release preset)
+# carry none: the line is for git builds, to tell which commit one is.
+option(LAZARUS_RELEASE "A release build: About This Computer shows no git build line" OFF)
+add_custom_target(git_version
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/lazarus_build.h -DRELEASE=${LAZARUS_RELEASE} -P ${CMAKE_SOURCE_DIR}/cmake/GitVersion.cmake
+    BYPRODUCTS "${CMAKE_BINARY_DIR}/lazarus_build.h" VERBATIM)
 add_executable(kernel ${LZ_KERNEL_ALL_SOURCES})
+add_dependencies(kernel git_version)
 lz_kernel_flags(kernel)
 set_target_properties(kernel PROPERTIES OUTPUT_NAME kernel SUFFIX .elf LINK_DEPENDS
     "${CMAKE_SOURCE_DIR}/src/Platform/x86_64/linker.ld;${GEN}/rom_exports.elf")
