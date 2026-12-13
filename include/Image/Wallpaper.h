@@ -20,8 +20,10 @@ typedef enum {
     WP_MODES
 } WallpaperMode;
 
-/* out receives sw*sh pixels (0xFFRRGGBB). Pictures with transparency are laid over `bg`. Returns false on a bad argument. */
-bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, uint32_t* out);
+/* out receives sw*sh pixels (0xFFRRGGBB). Pictures with transparency are laid over the background, which is the tile (tw*th pixels,
+ * sides powers of two, repeated by screen position - the desktop pattern) when one is given, else the colour `bg`; the edges a
+ * Center or Fit picture leaves exposed show it. Returns false on a bad argument. */
+bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, const uint32_t* tile, int tw, int th, uint32_t* out);
 
 /* ---- in the system (WallpaperState.c) ---- */
 bool Wallpaper_Set(const char* fileName, int mode);   /* a file of System Folder:Appearance:Desktop Pictures; saves the choice; false if it cannot be shown */

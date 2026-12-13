@@ -9,6 +9,11 @@ static inline uint32_t Flat(uint32_t p, uint32_t bg) {                     /* a 
     return ((r * a + R * (255 - a) + 127) / 255) << 16 | ((g * a + G * (255 - a) + 127) / 255) << 8 | ((b * a + B * (255 - a) + 127) / 255);
 }
 
+static inline uint32_t BgAt(int x, int y, uint32_t bg, const uint32_t* tile, int tw, int th) {   /* the background at a screen position: the pattern, else the colour */
+    if (tile && tw > 0 && th > 0) return tile[(size_t)(y % th) * tw + (x % tw)] & 0xFFFFFF;
+    return bg & 0xFFFFFF;
+}
+
 /* Resample the box (bx, by, bw, bh) of img into the dw x dh rectangle at (dx, dy) of out (pitch sw). Where the picture is being
  * made smaller the colours of the source pixels under each output pixel are averaged (a box filter); where it is being made
  * larger the four nearest are blended bilinearly. All integer, 16.16 positions. */
@@ -58,20 +63,19 @@ static void Resample(const ImageRGBA* img, int bx, int by, int bw, int bh, uint3
     }
 }
 
-bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, uint32_t* out) {
+bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t bg, const uint32_t* tile, int tw, int th, uint32_t* out) {
     if (!img || !img->px || img->w <= 0 || img->h <= 0 || sw <= 0 || sh <= 0 || !out) return false;
-    uint32_t bgp = 0xFF000000u | (bg & 0xFFFFFF);
     int w = img->w, h = img->h;
     switch (mode) {
     case WP_TILE:
         for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) out[(size_t)y * sw + x] = 0xFF000000u | Flat(img->px[(size_t)(y % h) * w + (x % w)], bg);
         return true;
     case WP_CENTER: {
-        for (size_t i = 0; i < (size_t)sw * sh; i++) out[i] = bgp;
+        for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) out[(size_t)y * sw + x] = 0xFF000000u | BgAt(x, y, bg, tile, tw, th);
         int ox = (sw - w) / 2, oy = (sh - h) / 2;                           /* may be negative: the picture is cropped */
         for (int y = 0; y < sh; y++) {
             int py = y - oy; if (py < 0 || py >= h) continue;
-            for (int x = 0; x < sw; x++) { int px = x - ox; if (px < 0 || px >= w) continue; out[(size_t)y * sw + x] = 0xFF000000u | Flat(img->px[(size_t)py * w + px], bg); }
+            for (int x = 0; x < sw; x++) { int px = x - ox; if (px < 0 || px >= w) continue; out[(size_t)y * sw + x] = 0xFF000000u | Flat(img->px[(size_t)py * w + px], BgAt(x, y, bg, tile, tw, th)); }
         }
         return true; }
     case WP_SCALE:
@@ -84,7 +88,7 @@ bool Wallpaper_Compose(const ImageRGBA* img, int mode, int sw, int sh, uint32_t 
         Resample(img, bx, by, bw, bh, bg, out, sw, 0, 0, sw, sh);
         return true; }
     case WP_FIT: {
-        for (size_t i = 0; i < (size_t)sw * sh; i++) out[i] = bgp;
+        for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) out[(size_t)y * sw + x] = 0xFF000000u | BgAt(x, y, bg, tile, tw, th);
         int dw = sw, dh = sh;
         if ((int64_t)w * sh > (int64_t)h * sw) { dh = (int)((int64_t)h * sw / w); if (dh < 1) dh = 1; }
         else { dw = (int)((int64_t)w * sh / h); if (dw < 1) dw = 1; }
