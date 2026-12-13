@@ -249,6 +249,15 @@ typedef struct DInfo {
     SInt16  frView;      /* Folder view */
 } DInfo;
 
+typedef struct DXInfo {
+    Point   frScroll;       /* scroll position */
+    SInt32  frOpenChain;    /* DirID chain of open folders */
+    SInt8   frScript;
+    SInt8   frXFlags;
+    SInt16  frComment;
+    SInt32  frPutAway;
+} DXInfo;
+
 // File System Spec
 typedef struct FSSpec {
     SInt16   vRefNum;
@@ -324,7 +333,7 @@ typedef struct HParamBlockRec {
             UInt32   ioDrCrDat;
             UInt32   ioDrMdDat;
             UInt32   ioDrBkDat;
-            DInfo    ioDrFndrInfo;
+            DXInfo   ioDrFndrInfo;
             SInt16   ioDrParID;
         } dirInfo;
     } u;
@@ -379,7 +388,7 @@ typedef struct CInfoPBRec {
             UInt32   ioDrCrDat;
             UInt32   ioDrMdDat;
             UInt32   ioDrBkDat;
-            DInfo    ioDrFndrInfo;
+            DXInfo   ioDrFndrInfo;
             SInt32   ioDrParID;
         } dirInfo;
     } u;

@@ -87,6 +87,10 @@ bool VFS_MoveOverlay(VRefNum vref, FileID id, DirID newParent,
  * window bounds and view (read them back from the CatEntry's locH/locV and rectT.. / viewMode). */
 bool VFS_SetItemLocation(VRefNum vref, FileID id, int16_t h, int16_t v);
 bool VFS_GetItemLocation(VRefNum vref, FileID id, int16_t* h, int16_t* v);
+bool VFS_SetFolderScroll(VRefNum vref, DirID id, int16_t v, int16_t h);      /* DXInfo.frScroll */
+bool VFS_SetOpenChain(VRefNum vref, DirID id, DirID next);                   /* DXInfo.frOpenChain: the next open folder behind this one (0 = none) */
+uint32_t VFS_GetOpenHead(VRefNum vref);                                       /* the volume's first open folder, from its header (0 = none) */
+bool VFS_SetOpenHead(VRefNum vref, DirID head);
 bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int16_t bottom, int16_t right, int16_t viewMode);
 bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,
                          uint32_t type, uint32_t creator, uint16_t flags);

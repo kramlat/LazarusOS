@@ -61,6 +61,7 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, [[maybe_unu
     entry->locV = entry->locH = 0;
     entry->rectT = entry->rectL = entry->rectB = entry->rectR = 0;
     entry->viewMode = 0;
+    entry->scrollV = entry->scrollH = 0; entry->openChain = 0;
 
     /* Parse record type */
     uint16_t recordType = be16_read(data);
@@ -84,6 +85,11 @@ bool HFS_ParseCatalogRecord(const HFS_CatKey* key, const void* data, [[maybe_unu
             entry->rectB = (int16_t)be16_read(di + 4);  entry->rectR = (int16_t)be16_read(di + 6);
             entry->locV  = (int16_t)be16_read(di + 10); entry->locH  = (int16_t)be16_read(di + 12);
             entry->viewMode = (int16_t)be16_read(di + 14);
+        }
+        {   /* DXInfo: frScroll (v, h), frOpenChain */
+            const uint8_t* dx = (const uint8_t*)folder->reserved;
+            entry->scrollV = (int16_t)be16_read(dx); entry->scrollH = (int16_t)be16_read(dx + 2);
+            entry->openChain = be32_read(dx + 4);
         }
         return true;
     }

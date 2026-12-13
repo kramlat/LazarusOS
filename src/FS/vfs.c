@@ -57,6 +57,7 @@ typedef struct {
     HFS_Volume   volume;
     HFS_Catalog  catalog;
     HPVol*       hp;            /* an HFS+ volume read from a disk (then volume/catalog above are unused) */
+    uint32_t     openHead;      /* the first open folder, for a volume with no header of its own to keep it in */
     int          hpDrive;       /* the storage drive it is on */
     char         name[256];
     /* In-memory overlay for create/delete/move/rename */
@@ -206,6 +207,8 @@ static void hp_to_cat(const HPEntry* h, CatEntry* c) {
         c->flags = (h->finderInfo[2] >> 16) & 0x4000 ? kFinderFlagHidden : 0;     /* CatEntry.flags carries one bit: Finder-invisible */
         c->locV = (int16_t)h->finderInfo[2]; c->locH = (int16_t)(h->finderInfo[3] >> 16);
         c->viewMode = (int16_t)h->finderInfo[3];
+        c->scrollV = (int16_t)(h->finderInfo[4] >> 16); c->scrollH = (int16_t)h->finderInfo[4];     /* ExtendedFolderInfo: scrollPosition, then the open chain */
+        c->openChain = h->finderInfo[5];
     } else {
         c->kind = kNodeFile;
         c->type = h->type ? h->type : FOURCC('?','?','?','?');
@@ -397,6 +400,7 @@ bool VFS_MountBootVolume(const char* volName) {
     /* Mark as mounted and initialize overlay */
     vol->mounted = true;
     memset(vol->overlay, 0, sizeof(vol->overlay));
+    vol->openHead = 0;
     vol->overlayCount = 0;
     vol->nextCNID = 5000;  /* Start above typical HFS CNIDs */
     strncpy(vol->name, volName, sizeof(vol->name) - 1);
@@ -559,6 +563,7 @@ bool VFS_MountATA(int ata_device_index, const char* volName, VRefNum* vref) {
     /* Mark as mounted and initialize overlay */
     vol->mounted = true;
     memset(vol->overlay, 0, sizeof(vol->overlay));
+    vol->openHead = 0;
     vol->overlayCount = 0;
     vol->nextCNID = 5000;
     strncpy(vol->name, volName, sizeof(vol->name) - 1);
@@ -731,6 +736,7 @@ bool VFS_MountSDHCI([[maybe_unused]] int drive_index, [[maybe_unused]] const cha
     /* Mark as mounted and initialize overlay */
     vol->mounted = true;
     memset(vol->overlay, 0, sizeof(vol->overlay));
+    vol->openHead = 0;
     vol->overlayCount = 0;
     vol->nextCNID = 5000;
     strncpy(vol->name, volName, sizeof(vol->name) - 1);
@@ -1859,6 +1865,12 @@ static void hp_edit_win(HPEntry* e, const void* a) {
     e->finderInfo[1] = ((uint32_t)(uint16_t)w->b << 16) | (uint16_t)w->r;
     e->finderInfo[3] = (e->finderInfo[3] & 0xFFFF0000u) | (uint16_t)w->mode;
 }
+typedef struct { int16_t v, h; } ScrollArg;
+static void hp_edit_scroll(HPEntry* e, const void* a) {
+    const ScrollArg* s = a;
+    e->finderInfo[4] = ((uint32_t)(uint16_t)s->v << 16) | (uint16_t)s->h;
+}
+static void hp_edit_chain(HPEntry* e, const void* a) { e->finderInfo[5] = *(const uint32_t*)a; }
 typedef struct { uint32_t type, creator; uint16_t flags; } InfoArg;
 static void hp_edit_type(HPEntry* e, const void* a) {
     const InfoArg* i = a;
@@ -1916,6 +1928,43 @@ bool VFS_SetFolderWindow(VRefNum vref, DirID id, int16_t top, int16_t left, int1
     oe->entry.rectT = top; oe->entry.rectL = left; oe->entry.rectB = bottom; oe->entry.rectR = right;
     oe->entry.viewMode = viewMode;
     return true;
+}
+
+/* A folder's DXInfo: where its window is scrolled to (frScroll), and the next open folder behind it (frOpenChain). */
+bool VFS_SetFolderScroll(VRefNum vref, DirID id, int16_t v, int16_t h) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    if (vol->hp) { ScrollArg a = { v, h }; return hp_edit_info(vol, id, hp_edit_scroll, &a); }
+    VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
+    if (!oe) return false;
+    oe->entry.scrollV = v; oe->entry.scrollH = h;
+    return true;
+}
+
+bool VFS_SetOpenChain(VRefNum vref, DirID id, DirID next) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    if (vol->hp) { uint32_t n = next; return hp_edit_info(vol, id, hp_edit_chain, &n); }
+    VFSOverlayEntry* oe = VFS_OverlayFor(vol, id);
+    if (!oe) return false;
+    oe->entry.openChain = next;
+    return true;
+}
+
+/* The volume's own anchor of that chain: word 1 of the volume header's Finder info, the first open folder (0 = none). Volumes
+ * that keep no header of their own (not HFS+) hold it in memory for the session. */
+uint32_t VFS_GetOpenHead(VRefNum vref) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return 0;
+    return vol->hp ? vol->hp->finderInfo[1] : vol->openHead;
+}
+
+bool VFS_SetOpenHead(VRefNum vref, DirID head) {
+    VFSVolume* vol = VFS_FindVolume(vref);
+    if (!vol || !vol->mounted) return false;
+    if (!vol->hp) { vol->openHead = head; return true; }
+    if (HP_SetVolumeFinderWord(vol->hp, 1, head) != HP_OK) return false;
+    return HP_Flush(vol->hp) == HP_OK;
 }
 
 bool VFS_SetCatEntryInfo(VRefNum vref, FileID id,

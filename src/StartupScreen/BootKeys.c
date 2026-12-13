@@ -17,7 +17,7 @@
 static inline uint8_t kb_in(uint16_t port) { uint8_t v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(port)); return v; }
 
 static bool g_shift, g_alt, g_win, g_ext;
-static bool g_extOff, g_latched;
+static bool g_extOff, g_latched, g_altAtFinder;
 
 /* Drain the controller's output buffer and keep the modifier state. */
 void BootKeys_Poll(void) {
@@ -45,4 +45,7 @@ void BootKeys_LatchExtensions(void) {
 bool BootKeys_ExtensionsOff(void) { return g_extOff; }
 
 /* Alt + Windows, sampled as the Finder starts. */
-bool BootKeys_RebuildDesktopHeld(void) { BootKeys_Poll(); return g_alt && g_win; }
+bool BootKeys_RebuildDesktopHeld(void) { BootKeys_Poll(); g_altAtFinder = g_alt; return g_alt && g_win; }
+
+/* Alt (Option) as the Finder started: it skips reopening the windows that were open at the last shut down. */
+bool BootKeys_OptionAtFinderStart(void) { return g_altAtFinder; }

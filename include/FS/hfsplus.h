@@ -97,6 +97,7 @@ int HP_WriteFork(HPVol* vol, uint32_t id, bool resource, uint64_t offset, const 
 int HP_SetForkSize(HPVol* vol, uint32_t id, bool resource, uint64_t size);                                   /* shorten (blocks freed) or lengthen (zeros) */
 int HP_SetFinderInfo(HPVol* vol, uint32_t id, const uint32_t words[8]);                                      /* the 32 bytes of Finder info, as HPEntry.finderInfo */
 int HP_SetDates(HPVol* vol, uint32_t id, uint32_t createDate, uint32_t modDate);
+int HP_SetVolumeFinderWord(HPVol* vol, int index, uint32_t value);                                           /* one word of the volume header's Finder info (the caller flushes) */
 int HP_Flush(HPVol* vol);                                     /* writes the volume header and its backup, marking the volume cleanly unmounted */
 
 #endif

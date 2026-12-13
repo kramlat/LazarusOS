@@ -29,6 +29,7 @@ static void vh_store(HPVol* v) {
     put32(v->vh + 48, v->freeBlocks); put32(v->vh + 52, v->nextAllocation);
     put32(v->vh + 64, v->nextCatalogID);
     put32(v->vh + 68, be32(v->vh + 68) + 1);                                    /* writeCount */
+    for (int i = 0; i < 8; i++) put32(v->vh + 80 + 4 * i, v->finderInfo[i]);    /* the volume's Finder info: [0] the System Folder, [1] the first open window */
     static const int kForkAt[3] = { 112, 192, 272 };
     const HPFork* f[3] = { &v->alloc, &v->extents.fork, &v->catalog.fork };
     for (int i = 0; i < 3; i++) {
@@ -52,6 +53,15 @@ static int touch(HPVol* v) {
     v->attributes &= ~0x100u;
     v->mutating = true;
     return vh_write(v);
+}
+
+int HP_SetVolumeFinderWord(HPVol* v, int index, uint32_t value) {
+    if (index < 0 || index > 7) return HP_E_IO;
+    if (v->finderInfo[index] == value) return HP_OK;
+    int e = touch(v);
+    if (e != HP_OK) return e;
+    v->finderInfo[index] = value;
+    return HP_OK;
 }
 
 int HP_Flush(HPVol* v) {

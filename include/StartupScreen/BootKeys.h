@@ -17,6 +17,7 @@ void BootKeys_Poll(void);
 void BootKeys_LatchExtensions(void);
 bool BootKeys_ExtensionsOff(void);
 bool BootKeys_RebuildDesktopHeld(void);
+bool BootKeys_OptionAtFinderStart(void);        /* Alt/Option was down as the Finder started (sampled with the call above) */
 
 #ifdef __cplusplus
 }

@@ -1224,6 +1224,7 @@ static void init_system71(void) {
     } else {
         serial_puts("  WARNING: Modern Input System initialization failed\n");
     }
+    ShutdownCheck_Ask();                     /* a shut down that was not proper: the alert sounds and the dialog is answered (it needs the pointer) before the desktop loads */
 
     /* Initialize Sound Manager */
 

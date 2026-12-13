@@ -18,10 +18,10 @@
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/x86_64/ps2.h"
 #include "main.h"
+#include "ProcessMgr/ProcessMgr.h"
 #include "DeskManager/DeskManager.h"
 #include "EventManager/ModernInput.h"
 #include "PS2Controller.h"
-#include "ProcessMgr/ProcessMgr.h"
 #include "QuickDraw/QDRegions.h"
 #include "SystemInternal.h"
 #include "TimeManager/TimeBase.h"
@@ -59,6 +59,25 @@ static short ok_left(const char* okLabel) {
     return (short)(W - 14 - (w < 76 ? 76 : w));
 }
 
+/* One Appearance push button: the control set draws the face (so it matches every other dialog and panel); the label goes on it. */
+static void push_button(const Rect* r, const char* label, Boolean isDefault, Boolean pressed) {
+    ThemeButtonDrawInfo info = { pressed ? kThemeStatePressed : kThemeStateActive, kThemeButtonOff, isDefault ? kThemeAdornmentDefault : kThemeAdornmentNone };
+    DrawThemeButton(r, kThemePushButton, &info, NULL, NULL, NULL, 0);
+    TextFont(0); TextSize(12); TextFace(0); ForeColor(blackColor);
+    MoveTo((short)((r->left + r->right) / 2 - TextWidth(label, 0, (short)strlen(label)) / 2), (short)((r->top + r->bottom) / 2 + 4));
+    DrawText(label, 0, (short)strlen(label));
+}
+
+static void ok_rect(Rect* r, const char* okLabel) { SetRect(r, ok_left(okLabel), H - 40, W - 14, H - 14); }
+static void cancel_rect(Rect* r, const char* okLabel) { short ol = ok_left(okLabel); SetRect(r, ol - 86, H - 40, ol - 10, H - 14); }
+
+/* pressed: 1 = OK is held down, 2 = Cancel is. */
+static void draw_buttons(const char* okLabel, const char* cancelLabel, int pressed) {
+    Rect r;
+    ok_rect(&r, okLabel); push_button(&r, okLabel, true, pressed == 1);                   /* OK is the default button */
+    if (cancelLabel) { cancel_rect(&r, okLabel); push_button(&r, cancelLabel, false, pressed == 2); }   /* an alert has only OK */
+}
+
 static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* cancelLabel) {
     Rect all = w->port.portRect; EraseRect(&all);
     TextFont(0); TextSize(12); TextFace(0); ForeColor(blackColor);
@@ -69,14 +88,7 @@ static void draw(WindowPtr w, const char* msg, const char* okLabel, const char* 
         IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = g_confirmStop ? IconSys_AlertStop() : IconSys_AlertNote();
         Icon_Draw32(&ih, 18, 18, false);
     }
-    Rect r;
-    short ol = ok_left(okLabel);
-    SetRect(&r, ol, H - 40, W - 14, H - 14); FrameRect(&r); InsetRect(&r, -3, -3); FrameRect(&r);   /* OK is the default button */
-    MoveTo((short)((ol + W - 14) / 2 - TextWidth(okLabel, 0, (short)strlen(okLabel)) / 2), H - 22); DrawText(okLabel, 0, (short)strlen(okLabel));
-    if (cancelLabel) {   /* an alert has only OK */
-        SetRect(&r, ol - 86, H - 40, ol - 10, H - 14); FrameRect(&r);
-        MoveTo((short)(ol - 48 - TextWidth(cancelLabel, 0, (short)strlen(cancelLabel)) / 2), H - 22); DrawText(cancelLabel, 0, (short)strlen(cancelLabel));
-    }
+    draw_buttons(okLabel, cancelLabel, 0);
 }
 Boolean Finder_ErrorAlert(const char* message) { g_confirmStop = true; Boolean r = Finder_Confirm(message, "OK", (const char*)0); g_confirmStop = false; return r; }
 
@@ -91,15 +103,28 @@ Boolean Finder_Confirm(const char* message, const char* okLabel, const char* can
     hal_framebuffer_present();
 
     Boolean ok = false, done = false, wasDown = true;
+    int held = 0, lastShown = 0;                                                  /* the button the pointer went down on, while it is down */
     uint32_t start = TickCount();
     while (!done && TickCount() - start < 60 * 300) {
         SystemTask(); EventPumpYield(); UpdateCursorDisplay();
         Point m; GetMouse(&m); GlobalToLocal(&m);
+        {   /* Return and Enter are the default button, Escape the other one (an alert, with only OK, takes either) */
+            EventRecord ev;
+            while (GetNextEvent(keyDownMask, &ev)) {
+                char c = (char)(ev.message & charCodeMask);
+                if (c == '\r' || c == 3) { ok = true; done = true; }
+                else if (c == 0x1B) { ok = cancelLabel ? false : true; done = true; }
+            }
+            if (done) break;
+        }
         Boolean down = (GetMouseButtons() & 1) != 0;
-        if (down && !wasDown && m.v >= H - 42 && m.v < H - 12) {
-            short ol = ok_left(okLabel);
-            if (m.h >= ol - 3 && m.h < W - 11) { ok = true; done = true; }
-            else if (cancelLabel && m.h >= ol - 86 && m.h < ol - 10) { done = true; }
+        Rect okR, caR; ok_rect(&okR, okLabel); cancel_rect(&caR, okLabel);
+        int over = PtInRect(m, &okR) ? 1 : (cancelLabel && PtInRect(m, &caR)) ? 2 : 0;
+        if (down && !wasDown && over) held = over;
+        if (held) {
+            int showing = (down && over == held) ? held : 0;      /* it pops back out when the pointer leaves it */
+            if (showing != lastShown) { draw_buttons(okLabel, cancelLabel, showing); hal_framebuffer_present(); lastShown = showing; }
+            if (!down) { if (over == held) { ok = (held == 1); done = true; } held = 0; lastShown = 0; }
         }
         wasDown = down;
     }

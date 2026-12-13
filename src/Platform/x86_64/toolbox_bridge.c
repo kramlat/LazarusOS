@@ -14,6 +14,7 @@
 #include "MenuManager/MenuManagerCore.h"
 #include "Platform/x86_64/usermode.h"
 #include "Platform/x86_64/toolbox_bridge.h"
+#include "StartupScreen/BootKeys.h"
 #include "FS/vfs.h"
 #include "Finder/FinderLabels.h"
 #include "ColorPicker/GetColor.h"
@@ -521,6 +522,8 @@ static long DoGetCatInfo(uint64_t pbAddr) {
         pb.u.dirInfo.ioDrUsrWds.frRect.top = e.rectT; pb.u.dirInfo.ioDrUsrWds.frRect.left = e.rectL;
         pb.u.dirInfo.ioDrUsrWds.frRect.bottom = e.rectB; pb.u.dirInfo.ioDrUsrWds.frRect.right = e.rectR;
         pb.u.dirInfo.ioDrUsrWds.frView = e.viewMode;
+        pb.u.dirInfo.ioDrFndrInfo.frScroll.v = e.scrollV; pb.u.dirInfo.ioDrFndrInfo.frScroll.h = e.scrollH;
+        pb.u.dirInfo.ioDrFndrInfo.frOpenChain = (SInt32)e.openChain;
     } else {
         pb.u.hFileInfo.ioFlAttrib = 0;
         pb.u.hFileInfo.ioDirID = (SInt32)e.id;
@@ -559,10 +562,14 @@ static long DoSetCatInfo(uint64_t pbAddr) {
         if (!VFS_Lookup(v, d, c, &e)) return kFnfErr;
     }
     if (e.kind == kNodeDir) {
-        const DInfo* di = &pb.u.dirInfo.ioDrUsrWds;
-        VFS_SetCatEntryInfo(v, e.id, e.type, e.creator, di->frFlags);
-        VFS_SetItemLocation(v, e.id, di->frLocation.h, di->frLocation.v);
-        VFS_SetFolderWindow(v, e.id, di->frRect.top, di->frRect.left, di->frRect.bottom, di->frRect.right, di->frView);
+        const DInfo* di = &pb.u.dirInfo.ioDrUsrWds; const DXInfo* dx = &pb.u.dirInfo.ioDrFndrInfo;
+        /* each catalog edit is a write to the disk, so only what the caller changed is written */
+        if (di->frFlags != e.flags) VFS_SetCatEntryInfo(v, e.id, e.type, e.creator, di->frFlags);
+        if (di->frLocation.h != e.locH || di->frLocation.v != e.locV) VFS_SetItemLocation(v, e.id, di->frLocation.h, di->frLocation.v);
+        if (di->frRect.top != e.rectT || di->frRect.left != e.rectL || di->frRect.bottom != e.rectB || di->frRect.right != e.rectR || di->frView != e.viewMode)
+            VFS_SetFolderWindow(v, e.id, di->frRect.top, di->frRect.left, di->frRect.bottom, di->frRect.right, di->frView);
+        if (dx->frScroll.v != e.scrollV || dx->frScroll.h != e.scrollH) VFS_SetFolderScroll(v, e.id, dx->frScroll.v, dx->frScroll.h);
+        if ((uint32_t)dx->frOpenChain != e.openChain) VFS_SetOpenChain(v, e.id, (DirID)dx->frOpenChain);
     } else {
         const FInfo* fi = &pb.u.hFileInfo.ioFlFndrInfo;
         VFS_SetCatEntryInfo(v, e.id, fi->fdType, fi->fdCreator, fi->fdFlags);
@@ -816,13 +823,16 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             DeleteMenu(kCtxID); DisposeMenu(m);
             return kind == 1 ? (long)item : 0;
         }
-        case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash, 17 a document dropped on an application */
+        case UT_FILEOP: {                                  /* (vRefNum, dirID, name, op): 1 duplicate, 2 make alias, 3 move to the Trash, 18/19 get/set a volume's first open folder, 20 Option held at start, 17 a document dropped on an application */
             VRefNum v; DirID d; CatEntry e;
             {   /* ops that name no item: 8 the Trash's folder, 11 a mark in the Trash's history, 12 put back everything trashed since the mark in a1 */
 
                 if (a3 == 8) { DirID td = 0; return Trash_GetDir((VRefNum)a0, &td) ? (long)td : -35; }
                 if (a3 == 15) {  return Desktop_EjectVolume((VRefNum)a0); }   /* eject (put away) a disk */
                 if (a3 == 14) {  return (long)Desktop_FolderDir((VRefNum)(a0 ? a0 : VFS_GetBootVRef())); }   /* the Desktop Folder */
+                if (a3 == 18) return (long)VFS_GetOpenHead((VRefNum)a0);                 /* the volume's first open folder (frOpenChain's anchor) */
+                if (a3 == 19) return VFS_SetOpenHead((VRefNum)a0, (DirID)a1) ? 0 : -1;
+                if (a3 == 20) return BootKeys_OptionAtFinderStart() ? 1 : 0;              /* Option was held as the Finder started: do not reopen windows */
                 if (a3 == 11) return (long)Trash_Sequence();
                 if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
             }

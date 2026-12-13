@@ -18,6 +18,7 @@ void BootScreen_Progress(int percent);
 void BootScreen_ExtensionsOff(void);
 void BootScreen_ShowInitIcon(const uint32_t* argb32, int moveX);
 void BootScreen_ShowWallpaper(void);
+void BootScreen_Dismiss(void);                   /* the splash is over: bare wallpaper, no more progress drawn */
 
 #ifdef __cplusplus
 }

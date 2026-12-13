@@ -422,6 +422,7 @@ static void fn_place(FnWin* f) {                                    /* every ico
         fn_saveloc(&f->it[i]);
     }
 }
+static const unsigned g_colCmd[8] = { ('v'<<24)|('w'<<16)|('n'<<8)|'m', ('v'<<24)|('w'<<16)|('d'<<8)|'t', ('v'<<24)|('w'<<16)|('s'<<8)|'z', ('v'<<24)|('w'<<16)|('k'<<8)|'d', ('v'<<24)|('w'<<16)|('l'<<8)|'b', ('v'<<24)|('w'<<16)|('o'<<8)|'w', ('v'<<24)|('w'<<16)|('g'<<8)|'r', ('v'<<24)|('w'<<16)|('a'<<8)|'c' };                 /* the list's columns, as the commands that sort by them */
 static void fn_savewin(FnWin* f) {                                  /* where the window is and how it shows the folder, kept in the folder's catalog record (frRect in global coordinates, frView) */
     Rect pr; GetWindowPortBounds(f->w, &pr);
     int rolled = pr.bottom - pr.top < 40;                           /* a window rolled up to its title bar is not a size worth keeping */
@@ -433,11 +434,41 @@ static void fn_savewin(FnWin* f) {                                  /* where the
         pb.u.dirInfo.ioDrUsrWds.frRect.top = tl.v; pb.u.dirInfo.ioDrUsrWds.frRect.left = tl.h;
         pb.u.dirInfo.ioDrUsrWds.frRect.bottom = (short)(tl.v + pr.bottom - pr.top); pb.u.dirInfo.ioDrUsrWds.frRect.right = (short)(tl.h + pr.right - pr.left);
     }
-    pb.u.dirInfo.ioDrUsrWds.frView = (short)(f->view | (f->popup ? 0x10 : 0));
+    pb.u.dirInfo.ioDrUsrWds.frView = (short)(f->view | (f->popup ? 0x10 : 0) | ((f->view == 1 && f->sortCol >= 0 ? f->sortCol + 1 : 0) << 8));   /* the view, the pop-up flag, and the list's sort column */
+    pb.u.dirInfo.ioDrFndrInfo.frScroll.v = f->scroll; pb.u.dirInfo.ioDrFndrInfo.frScroll.h = f->scrollX;       /* where the folder was scrolled to */
     pb.ioNamePtr = nm; pb.u.hFileInfo.ioDirID = f->dir; pb.u.hFileInfo.ioFDirIndex = -1;
     PBSetCatInfoSync(&pb);
 }
-static void fn_close(FnWin* f) { fn_savewin(f); DisposeWindow(f->w); f->w = 0; }
+/* Which folder windows are open, kept the way the HFS catalog keeps it: each volume's header holds the first open folder, and every open
+ * folder's DXInfo.frOpenChain names the one behind it (0 = the last), so a disk carries its own open windows. Rewritten whenever a window
+ * opens, closes or comes to the front. closedDir/closedVref: a window that has just gone, whose link is cleared. */
+static int g_owQuiet = 1;                                           /* set until the start-up reopening has read the chain, so the first window opened does not overwrite it */
+static void fn_chainset(short vref, long dir, long next) {
+    unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(vref, dir, &pb, nm);
+    if (!(pb.u.hFileInfo.ioFlAttrib & 0x10) || pb.u.dirInfo.ioDrFndrInfo.frOpenChain == next) return;
+    pb.u.dirInfo.ioDrFndrInfo.frOpenChain = next;
+    pb.ioNamePtr = nm; pb.u.hFileInfo.ioDirID = dir; pb.u.hFileInfo.ioFDirIndex = -1;
+    PBSetCatInfoSync(&pb);
+}
+static void fn_savelist(short closedVref, long closedDir) {
+    if (g_owQuiet) return;
+    void* front = FrontWindow(); short vols[FN_WINS + 1]; int nv = 0;
+    if (closedVref) { vols[nv++] = closedVref; fn_chainset(closedVref, closedDir, 0); }
+    for (int i = 0; i < FN_WINS; i++) {
+        if (!g_fw[i].w) continue;
+        int seen = 0; for (int k = 0; k < nv; k++) if (vols[k] == g_fw[i].vref) seen = 1;
+        if (!seen) vols[nv++] = g_fw[i].vref;
+    }
+    for (int k = 0; k < nv; k++) {
+        long ord[FN_WINS]; int n = 0;
+        for (int pass = 0; pass < 2; pass++)                           /* back to front: the front window is the last link, so it is reopened last */
+            for (int i = 0; i < FN_WINS; i++)
+                if (g_fw[i].w && g_fw[i].vref == vols[k] && ((g_fw[i].w == front) == (pass == 1))) ord[n++] = g_fw[i].dir;
+        for (int i = 0; i < n; i++) fn_chainset(vols[k], ord[i], i + 1 < n ? ord[i + 1] : 0);
+        LZFileOp(vols[k], n ? ord[0] : 0, (ConstStr255Param)"\000", 19);
+    }
+}
+static void fn_close(FnWin* f) { short cv = f->vref; long cd = f->dir; fn_savewin(f); DisposeWindow(f->w); f->w = 0; fn_savelist(cv, cd); }
 static void fn_str(short h, short v, const char* s) {
     unsigned char b[64]; int n = 0; while (s[n] && n < 62) { b[1 + n] = (unsigned char)s[n]; n++; }
     b[0] = (unsigned char)n; MoveTo(h, v); DrawString(b);
@@ -567,6 +598,7 @@ static void fn_selectonly(FnWin* f, int i) { for (int k = 0; k < f->n; k++) f->i
 static FnWin* fn_find(void* tok);
 static void fn_open(long dir, ConstStr255Param title);
 static void fn_openv(short vref, long dir, ConstStr255Param title);
+static void fn_sortitems(FnWin* f, unsigned cmd);
 static void fn_layout(FnWin* f);
 static void fn_command(unsigned cmd);                              /* a Finder menu command, sent by the kernel's menu bar */
 static void fn_inval(FnWin* f) { Rect all = { 0, 0, 1000, 1000 }; SetPort(f->w); InvalRect(&all); }
@@ -861,17 +893,47 @@ static void fn_openv(short vref, long dir, ConstStr255Param title) {
     Rect b = { (short)(50 + 26 * cascade), (short)(40 + 26 * cascade), 0, 0 };
     { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(vref, dir, &pb, nm);
       Rect s = { pb.u.dirInfo.ioDrUsrWds.frRect.top, pb.u.dirInfo.ioDrUsrWds.frRect.left, pb.u.dirInfo.ioDrUsrWds.frRect.bottom, pb.u.dirInfo.ioDrUsrWds.frRect.right };
-      if (s.right > s.left && s.bottom > s.top) b = s; else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
-    f->vref = vref; f->dir = dir; f->vbar = 0; f->hbar = 0; f->scrollX = 0; f->scroll = 0; f->view = 0; f->sortCol = -1; f->popup = 0; f->popW = f->popH = 0; int popOnOpen = 0;
-    { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(vref, dir, &pb, nm); short fv = pb.u.dirInfo.ioDrUsrWds.frView; if ((fv & 0xF) == 1 || (fv & 0xF) == 2) f->view = (short)(fv & 0xF); popOnOpen = (fv & 0x10) != 0; }   /* the view the folder was left in */
+      if (s.right > s.left && s.bottom > s.top) {
+          b = s;                                                         /* a saved rectangle off the screen (the resolution was lowered) is shifted back so the title bar can be dragged */
+          long ssz = LZScreenSize(); int sw = (int)(ssz & 0xFFFF), sh = (int)(ssz >> 16);
+          if (b.right - b.left > sw) b.right = (short)(b.left + sw);
+          if (b.bottom - b.top > sh - 40) b.bottom = (short)(b.top + sh - 40);
+          if (b.top < 40) { b.bottom = (short)(b.bottom + 40 - b.top); b.top = 40; }
+          if (b.top > sh - 40) { b.bottom = (short)(b.bottom - (b.top - (sh - 40))); b.top = (short)(sh - 40); }
+          if (b.left < 0) { b.right = (short)(b.right - b.left); b.left = 0; }
+          if (b.left > sw - 60) { b.right = (short)(b.right - (b.left - (sw - 60))); b.left = (short)(sw - 60); }
+      } else { b.bottom = (short)(b.top + 220); b.right = (short)(b.left + 300); cascade = (cascade + 1) % 6; } }
+    f->vref = vref; f->dir = dir; f->vbar = 0; f->hbar = 0; f->scrollX = 0; f->scroll = 0; f->view = 0; f->sortCol = -1; f->popup = 0; f->popW = f->popH = 0; int popOnOpen = 0; short svV = 0, svH = 0;
+    { unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(vref, dir, &pb, nm); svV = pb.u.dirInfo.ioDrFndrInfo.frScroll.v; svH = pb.u.dirInfo.ioDrFndrInfo.frScroll.h; short fv = pb.u.dirInfo.ioDrUsrWds.frView; if ((fv & 0xF) == 1 || (fv & 0xF) == 2) f->view = (short)(fv & 0xF); popOnOpen = (fv & 0x10) != 0; if (f->view == 1 && ((fv >> 8) & 0xF) >= 1 && ((fv >> 8) & 0xF) <= 8) f->sortCol = (short)(((fv >> 8) & 0xF) - 1); }   /* the view the folder was left in */
     f->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);                  /* 8: zoomDocProc, with the zoom and shade boxes */
     if (!f->w) return;
     LZWindowFolder(f->w, dir);
-    fn_load(f); fn_std(f);
+    fn_load(f); if (f->view == 1 && f->sortCol >= 0) fn_sortitems(f, g_colCmd[f->sortCol]); fn_std(f);
     f->hbar = 0; f->scrollX = 0; fn_layout(f);              /* the bars, in the content area: the window's rectangle includes its frame */
-    f->scroll = 0; fn_setscroll(f, 0); fn_inval(f);        /* a new window asks for its first update itself */
+    f->scroll = 0; fn_setscroll(f, svV > 0 ? svV : 0); fn_setscrollx(f, svH > 0 ? svH : 0); fn_inval(f);        /* a new window asks for its first update itself; it opens scrolled where it was left */
     if (popOnOpen) fn_popdown(f);                           /* a folder left as a pop-up window comes back as its tab */
+    fn_savelist(0, 0);
 }
+static void fn_reopen(void) {                                      /* start-up: walk the boot volume's open chain, back to front, so the front window opens last */
+    short v = LZGetBootVRef(); ConstStr255Param none = (ConstStr255Param)"\000";
+    if (LZFileOp(v, 0, none, 20)) { LZFileOp(v, 0, none, 19); return; }      /* Option held: the chain is forgotten, and the startup disk's window opens as usual */
+    long d = LZFileOp(v, 0, none, 18), head = d, seen[64]; int ns = 0, rootListed = 0;
+    while (d > 0 && ns < 64) {                                         /* at most 64 hops: a looped chain can never hang the start-up */
+        int dup = 0; for (int k = 0; k < ns; k++) if (seen[k] == d) dup = 1;
+        if (dup) break;
+        seen[ns++] = d;
+        unsigned char nm[256]; CInfoPBRec pb; fn_getinfo(v, d, &pb, nm);
+        if (!(pb.u.hFileInfo.ioFlAttrib & 0x10)) break;                 /* the folder is gone */
+        if (d == 2) rootListed = 1;
+        fn_openv(v, d, nm);
+        d = pb.u.dirInfo.ioDrFndrInfo.frOpenChain;
+    }
+    unsigned char rn[256]; CInfoPBRec rp; fn_getinfo(v, 2, &rp, rn);
+    int rootUsed = rp.u.dirInfo.ioDrUsrWds.frRect.right > rp.u.dirInfo.ioDrUsrWds.frRect.left;     /* its window has been placed before, so it is not a first start */
+    if (!rootListed && (head != 0 || rootUsed))
+        for (int i = 0; i < FN_WINS; i++) if (g_fw[i].w && g_fw[i].dir == 2 && g_fw[i].vref == v) { fn_close(&g_fw[i]); break; }   /* the startup disk's window had been closed */
+}
+static void fn_restorelist(void) { fn_reopen(); g_owQuiet = 0; fn_savelist(0, 0); }
 
 static int fn_cmpname(const unsigned char* a, const unsigned char* b) {         /* Pascal names, case-insensitive */
     int n = a[0] < b[0] ? a[0] : b[0];
@@ -1320,6 +1382,7 @@ static int finder_app(void) {
     
     dk_load(); LZDeskOwn();                                                                  /* the desktop's icons are the Finder's from here: the system paints the backdrop and asks for them */
     { unsigned char vn[32]; if (LZGetVolName(LZGetBootVRef(), vn) != 0) { vn[0] = 4; vn[1] = 'D'; vn[2] = 'i'; vn[3] = 's'; vn[4] = 'k'; } fn_open(2, vn); }   /* the volume's own name, which the user may change */
+    fn_restorelist();
     
     UInt32 lastTick = 0; void* lastWin = 0; int lastItem = -2; void* titleWin = 0; UInt32 titleTick = 0;
     FnWin* sbWin = 0; int sbH = 0; short sbStartH = 0, sbPart = 0, sbStartV = 0, sbStartVal = 0; UInt32 sbLast = 0;   /* a scroll-bar press in progress */
@@ -1361,6 +1424,8 @@ static int finder_app(void) {
             LZFinderState(fr ? fn_selcount(fr) | ((fr->view | (fr->popup ? 8 : 0) | ((fr->sortCol + 1) << 4)) << 8) | (fl << 16) : 0); }       /* what the kernel's menus enable by */
         if (dragWin && !Button()) e.what = 2;                                              /* the button came up: the drop, whether or not a mouse-up event was queued */
         else if (!WaitNextEvent(0xFFFF, &e, 0, 0) || !e.what) {                              /* idle: nothing queued, so a window can go without an update racing its disposal */
+            { static void* lastFront; void* fw = FrontWindow(); if (fw != lastFront) { lastFront = fw; fn_savelist(0, 0); } }       /* a different window came to the front */
+            { static UInt32 lastKeep; FnWin* kf = fn_find(FrontWindow()); if (kf && TickCount() - lastKeep > 120 && !Button()) { lastKeep = TickCount(); fn_savewin(kf); } }   /* the front window's scroll, kept every couple of seconds (only a change is written) */
             if (g_closeAll && TickCount() - g_closeTick >= 14) {                                  /* the next window goes: the front one first, then the one behind it */
                 FnWin* cf = fn_find(FrontWindow());
                 if (!cf) for (int k = 0; k < FN_WINS && !cf; k++) if (g_fw[k].w) cf = &g_fw[k];
@@ -1492,8 +1557,7 @@ static int finder_app(void) {
                 if (f->view == 1) {                                                           /* the list: header sorts, triangle expands, rows select and open */
                     int zone, r = lv_hit(f, lp, &zone);
                     if (zone == 1) {
-                        static const unsigned col[8] = { ('v'<<24)|('w'<<16)|('n'<<8)|'m', ('v'<<24)|('w'<<16)|('d'<<8)|'t', ('v'<<24)|('w'<<16)|('s'<<8)|'z', ('v'<<24)|('w'<<16)|('k'<<8)|'d', ('v'<<24)|('w'<<16)|('l'<<8)|'b', ('v'<<24)|('w'<<16)|('o'<<8)|'w', ('v'<<24)|('w'<<16)|('g'<<8)|'r', ('v'<<24)|('w'<<16)|('a'<<8)|'c' };
-                        f->sortCol = (short)r; fn_load(f); fn_sortitems(f, col[r]); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); continue;
+                        f->sortCol = (short)r; fn_load(f); fn_sortitems(f, g_colCmd[r]); f->scroll = 0; fn_setscroll(f, 0); fn_inval(f); continue;
                     }
                     if (zone == 2) { if (f->it[r].expanded) fn_collapse(f, r); else fn_expand(f, r); fn_setscroll(f, f->scroll); fn_inval(f); continue; }
                     if (r >= 0 && f->w == lastWin && r == lastItem && e.when - lastTick < 30) {   /* a double-click opens */

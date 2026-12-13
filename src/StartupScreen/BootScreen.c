@@ -116,3 +116,18 @@ void BootScreen_ShowWallpaper(void) {
     g_iconH = 8; g_iconV = -1;
     hal_framebuffer_present();
 }
+
+/* The splash is done with: the card and its bar give way to the bare wallpaper (the checkerboard if there is none yet), and the
+ * progress calls that follow draw nothing. Used when something must be asked before the desktop loads. */
+void BootScreen_Dismiss(void) {
+    if (!g_active) return;
+    g_active = 0;
+    BootCardFB f; card_fb(&f);
+    const uint32_t* wp = 0; int w = 0, h = 0;
+    if (!PM_GetWallpaper(&wp, &w, &h)) { bc_checker(&f); hal_framebuffer_present(); return; }
+    for (uint32_t y = 0; y < f.h && (int)y < h; y++) {
+        uint32_t* row = (uint32_t*)(f.fb + (uint64_t)y * f.pitch);
+        for (uint32_t x = 0; x < f.w && (int)x < w; x++) { uint32_t c = wp[(uint64_t)y * (uint32_t)w + x]; row[x] = f.pack((c >> 16) & 255, (c >> 8) & 255, c & 255); }
+    }
+    hal_framebuffer_present();
+}
