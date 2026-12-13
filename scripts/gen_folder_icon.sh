@@ -194,6 +194,10 @@ emit_mono() {
   echo
   emit_png gClippingText16_ARGB 16 resources/icons/clipping_text.png 8
   echo
+  emit_png gClippingPicture32_ARGB 32 resources/icons/clipping_picture.png 4
+  echo
+  emit_png gClippingPicture16_ARGB 16 resources/icons/clipping_picture.png 8
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
