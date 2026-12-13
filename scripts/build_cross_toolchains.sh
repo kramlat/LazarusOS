@@ -150,18 +150,28 @@ esac
 rm -rf -- "$WORK/build"
 mkdir -p "$WORK/src" "$WORK/build"
 
+# The tarball is binutils-X.Y.tar.xz for older releases and binutils-X.Y.0.tar.xz (then .1 ...) for newer ones, and a distribution's
+# `ld --version` reports X.Y either way: try the reported name, then X.Y.0. BINUTILS_SRC is the directory it unpacks to.
 fetch_binutils() {
-    local v=$HOST_BINUTILS_VER
-    [ -d "$WORK/src/binutils-$v" ] && return
-    curl -fL --retry 3 -o "$WORK/src/binutils-$v.tar.xz" "https://ftp.gnu.org/gnu/binutils/binutils-$v.tar.xz"
-    tar -C "$WORK/src" -xf "$WORK/src/binutils-$v.tar.xz"
+    local v=$HOST_BINUTILS_VER cand
+    for cand in "$v" "$v.0"; do
+        [ "$cand" = "$v.0" ] && [ "$(printf '%s' "$v" | tr -cd . | wc -c)" -ne 1 ] && continue   # only X.Y gets the .0 form
+        BINUTILS_SRC=$WORK/src/binutils-$cand
+        [ -d "$BINUTILS_SRC" ] && return
+        if curl -fL --retry 3 -o "$WORK/src/binutils-$cand.tar.xz" "https://ftp.gnu.org/gnu/binutils/binutils-$cand.tar.xz"; then
+            tar -C "$WORK/src" -xf "$WORK/src/binutils-$cand.tar.xz"
+            return
+        fi
+    done
+    echo "cannot download binutils $v from ftp.gnu.org" >&2
+    return 1
 }
 
 # binutils turns -shared and -pie off for every embedded riscv*-elf target. The fat PEF64 fragments of riscv64 are linked as shared
 # objects (scripts/elf2pef.pl), so switch it on: the same two lines the other targets get. Safe to repeat.
 enable_riscv_shared() {
     perl -0pi -e 's/case "\$target" in\s+riscv\*-elf\)\s+;;\s+\*\)\s+(GENERATE_SHLIB_SCRIPT=yes\s+GENERATE_PIE_SCRIPT=yes)\s+;;\s+esac/$1/' \
-        "$WORK/src/binutils-$HOST_BINUTILS_VER/ld/emulparams/elf32lriscv-defs.sh"
+        "$BINUTILS_SRC/ld/emulparams/elf32lriscv-defs.sh"
 }
 
 fetch_gcc_host_commit() {
@@ -175,7 +185,7 @@ fetch_gcc_host_commit() {
 
 build_one() {   # short-name
     local t=$1 tgt=${triple[$1]}
-    local bsrc=$WORK/src/binutils-$HOST_BINUTILS_VER gsrc=$WORK/src/gcc-git
+    local bsrc=$BINUTILS_SRC gsrc=$WORK/src/gcc-git
     local cflags=${target_cflags[$t]:--g -O2}
     export PATH="$PREFIX/bin:$PATH"
     [ "$t" = riscv64 ] && enable_riscv_shared
