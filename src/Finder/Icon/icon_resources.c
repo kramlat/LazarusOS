@@ -103,7 +103,7 @@ bool IconRes_MapTypeCreatorToIcon(uint32_t type, uint32_t creator, int16_t* outR
 
     /* Application */
     if (type == FOURCC('A','P','P','L')) {
-        *outRsrcID = 128;  /* Generic app icon */
+        *outRsrcID = -3996;  /* the generic application: the System fmap's APPL icon */
         return true;
     }
 

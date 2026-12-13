@@ -17,7 +17,7 @@ const IconFamily* IconSys_ExtensionsFolder(void);   /* the Extensions folder: a 
 const IconFamily* IconSys_Init(void);            /* default for an INIT (extension) when the creator is not known: the puzzle piece */
 const IconFamily* IconSys_Appearance(void);     /* the Appearance control panel (APPC / creator 'apcp') */
 const IconFamily* IconSys_ToolboxRom(void);       /* the Toolbox ROM file (type 'tbxi', creator 'chrp') */
-const IconFamily* IconSys_ArtByID(int16_t id);    /* our own art for a System icon ID (the four clippings', -3800 to -3803), NULL if none */
+const IconFamily* IconSys_ArtByID(int16_t id);    /* our own art for a System icon ID (the four clippings', -3800 to -3803, and the generic application, -3996), NULL if none */
 const IconFamily* IconSys_ControlPanel(void);   /* default for cdev / APPC when the creator is not known */
 const IconFamily* IconSys_FontFile(void);       /* one font inside a suitcase: type 'tfil' */
 const IconFamily* IconSys_FontSuitcase(void);   /* a font suitcase: type 'FFIL' */

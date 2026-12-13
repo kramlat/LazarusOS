@@ -117,6 +117,11 @@ static IconFamily gClippingSoundIF = {
     .small = {16, 16, kIconColor32, gClippingSound16_ARGB_mask1, gClippingSound16_ARGB_img1, gClippingSound16_ARGB},
     .hasSmall = true
 };
+static IconFamily gApplicationIF = {
+    .large = {32, 32, kIconColor32, gApplication32_ARGB_mask1, gApplication32_ARGB_img1, gApplication32_ARGB},
+    .small = {16, 16, kIconColor32, gApplication16_ARGB_mask1, gApplication16_ARGB_img1, gApplication16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gToolboxRomIF = {
     .large = {32, 32, kIconColor32, gToolboxRom32_ARGB_mask1, gToolboxRom32_ARGB_img1, gToolboxRom32_ARGB},
     .small = {16, 16, kIconColor32, gToolboxRom16_ARGB_mask1, gToolboxRom16_ARGB_img1, gToolboxRom16_ARGB},
@@ -322,6 +327,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3801: return &gClippingPictureIF;
         case 3802: return &gClippingTextIF;
         case 3803: return &gClippingSoundIF;
+        case 3996: return &gApplicationIF;                          /* the generic application, the System fmap's APPL */
         default:   return NULL;
     }
 }
