@@ -2,13 +2,13 @@
 # Records a video showcase of the current build: boots the disk image in QEMU (headless, with sound captured), plays a tour
 # (scripts/showcase/tour.txt) through QEMU's monitor, and writes an MP4 named by the time it was made into ~/Videos/Ready,
 # next to a text file of the week's commits for the video's description.
-#   showcase.pl [--tour FILE] [--out DIR] [--image FILE] [--fps N] [--no-build] [--kvm] [--days N]
+#   showcase.pl [--tour FILE] [--out DIR] [--image FILE] [--fps N] [--no-build] [--no-kvm] [--days N]
 use strict; use warnings;
 use Getopt::Long; use POSIX qw(strftime); use Time::HiRes qw(time sleep); use IO::Socket::UNIX; use IO::Select;
 use File::Temp qw(tempdir); use File::Path qw(make_path); use File::Copy qw(copy); use FindBin qw($Bin); use Cwd qw(abs_path);
 
 my $root = abs_path("$Bin/..");
-my %o = (tour => "$Bin/showcase/tour.txt", out => "$ENV{HOME}/Videos/Ready", image => "$root/build/default/disk.img", fps => 10, build => 1, kvm => 0, days => 7);
+my %o = (tour => "$Bin/showcase/tour.txt", out => "$ENV{HOME}/Videos/Ready", image => "$root/build/default/disk.img", fps => 10, build => 1, kvm => 1, days => 7);
 GetOptions('tour=s' => \$o{tour}, 'out=s' => \$o{out}, 'image=s' => \$o{image}, 'fps=i' => \$o{fps}, 'build!' => \$o{build}, 'kvm!' => \$o{kvm}, 'days=i' => \$o{days}) or die "bad options\n";
 chdir $root or die;
 if ($o{build}) { unlink $o{image};                                              # a fresh image: an old one may be marked as not shut down properly

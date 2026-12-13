@@ -230,7 +230,7 @@ void UserMode_Init(void) {
     __asm__ volatile("mov %%cr3, %0" : "=r"(kernel_pml4_phys));
     syscall_kstack_top = (uint64_t)(uintptr_t)&g_syscall_stack[sizeof g_syscall_stack];
     wrmsr_(0xC0000080, rdmsr_(0xC0000080) | 1);                           /* EFER.SCE: SYSCALL/SYSRET */
-    wrmsr_(0xC0000081, (0x10ull << 48) | (0x08ull << 32));               /* STAR: sysret base 0x10 (cs 0x20, ss 0x18), syscall cs 0x08 */
+    wrmsr_(0xC0000081, (0x13ull << 48) | (0x08ull << 32));               /* STAR: sysret base 0x13 (cs 0x23, ss 0x1B), syscall cs 0x08: the ring-3 RPL must be in this field, as a real CPU (and KVM) takes SS from it as it is; QEMU's emulation adds it */
     wrmsr_(0xC0000082, (uint64_t)(uintptr_t)syscall_entry);              /* LSTAR */
     wrmsr_(0xC0000084, 0x700);                                           /* SFMASK: clear TF, IF, DF on entry */
 
