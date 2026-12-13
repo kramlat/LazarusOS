@@ -34,13 +34,6 @@ Shared libraries are fat too: a fat PEF64 file (`scripts/mkfatpef.pl`) holds one
 
 Each other CPU can also be built alone, in its own folder, and booted directly without firmware: `cmake --preset arm64` or `riscv64`, build, then `--target run`.
 
-```bash
-sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
-    imagemagick perl python3 qemu-system-x86 ovmf
-```
-
-The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.
-
 The aarch64 kernel is a separate build: `cmake --preset arm64 && cmake --build --preset arm64` (into `build/arm64`), then `--target qemu` boots it through the edk2 firmware with the aarch64 UEFI loader (`efi/aarch64`) on a FAT ESP. This needs `qemu-system-aarch64` and the `edk2-aarch64` firmware.
 
 The riscv64 kernel is built the same way: `cmake --preset riscv64 && cmake --build --preset riscv64`, then `--target run` boots it directly under OpenSBI with `qemu-system-riscv64`, and `--target qemu` boots it through the edk2 firmware with the riscv64 UEFI loader (`efi/riscv64`).
