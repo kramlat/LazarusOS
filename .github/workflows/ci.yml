@@ -39,8 +39,35 @@ jobs:
       - name: Configure
         run: cmake --preset host
 
+      # A failed build never just fails the run: it files (or updates) one issue first, like lint does, and closes it when the build is green again.
       - name: Build the disk image
-        run: cmake --build --preset host
+        id: build
+        continue-on-error: true
+        run: cmake --build --preset host 2>&1 | tee "$RUNNER_TEMP/build.txt"; test "${PIPESTATUS[0]}" -eq 0
+
+      - name: File or update the build issue
+        if: github.event_name != 'pull_request' && steps.build.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { echo "The build failed on \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
+            echo; echo "Run: ${RUN_URL}"; echo; echo '```'
+            grep -E "error|FAILED|undefined reference" "$RUNNER_TEMP/build.txt" | head -n 40 || true
+            echo '```'; } > "$RUNNER_TEMP/build-body.md"
+          gh label create build-failure --color B60205 --description "the CI build failed" 2>/dev/null || true
+          N=$(gh issue list --label build-failure --state open --json number --jq '.[0].number // empty')
+          if [ -n "$N" ]; then gh issue comment "$N" --body-file "$RUNNER_TEMP/build-body.md"
+          else gh issue create --label build-failure --title "Build failures on ${GITHUB_REF_NAME}" --body-file "$RUNNER_TEMP/build-body.md"; fi
+
+      - name: Close the build issue once the build passes
+        if: github.event_name != 'pull_request' && steps.build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for N in $(gh issue list --label build-failure --state open --json number --jq '.[].number'); do
+            gh issue close "$N" --comment "The build passes again at ${GITHUB_SHA}."
+          done
 
       # Lint never fails the run: a failure files (or updates) one issue instead.
       - name: Lint (strict)
@@ -72,6 +99,7 @@ jobs:
           done
 
       - name: Boot smoke test (OVMF, headless)
+        if: steps.build.outcome == 'success'
         run: |
           cp /usr/share/OVMF/OVMF_VARS_4M.fd "$RUNNER_TEMP/vars.fd" 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd "$RUNNER_TEMP/vars.fd"
           CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; [ -f "$CODE" ] || CODE=/usr/share/OVMF/OVMF_CODE.fd
@@ -103,7 +131,13 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload disk image
+        if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: lazarusos-disk-image
           path: build/host/disk.img
+
+      # (the issue is filed above; the run itself still has to show red)
+      - name: Fail the run if the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
