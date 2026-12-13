@@ -266,7 +266,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (fk->type == FOURCC('A','P','P','C') && fk->creator == FOURCC('a','p','p','r')) {   /* the Appearance control panel has its own icon */
+    if (fk->type == FOURCC('A','P','P','C') && fk->creator == FOURCC('a','p','c','p')) {   /* the Appearance control panel (8.5 and later: 'apcp')  has its own icon */
         out->fam = IconSys_Appearance();
         out->selected = false;
         return true;

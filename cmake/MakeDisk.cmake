@@ -58,7 +58,7 @@ set(items
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:Soundblaster 16 Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "p:System Folder/Preferences/System Preferences:pref/macs:-:${GEN}/System_Preferences.rsrc"
-    "p:System Folder/Control Panels/Appearance:APPC/appr:-:${GEN}/System_Preferences.rsrc"
+    "p:System Folder/Control Panels/Appearance:APPC/apcp:-:${GEN}/System_Preferences.rsrc"
     "r:PICT:-16506:Smiling Sun:${GEN}/startup_sun.pict"
     "r:DSAT:2:System Error:${GEN}/dsat2.bin"
     "r:STR#:-16505:Label names:${GEN}/labels_str.bin"

@@ -1,5 +1,5 @@
 /*
- * Appearance - the control panel (an APPC, type 'APPC' / creator 'appr')
+ * Appearance - the control panel (an APPC, type 'APPC' / creator 'apcp', as in Mac OS 8.5 and later)
  *
  * Six tabs, as the Appearance control panel has had since Mac OS 8.5, drawn in the Zinc theme
  * through the Appearance Manager (Appearance.h): Themes, Appearance, Fonts, Desktop, Sound, Options.

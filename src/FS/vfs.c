@@ -1089,7 +1089,7 @@ bool VFS_PopulateSystemFolder(void) {
             /* Desktop Patterns is an APPC: an application carrying CDEV resources that
              * the system treats as a control panel at boot (see CdevRegistry.h). */
             uint32_t panelType = (strcmp(kControlPanels[i], "Appearance") == 0 || strcmp(kControlPanels[i], "Monitors & Sound") == 0) ? FOURCC('A','P','P','C') : FOURCC('c','d','e','v');
-            uint32_t panelCreator = strcmp(kControlPanels[i], "Monitors & Sound") == 0 ? FOURCC('a','l','a','v') : (panelType == FOURCC('A','P','P','C')) ? FOURCC('a','p','p','r') : FOURCC('M','A','C','S');
+            uint32_t panelCreator = strcmp(kControlPanels[i], "Monitors & Sound") == 0 ? FOURCC('a','l','a','v') : (panelType == FOURCC('A','P','P','C')) ? FOURCC('a','p','c','p') : FOURCC('M','A','C','S');
             if (!VFS_Lookup(vref, controlPanelsID, kControlPanels[i], &existing)) {
                 VFS_CreateFile(vref, controlPanelsID, kControlPanels[i],
                                panelType, panelCreator, &madeID);
