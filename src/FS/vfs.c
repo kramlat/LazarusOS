@@ -1081,7 +1081,6 @@ bool VFS_PopulateSystemFolder(void) {
     if (controlPanelsID) {
         static const char* kControlPanels[] = {
             "Appearance",
-            "Apple Menu Options",
             "Monitors & Sound",
         };
         for (unsigned i = 0; i < sizeof(kControlPanels) / sizeof(kControlPanels[0]); i++) {

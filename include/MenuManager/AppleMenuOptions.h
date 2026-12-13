@@ -1,6 +1,6 @@
 /* The Apple Menu Options settings: whether folders in Apple Menu Items are submenus of the Apple menu, and the recent
  * items the Apple menu remembers (Documents, Applications, Servers: how many of each). The control panel edits them
- * (ControlPanels/apple_menu_options_cdev.c); they are kept in System Folder:Preferences:Apple Menu Options Prefs. */
+ * (src/Apps/AppleMenuOptions, through the LZAppleMenu bridge call); they are kept in System Folder:Preferences:Apple Menu Options Prefs. */
 #ifndef INCLUDE_MENUMANAGER_APPLEMENUOPTIONS_H
 #define INCLUDE_MENUMANAGER_APPLEMENUOPTIONS_H
 

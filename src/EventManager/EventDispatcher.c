@@ -16,7 +16,6 @@
 #include "Finder/desktop_manager.h"
 #include "Finder/folder_window.h"
 #include "rom/rom_main.h"
-#include "ControlPanels/apple_menu_options_cdev.h"
 #include "Finder/app_palette.h"
 #include "EventManager/EventManagerInternal.h"
 #include "EventManager/EventTypes.h"  /* Include EventTypes.h first to define activeFlag */
@@ -165,10 +164,6 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
-
-    if (AppleMenuOptionsPanel_HandleEvent(event)) {
-        return true;
-    }
 
 
     if (FontSuitcase_HandleEvent(event)) {

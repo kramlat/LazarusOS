@@ -89,7 +89,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1479,6 +1479,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             else { const OutlineFamilyInfo* fam = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!fam) return -1; id = fam->id; nm = fam->name; }
             if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
             return id;
+        }
+        case UT_APPLEMENU: {   /* (set, packed): the Apple Menu Options (MenuManager/AppleMenuOptions.h) packed as submenus | remember << 1 | documents << 8 | applications << 16 | servers << 24; with set = 1 the packed value is made the options (the Apple menu is rebuilt), and the result is the options now */
+            if (a0) {
+                AppleMenuOptions n = { (a1 & 1) != 0, (a1 & 2) != 0, (uint8_t)(a1 >> 8), (uint8_t)(a1 >> 16), (uint8_t)(a1 >> 24) };
+                AppleMenuOptions_Set(&n);
+            }
+            AppleMenuOptions o = AppleMenuOptions_Get();
+            return (long)((o.submenus ? 1 : 0) | (o.remember ? 2 : 0) | (o.documents << 8) | (o.applications << 16) | ((long)o.servers << 24));
         }
         case UT_CLOCK:      /* (set, secs): the system's date and time in seconds since 1904 (ControlPanels/SystemSettings.h); with set = 1 the clock is made to read secs first */
             if (a0) SystemClock_Set((UInt32)a1);
