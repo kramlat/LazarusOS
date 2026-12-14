@@ -268,7 +268,7 @@ target_include_directories(rom_imports PRIVATE ${LZ_ASM_INCLUDES})
 add_custom_command(OUTPUT "${GEN}/toolbox.rom.elf"
     COMMAND "${CMAKE_C_COMPILER}" -nostdlib -static -no-pie "-Wl,-T,${CMAKE_SOURCE_DIR}/rom/linker.ld"
             -o "${GEN}/toolbox.rom.elf" ${LZ_ROM_OBJECTS} $<TARGET_OBJECTS:rom_imports>
-    DEPENDS rom_exported rom_rest rom_imports ${LZ_ROM_OBJECTS} rom/linker.ld VERBATIM COMMAND_EXPAND_LISTS)
+    DEPENDS rom_exported rom_rest rom_imports ${LZ_ROM_OBJECTS} rom/linker.ld "${GEN}/rom-clean.stamp" VERBATIM COMMAND_EXPAND_LISTS)
 add_custom_command(OUTPUT "${GEN}/toolbox.rom"
     COMMAND ${OBJCOPY} -O binary "${GEN}/toolbox.rom.elf" "${GEN}/toolbox.rom"
     DEPENDS "${GEN}/toolbox.rom.elf" VERBATIM)
@@ -313,11 +313,14 @@ foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rs
     add_dependencies(kernel ${n}_rsrc)
 endforeach()
 add_custom_target(toolbox_rom DEPENDS "${GEN}/toolbox.rom")
-# rom-clean: forget the linked ROM, so the next build links it again. The ROM link does not track its objects, so after a change to
-# an exported ROM function (Window Manager, QuickDraw, Font Manager) the kernel would otherwise link against stale symbols.
-add_custom_target(rom-clean
+# rom-clean: every build starts from a clean ROM. It removes the linked ROM and touches a stamp the ROM link depends on, so the ROM, its
+# export list and the symbols the kernel links against are always made from the current objects (an exported ROM function that changed
+# would otherwise leave the kernel linking against stale symbols). "cmake --build --target rom-clean" does only this.
+add_custom_target(rom-clean ALL
     COMMAND ${CMAKE_COMMAND} -E remove -f "${GEN}/toolbox.rom.elf" "${GEN}/rom_exports.elf" "${GEN}/toolbox.rom"
-    COMMENT "Removing the linked Toolbox ROM (it is linked again by the next build)")
+    COMMAND ${CMAKE_COMMAND} -E touch "${GEN}/rom-clean.stamp"
+    BYPRODUCTS "${GEN}/rom-clean.stamp"
+    COMMENT "Removing the linked Toolbox ROM")
 
 # ---- the UEFI loader -----------------------------------------------------------------------------------------------------
 # Cross-built as a PE32+ EFI application with mingw: its native ABI is the Microsoft x64 ABI that UEFI mandates, and no gnu-efi
