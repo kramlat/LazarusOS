@@ -45,5 +45,5 @@ my %v = (TAGLINE => inline($tagline), STATUS => inline($status), WHAT => section
 $page =~ s/\{\{(\w+)\}\}/exists $v{$1} ? $v{$1} : die "template: unknown {{$1}}\n"/ge;
 system('mkdir', '-p', $out) == 0 or die "mkdir $out\n";
 open my $h, '>:encoding(UTF-8)', "$out/index.html" or die "$out/index.html: $!\n"; print $h $page; close $h;
-system('cp', "$root/site/logo.png", "$root/site/desktop.png", $out) == 0 or die "cp failed\n";
+system('cp', "$root/site/logo.png", "$root/site/desktop.png", "$root/site/boot.png", "$root/site/appearance.png", "$root/site/cpl2.png", "$root/site/picker.png", $out) == 0 or die "cp failed\n";
 print "wrote $out/index.html ($hash)\n";
