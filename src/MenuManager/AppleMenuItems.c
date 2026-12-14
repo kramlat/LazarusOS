@@ -23,7 +23,7 @@
 #define kMaxItems 160                   /* every item of the Apple menu and its submenus */
 #define kPerFolder 40
 #define kMaxDepth 3                     /* submenus within submenus */
-#define kSubBase 300                    /* menu IDs of the submenus: kSubBase ... */
+#define kSubBase 3000                   /* menu IDs of the submenus: kSubBase ... */
 #define kMaxSub 24
 #define kFirstItem 3                    /* after About This Computer and the divider; "About <app>" may sit between, so items are found by icon */
 
