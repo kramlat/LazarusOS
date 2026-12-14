@@ -48,6 +48,9 @@ extern OSErr Desktop_EjectVolume(VRefNum vref);
 extern DirID Desktop_FolderDir(VRefNum vref);
 extern Boolean Desktop_IsOverTrash(Point where);
 extern void Desktop_RefreshTrashIcon(void);
+/* The desktop's own view, set from the View menu while it has the focus: 1 as Icons, 7 as Buttons (the same codes the folder windows use). */
+short Desktop_GetViewMode(void);
+void Desktop_SetViewMode(short mode);
 extern Boolean Desktop_SelectedEjectableVolume(VRefNum* vref);
 extern Boolean HandleDesktopClick(Point clickPoint, Boolean doubleClick);
 extern void OpenSelectedDesktopIcon(void);

@@ -2873,6 +2873,10 @@ void OpenSelectedDesktopIcon(void)
  * Desktop_RefreshTrashIcon - Refresh the trash icon to reflect full/empty state.
  * Called after items are moved to or removed from trash.
  */
+static short g_deskViewMode = 1;
+short Desktop_GetViewMode(void) { return g_deskViewMode; }
+void Desktop_SetViewMode(short mode) { if (mode == 1 || mode == 7) g_deskViewMode = mode; }
+
 void Desktop_RefreshTrashIcon(void) {
     if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return; }
     if (gDesktopIconCount == 0 || gDesktopIcons[0].type != kDesktopItemTrash) {

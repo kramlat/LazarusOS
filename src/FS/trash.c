@@ -104,6 +104,8 @@ uint32_t Trash_TotalItems(void) {
     uint32_t sum = 0;
     for (int i = 0; i < gTrashCount; i++) {
         if (gTrash[i].exists) {
+            uint32_t c = 0;                                    /* counted now: the cache is only as fresh as the last Trash call, and the Finder empties the Trash through the File Manager */
+            if (VFS_GetDirItemCount(gTrash[i].vref, gTrash[i].dirTrash, &c, false)) gTrash[i].itemCount = c;
             sum += gTrash[i].itemCount;
         }
     }

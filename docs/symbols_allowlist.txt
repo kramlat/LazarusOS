@@ -4044,6 +4044,7 @@ WM_ConstrainToRect
 WM_ConstrainToScreen
 WM_ConstrainWindowPosition
 WM_CopyToAutoRgn
+WM_DesktopHasFocus
 WM_DialogWindowDefProc
 WM_DisableWindowsBehindModal
 WM_DisposeAutoRgn
@@ -4063,6 +4064,7 @@ WM_EndDragFeedback
 WM_EndResizeFeedback
 WM_FindWindowAt
 WM_FindWindowNeedingUpdate
+WM_FocusDesktop
 WM_GenerateResizeUpdateEvents
 WM_GetModalWindow
 WM_GetNextVisibleWindow

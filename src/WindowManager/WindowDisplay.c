@@ -1383,8 +1383,18 @@ void SendBehind(WindowPtr window, WindowPtr behindWindow) {
  *
  * Pass NULL to deactivate whatever is active without activating anything.
  */
+static Boolean g_deskFocus;                 /* the desktop was clicked: it has the focus, and no window is active (none is raised or moved) */
+Boolean WM_DesktopHasFocus(void) { return g_deskFocus; }
+void WM_FocusDesktop(void)
+{
+    if (g_deskFocus || !FrontWindow()) return;
+    WM_SetActiveWindow(NULL);                /* the front window turns inactive but stays where it is */
+    g_deskFocus = true;
+}
+
 void WM_SetActiveWindow(WindowPtr window)
 {
+    if (window) g_deskFocus = false;
 
 
 
@@ -1429,6 +1439,7 @@ void WM_ActiveWindowClosed(void)
     if (!wmState) return;
 
     wmState->activeWindow = NULL;
+    g_deskFocus = false;
 
     WindowPtr next = wmState->windowList;
     while (next && !next->visible) {

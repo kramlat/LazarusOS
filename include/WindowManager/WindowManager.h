@@ -279,6 +279,10 @@ void WM_RedrawWindowChrome(WindowPtr theWindow);
 WindowPtr WM_FindWindowNeedingUpdate(void);
 /* The active window has left the window list; pass activation to the one below. */
 void WM_ActiveWindowClosed(void);
+/* Clicking the desktop gives it the focus the way clicking a window does, without raising anything: the front window turns inactive.
+ * Activating a window (clicking it, SelectWindow) takes the focus back. */
+void WM_FocusDesktop(void);
+Boolean WM_DesktopHasFocus(void);
 
 /*
  * HideWindow - Hide a window

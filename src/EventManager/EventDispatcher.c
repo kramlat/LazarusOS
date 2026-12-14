@@ -326,6 +326,9 @@ Boolean HandleMouseDown(EventRecord* event)
         }
     }
 
+    if (WM_DesktopHasFocus() && whichWindow && whichWindow == FrontWindow() && windowPart != inDesk && windowPart != inMenuBar && windowPart != inSysWindow)
+        WM_SetActiveWindow(whichWindow);           /* the front window is clicked while the desktop had the focus: it is active again */
+
     switch (windowPart) {
         case inMenuBar:
             {  
@@ -483,6 +486,7 @@ Boolean HandleMouseDown(EventRecord* event)
 
         case inDesk:
             /* Click on desktop - check if it's on an icon */
+            WM_FocusDesktop();
             {
                 /* Classic System 7: click count in high word of message */
                 UInt16 clickCount = (event->message >> 16) & 0xFFFF;

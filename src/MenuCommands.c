@@ -257,7 +257,7 @@ long Finder_NewFromTemplate(VRefNum vref, DirID dir, int index, char* nameOut) {
     return (long)id;
 }
 static void NewFromTemplate(int index) {            /* File > New > <template>, in the front folder window or on the desktop, as New Folder does */
-    WindowPtr front = FrontWindow();
+    WindowPtr front = WM_DesktopHasFocus() ? NULL : FrontWindow();
     Boolean inWindow = front && IsFolderWindow(front);
     VRefNum dv = inWindow ? FolderWindow_GetVRef(front) : 0;
     DirID dd = inWindow ? FolderWindow_GetCurrentDir(front) : 2;
@@ -269,7 +269,7 @@ static void NewFromTemplate(int index) {            /* File > New > <template>, 
         short at = FolderWindow_FindItemByName(front, name);
         if (at >= 0) FolderWindow_RenameItem(front, at);
         PostEvent(updateEvt, (unsigned long)(uintptr_t)front);
-    } else DrawDesktop();
+    } else { DrawDesktop(); UserToolbox_PostToFinder(0x646D6F64u /* dmod */); }      /* and a ring-3 Finder that owns the desktop reads it again */
 }
 static void HandleEditMenu(short item);
 static void HandleViewMenu(short item);
@@ -310,7 +310,8 @@ void DoMenuCommand(short menuID, short item)
 
         if ((menuID >= 129 && menuID <= 136) || menuID == 138) {
             unsigned c = menuID == 138 && item >= kFirstTemplateItem ? 0x01000000u | (unsigned)(item - kFirstTemplateItem) : FinderMenu_Command(menuID, item);   /* a template: 1 in the top byte, its number below */
-            if (c && UserToolbox_ForwardFinderCommand(c)) return;
+            Boolean toDesktop = WM_DesktopHasFocus() && (c == kCmdNewFolder || (c >> 24) == 1 || menuID == 131);       /* New Folder and New > a template go on the desktop when it has the focus */
+            if (c && !toDesktop && UserToolbox_ForwardFinderCommand(c)) return;
         }
     }
 
@@ -417,6 +418,17 @@ void Finder_AdjustMenus(void) {
                 unsigned c = FinderMenu_Command(136, i); short n = c == kCmdViewName ? 1 : c == kCmdSortModified ? 2 : c == kCmdViewSize ? 3 : c == kCmdViewKind ? 4 : c == kCmdViewLabel ? 5 : c == kCmdViewOwner ? 6 : c == kCmdViewGroup ? 7 : c == kCmdViewAccess ? 8 : 0;
                 if (c) CheckItem(arr, i, fv == 1 && n && n == sc);
             }
+        }
+    }
+
+    {   /* View: with the desktop focused it takes Icons or Buttons only; as List, as Window and as Pop-up Window are for windows */
+        MenuHandle vm = GetMenuHandle(131);
+        Boolean desk = WM_DesktopHasFocus();
+        for (short i = 1; vm && i <= 12; i++) {
+            unsigned c = FinderMenu_Command(131, i);
+            if (c == kCmdViewList || c == kCmdViewWindow || c == kCmdViewPopup) { if (desk) { DisableItem(vm, i); CheckItem(vm, i, false); } else EnableItem(vm, i); }
+            else if (desk && c == kCmdViewIcon) CheckItem(vm, i, Desktop_GetViewMode() == 1);
+            else if (desk && c == kCmdViewButtons) CheckItem(vm, i, Desktop_GetViewMode() == 7);
         }
     }
 
@@ -589,7 +601,7 @@ void Finder_AdjustMenus(void) {
          * own STR# now, like every other item in the menu. */
         Str255 cleanUpStr;
         SInt16 whichCleanUp = kStrCleanUpDesktop;
-        if (hasFolderWindow) {
+        if (hasFolderWindow && !WM_DesktopHasFocus()) {
             whichCleanUp = hasSelection ? kStrCleanUpSelection : kStrCleanUpWindow;
         }
         GetLocalizedString(cleanUpStr, kSTRListFinderSpecialMenu, whichCleanUp);
@@ -772,7 +784,7 @@ static void HandleFileCommand(unsigned cmd)
 
 
 
-            WindowPtr front = FrontWindow();
+            WindowPtr front = WM_DesktopHasFocus() ? NULL : FrontWindow();      /* the desktop has the focus: the folder goes on it */
             VRefNum targetVRef = 0;
             DirID targetDir = 2;  /* Default to desktop */
 
@@ -1039,7 +1051,7 @@ static void UpdateViewMenuCheckmarks(short activeViewMode) {
 static void CleanUpFrontWindow(void) {                  /* View > Clean Up: the window's selection or all of it, or the desktop */
 
 
-    WindowPtr front = FrontWindow();
+    WindowPtr front = WM_DesktopHasFocus() ? NULL : FrontWindow();            /* the desktop has the focus: it is what gets cleaned up */
     if (front && IsFolderWindow(front)) {
 
 
@@ -1058,6 +1070,10 @@ static void HandleViewMenuFor(short menuID, short item)
     WindowPtr front = FrontWindow();
     unsigned cmd = FinderMenu_Command(menuID, item);
     if (cmd == kCmdCleanUp) { MENU_LOG_INFO("View > Clean Up\n"); CleanUpFrontWindow(); return; }
+    if (WM_DesktopHasFocus() && (cmd == kCmdViewIcon || cmd == kCmdViewButtons)) {         /* the desktop has the focus: its own view, icons or buttons */
+        Desktop_SetViewMode(cmd == kCmdViewIcon ? 1 : 7);
+        return;                                                                           /* the ticks are set when the menu next opens */
+    }
     short mode = ViewModeOfCmd(cmd);
     if (mode) {
         MENU_LOG_INFO("View > mode %d\n", mode);
