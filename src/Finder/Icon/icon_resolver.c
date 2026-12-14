@@ -250,7 +250,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         }
         static const struct { OSType type; int16_t icon; } kOwnArt[] = {   /* nested System Folder folders with art of their own */
             { FOURCC('a','p','p','r'), -3703 }, { FOURCC('a','s','u','p'), -3704 }, { FOURCC('p','r','o','f'), -3706 },
-            { FOURCC('c','m','n','u'), -3707 }, { FOURCC('c','d','i','s'), -3708 },
+            { FOURCC('c','m','n','u'), -3707 }, { FOURCC('c','d','i','s'), -3708 }, { FOURCC('t','m','p','l'), -3711 },
         };
         for (unsigned i = 0; i < sizeof kOwnArt / sizeof kOwnArt[0]; i++) {
             if (ft != kOwnArt[i].type) continue;
