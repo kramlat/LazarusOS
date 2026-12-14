@@ -1,0 +1,40 @@
+# The GitHub wiki, generated from docs/ by scripts/mkwiki.pl so it stays current: it is rebuilt when the docs or the generator change, and on
+# demand. The wiki is its own repository (<repo>.wiki.git), replaced wholesale with the generated pages, so never edit it by hand. Needs
+# Settings > Features > Wikis on, and the wiki started once (create any first page in the web UI) so the repository exists.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, scripts/mkwiki.pl, .github/workflows/wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the pages
+        run: perl scripts/mkwiki.pl build/wiki
+      - name: Publish to the wiki repository
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${REPO}.wiki.git" wiki
+          cd wiki
+          git rm -rq --ignore-unmatch '*.md'
+          cp ../build/wiki/*.md .
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki already up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Wiki: regenerate from docs/ at ${GITHUB_SHA::8}"
+          git push
