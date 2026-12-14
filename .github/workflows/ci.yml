@@ -33,6 +33,7 @@ jobs:
             cmake \
             ninja-build \
             imagemagick \
+            librsvg2-bin \
             gcc-mingw-w64-x86-64 \
             mtools \
             dosfstools \
