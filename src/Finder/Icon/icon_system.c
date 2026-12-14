@@ -182,6 +182,11 @@ static IconFamily gFolderTemplatesIF = {
     .small = {16, 16, kIconColor32, gFolderTemplates16_ARGB_mask1, gFolderTemplates16_ARGB_img1, gFolderTemplates16_ARGB},
     .hasSmall = true
 };
+static IconFamily gOpticalIF = {
+    .large = {32, 32, kIconColor32, gOptical32_ARGB_mask1, gOptical32_ARGB_img1, gOptical32_ARGB},
+    .small = {16, 16, kIconColor32, gOptical16_ARGB_mask1, gOptical16_ARGB_img1, gOptical16_ARGB},
+    .hasSmall = true
+};
 static IconFamily gAlertDirtyStartupIF = {
     .large = {32, 32, kIconColor32, gAlertDirtyStartup32_ARGB_mask1, gAlertDirtyStartup32_ARGB_img1, gAlertDirtyStartup32_ARGB},
     .small = {16, 16, kIconColor32, gAlertDirtyStartup16_ARGB_mask1, gAlertDirtyStartup16_ARGB_img1, gAlertDirtyStartup16_ARGB},
@@ -406,6 +411,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3707: return &gFolderContextualMenuItemsIF;         /* the Contextual Menu Items folder, 'cmnu' */
         case 3708: return &gFolderControlStripModulesIF;         /* the Control Strip Modules folder, 'cdis' */
         case 3709: return &gFolderDocumentsIF;                   /* the Documents folder, 'docs' */
+        case 3712: return &gOpticalIF;                           /* an optical disc (CD, DVD) */
         case 3711: return &gFolderTemplatesIF;                   /* the Templates folder, 'tmpl' */
         case 3710: return &gControlStripModuleIF;                   /* the generic Control Strip module, type 'sdev' */
         case 3702: return &gHelpFolderIF;                           /* the Help folder, folder type 'fhlp' */

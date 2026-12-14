@@ -36,6 +36,7 @@ my @ICONS = (
     [-3709, 'folder_documents',                     4, 8],
     [-3710, 'control_strip_module',                 4, 8],
     [-3711, 'folder_templates',                     4, 8],
+    [-3712, 'optical',                              4, 8],
     [-3992, 'desktop',                     4, 8],
     [-3991, 'desk_accessory',              2, 3],
     [-3996, 'application',                 2, 3],

@@ -257,6 +257,10 @@ emit_mono() {
   echo
   emit_png gFolderTemplates16_ARGB 16 resources/icons/folder_templates.svg 8
   echo
+  emit_png gOptical32_ARGB 32 resources/icons/optical.svg 4
+  echo
+  emit_png gOptical16_ARGB 16 resources/icons/optical.svg 8
+  echo
   emit_png gAlertDirtyStartup32_ARGB 32 resources/icons/alert_dirty_startup.svg 1
   echo
   emit_png gAlertDirtyStartup16_ARGB 16 resources/icons/alert_dirty_startup.svg 1
