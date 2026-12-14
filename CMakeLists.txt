@@ -268,7 +268,7 @@ target_include_directories(rom_imports PRIVATE ${LZ_ASM_INCLUDES})
 add_custom_command(OUTPUT "${GEN}/toolbox.rom.elf"
     COMMAND "${CMAKE_C_COMPILER}" -nostdlib -static -no-pie "-Wl,-T,${CMAKE_SOURCE_DIR}/rom/linker.ld"
             -o "${GEN}/toolbox.rom.elf" ${LZ_ROM_OBJECTS} $<TARGET_OBJECTS:rom_imports>
-    DEPENDS rom_exported rom_rest rom_imports rom/linker.ld VERBATIM COMMAND_EXPAND_LISTS)
+    DEPENDS rom_exported rom_rest rom_imports ${LZ_ROM_OBJECTS} rom/linker.ld VERBATIM COMMAND_EXPAND_LISTS)
 add_custom_command(OUTPUT "${GEN}/toolbox.rom"
     COMMAND ${OBJCOPY} -O binary "${GEN}/toolbox.rom.elf" "${GEN}/toolbox.rom"
     DEPENDS "${GEN}/toolbox.rom.elf" VERBATIM)
