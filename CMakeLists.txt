@@ -313,6 +313,11 @@ foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rs
     add_dependencies(kernel ${n}_rsrc)
 endforeach()
 add_custom_target(toolbox_rom DEPENDS "${GEN}/toolbox.rom")
+# rom-clean: forget the linked ROM, so the next build links it again. The ROM link does not track its objects, so after a change to
+# an exported ROM function (Window Manager, QuickDraw, Font Manager) the kernel would otherwise link against stale symbols.
+add_custom_target(rom-clean
+    COMMAND ${CMAKE_COMMAND} -E remove -f "${GEN}/toolbox.rom.elf" "${GEN}/rom_exports.elf" "${GEN}/toolbox.rom"
+    COMMENT "Removing the linked Toolbox ROM (it is linked again by the next build)")
 
 # ---- the UEFI loader -----------------------------------------------------------------------------------------------------
 # Cross-built as a PE32+ EFI application with mingw: its native ABI is the Microsoft x64 ABI that UEFI mandates, and no gnu-efi
