@@ -982,6 +982,14 @@ static void fn_command(unsigned cmd) {
     if (cmd == FCMD('o','t','r','s')) { long td = LZFileOp(LZGetBootVRef(), 0, (ConstStr255Param)"\000", 8); if (td > 0) fn_open((int)td, (ConstStr255Param)"\005Trash"); return; }
     FnWin* f = fn_find(FrontWindow());
     if (!f) return;
+    if ((cmd >> 24) == 1) {                                          /* File > New > a template: a copy of that file in this folder */
+        long id = LZFileOp(f->vref, f->dir, (ConstStr255Param)"\000", 21 | ((long)(cmd & 0xFFFF) << 8));
+        if (id <= 0) return;
+        fn_load(f);
+        for (int i = 0; i < f->n; i++) if (f->it[i].id == id) fn_selectonly(f, i);
+        fn_std(f); fn_inval(f);
+        return;
+    }
     if (cmd == FCMD('c','l','o','s')) { fn_close(f); return; }
     if (cmd == FCMD('o','p','e','n')) {
         for (int i = 0; i < f->n; i++) {

@@ -213,6 +213,64 @@ static void perform_restart(void) {
 static void HandleAppleMenu(short item);
 static void HandleFileMenu(short item);
 static void HandleFileCommand(unsigned cmd);
+
+/* ---- File > New: Folder, then a divider and one item per file in System Folder:Templates ------------------------------------- */
+#define kFirstTemplateItem 3                      /* after Folder and the divider */
+#define kMaxTemplates 16
+static DirID gTemplatesDir;
+static int TemplateFiles(CatEntry* out) {          /* the files of the Templates folder, by name */
+    CatEntry sys, dir, all[kMaxTemplates * 2]; int n = 0, k = 0;
+    VRefNum v = VFS_GetBootVRef();
+    if (!VFS_Lookup(v, 2, "System Folder", &sys) || !VFS_Lookup(v, sys.id, "Templates", &dir) || dir.kind != kNodeDir) return 0;
+    gTemplatesDir = dir.id;
+    if (!VFS_Enumerate(v, dir.id, all, kMaxTemplates * 2, &n)) return 0;
+    for (int i = 0; i < n && k < kMaxTemplates; i++) {
+        if (all[i].kind == kNodeDir || (all[i].flags & kFinderFlagHidden)) continue;
+        int j = k++;
+        while (j > 0 && strcmp(out[j - 1].name, all[i].name) > 0) { out[j] = out[j - 1]; j--; }
+        out[j] = all[i];
+    }
+    return k;
+}
+static void RefreshNewMenu(void) {
+    MenuHandle nm = GetMenuHandle(138);
+    if (!nm) return;
+    CatEntry t[kMaxTemplates]; int n = TemplateFiles(t);
+    while (CountMItems(nm) > 1) DeleteMenuItem(nm, CountMItems(nm));
+    if (n > 0) AppendMenu(nm, (ConstStr255Param)"\002(-");
+    for (int i = 0; i < n; i++) {
+        Str255 ps; size_t len = strlen(t[i].name); if (len > 31) len = 31;
+        AppendMenu(nm, (ConstStr255Param)"\001x");                          /* the name is set afterwards: AppendMenu would read ; ^ ! < / ( in it as codes */
+        ps[0] = (unsigned char)len; memcpy(&ps[1], t[i].name, len);
+        SetMenuItemText(nm, CountMItems(nm), ps);
+    }
+    CalcMenuSize(nm);
+}
+long Finder_NewFromTemplate(VRefNum vref, DirID dir, int index, char* nameOut) {   /* a copy of the template in the folder, "Untitled <its name>": its file ID, or a negative error */
+    CatEntry t[kMaxTemplates]; int n = TemplateFiles(t);
+    if (index < 0 || index >= n) return -1;
+    char base[64], name[256]; strcpy(base, "Untitled "); strncat(base, t[index].name, 40);
+    if (!VFS_GenerateUniqueName(vref, dir, base, name)) return -1;
+    FileID id = 0;
+    if (!VFS_CopyAcross(VFS_GetBootVRef(), t[index].id, vref ? vref : VFS_GetBootVRef(), dir, name, &id)) return -1;
+    if (nameOut) strcpy(nameOut, name);
+    return (long)id;
+}
+static void NewFromTemplate(int index) {            /* File > New > <template>, in the front folder window or on the desktop, as New Folder does */
+    WindowPtr front = FrontWindow();
+    Boolean inWindow = front && IsFolderWindow(front);
+    VRefNum dv = inWindow ? FolderWindow_GetVRef(front) : 0;
+    DirID dd = inWindow ? FolderWindow_GetCurrentDir(front) : 2;
+    char name[256];
+    if (Finder_NewFromTemplate(dv, dd, index, name) < 0) return;
+    if (inWindow) {
+        FolderWindow_ContentsChanged(front);
+        FolderWindow_SelectByName(front, name);
+        short at = FolderWindow_FindItemByName(front, name);
+        if (at >= 0) FolderWindow_RenameItem(front, at);
+        PostEvent(updateEvt, (unsigned long)(uintptr_t)front);
+    } else DrawDesktop();
+}
 static void HandleEditMenu(short item);
 static void HandleViewMenu(short item);
 static void HandleLabelMenu(short item);
@@ -251,7 +309,7 @@ void DoMenuCommand(short menuID, short item)
     {   /* a Finder command while a ring-3 Finder window is in front: the process carries it out */
 
         if ((menuID >= 129 && menuID <= 136) || menuID == 138) {
-            unsigned c = FinderMenu_Command(menuID, item);
+            unsigned c = menuID == 138 && item >= kFirstTemplateItem ? 0x01000000u | (unsigned)(item - kFirstTemplateItem) : FinderMenu_Command(menuID, item);   /* a template: 1 in the top byte, its number below */
             if (c && UserToolbox_ForwardFinderCommand(c)) return;
         }
     }
@@ -290,7 +348,7 @@ void DoMenuCommand(short menuID, short item)
 
         case 137: { Wallpaper_Choose(item); break; }   /* File > Finder Wallpaper */
         case 135: HandleInfoMenu(item); break;       /* File > Get Info submenu */
-        case 138: HandleFileCommand(FinderMenu_Command(138, item)); break;   /* File > New submenu */
+        case 138: if (item >= kFirstTemplateItem) NewFromTemplate(item - kFirstTemplateItem); else HandleFileCommand(FinderMenu_Command(138, item)); break;   /* File > New submenu: Folder, then one item per file in System Folder:Templates */
         case 136: HandleViewMenuFor(136, item); break;   /* View > Arrange submenu */
 
         case 134:  /* Control Panels submenu */
@@ -465,7 +523,11 @@ void Finder_AdjustMenus(void) {
         }
         {   /* a desktop icon can have an alias made of it */
             if (Desktop_SelectedAliasable()) EnableItem(fileMenu, kMakeAliasItem); }
-        /* Sharing always disabled (no AppleTalk/network stack) */
+        {   /* Get Info's Sharing and Security pages are not built yet */
+            MenuHandle gi = GetMenuHandle(135);
+            if (gi) { short a = ItemOf(135, kCmdSharing), b = ItemOf(135, kCmdSecurity); if (a) DisableItem(gi, a); if (b) DisableItem(gi, b); }
+            RefreshNewMenu();
+        }
         /* Print always disabled (no Print Manager) */
         DisableItem(fileMenu, kPrintItem);
         /* Put Away: only enabled in Trash window with items selected.

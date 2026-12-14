@@ -7,7 +7,7 @@
 enum {
     /* File */
     kCmdNewFolder = FCMD('n','e','w','f'), kCmdNewMenu = FCMD('n','e','w',' '), kCmdOpen = FCMD('o','p','e','n'), kCmdPrint = FCMD('p','r','n','t'), kCmdClose = FCMD('c','l','o','s'),
-    kCmdGetInfo = FCMD('i','n','f','o'), kCmdSharing = FCMD('s','h','a','r'), kCmdDuplicate = FCMD('d','u','p','l'),
+    kCmdGetInfo = FCMD('i','n','f','o'), kCmdSharing = FCMD('s','h','a','r'), kCmdSecurity = FCMD('s','e','c','u'), kCmdDuplicate = FCMD('d','u','p','l'),
     kCmdMakeAlias = FCMD('a','l','i','s'), kCmdPutAway = FCMD('p','u','t','a'), kCmdFind = FCMD('f','i','n','d'), kCmdFindAgain = FCMD('f','g','a','n'),
     kCmdWallpaper = FCMD('w','a','l','l'),
     kCmdTrash = FCMD('t','r','s','h'), kCmdLabelSub = FCMD('l','a','b','l'), kCmdAddFavorites = FCMD('f','a','v','s'), kCmdShowOriginal = FCMD('s','h','o','r'),

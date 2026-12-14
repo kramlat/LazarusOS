@@ -28,7 +28,7 @@ SuitcaseDest Suitcase_DestOfFileType(uint32_t t) {
     switch (t) {
         case 0x7A737973: case 0x5A535953: return kDestSystem;      /* 'zsys', 'ZSYS' */
         case 0x4646494C: return kDestFont;                         /* 'FFIL' */
-        case 0x6466696C: return kDestDA;                           /* 'dfil' */
+        case 0x6466696C: case 0x4446494C: return kDestDA;          /* 'dfil', 'DFIL' */
         case 0x73756974: return kDestSuit;                         /* 'suit' */
         default: return kDestNone;
     }

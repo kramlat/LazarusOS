@@ -35,7 +35,13 @@ foreach(a IN LISTS pats)
 endforeach()
 run(${PERL} scripts/mkrsrc.pl "${GEN}/System_Preferences.rsrc" ${prefs_args})
 
+# the files in System Folder:Templates are empty suitcases; File > New makes a copy of one
+run(${PERL} scripts/mkrsrc.pl "${GEN}/Empty_Suitcase.rsrc")
+
 set(items
+    "p:System Folder/Templates/Suitcase:suit/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
+    "p:System Folder/Templates/Font Suitcase:FFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
+    "p:System Folder/Templates/DA Suitcase:DFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
     "r:STR :-20242:Startup caption 1:${GEN}/str_20242.bin"
     "r:STR :-20241:Startup caption 2:${GEN}/str_20241.bin"
     "r:STR :-20240:Debugger Installed:${GEN}/str_20240.bin"

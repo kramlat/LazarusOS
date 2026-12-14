@@ -3197,7 +3197,7 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
     }
     /* A System file, or a catch-all or desk accessory suitcase, opens as a window of the resources that are safe to take out and put in. Any version's will do
      * (an older System's sounds can be ported from its window). It opens while applications run: nothing here is system class. */
-    if (itemType == FOURCC('z','s','y','s') || itemType == FOURCC('Z','S','Y','S') || itemType == FOURCC('s','u','i','t') || itemType == FOURCC('d','f','i','l')) {
+    if (itemType == FOURCC('z','s','y','s') || itemType == FOURCC('Z','S','Y','S') || itemType == FOURCC('s','u','i','t') || itemType == FOURCC('d','f','i','l') || itemType == FOURCC('D','F','I','L')) {
         CatEntry ce;
         if (VFS_Lookup(state->vref, state->currentDir, name, &ce)) {
             Str255 pTitle;

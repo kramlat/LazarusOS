@@ -227,6 +227,7 @@ Boolean UserToolbox_ForwardFinderCommand(unsigned cmd) {
     static const unsigned kTaken[] = { 0x636F7079 /* copy */, 0x63757420 /* cut  */, 0x7670726D /* vprm */, 0x76776F77 /* vwow */, 0x76776772 /* vwgr */, 0x76776163 /* vwac */, 0x70617374 /* past */, 0x6475706C /* dupl */, 0x616C6973 /* alis */, 0x74727368 /* trsh */, 0x636C6561 /* clea */, 0x6E657766 /* newf */, 0x6F70656E /* open */, 0x636C6F73 /* clos */, 0x636C7570 /* clup */, 0x73656C61 /* sela */, 0x76776E6D /* vwnm */, 0x7677737A /* vwsz */, 0x76776B64 /* vwkd */, 0x76776C62 /* vwlb */, 0x76776474 /* vwdt */, 0x766C7374 /* vlst */, 0x7669636E /* vicn */, 0x7662746E /* vbtn */, 0x7677696E /* vwin */, 0x76706F70 /* vpop */, 0x736D6F64 /* smod */, 0x73637265 /* scre */, 0x73686F72 /* shor */, 0x70757461 /* puta */, 0x756E646F /* undo */, 0x636C616C /* clal */, 0x67696E66 /* ginf */, 0x6C626C30, 0x6C626C31, 0x6C626C32, 0x6C626C33, 0x6C626C34, 0x6C626C35, 0x6C626C36, 0x6C626C37 /* lbl0..lbl7 */ };
     int taken = 0;
     for (unsigned i = 0; i < sizeof kTaken / sizeof kTaken[0]; i++) if (kTaken[i] == cmd) taken = 1;
+    if ((cmd >> 24) == 1) taken = 1;                                   /* File > New > a template */
     if (!taken) return false;
     long token = 0;
     UserToolbox* tb = OwnerOf(FrontWindow(), &token);
@@ -832,6 +833,7 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
                 if (a3 == 14) {  return (long)Desktop_FolderDir((VRefNum)(a0 ? a0 : VFS_GetBootVRef())); }   /* the Desktop Folder */
                 if (a3 == 18) return (long)VFS_GetOpenHead((VRefNum)a0);                 /* the volume's first open folder (frOpenChain's anchor) */
                 if (a3 == 19) return VFS_SetOpenHead((VRefNum)a0, (DirID)a1) ? 0 : -1;
+                if ((a3 & 0xFF) == 21) return Finder_NewFromTemplate((VRefNum)a0, (DirID)a1, (int)(a3 >> 8), NULL);   /* a copy of a Templates file (by number) in the folder */
                 if (a3 == 20) return BootKeys_OptionAtFinderStart() ? 1 : 0;              /* Option was held as the Finder started: do not reopen windows */
                 if (a3 == 11) return (long)Trash_Sequence();
                 if (a3 == 12) return Trash_PutBackSince((VRefNum)a0, (uint32_t)a1);
