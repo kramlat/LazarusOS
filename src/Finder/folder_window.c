@@ -3279,7 +3279,11 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
 
 
         short fontID;
-        if (FontSuitcase_FontID(name, &fontID)) {
+        if (!FontSuitcase_FontID(name, &fontID)) {          /* a suitcase of the user's own (a copy of the template): no family of the ROM's, so an empty window */
+            unsigned h = 0; for (const char* c = name; *c; c++) h = h * 31u + (unsigned char)*c;
+            fontID = (short)(0x7000 + h % 0xFFF);
+        }
+        {
             Str255 pTitle;
             size_t len = strlen(name); if (len > 255) len = 255;
             pTitle[0] = (unsigned char)len; memcpy(&pTitle[1], name, len);
