@@ -732,7 +732,7 @@ static void PlayAlertSoundForStage(SInt16 alertType, SInt16 stage)
     (void)alertType; (void)stage;
     /* the alert sound chosen in Monitors & Sound is the sound of every dialog box's alert, whatever its icon */
 
-    SoundEffects_Play((SoundEffectId)SoundManager_GetAlertEffect());
+    SysBeep(1);
 }
 
 static void __attribute__((unused)) PositionAlertDialog(DialogPtr alertDialog)

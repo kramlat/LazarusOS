@@ -396,9 +396,10 @@ add_custom_command(OUTPUT "${GEN}/LazarusOS_Zinc.rsrc"
 add_custom_command(OUTPUT "${GEN}/Zinc_Sounds.rsrc"
     COMMAND ${PERL} scripts/mksoundset.pl "${GEN}/Zinc_Sounds.rsrc" "Zinc Sounds"
     DEPENDS scripts/mksoundset.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+file(GLOB LZ_ALERT_SOUND_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/sounds/*")   # WAV / AIFF files here become alert sounds (see mksystemsnd.pl)
 add_custom_command(OUTPUT "${GEN}/System_Sounds.rsrc"
     COMMAND ${PERL} scripts/mksystemsnd.pl "${GEN}/System_Sounds.rsrc"
-    DEPENDS scripts/mksystemsnd.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+    DEPENDS scripts/mksystemsnd.pl scripts/mkrsrc.pl ${LZ_ALERT_SOUND_FILES} WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 file(GLOB LZ_ICON_SVGS CONFIGURE_DEPENDS resources/icons/*.svg)
 add_custom_command(OUTPUT "${GEN}/System_Icons.rsrc"
     COMMAND ${PERL} scripts/mkicons.pl "${GEN}/System_Icons.rsrc"

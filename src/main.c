@@ -994,9 +994,9 @@ static void init_system71(void) {
                     SoundBackend_RegisterSB16(); } }              /* the Soundblaster 16 Extension: the SB16, only when its file is there */
             {   /* the saved sound settings: system volume and alert sound (Monitors & Sound) */
 
-              unsigned vol = PRAM_GetByte(kPramVolume), alert = PRAM_GetByte(kPramAlertSound);
+              unsigned vol = PRAM_GetByte(kPramVolume), alert = PRAM_GetWord(kPramAlertSnd);
               if (vol <= 7) SetSysBeepVolume((long)vol);
-              if (alert < 9) SoundManager_SetAlertEffect((int)(1 + alert)); }
+              if (alert) SoundManager_SetAlertSound((short)alert); }
             SystemPreferences_Open();                             /* the desktop patterns live in System Preferences (read into the picture arena, so after it is set up) */
             SystemPreferences_ApplyDesktopPattern();              /* ppat 16 (in the System file): showing before the wallpaper is laid out over it */
             {  /* the saved wallpaper goes behind the startup card */

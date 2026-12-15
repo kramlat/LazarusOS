@@ -15,6 +15,7 @@
 #include "Display/DisplayManager.h"
 #include "Image/Wallpaper.h"
 #include "Platform/PRAM.h"
+#include "ResourceMgr/ResourceMgr.h"
 #include "SoundManager/SoundManager.h"
 #include "SoundManager/SoundEffects.h"
 #include "WindowManager/WindowManager.h"
@@ -52,21 +53,24 @@
 enum { kTabMonitors, kTabArrange, kTabSound, kTabAlerts, kTabCount };
 static const char* const kTabNames[kTabCount] = { "Monitors", "Arrange", "Sound", "Alerts" };
 
-enum { kHitNone, kHitDisplay, kHitResolution, kHitMirror, kHitMute, kHitPlay, kHitAlert0 = 20 };
+enum { kHitNone, kHitDisplay, kHitResolution, kHitMirror, kHitMute, kHitPlay, kHitScrollUp, kHitScrollDown, kHitPageUp, kHitPageDown, kHitAlert0 = 20 };
 typedef struct { Rect r; int id; Boolean enabled; } Hit;
-static Hit gHits[16];
+static Hit gHits[24];
 static int gNHits;
 
-/* the alert sounds, in the order of SoundEffectId from kSoundEffectBeep */
-static const char* const kAlertNames[] = { "Simple Beep", "Caution", "Stop", "Note", "Menu Select", "Droplet", "Quack", "Wild Eep", "Indigo" };
-#define kAlertCount 9
+/* the alert sounds: the 'snd ' resources of the System file, in ID order (read when the panel opens) */
+#define kMaxAlerts 32
+#define kAlertRows 10                                    /* rows showing at once; the list scrolls */
+static ResID gAlertID[kMaxAlerts];
+static char  gAlertName[kMaxAlerts][32];
+static int   gAlertCount, gAlertTop;                    /* how many, and the first one showing */
 
 static WindowPtr gWin = NULL;
 static GrafPtr   gPrevPort = NULL;
 static int       gTab = kTabMonitors;
 static int       gDisplay = 0;                   /* the display the Monitors section shows */
 static int       gVolume = 7, gLastVolume = 7;   /* 0..7 */
-static int       gAlert = 0;                     /* index into kAlertNames */
+static int       gAlert = 0;                     /* index into gAlertID */
 
 #define kSliderL 24
 #define kSliderR 284
@@ -83,7 +87,7 @@ static void text_at(short x, short y, const char* s, short face) {
 }
 static short text_w(const char* s) { Str255 ps; c2pstrcpy(ps, s); TextFont(3); TextSize(10); return StringWidth(ps); }
 static void add_hit(short l, short t, short r, short b, int id, Boolean enabled) {
-    if (gNHits < 16) { SetRect(&gHits[gNHits].r, l, t, r, b); gHits[gNHits].id = id; gHits[gNHits].enabled = enabled; gNHits++; }
+    if (gNHits < 24) { SetRect(&gHits[gNHits].r, l, t, r, b); gHits[gNHits].id = id; gHits[gNHits].enabled = enabled; gNHits++; }
 }
 static void button(short l, short t, short r, short b, const char* label, int id, Boolean enabled) {
     Rect rc; SetRect(&rc, l, t, r, b);
@@ -205,17 +209,34 @@ static void draw_tab_sound(void) {
 static void draw_tab_alerts(void) {
     text_at(24, 52, "Alert Sound:", 1);
     short rowH = 16, top = 60;
-    paint_box(24, top, 224, (short)(top + 2 + kAlertCount * rowH), 0xFF000000u);
-    paint_box(25, (short)(top + 1), 223, (short)(top + 1 + kAlertCount * rowH), 0xFFFFFFFFu);
-    for (int i = 0; i < kAlertCount; i++) {
-        short t = (short)(top + 1 + i * rowH);
+    int rows = gAlertCount < kAlertRows ? gAlertCount : kAlertRows;
+    int maxTop = gAlertCount - rows; if (gAlertTop > maxTop) gAlertTop = maxTop; if (gAlertTop < 0) gAlertTop = 0;
+    paint_box(24, top, 224, (short)(top + 2 + rows * rowH), 0xFF000000u);
+    paint_box(25, (short)(top + 1), 223, (short)(top + 1 + rows * rowH), 0xFFFFFFFFu);
+    for (int r = 0; r < rows; r++) {
+        int i = gAlertTop + r;
+        short t = (short)(top + 1 + r * rowH);
         if (i == gAlert) paint_box(25, t, 223, (short)(t + rowH), Appearance_Accent(0xFFC4C1EAu));
-        text_at(32, (short)(t + 12), kAlertNames[i], i == gAlert ? 1 : 0);
+        text_at(32, (short)(t + 12), gAlertName[i], i == gAlert ? 1 : 0);
         add_hit(25, t, 223, (short)(t + rowH), kHitAlert0 + i, true);
     }
-    button(244, 60, 364, 82, "Play", kHitPlay, true);
-    text_at(244, 110, "Click a sound to hear it", 0);
-    text_at(244, 124, "and make it the alert.", 0);
+    if (gAlertCount > rows) {                                                       /* a scroll bar: arrows at each end, a thumb between */
+        short bt = top, bb = (short)(top + 2 + rows * rowH), l = 228, r2 = 242;
+        paint_box(l, bt, r2, bb, 0xFF808080u); paint_box((short)(l + 1), (short)(bt + 1), (short)(r2 - 1), (short)(bb - 1), 0xFFE6E6E6u);
+        paint_box((short)(l + 1), (short)(bt + 1), (short)(r2 - 1), (short)(bt + 15), 0xFFC8C8C8u); text_at((short)(l + 4), (short)(bt + 12), "^", 0);
+        paint_box((short)(l + 1), (short)(bb - 15), (short)(r2 - 1), (short)(bb - 1), 0xFFC8C8C8u); text_at((short)(l + 4), (short)(bb - 4), "v", 0);
+        short trk0 = (short)(bt + 15), trk1 = (short)(bb - 15), tl = (short)(trk1 - trk0);
+        short th = (short)(tl * rows / gAlertCount); if (th < 12) th = 12;
+        short ty = (short)(trk0 + (tl - th) * gAlertTop / (maxTop ? maxTop : 1));
+        paint_box((short)(l + 1), ty, (short)(r2 - 1), (short)(ty + th), Appearance_Accent(0xFF9C98D8u));
+        add_hit((short)(l + 1), (short)(bt + 1), (short)(r2 - 1), (short)(bt + 15), kHitScrollUp, true);
+        add_hit((short)(l + 1), (short)(bb - 15), (short)(r2 - 1), (short)(bb - 1), kHitScrollDown, true);
+        add_hit((short)(l + 1), trk0, (short)(r2 - 1), ty, kHitPageUp, true);
+        add_hit((short)(l + 1), (short)(ty + th), (short)(r2 - 1), trk1, kHitPageDown, true);
+    }
+    button(256, 60, 376, 82, "Play", kHitPlay, true);
+    text_at(256, 110, "Click a sound to hear it", 0);
+    text_at(256, 124, "and make it the alert.", 0);
 }
 
 static void draw_all(void) {
@@ -243,11 +264,26 @@ static void set_volume(int v) {
     PRAM_SetByte(kPramVolume, (uint8_t)v);
 }
 
+static void load_alerts(void) {                                                  /* the System file's 'snd ' resources, by ID */
+    gAlertCount = 0;
+    short n = CountResources(FOURCC('s','n','d',' '));
+    for (short k = 1; k <= n && gAlertCount < kMaxAlerts; k++) {
+        Handle h = GetIndResource(FOURCC('s','n','d',' '), k);
+        if (!h) continue;
+        ResID id = 0; ResType t = 0; unsigned char nm[256]; nm[0] = 0;
+        GetResInfo(h, &id, &t, (char*)nm);                                          /* the name comes as a Pascal string */
+        char name[32]; int len = nm[0] < sizeof name - 1 ? nm[0] : (int)sizeof name - 1;
+        memcpy(name, nm + 1, (size_t)len); name[len] = 0;
+        int at = gAlertCount++;
+        while (at > 0 && gAlertID[at - 1] > id) { gAlertID[at] = gAlertID[at - 1]; memcpy(gAlertName[at], gAlertName[at - 1], sizeof gAlertName[0]); at--; }
+        gAlertID[at] = id; snprintf(gAlertName[at], sizeof gAlertName[0], "%s", len ? name : "Sound");
+    }
+}
 static void set_alert(int i) {
-    if (i < 0 || i >= kAlertCount) return;
+    if (i < 0 || i >= gAlertCount) return;
     gAlert = i;
-    SoundManager_SetAlertEffect(kSoundEffectBeep + i);
-    PRAM_SetByte(kPramAlertSound, (uint8_t)i);
+    SoundManager_SetAlertSound((short)gAlertID[i]);
+    PRAM_SetWord(kPramAlertSnd, (uint16_t)gAlertID[i]);
 }
 
 static void play_alert(void) { SysBeep(1); }
@@ -300,7 +336,11 @@ static void handle_hit(const Hit* h) {
         case kHitMute: set_volume(gVolume == 0 ? gLastVolume : 0); break;
         case kHitPlay: if (track_button(h)) play_alert(); break;
         default:
-            if (h->id >= kHitAlert0 && h->id < kHitAlert0 + kAlertCount) { set_alert(h->id - kHitAlert0); draw_all(); play_alert(); }
+            if (h->id == kHitScrollUp) { gAlertTop--; draw_all(); break; }
+            if (h->id == kHitScrollDown) { gAlertTop++; draw_all(); break; }
+            if (h->id == kHitPageUp) { gAlertTop -= kAlertRows - 1; draw_all(); break; }
+            if (h->id == kHitPageDown) { gAlertTop += kAlertRows - 1; draw_all(); break; }
+            if (h->id >= kHitAlert0 && h->id < kHitAlert0 + gAlertCount) { set_alert(h->id - kHitAlert0); draw_all(); play_alert(); }
             break;
     }
 }
@@ -320,7 +360,9 @@ void OpenMonitorsSoundCdev(void) {
     ForeColor(33); BackColor(30);
 
     SInt32 v = 7; GetSysBeepVolume(&v); gVolume = (int)v; if (gVolume > 0) gLastVolume = gVolume;
-    int a = SoundManager_GetAlertEffect() - kSoundEffectBeep; gAlert = (a >= 0 && a < kAlertCount) ? a : 0;
+    load_alerts();
+    gAlert = 0; for (int i = 0; i < gAlertCount; i++) if (gAlertID[i] == SoundManager_GetAlertSound()) gAlert = i;
+    gAlertTop = gAlert >= kAlertRows ? gAlert - kAlertRows + 1 : 0;                  /* the chosen one in view */
     gDisplay = 0;
     draw_all();
     ShowWindow(gWin);

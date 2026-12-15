@@ -15,9 +15,9 @@ enum {
     kPramMonitor2H   = 10,   /* u16 LE: its height */
     kPramMirror      = 12,   /* u8: 1 = video mirroring on */
     kPramVolume      = 13,   /* u8: 0..7, 0xFF = never set */
-    kPramAlertSound  = 14,   /* u8: index of the system alert sound */
     kPramMainW       = 16,   /* u16 LE: the main screen's width, read by the EFI loader to pick the GOP mode (0 = default) */
     kPramMainH       = 18,   /* u16 LE: its height */
+    kPramAlertSnd    = 20,   /* u16 LE: the ID of the System file's 'snd ' resource that is the alert sound (0 = never set, Simple Beep) */
     kPramSelection   = 32,   /* u32 LE: the Appearance variation (selection colour, 0xAARRGGBB); 0 = never set, the default purple */
     kPramHighlight   = 36,   /* u32 LE: the Appearance highlight colour; 0 = never set */
     kPramScrollArrows = 40,  /* u8: 0 one at each end, 1 together at the bottom / right end */

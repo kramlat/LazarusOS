@@ -20,6 +20,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "SoundManager/SoundManagerBareMetal.h"
 #include "ResourceManager.h"
+#include "ResourceMgr/ResourceMgr.h"
 
 /* Error codes */
 #define unimpErr -4      /* Unimplemented trap */
@@ -47,9 +48,9 @@ static SInt16 g_channelCount = 0;
 
 /* The system volume (0..7, 7 full) and the alert sound SysBeep plays: set from the Monitors & Sound panel and from the saved settings at boot. */
 static int gSystemVolume = 7;
-static int gAlertEffect = kSoundEffectBeep;
-void SoundManager_SetAlertEffect(int effect) { if (effect >= kSoundEffectBeep && effect < kSoundEffectCount) gAlertEffect = effect; }
-int  SoundManager_GetAlertEffect(void) { return gAlertEffect; }
+static short gAlertSnd = 256;                                            /* the alert sound: a 'snd ' resource of the System file (256 is Simple Beep) */
+void  SoundManager_SetAlertSound(short id) { gAlertSnd = id; }
+short SoundManager_GetAlertSound(void) { return gAlertSnd; }
 
 /* the sound scaled to the system volume, in a scratch buffer (the backend may still be reading the last one: sounds here are short) */
 static uint8_t gVolScratch[384 * 1024];
@@ -177,7 +178,9 @@ OSErr SoundManagerShutdown(void) {
  */
 void SysBeep(short duration) {
     (void)duration;
-    (void)SoundEffects_Play((SoundEffectId)gAlertEffect);
+    Handle snd = GetResource(FOURCC('s','n','d',' '), gAlertSnd);
+    if (snd && SndPlay(NULL, (SndListHandle)snd, true) == noErr) return;
+    (void)SoundEffects_Play(kSoundEffectBeep);                           /* no such sound in the System file, or it would not play: the built-in beep */
 }
 
 /*
@@ -919,6 +922,12 @@ static OSErr SndPlaySoundHeader_Ext(const UInt8* hdr, Size hdrMaxLen) {
     SND_LOG_INFO("SndPlaySoundHeader_Ext: %u frames, %u Hz, %u-bit, %u ch (%u bytes)\n",
                  numFrames, sampleRate, sampleSize, numChannels, totalBytes);
 
+    if (sampleSize == 16) {                                              /* a 'snd ' holds 16-bit samples big-endian; the backends take little-endian */
+        static uint8_t swapped[384 * 1024];
+        if (totalBytes > sizeof swapped) totalBytes = (UInt32)sizeof swapped;
+        for (UInt32 i = 0; i + 1 < totalBytes; i += 2) { swapped[i] = samples[i + 1]; swapped[i + 1] = samples[i]; }
+        return SoundManager_PlayPCM(swapped, totalBytes, sampleRate, (uint8_t)numChannels, 16);
+    }
     return SoundManager_PlayPCM(samples, totalBytes, sampleRate,
                                 (uint8_t)numChannels, (uint8_t)sampleSize);
 }
@@ -1075,6 +1084,13 @@ static OSErr SndPlay_Format1(const UInt8* sndData, Size dataSize) {
 
         SND_LOG_DEBUG("SndPlay_Format1: cmd=%d param1=%d param2=%d\n",
                       cmd, param1, param2);
+
+        /* A sampled sound: the usual format 1 resource is a sampled-synth entry and one buffer command whose
+         * param2 is the offset of the sound header in the resource (the command carries the data offset flag). */
+        if ((cmd & ~kDataOffsetFlag) == kSndCmdSound || (cmd & ~kDataOffsetFlag) == kSndCmdBuffer) {
+            if ((cmd & kDataOffsetFlag) == 0 || param2 < 0 || param2 >= (SInt32)dataSize) continue;
+            return SndPlaySoundHeader(sndData + param2, dataSize - (Size)param2);
+        }
 
         switch (cmd) {
             case freqCmd:

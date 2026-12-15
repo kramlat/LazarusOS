@@ -196,8 +196,8 @@ typedef struct RomHost {
     X(void,   SysBeep,                    (short duration),                  (duration)) \
     X(void,   GetSysBeepVolume,           (SInt32* level),                   (level)) \
     X(OSErr,  SetSysBeepVolume,           (SInt32 level),                    (level)) \
-    X(void,   SoundManager_SetAlertEffect, (int effect),                     (effect)) \
-    X(int,    SoundManager_GetAlertEffect, (void),                           ()) \
+    X(void,   SoundManager_SetAlertSound,  (short id),                       (id)) \
+    X(short,  SoundManager_GetAlertSound,  (void),                           ()) \
     /* Pattern Manager */ \
     X(void,   PM_Init,              (void),                                  ()) \
     X(bool,   LoadPATResource,      (int16_t id, Pattern* outPat),           (id, outPat)) \

@@ -3454,10 +3454,10 @@ snprintf
 SoundBackend_RegisterSB16
 SoundBackend_RegisterVirtio
 SoundEffects_Play
-SoundManager_GetAlertEffect
+SoundManager_GetAlertSound
 SoundManagerInit
 SoundManager_PlayPCM
-SoundManager_SetAlertEffect
+SoundManager_SetAlertSound
 SoundPanel_Close
 SoundPanel_GetWindow
 SoundPanel_HandleEvent
