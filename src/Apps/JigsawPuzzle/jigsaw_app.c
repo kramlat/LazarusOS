@@ -612,8 +612,9 @@ static void solve_puzzle(void) {                                      /* the pie
     fasten_to_back(); paint_all(); fix_menus();
 }
 
-/* ---- dialogs: each is a small window run by its own event loop, until OK or Cancel ------------------------------------------ */
-typedef int (*DialogClick)(Point lp);                                 /* the click in the dialog's window; 1 OK, 2 Cancel, 0 go on */
+/* ---- dialogs: each is a small window run by its own event loop, until OK or Cancel; the controls are the system's (Appearance) ---- */
+enum { cpPush = 0, cpRadio = 2, kGroupBoxProc = 160 };
+typedef int (*DialogClick)(Point lp, long ctl);                       /* a click in the dialog's window: on a control that was let go inside (ctl), or elsewhere (0); 1 OK, 2 Cancel, 0 go on */
 typedef void (*DialogDraw)(void* w);
 
 static int run_dialog(void* w, DialogClick click, DialogDraw draw) {
@@ -632,7 +633,12 @@ static int run_dialog(void* w, DialogClick click, DialogDraw draw) {
             void* hit = 0; short part = FindWindow(e.where, &hit);
             if (hit != w) { SysBeep(1); continue; }
             if (part == 4) { Rect drag = { 30, 0, 700, 1400 }; DragWindow(w, e.where, &drag); }
-            else if (part == 3) { Point lp = e.where; SetPort(w); GlobalToLocal(&lp); result = click(lp); }
+            else if (part == 3) {
+                Point lp = e.where; SetPort(w); GlobalToLocal(&lp);
+                long c = 0; short cp = FindControl(lp, w, &c);
+                if (cp && c) { if (TrackControl(c, lp, 0)) result = click(lp, c); }
+                else result = click(lp, 0);
+            }
         } else if (e.what == 3 || e.what == 5) {
             char ch = (char)(e.message & 0xFF);
             if (ch == '\r' || ch == 3) result = 1;
@@ -641,49 +647,47 @@ static int run_dialog(void* w, DialogClick click, DialogDraw draw) {
     }
     return result;
 }
-static void button_frame(const Rect* r, const char* title, int hilite) {
-    Rect b = *r; EraseRect(&b); FrameRect(&b);
-    if (hilite) { Rect i = { (short)(b.top + 3), (short)(b.left + 3), (short)(b.bottom - 3), (short)(b.right - 3) }; FrameRect(&i); }
-    TextFont(0); TextSize(12); TextFace(0);
-    MoveTo((short)(b.left + ((b.right - b.left) - StringWidth(ps(title))) / 2), (short)(b.bottom - 7)); DrawString(ps(title));
+static void dialog_buttons(void* w, const Rect* ok, const Rect* cancel, long* okCtl, long* cancelCtl) {
+    *cancelCtl = NewControl(w, cancel, ps("Cancel"), 1, 0, 0, 1, cpPush, 0);
+    *okCtl = NewControl(w, ok, ps("OK"), 1, 0, 0, 1, cpPush, 0);
 }
 
 /* Set Piece Size */
 static int g_dlgSize;
-static const Rect kSizeRadio[3] = { { 28, 20, 44, 170 }, { 52, 20, 68, 170 }, { 76, 20, 92, 170 } };
-static const Rect kDlgOK = { 108, 108, 128, 172 }, kDlgCancel = { 108, 14, 128, 78 };
+static long g_dlgRadio[3], g_dlgOK, g_dlgCancel;
 static void size_draw(void* w) {
     Rect pr; SetPort(w); GetWindowPortBounds(w, &pr); EraseRect(&pr);
-    TextFont(0); TextSize(12); TextFace(1); MoveTo(20, 20); DrawString(ps("Piece size:"));
-    TextFace(0);
-    static const char* names[3] = { "Small pieces", "Medium pieces", "Large pieces" };
-    for (int i = 0; i < 3; i++) {
-        int c, r; count_pieces(i, &c, &r);
-        Rect box = { (short)(kSizeRadio[i].top + 2), kSizeRadio[i].left, (short)(kSizeRadio[i].top + 14), (short)(kSizeRadio[i].left + 12) };
-        FrameRect(&box);
-        if (g_dlgSize == i) { Rect dot = { (short)(box.top + 3), (short)(box.left + 3), (short)(box.bottom - 3), (short)(box.right - 3) }; InvertRect(&dot); }
-        unsigned char t[40]; int n = 0; for (const char* q = names[i]; *q; q++) t[1 + n++] = (unsigned char)*q;
-        t[1 + n++] = ' '; t[1 + n++] = '(';
-        { char dg[8]; int k = 0, v = c * r; do { dg[k++] = (char)('0' + v % 10); v /= 10; } while (v > 0); while (k) t[1 + n++] = (unsigned char)dg[--k]; }
-        t[1 + n++] = ')'; t[0] = (unsigned char)n;
-        MoveTo((short)(kSizeRadio[i].left + 20), (short)(kSizeRadio[i].top + 12)); DrawString(t);
-    }
-    button_frame(&kDlgOK, "OK", 1); button_frame(&kDlgCancel, "Cancel", 0);
+    DrawControls(w);
 }
-static int in_rect(Point p, const Rect* r) { return p.h >= r->left && p.h < r->right && p.v >= r->top && p.v < r->bottom; }
-static int size_click(Point lp) {
-    for (int i = 0; i < 3; i++) if (in_rect(lp, &kSizeRadio[i])) { g_dlgSize = i; size_draw(FrontWindow()); }
-    if (in_rect(lp, &kDlgOK)) return 1;
-    if (in_rect(lp, &kDlgCancel)) return 2;
+static int size_click(Point lp, long ctl) {
+    (void)lp;
+    for (int i = 0; i < 3; i++) if (ctl == g_dlgRadio[i]) { g_dlgSize = i; for (int k = 0; k < 3; k++) SetControlValue(g_dlgRadio[k], (short)(k == i)); }
+    if (ctl == g_dlgOK) return 1;
+    if (ctl == g_dlgCancel) return 2;
     return 0;
 }
 static void ask_new_puzzle(void) {
     if (g_pz.broken && !solved() && !LZConfirm(ps("Are you sure you wish to start a new puzzle?  Doing so will cause you to lose the puzzle in progress and you will not be able to undo this action."), ps("OK"), ps("Cancel"))) return;
-    Rect b = { 140, 300, 140 + 160, 300 + 192 };
+    Rect b = { 140, 300, 140 + 150, 300 + 192 };
     void* w = NewWindow(0, &b, ps("Set Piece Size"), 1, 1, (void*)-1, 0, 0);
     if (!w) return;
     g_dlgSize = g_pz.size;
+    static const char* const names[3] = { "Small pieces", "Medium pieces", "Large pieces" };
+    for (int i = 0; i < 3; i++) {
+        int c, r; count_pieces(i, &c, &r);
+        unsigned char t[40]; int n = 0; for (const char* q = names[i]; *q; q++) t[1 + n++] = (unsigned char)*q;
+        t[1 + n++] = ' '; t[1 + n++] = '(';
+        { char dg[8]; int k = 0, v = c * r; do { dg[k++] = (char)('0' + v % 10); v /= 10; } while (v > 0); while (k) t[1 + n++] = (unsigned char)dg[--k]; }
+        t[1 + n++] = ')'; t[0] = (unsigned char)n;
+        Rect rb = { (short)(24 + i * 24), 24, (short)(40 + i * 24), 170 };
+        g_dlgRadio[i] = NewControl(w, &rb, t, 1, (short)(g_dlgSize == i), 0, 1, cpRadio, 0);
+    }
+    Rect ok = { 108, 108, 128, 176 }, cancel = { 108, 16, 128, 84 };
+    dialog_buttons(w, &ok, &cancel, &g_dlgOK, &g_dlgCancel);
+    Rect grp = { 6, 12, 100, 180 };
+    long box = NewControl(w, &grp, ps("Piece size"), 1, 0, 0, 0, kGroupBoxProc, 0);   /* made last, so it is drawn first, under the rest */
     int r = run_dialog(w, size_click, size_draw);
+    DisposeControl(box); for (int i = 0; i < 3; i++) DisposeControl(g_dlgRadio[i]); DisposeControl(g_dlgOK); DisposeControl(g_dlgCancel);
     DisposeWindow(w);
     if (r == 1) start_puzzle(g_dlgSize);
     else paint_all();
@@ -693,7 +697,7 @@ static void ask_new_puzzle(void) {
 static int g_dlgColor;
 static const Rect kColorBox = { 10, 14, 10 + 6 * 22, 14 + 6 * 22 };
 static Rect color_cell(int i) { Rect r = { (short)(kColorBox.top + (i / 6) * 22), (short)(kColorBox.left + (i % 6) * 22), 0, 0 }; r.bottom = (short)(r.top + 20); r.right = (short)(r.left + 20); return r; }
-static const Rect kColOK = { 154, 130, 174, 194 }, kColCancel = { 154, 14, 174, 78 };
+static int in_rect(Point p, const Rect* r) { return p.h >= r->left && p.h < r->right && p.v >= r->top && p.v < r->bottom; }
 static void color_draw(void* w) {
     Rect pr; SetPort(w); GetWindowPortBounds(w, &pr); EraseRect(&pr);
     for (int i = 0; i < NCOLORS; i++) {
@@ -702,12 +706,12 @@ static void color_draw(void* w) {
         LZDrawPixels(&a); FrameRect(&r);
         if (i == g_dlgColor) { Rect o = { (short)(r.top - 2), (short)(r.left - 2), (short)(r.bottom + 2), (short)(r.right + 2) }; FrameRect(&o); }
     }
-    button_frame(&kColOK, "OK", 1); button_frame(&kColCancel, "Cancel", 0);
+    DrawControls(w);
 }
-static int color_click(Point lp) {
+static int color_click(Point lp, long ctl) {
+    if (ctl == g_dlgOK) return 1;
+    if (ctl == g_dlgCancel) return 2;
     for (int i = 0; i < NCOLORS; i++) { Rect r = color_cell(i); if (in_rect(lp, &r)) { g_dlgColor = i; color_draw(FrontWindow()); } }
-    if (in_rect(lp, &kColOK)) return 1;
-    if (in_rect(lp, &kColCancel)) return 2;
     return 0;
 }
 static void ask_color(void) {
@@ -715,7 +719,10 @@ static void ask_color(void) {
     void* w = NewWindow(0, &b, ps("Background Colors"), 1, 1, (void*)-1, 0, 0);
     if (!w) return;
     g_dlgColor = 0; for (int i = 0; i < NCOLORS; i++) if (g_colors[i] == g_bg) g_dlgColor = i;
+    Rect ok = { 152, 146, 172, 214 }, cancel = { 152, 14, 172, 82 };
+    dialog_buttons(w, &ok, &cancel, &g_dlgOK, &g_dlgCancel);
     int r = run_dialog(w, color_click, color_draw);
+    DisposeControl(g_dlgOK); DisposeControl(g_dlgCancel);
     DisposeWindow(w);
     if (r == 1) g_bg = g_colors[g_dlgColor];
     paint_all();
