@@ -1855,54 +1855,8 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("MAIN: Speech Manager smoke tests complete\n");
     #endif
 
-    /* Draw initial cursor */
-#if 1
-    /* Draw initial cursor with safety checks */
-    if (framebuffer && desk_width > 0 && desk_height > 0) {
-        Point initialMouse;
-        GetMouse(&initialMouse);
-        int16_t x = initialMouse.h;
-        int16_t y = initialMouse.v;
-
-        /* Save pixels under cursor position */
-        for (int row = 0; row < 16; row++) {
-            for (int col = 0; col < 16; col++) {
-                int px = x + col;
-                int py = y + row;
-                if (px >= 0 && px < (int)desk_width && py >= 0 && py < (int)desk_height) {
-                    uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + py * fb_pitch + px * 4);
-                    cursor_saved_pixels[row][col] = *pixel;
-                }
-            }
-        }
-
-        /* Draw cursor using arrow_cursor and arrow_cursor_mask data */
-        for (int row = 0; row < 16; row++) {
-            uint16_t cursor_row = (arrow_cursor[row*2] << 8) | arrow_cursor[row*2 + 1];
-            uint16_t mask_row = (arrow_cursor_mask[row*2] << 8) | arrow_cursor_mask[row*2 + 1];
-
-            for (int col = 0; col < 16; col++) {
-                if (mask_row & (0x8000 >> col)) {  /* Check mask bit */
-                    int px = x + col;
-                    int py = y + row;
-                    if (px >= 0 && px < (int)desk_width && py >= 0 && py < (int)desk_height) {
-                        uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + py * fb_pitch + px * 4);
-                        /* Draw black for cursor bits, white for background */
-                        if (cursor_row & (0x8000 >> col)) {
-                            *pixel = 0xFF000000;  /* Black */
-                        } else {
-                            *pixel = 0xFFFFFFFF;  /* White */
-                        }
-                    }
-                }
-            }
-        }
-
-        cursor_old_x = x;
-        cursor_old_y = y;
-        cursor_saved = true;
-    }
-#endif
+    InvalidateCursor();
+    UpdateCursorDisplay();                          /* the pointer's first appearance: the same path as every later move */
 
     Point lastMousePos;
     GetMouse(&lastMousePos);
@@ -2009,56 +1963,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
             if (y < 0) y = 0;
             if (y >= (int)desk_height) y = desk_height - 1;
 
-            /* Simple direct cursor drawing */
-            uint32_t* fb = (uint32_t*)framebuffer;
-            int pitch_dwords = fb_pitch / 4;
-
-            /* Erase old cursor */
-            if (cursor_saved) {
-                for (int row = 0; row < 16; row++) {
-                    int py = cursor_old_y + row;
-                    if (py >= 0 && py < (int)desk_height) {
-                        for (int col = 0; col < 16; col++) {
-                            int px = cursor_old_x + col;
-                            if (px >= 0 && px < (int)desk_width) {
-                                fb[py * pitch_dwords + px] = cursor_saved_pixels[row][col];
-                            }
-                        }
-                    }
-                }
-            }
-
-            /* Save and draw new cursor */
-            for (int row = 0; row < 16; row++) {
-                uint16_t cursor_row = (arrow_cursor[row*2] << 8) | arrow_cursor[row*2 + 1];
-                uint16_t mask_row = (arrow_cursor_mask[row*2] << 8) | arrow_cursor_mask[row*2 + 1];
-
-                int py = y + row;
-                if (py >= 0 && py < (int)desk_height) {
-                    for (int col = 0; col < 16; col++) {
-                        int px = x + col;
-                        if (px >= 0 && px < (int)desk_width) {
-                            int idx = py * pitch_dwords + px;
-
-                            /* Save pixel */
-                            cursor_saved_pixels[row][col] = fb[idx];
-
-                            /* Draw cursor */
-                            if (mask_row & (0x8000 >> col)) {
-                                if (cursor_row & (0x8000 >> col)) {
-                                    fb[idx] = 0xFF000000;  /* Black */
-                                } else {
-                                    fb[idx] = 0xFFFFFFFF;  /* White */
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            cursor_old_x = x;
-            cursor_old_y = y;
-            cursor_saved = true;
+            UpdateCursorDisplay();                       /* the one pointer path: an overlay on the display copy, never drawn into the desktop */
 
             last_mouse_x = currentMouse.h;
             last_mouse_y = currentMouse.v;
