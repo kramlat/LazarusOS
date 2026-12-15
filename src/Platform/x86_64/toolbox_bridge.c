@@ -87,7 +87,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "SetControlValue", "GetControlValue", "SetControlMaximum", "GetControlMaximum", "SetControlTitle", "TrackControl", "FindControl",
     "FrontWindow", "InvalRect", "ValidRect", "GetKeys", "GlobalToLocal", "LocalToGlobal", "SetWTitle", "MoveWindow", "SizeWindow",
     "GrowWindow", "DrawGrowIcon", "HideWindow", "EventAvail", "FlushEvents",
-    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZBevel", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost",
+    "TextFont", "TextSize", "TextFace", "PenSize", "PenNormal", "InvertRect", "PlotFileIcon", "LZGetVolName", "GetWindowPortBounds", "SetControlPageSize", "LZOpenFile", "LZFolderHeader", "LZWallpaper", "TrackBox", "ZoomWindow", "LZShadeWindow", "LZWindowFolder", "LZSetStdSize", "LZFinderState", "LZListBox", "LZDisclosure", "LZSmallIcon", "LZKind", "LZShadeOnDoubleClick", "LZGetInfo", "LZScreenSize", "LZTabLook", "LZWinPos", "LZContextMenu", "LZFileOp", "LZDrag", "LZScrap", "FSWrite", "GetEOF", "SetFPos", "GetFPos", "SetEOF", "StringWidth", "LZDeskHit", "LZDeskOwn", "LZDeskBegin", "LZDeskEnd", "LZPlotDesk", "LZDeskVol", "LZDeskSel", "LZDeskClip", "LZDeskInval", "LZDeskGhost",
     "TENew", "TEDispose", "TESetText", "LZTEGetText", "TEKey", "TEClick", "TEUpdate", "TEActivate", "TEDeactivate", "TEIdle",
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
@@ -769,7 +769,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             ih.label = (uint8_t)((a5 >> 8) & 7);                    /* the label tints the icon */
             SetPort((GrafPtr)tb->port);
             Icon_SetOpenLook((a5 & 4) != 0);                        /* an open folder is a silhouette of grey checks */
-            Icon_DrawWithLabel(&ih, c, (int)a3, (int)a4, ih.selected);
+            if ((a5 & 0x20000) || ((a5 & 0x10000) && Desktop_GetViewMode() == 7)) {   /* as Buttons: the icon on a button face, pressed while selected, the label clear of it */
+                Desktop_DrawIconButton((int)a3, (int)a4, ih.selected);
+                IconLabel_SetItalic(ih.italicLabel);
+                Icon_DrawWithLabelOffset(&ih, c, (int)a3, (int)a4, 44, false);
+                IconLabel_SetItalic(false);
+            } else Icon_DrawWithLabel(&ih, c, (int)a3, (int)a4, ih.selected);
             Icon_SetOpenLook(false);
             IconLabel_SetBackground(0xFFFFFFFFu);
             return 0;
@@ -1253,12 +1258,6 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             SetPort((GrafPtr)tb->port);
             Icon_Draw16(&ih, (int)a3, (int)a4);
             return 0;
-        }
-        case UT_BEVEL: {   /* (rect*, pressed): a bevel button's face in the Appearance theme - the Finder's "as Buttons" items */
-            Rect r; if (!tb->port || !CopyIn(&r, (uint64_t)a0, sizeof r)) return -1;
-            SetPort((GrafPtr)tb->port);
-            ThemeButtonDrawInfo di = { a1 ? kThemeStatePressed : kThemeStateActive, a1 ? kThemeButtonOn : kThemeButtonOff, 0 };
-            return DrawThemeButton(&r, kThemeBevelButton, &di, 0, 0, 0, 0);
         }
         case UT_KIND: {   /* (type, isFolder, buf, size): the Finder's kind name for an item */
             const char* k = "document";

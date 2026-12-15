@@ -250,7 +250,7 @@ static int browser_app(void) {
 }
 
 
-extern void PlotFileIcon(short vref, long dirID, ConstStr255Param name, short centerX, short topY, short selected);
+extern void PlotFileIcon(short vref, long dirID, ConstStr255Param name, short centerX, short topY, long flags);
 extern void LocalToGlobal(Point* p);
 extern void GetWindowPortBounds(void* w, Rect* r);
 
@@ -289,7 +289,6 @@ extern long LZSmallIcon(short vref, long dir, ConstStr255Param name, short x, sh
 extern long LZKind(long type, long isDir, char* buf, long size);
 extern long LZItemPerms(long vref, long id, unsigned* out3);
 extern long LZLabelName(long index, char* buf, long size);
-extern long LZBevel(const Rect* r, long pressed);
 extern long LZShadeOnDoubleClick(void);
 extern long LZGetInfo(short vref, long id);
 extern long LZScreenSize(void);
@@ -583,8 +582,8 @@ static void fn_draw(FnWin* f) {
         int alias = it->type == 0x616C6973 || (it->flags & 0x8000);                         /* 'alis' or the alias flag */
         int open = 0; if (it->isDir) for (int k = 0; k < FN_WINS; k++) if (g_fw[k].w && g_fw[k].dir == it->id && g_fw[k].vref == it->vref) open = 1;
         long fl = (it->selected ? 1 : 0) | (alias ? 2 : 0) | (open ? 4 : 0) | ((long)((it->flags >> 1) & 7) << 8);
-        if (f->view == 2) { Rect br = { (short)(v - 2), (short)(h - 2), (short)(v + 31), (short)(h + 34) };       /* the icon's 32 x 32 and a margin: the label stays below the button */ LZBevel(&br, it->selected); fl &= ~1L; }   /* as Buttons: the same icon on a button face, pressed while selected */
-        PlotFileIcon(f->vref, f->dir, (ConstStr255Param)it->name, (short)(h + 16), v, (short)fl);
+        if (f->view == 2) fl |= 0x20000L;   /* as Buttons: the icon on a button face a little larger than it, pressed while selected */
+        PlotFileIcon(f->vref, f->dir, (ConstStr255Param)it->name, (short)(h + 16), v, fl);
         if (it->selected) { nsel++; selb += it->size; }
     }
     LZFolderHeader(f->vref, (short)f->n, (short)nsel, selb);                       /* painted after the icons, so anything scrolled under it is hidden */
@@ -1156,7 +1155,7 @@ static int g_dkLast = -1; static UInt32 g_dkWhen;
 
 static int dk_labeloff(const DkIcon* d) { return d->kind == 2 ? 32 : 48; }
 static void dk_rect(const DkIcon* d, Rect* r) {                                 /* the icon and its label, together */
-    r->left = (short)(d->h - 24); r->right = (short)(d->h + 56); r->top = (short)(d->v - 2); r->bottom = (short)(d->v + dk_labeloff(d) + 36);   /* a label may take two lines */
+    r->left = (short)(d->h - 24); r->right = (short)(d->h + 56); r->top = (short)(d->v - 2); r->bottom = (short)(d->v + dk_labeloff(d) + 40);   /* a label may take two lines */
 }
 static int dk_free(short* ph, short* pv) {                                      /* the first free place down the right side, as the kernel's desktop had it */
     int rows = (g_scrH - 160 - 140) / 80; if (rows < 1) rows = 1;
@@ -1207,7 +1206,7 @@ static int dk_open(const DkIcon* d) {                                           
 }
 static void dk_plot(const DkIcon* d) {
     long fl = (d->sel ? 1 : 0) | (dk_open(d) ? 4 : 0);
-    if (d->kind == 2) { if (d->it.type == 0x616C6973 || (d->it.flags & 0x8000)) fl |= 2; PlotFileIcon(d->vref, g_deskDir, d->name, (short)(d->h + 16), d->v, (short)(fl | 0x10000)); }
+    if (d->kind == 2) { if (d->it.type == 0x616C6973 || (d->it.flags & 0x8000)) fl |= 2; PlotFileIcon(d->vref, g_deskDir, d->name, (short)(d->h + 16), d->v, fl | 0x10000L); }
     else LZPlotDesk(d->kind, d->h + 16, d->v, fl, d->name);
 }
 static void dk_draw(void) {                                                     /* the part of the backdrop the system repainted, less the windows over it */

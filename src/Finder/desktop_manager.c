@@ -37,6 +37,7 @@
 #include "Finder/Icon/icon_types.h"
 #include "Finder/Icon/icon_label.h"
 #include "Finder/Icon/icon_system.h"
+#include "Appearance/Appearance.h"
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/DisplayBezel.h"
 #include "QuickDrawConstants.h"
@@ -679,6 +680,13 @@ void Desktop_RingEnd(void) {
 }
 
 /* One icon the Finder asked for: kind 0 a disk, 1 the Trash (the kernel knows whether it holds anything). */
+static short g_deskViewMode = 1;                       /* 1 icons, 7 buttons */
+void Desktop_DrawIconButton(int cx, int top, Boolean pressed) {   /* a bevel button face a little larger than the icon's 32 x 28 drawn part, centred on it both ways */
+    Rect r = { (short)(top - 3), (short)(cx - 19), (short)(top + 31), (short)(cx + 19) };
+    ThemeButtonDrawInfo di = { pressed ? kThemeStatePressed : kThemeStateActive, pressed ? kThemeButtonOn : kThemeButtonOff, 0 };
+    DrawThemeButton(&r, kThemeBevelButton, &di, 0, 0, 0, 0);
+}
+
 void Desktop_PlotSpecial(int kind, int cx, int top, int flags, const char* name) {
     if (!EnsureIconSystemInitialized()) return;
     DesktopItem it; memset(&it, 0, sizeof it);
@@ -690,8 +698,10 @@ void Desktop_PlotSpecial(int kind, int cx, int top, int flags, const char* name)
     if (!Icon_ResolveForNode(&fk, &h) || !h.fam) h.fam = kind == 1 ? (fk.isTrashFull ? IconSys_TrashFull() : IconSys_TrashEmpty()) : IconSys_DefaultVolume();
     h.selected = (flags & 1) != 0;
     IconLabel_SetBackground(0xFFE1D8F8u);
+    int labelOff = Desktop_LabelOffsetForItem(&it);
+    if (g_deskViewMode == 7) { Desktop_DrawIconButton(cx, top, h.selected); h.selected = false; labelOff += 4; }   /* as Buttons: on a button face, pressed while selected, the label clear of it */
     Icon_SetOpenLook((flags & 4) != 0);
-    Icon_DrawWithLabelOffset(&h, it.name, cx, top, Desktop_LabelOffsetForItem(&it), h.selected);
+    Icon_DrawWithLabelOffset(&h, it.name, cx, top, labelOff, h.selected);
     Icon_SetOpenLook(false);
     IconLabel_SetBackground(0xFFFFFFFFu);
 }
@@ -2873,9 +2883,13 @@ void OpenSelectedDesktopIcon(void)
  * Desktop_RefreshTrashIcon - Refresh the trash icon to reflect full/empty state.
  * Called after items are moved to or removed from trash.
  */
-static short g_deskViewMode = 1;
 short Desktop_GetViewMode(void) { return g_deskViewMode; }
-void Desktop_SetViewMode(short mode) { if (mode == 1 || mode == 7) g_deskViewMode = mode; }
+void Desktop_SetViewMode(short mode) {
+    if ((mode != 1 && mode != 7) || mode == g_deskViewMode) return;
+    g_deskViewMode = mode;
+    if (g_deskOwned) UserToolbox_PostToFinder(0x646D6F64u /* dmod */);                  /* the Finder that owns the desktop reads it again */
+    else DrawDesktop();
+}
 
 void Desktop_RefreshTrashIcon(void) {
     if (g_deskOwned) { UserToolbox_PostToFinder(0x646D6F64u /* dmod */); return; }

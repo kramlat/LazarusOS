@@ -27,6 +27,7 @@ int Desktop_RingBegin(Rect* out, int max, const Rect* only, int noWindows);
 void Desktop_RingClip(const Rect* r);
 void Desktop_RingInval(const Rect* r);
 void Desktop_RingEnd(void);
+void Desktop_DrawIconButton(int cx, int top, Boolean pressed);
 void Desktop_PlotSpecial(int kind, int cx, int top, int flags, const char* name);
 void Desktop_FinderSelects(int kind, VRefNum vref, long id);
 void Desktop_ScreenResized(int oldW, int oldH, int newW, int newH);
