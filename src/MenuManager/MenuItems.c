@@ -913,6 +913,18 @@ void InsertFontResMenu(MenuHandle theMenu, short afterItem, [[maybe_unused]] sho
  * CRITICAL: This must be called during CleanupMenus() to prevent memory leaks.
  * All MenuExtData structures allocated via GetMenuExtData() are freed here.
  */
+/* A disposed menu takes its items with it: they are keyed by menu ID, and a new menu with the same ID (the Apple menu's
+ * submenus are rebuilt with the same IDs on every refresh) must start empty, not list the old items again. */
+void MenuItems_ForgetMenu(short menuID) {
+    for (int i = 0; i < gNumMenuExtData; i++) {
+        if (gMenuExtData[i].menuID != menuID) continue;
+        DisposePtr((Ptr)gMenuExtData[i].extData);
+        for (int j = i; j < gNumMenuExtData - 1; j++) gMenuExtData[j] = gMenuExtData[j + 1];
+        gMenuExtData[--gNumMenuExtData].extData = NULL;
+        return;
+    }
+}
+
 void CleanupMenuExtData(void) {
 
 

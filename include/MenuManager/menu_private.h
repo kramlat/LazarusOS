@@ -123,6 +123,7 @@ OSErr MenuDispatch(SInt16 selector, void *params);
 /* Menu item functions */
 SInt16 CountMenuItems(MenuHandle theMenu);
 void CleanupMenuExtData(void);  /* Free all menu extended data - must be called during cleanup */
+void MenuItems_ForgetMenu(short menuID);  /* A disposed menu takes its items with it */
 
 /* Menu title tracking */
 void InitMenuTitleTracking(void);

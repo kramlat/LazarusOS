@@ -965,6 +965,7 @@ void DisposeMenu(MenuHandle theMenu)
 
     /* Remove from menu bar if present */
     DeleteMenu((*theMenu)->menuID);
+    MenuItems_ForgetMenu((*theMenu)->menuID);
 
     /* CRITICAL: Remove from gMenuHandles tracking array to prevent stale pointers */
     for (int i = 0; i < gNumMenuHandles; i++) {
