@@ -38,7 +38,11 @@ run(${PERL} scripts/mkrsrc.pl "${GEN}/System_Preferences.rsrc" ${prefs_args})
 # the files in System Folder:Templates are empty suitcases; File > New makes a copy of one
 run(${PERL} scripts/mkrsrc.pl "${GEN}/Empty_Suitcase.rsrc")
 
+# the stationery pad for a new black and white MacPaint picture: a blank document of the stationery type
+run(${PERL} scripts/mkblankpaint.pl "${GEN}/MacPaint_Blank.pntg")
+
 set(items
+    "p:System Folder/Templates/MacPaint Black & White Image:sNTG/MPNT:${GEN}/MacPaint_Blank.pntg:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/Suitcase:suit/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/Font Suitcase:FFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/DA Suitcase:DFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
