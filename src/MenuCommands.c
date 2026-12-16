@@ -253,6 +253,10 @@ long Finder_NewFromTemplate(VRefNum vref, DirID dir, int index, char* nameOut) {
     if (!VFS_GenerateUniqueName(vref, dir, base, name)) return -1;
     FileID id = 0;
     if (!VFS_CopyAcross(VFS_GetBootVRef(), t[index].id, vref ? vref : VFS_GetBootVRef(), dir, name, &id)) return -1;
+    if (t[index].flags & kFinderFlagStationery) {                       /* the copy is a document, not a pad */
+        VRefNum dv = vref ? vref : VFS_GetBootVRef(); CatEntry c;
+        if (VFS_GetByID(dv, id, &c)) VFS_SetCatEntryInfo(dv, id, c.type, c.creator, (uint16_t)(c.flags & ~kFinderFlagStationery));
+    }
     if (nameOut) strcpy(nameOut, name);
     return (long)id;
 }

@@ -29,7 +29,7 @@ copy($kernel, "$t/vol/System Folder/System") or die "kernel: $!";
 copy($rom, "$t/vol/System Folder/Toolbox ROM") or die "rom: $!";
 # Shared libraries: "x:NAME:FRAGMENT.pef:NAME.cfrg" puts an LO64 fragment in System Folder:Extensions as NAME ('shlb' / 'appr'):
 # the PEF is its data fork, a 'cfrg' resource (ID 0) built from the .cfrg body is its resource fork.
-my @typeArgs;
+my @typeArgs; my @padArgs;
 for my $x (grep { /^x:/ } @forks) {
     my (undef, $nm, $pef, $cfrg) = split /:/, $x, 4;
     make_path("$t/vol/System Folder/Extensions");
@@ -56,10 +56,12 @@ for my $x (grep { /^a:/ } @forks) {
     copy($rsrc, "$t/vol/System Folder/Appearance/$path.rsrc") or die "$rsrc: $!";
     push @typeArgs, "-t 'System Folder/Appearance/$path=$tc'";
 }
-# Programs and documents: "p:PATH:TYPE/CREATOR:DATA:RSRC" puts a file at PATH on the volume with the given data fork (empty when DATA is "-")
+# Programs and documents: "p:PATH:TYPE/CREATOR:DATA:RSRC" (TYPE/CREATOR+stationery makes it a stationery pad) puts a file at PATH on the volume with the given data fork (empty when DATA is "-")
 # and resource fork - an application in Applications, say. The system does not carry them inside the kernel.
 for my $x (grep { /^p:/ } @forks) {
     my (undef, $path, $tc, $data, $rsrc) = split /:/, $x, 5;
+    my $pad = $tc =~ s/\+stationery$//;
+    push @padArgs, "-p '$path'" if $pad;
     my ($dir) = $path =~ m{^(.*)/}; make_path("$t/vol/$dir") if defined $dir;
     if ($data eq '-') { open my $e, '>', "$t/vol/$path" or die; close $e } else { copy($data, "$t/vol/$path") or die "$data: $!" }
     copy($rsrc, "$t/vol/$path.rsrc") or die "$rsrc: $!";
@@ -81,7 +83,7 @@ if (@forks) {
 push @typeArgs, "-t '$_=TEXT/ttxt'" for ('Read Me', 'About This Mac', 'Documents/Sample Document', 'Documents/Notes');
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'LazarusOS Root' -b 'System Folder' "
-  . "-t 'System Folder/Toolbox ROM=tbxi/chrp' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
+  . "-t 'System Folder/Toolbox ROM=tbxi/chrp' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . ' ' . join(' ', @padArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
 run("truncate -s 16M $t/esp.img");

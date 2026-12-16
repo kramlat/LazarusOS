@@ -204,7 +204,7 @@ static void hp_to_cat(const HPEntry* h, CatEntry* c) {
         c->type = FOURCC('f','l','d','r'); c->creator = FOURCC('M','A','C','S');
         c->rectT = (int16_t)(h->finderInfo[0] >> 16); c->rectL = (int16_t)h->finderInfo[0];
         c->rectB = (int16_t)(h->finderInfo[1] >> 16); c->rectR = (int16_t)h->finderInfo[1];
-        c->flags = (h->finderInfo[2] >> 16) & 0x4000 ? kFinderFlagHidden : 0;     /* CatEntry.flags carries one bit: Finder-invisible */
+        c->flags = (uint16_t)((((h->finderInfo[2] >> 16) & 0x4000) ? kFinderFlagHidden : 0) | (((h->finderInfo[2] >> 16) & 0x0800) ? kFinderFlagStationery : 0));     /* CatEntry.flags carries two: Finder-invisible and stationery */
         c->locV = (int16_t)h->finderInfo[2]; c->locH = (int16_t)(h->finderInfo[3] >> 16);
         c->viewMode = (int16_t)h->finderInfo[3];
         c->scrollV = (int16_t)(h->finderInfo[4] >> 16); c->scrollH = (int16_t)h->finderInfo[4];     /* ExtendedFolderInfo: scrollPosition, then the open chain */
@@ -214,7 +214,7 @@ static void hp_to_cat(const HPEntry* h, CatEntry* c) {
         c->type = h->type ? h->type : FOURCC('?','?','?','?');
         c->creator = h->creator ? h->creator : FOURCC('?','?','?','?');
         c->size = h->dataFork.logicalSize > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)h->dataFork.logicalSize;
-        c->flags = (h->finderInfo[2] >> 16) & 0x4000 ? kFinderFlagHidden : 0;
+        c->flags = (uint16_t)((((h->finderInfo[2] >> 16) & 0x4000) ? kFinderFlagHidden : 0) | (((h->finderInfo[2] >> 16) & 0x0800) ? kFinderFlagStationery : 0));
         c->locV = (int16_t)h->finderInfo[2]; c->locH = (int16_t)(h->finderInfo[3] >> 16);
     }
     OSTypeToString(c->type, c->type_str, sizeof c->type_str);
@@ -1876,7 +1876,8 @@ static void hp_edit_type(HPEntry* e, const void* a) {
     const InfoArg* i = a;
     if (!e->isFolder) { e->finderInfo[0] = i->type; e->finderInfo[1] = i->creator; }
     uint32_t fl = e->finderInfo[2] >> 16;
-    fl = (i->flags & kFinderFlagHidden) ? fl | 0x4000u : fl & ~0x4000u;                      /* CatEntry.flags carries one bit: Finder-invisible */
+    fl = (i->flags & kFinderFlagHidden) ? fl | 0x4000u : fl & ~0x4000u;                      /* CatEntry.flags carries two bits: Finder-invisible */
+    fl = (i->flags & kFinderFlagStationery) ? fl | 0x0800u : fl & ~0x0800u;                  /* and stationery pad */
     e->finderInfo[2] = (fl << 16) | (e->finderInfo[2] & 0xFFFFu);
 }
 

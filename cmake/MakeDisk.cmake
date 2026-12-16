@@ -42,7 +42,7 @@ run(${PERL} scripts/mkrsrc.pl "${GEN}/Empty_Suitcase.rsrc")
 run(${PERL} scripts/mkblankpaint.pl "${GEN}/MacPaint_Blank.pntg")
 
 set(items
-    "p:System Folder/Templates/MacPaint Black & White Image:sNTG/MPNT:${GEN}/MacPaint_Blank.pntg:${GEN}/Empty_Suitcase.rsrc"
+    "p:System Folder/Templates/MacPaint Black & White Image:sNTG/MPNT+stationery:${GEN}/MacPaint_Blank.pntg:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/Suitcase:suit/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/Font Suitcase:FFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"
     "p:System Folder/Templates/DA Suitcase:DFIL/DMOV:-:${GEN}/Empty_Suitcase.rsrc"

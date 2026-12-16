@@ -31,3 +31,4 @@ bool VFS_GetParentDir(VRefNum vref, FileID id, DirID* parentDir);
 #define kFinderFlagHidden   0x0001
 #define kFinderFlagSystem   0x0002
 #define kFinderFlagLocked   0x0004
+#define kFinderFlagStationery 0x0008     /* the Finder flags' kIsStationary (0x0800): a stationery pad; File > New makes a copy with it off */
