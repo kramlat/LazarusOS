@@ -30,6 +30,7 @@
 #include "WindowManager/WindowManager.h"
 #include "FontManager/FontManager.h"
 #include "Finder/Icon/icon_types.h"
+#include "Finder/title_path.h"
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_label.h"
 #include "DragManager/DragManager.h"
@@ -1222,14 +1223,8 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             for (int i = 0; i < UT_FOLDER_SLOTS; i++) { if (g_winFolder[i].w == w) { slot = i; break; } if (slot < 0 && (!g_winFolder[i].w || !WM_IsLiveWindow(g_winFolder[i].w))) slot = i; }
             if (slot < 0) return -1;
             g_winFolder[slot].w = w; g_winFolder[slot].dir = (DirID)a1;
-            {   /* the folder's own icon, 16x16, beside the window's title */
-                FileKind fk; memset(&fk, 0, sizeof fk);
-                fk.vref = (int16_t)VFS_GetBootVRef(); fk.fileID = (uint32_t)a1;
-                if ((DirID)a1 == HFS_ROOT_DIR_ID) fk.isVolume = true; else fk.isFolder = true;
-                IconHandle ih; memset(&ih, 0, sizeof ih);
-                SetWindowProxyIcon(w, (Icon_ResolveForNode(&fk, &ih) && ih.fam) ? ih.fam : NULL);
-                WM_RedrawWindowChrome(w);
-            }
+            SetWindowProxyIcon(w, TitlePath_IconForDir(VFS_GetBootVRef(), (DirID)a1));       /* the folder's (or suitcase's) own icon, 16x16, beside the title */
+            WM_RedrawWindowChrome(w);
             return 0;
         }
         case UT_LISTBOX: {   /* (&ListBoxArgs): the table control - frame, header cells, striped rows - in the current port */

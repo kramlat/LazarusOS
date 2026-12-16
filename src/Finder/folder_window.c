@@ -39,6 +39,7 @@
 #include "Finder/finder.h"
 #include "Finder/clipping.h"
 #include "Finder/clipping_window.h"
+#include "Finder/title_path.h"
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/ControlManager.h"   /* ZincScrollBar_* */
@@ -593,13 +594,7 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
     FolderWindowState* st = NULL;
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) if (gFolderWindows[i].window == w) { st = &gFolderWindows[i].state; break; }
     if (!st || !st->items || !FW_IsRealDir(w, st)) return;
-    if (!GetWindowProxyIcon(w) && (st->currentDir & kSuitcaseDirTag) == 0) {   /* the folder's own icon, 16x16, beside the title */
-        FileKind fk; memset(&fk, 0, sizeof fk);
-        fk.vref = (int16_t)st->vref; fk.fileID = (uint32_t)st->currentDir;
-        if (st->currentDir == HFS_ROOT_DIR_ID) fk.isVolume = true; else fk.isFolder = true;
-        IconHandle ih; memset(&ih, 0, sizeof ih);
-        if (Icon_ResolveForNode(&fk, &ih) && ih.fam) SetWindowProxyIcon(w, ih.fam);
-    }
+    if (!GetWindowProxyIcon(w)) SetWindowProxyIcon(w, TitlePath_IconForDir(st->vref, st->currentDir));   /* the folder's own icon beside the title */
     for (short i = 0; i < st->itemCount; i++) {
         CatEntry e;
         if (VFS_GetByID(st->vref, st->items[i].fileID, &e) && (e.locH || e.locV)) {

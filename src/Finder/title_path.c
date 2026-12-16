@@ -9,6 +9,7 @@
 #include "MenuManager/PopUpList.h"
 #include "WindowManager/WindowManager.h"
 #include "FS/vfs.h"
+#include "Finder/suitcase.h"
 #include "FS/vfs_ops.h"
 #include <string.h>
 
@@ -90,4 +91,20 @@ Boolean TitlePath_OpenParent(WindowPtr window, Boolean closeCurrent) {
     WindowPtr opened = FolderWindow_OpenFolder(vref, target, title);
     if (opened && closeCurrent && opened != window) CloseWindow(window);
     return true;
+}
+
+const IconFamily* TitlePath_IconForDir(VRefNum vref, DirID dir) {
+    FileKind fk; memset(&fk, 0, sizeof fk);
+    fk.vref = (int16_t)vref;
+    if ((dir & kSuitcaseDirTag) != 0) {                      /* a suitcase window: the suitcase file's own icon (the System file's, for the System file) */
+        FileID id = (FileID)(dir & 0x00FFFFFFu);
+        CatEntry ce;
+        if (!VFS_GetByID(vref, id, &ce)) return NULL;
+        fk.type = ce.type; fk.creator = ce.creator; fk.fileID = (uint32_t)id;
+    } else {
+        fk.fileID = (uint32_t)dir;
+        if (dir == HFS_ROOT_DIR_ID) fk.isVolume = true; else fk.isFolder = true;
+    }
+    IconHandle ih; memset(&ih, 0, sizeof ih);
+    return (Icon_ResolveForNode(&fk, &ih) && ih.fam) ? ih.fam : NULL;
 }
