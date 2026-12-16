@@ -28,6 +28,7 @@
 #include "DeskManager/DeskManagerCore.h"
 #include "EventManager/ModernInput.h"
 #include "MenuManager/MenuAppIcon.h"
+#include "MenuManager/MenuAppleIcon.h"
 #include "MenuManager/MenuTitleTracking.h"
 #include "MenuManager/menu_savebits.h"
 #include "Platform/x86_64/ps2.h"
@@ -1157,46 +1158,10 @@ long TrackMenu(short menuID, Point *startPt) {
     return result;
 }
 
-/* Draw inverted Apple icon for highlighted Apple menu */
+/* The highlighted Apple menu title shows the same sun as the idle one, in white. */
 static void DrawInvertedAppleIcon(short x, short y) {
-
-
-
-
-
-    if (!framebuffer) return;
-
-    uint32_t* fb = (uint32_t*)framebuffer;
-
-    /* Simple Apple logo pattern - inverted colors (white on black) */
-    static const uint8_t apple[13][11] = {
-        {0,0,0,0,0,1,1,0,0,0,0},
-        {0,0,0,0,1,1,1,0,0,0,0},
-        {0,0,0,0,0,1,0,0,0,0,0},
-        {0,0,1,1,1,1,1,1,1,0,0},
-        {0,1,1,1,1,1,1,1,1,1,0},
-        {1,1,1,1,1,1,1,1,1,1,1},
-        {1,1,1,1,1,1,1,1,1,1,1},
-        {1,1,1,1,1,1,1,1,1,1,1},
-        {1,1,1,1,1,1,1,1,1,1,1},
-        {1,1,1,1,1,1,1,1,1,1,1},
-        {0,1,1,1,1,1,1,1,1,1,0},
-        {0,0,1,1,0,0,0,1,1,0,0},
-        {0,0,0,0,0,0,0,0,0,0,0}
-    };
-
-    /* Draw the inverted Apple logo (white pixels) */
-    for (int row = 0; row < 13; row++) {
-        for (int col = 0; col < 11; col++) {
-            if (apple[row][col]) {
-                int px = x + col;
-                int py = y + row;
-                if (px >= 0 && px < (int)fb_width && py >= 0 && py < (int)fb_height) {
-                    fb[py * (fb_pitch / 4) + px] = 0xFFFFFFFF;  /* White */
-                }
-            }
-        }
-    }
+    (void)y;
+    (void)MenuAppleIcon_Draw(qd.thePort, x, 0, true);
 }
 
 /* Draw menu bar with a specific menu title highlighted */
@@ -1266,7 +1231,7 @@ void DrawMenuBarWithHighlight(short highlightMenuID) {
         }
     } else {
         /* For Apple menu, draw inverted Apple icon */
-        DrawInvertedAppleIcon(8, 2);
+        DrawInvertedAppleIcon(0, 0);
     }
 
     lastHighlightMenuID = highlightMenuID;
