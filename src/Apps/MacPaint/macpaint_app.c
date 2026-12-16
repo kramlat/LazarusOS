@@ -18,7 +18,7 @@
 #define BAR 16
 enum { mFile = 320, mEdit };
 enum { fNew = 1, fOpen, fSep1, fClose, fSave, fSaveAs, fSep2, fQuit };
-enum { eUndo = 1, eSep1, eInvert, eClear };
+enum { eUndo = 1, eSep1, eCut, eCopy, ePaste, eClearSel, eSep2, eInvert, eClear };
 enum { tLasso, tMarquee, tBucket, tSpray, tBrush, tPencil, tLine, tEraser, tRect, tFRect, tOval, tFOval, NTOOLS };   /* the palette's order, two to a row */
 
 _Static_assert(MP_ICON_COUNT == 12, "one icon for each tool, in the enum's order");
@@ -399,10 +399,10 @@ static void open_doc(short vref, long dir, const unsigned char* name) {
 static long g_menu[2];
 static void build_menus(void) {
     g_menu[0] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[0], ps("New/N;Open\xC9/O;(-;Close/W;Save/S;Save As\xC9;(-;Quit/Q"));
-    g_menu[1] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[1], ps("Undo/Z;(-;Invert;Clear Canvas"));
+    g_menu[1] = NewMenu(mEdit, ps("Edit")); AppendMenu(g_menu[1], ps("Undo/Z;(-;Cut/X;Copy/C;Paste/V;Clear;(-;Invert;Clear Canvas"));
     InsertMenu(g_menu[0], 0); InsertMenu(g_menu[1], 0); DrawMenuBar();
 }
-static void adjust_menus(void) { if (g_canUndo) EnableItem(g_menu[1], eUndo); else DisableItem(g_menu[1], eUndo); if (g_dirty || !g_hasFile) EnableItem(g_menu[0], fSave); else DisableItem(g_menu[0], fSave); }
+static void adjust_menus(void) { for (int i = eCut; i <= eClearSel; i++) { if (i == ePaste || g_sel) EnableItem(g_menu[1], (short)i); else DisableItem(g_menu[1], (short)i); } if (g_canUndo) EnableItem(g_menu[1], eUndo); else DisableItem(g_menu[1], eUndo); if (g_dirty || !g_hasFile) EnableItem(g_menu[0], fSave); else DisableItem(g_menu[0], fSave); }
 static void snapshot(void) { copy_cv(undo_cv, cv); g_canUndo = 1; }
 static void show_about(void) {
     if (g_about) { SelectWindow(g_about); return; }
@@ -416,6 +416,88 @@ static void draw_about(void) {
     MoveTo(20, 80); DrawString(ps("Runs as a ring-3 application."));
     MoveTo(20, 112); DrawString(ps("Click to close."));
 }
+/* ---- the Clipboard: the selection goes out as a one-bit PICT (PackBitsRect), a PICT comes back in as a lifted selection ------------ */
+#define PICTMAX (128 * 1024)
+#define kPICT FOURCC('P','I','C','T')
+typedef struct ScrapCall { long ref, item, type, size, index; unsigned long long data; long flags; } ScrapCall;
+typedef struct PictArgs { const void* pict; long len; long w, h; unsigned long long out; } PictArgs;
+static unsigned char g_clip[PICTMAX];
+static unsigned g_px[256 * 1024];                                            /* a pasted picture's pixels (the decoder's own limit is this many) */
+static void w16(unsigned char* p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+static int sel_value(int x, int y) { return mget(sel_mask, x, y) ? (g_sel == 2 ? mget(fl_cv, x, y) : getpix(x, y)) : 0; }   /* a lasso leaves what it did not take white */
+static long build_pict(void) {                                               /* the selection as a PICT in g_clip; its length, 0 when it does not fit */
+    int w = g_sr - g_sl + 1, h = g_sb - g_st + 1, rb = (w + 15) / 16 * 2;
+    unsigned char* p = g_clip + 10; static unsigned char row[CRB + 2], packed[CRB * 2 + 8];
+    w16(p, 0x0011); w16(p + 2, 0x02FF); p += 4;                              /* version 2 */
+    w16(p, 0x0C00); p += 2; w16(p, 0xFFFE); w16(p + 2, 0); w16(p + 4, 0x0048); w16(p + 6, 0); w16(p + 8, 0x0048); w16(p + 10, 0);
+    w16(p + 12, 0); w16(p + 14, 0); w16(p + 16, (unsigned)h); w16(p + 18, (unsigned)w); w16(p + 20, 0); w16(p + 22, 0); p += 24;
+    w16(p, 0x0098); p += 2;                                                  /* PackBitsRect: a pixel map of one bit, black is 1 */
+    w16(p, 0x8000u | (unsigned)rb); w16(p + 2, 0); w16(p + 4, 0); w16(p + 6, (unsigned)h); w16(p + 8, (unsigned)w);
+    for (int i = 10; i < 46; i++) p[i] = 0;
+    w16(p + 18, 0x0048); w16(p + 22, 0x0048); w16(p + 28, 1); w16(p + 30, 1); w16(p + 32, 1); p += 46;
+    w16(p, 0); w16(p + 2, 0); w16(p + 4, 0); w16(p + 6, 1); p += 8;          /* the colour table: white, black */
+    w16(p, 0); w16(p + 2, 0xFFFF); w16(p + 4, 0xFFFF); w16(p + 6, 0xFFFF); p += 8;
+    w16(p, 1); w16(p + 2, 0); w16(p + 4, 0); w16(p + 6, 0); p += 8;
+    w16(p, 0); w16(p + 2, 0); w16(p + 4, (unsigned)h); w16(p + 6, (unsigned)w); p += 8;     /* srcRect */
+    w16(p, 0); w16(p + 2, 0); w16(p + 4, (unsigned)h); w16(p + 6, (unsigned)w); p += 8;     /* dstRect */
+    w16(p, 0); p += 2;                                                       /* srcCopy */
+    for (int y = 0; y < h; y++) {
+        for (int i = 0; i < rb; i++) row[i] = 0;
+        for (int x = 0; x < w; x++) if (sel_value(g_sl + x, g_st + y)) row[x >> 3] |= (unsigned char)(0x80 >> (x & 7));
+        if (rb < 8) { for (int i = 0; i < rb; i++) *p++ = row[i]; continue; }
+        long n = packbits_n(row, packed, rb);
+        if (p + n + 8 > g_clip + PICTMAX) return 0;
+        *p++ = (unsigned char)n; for (long i = 0; i < n; i++) *p++ = packed[i];
+    }
+    if ((p - g_clip) & 1) *p++ = 0;
+    w16(p, 0x00FF); p += 2;                                                  /* EndPic */
+    long len = (long)(p - g_clip);
+    w16(g_clip, (unsigned)(len & 0xFFFF)); w16(g_clip + 2, 0); w16(g_clip + 4, 0); w16(g_clip + 6, (unsigned)h); w16(g_clip + 8, (unsigned)w);
+    return len;
+}
+static void sel_delete(void) {                                               /* what was selected is gone (a lifted one simply is not put down) */
+    if (!g_sel) return;
+    if (g_sel == 2) copy_cv(cv, base_cv);
+    else { snapshot(); g_dirty = 1; for (int y = g_st; y <= g_sb; y++) for (int x = g_sl; x <= g_sr; x++) if (mget(sel_mask, x, y)) setpix(x, y, 0); }
+    g_sel = 0; blit();
+}
+static void do_copy(void) {
+    if (!g_sel) { SysBeep(1); return; }
+    long len = build_pict();
+    ScrapCall c = { 0, 0, 0, 0, 0, 0, 0 };
+    if (len <= 0) { SysBeep(1); return; }
+    LZScrap(1, &c);                                                          /* the old Clipboard goes */
+    c.type = (long)kPICT; c.size = len; c.data = (unsigned long long)(unsigned long)g_clip;
+    if (LZScrap(2, &c) != 0) SysBeep(1);
+}
+static void do_cut(void) { if (!g_sel) { SysBeep(1); return; } do_copy(); sel_delete(); }
+static unsigned be16r(const unsigned char* d) { return (unsigned)d[0] << 8 | d[1]; }
+static void do_paste(void) {                                                 /* the Clipboard's picture, lifted, at the top left of what the window shows */
+    ScrapCall c = { 0, 0, (long)kPICT, PICTMAX, 0, (unsigned long long)(unsigned long)g_clip, 0 };
+    long len = LZScrap(3, &c);
+    if (len < 40 || len > PICTMAX) { SysBeep(1); return; }
+    int pw = (int)be16r(g_clip + 8) - (int)be16r(g_clip + 4), ph = (int)be16r(g_clip + 6) - (int)be16r(g_clip + 2);
+    if (pw < 1 || ph < 1) { SysBeep(1); return; }
+    int dw = pw, dh = ph;
+    if (dw > CW || dh > CH) { if ((long)CW * ph <= (long)CH * pw) { dw = CW; dh = (int)((long)ph * CW / pw); } else { dh = CH; dw = (int)((long)pw * CH / ph); } }
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    if ((long)dw * dh > (long)(sizeof g_px / sizeof *g_px)) { SysBeep(1); return; }
+    PictArgs a = { g_clip, len, dw, dh, (unsigned long long)(unsigned long)g_px };
+    if (LZPictPixels(&a) < 0) { SysBeep(1); return; }
+    sel_drop();
+    int ox = g_sx, oy = g_sy; if (ox + dw > CW) ox = CW - dw; if (oy + dh > CH) oy = CH - dh;
+    snapshot(); g_dirty = 1;
+    copy_cv(base_cv, cv); clear_buf(fl_cv); clear_buf(sel_mask);
+    for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) {
+        unsigned px = g_px[y * dw + x]; int lum = (int)((((px >> 16) & 255) * 30 + ((px >> 8) & 255) * 59 + (px & 255) * 11) / 100);
+        int cx = ox + x, cy = oy + y; sel_mask[cy][cx >> 3] |= (unsigned char)(0x80 >> (cx & 7));
+        if (lum < 128) fl_cv[cy][cx >> 3] |= (unsigned char)(0x80 >> (cx & 7));
+    }
+    g_sl = ox; g_st = oy; g_sr = ox + dw - 1; g_sb = oy + dh - 1; g_sox = g_soy = 0; g_sel = 2;
+    sel_compose(); blit();
+}
+
 static void do_menu(long r) {
     short m = (short)(r >> 16), i = (short)(r & 0xFFFF); if (!m || !i) return;
     if (m == 128) { if (i == 2) show_about(); return; }                     /* the Apple menu's leased slot: "About MacPaint" */
@@ -427,6 +509,10 @@ static void do_menu(long r) {
         else if (i == fSaveAs) save_as();
     } else if (m == mEdit) {
         if (i == eUndo && g_canUndo) { g_sel = 0; static unsigned char tmp[CH][CRB]; copy_cv(tmp, cv); copy_cv(cv, undo_cv); copy_cv(undo_cv, tmp); g_dirty = 1; blit(); }
+        else if (i == eCut) do_cut();
+        else if (i == eCopy) do_copy();
+        else if (i == ePaste) do_paste();
+        else if (i == eClearSel) sel_delete();
         else if (i == eInvert) { sel_drop(); snapshot(); for (int y = 0; y < CH; y++) for (int x = 0; x < CRB; x++) cv[y][x] = (unsigned char)~cv[y][x]; g_dirty = 1; blit(); }
         else if (i == eClear) { sel_drop(); snapshot(); clear_buf(cv); g_dirty = 1; blit(); }
     }

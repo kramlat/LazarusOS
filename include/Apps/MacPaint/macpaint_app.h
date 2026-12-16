@@ -66,5 +66,7 @@ extern short FSClose(short ref);
 extern short GetEOF(short ref, long* eof);
 extern short SetEOF(short ref, long eof);
 extern void  SysBeep(short duration);
+extern long  LZScrap(long op, void* args);               /* the Clipboard: 1 zero it, 2 put, 3 get */
+extern long  LZPictPixels(const void* args);             /* a PICT decoded to w by h pixels (0xFFRRGGBB) */
 
 #endif /* LAZARUS_MACPAINT_APP_H */
