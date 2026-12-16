@@ -1383,129 +1383,35 @@ bool SetHandleSize_MemMgr(Handle h, u32 newSize) {
 /* ======================== Compaction ======================== */
 
 u32 CompactMem(u32 cbNeeded) {
-    /* LOGGING DISABLED - CAUSES FREEZE */
-    // MEMORY_LOG_DEBUG("[CompactMem] ENTER: cbNeeded=%u\n", cbNeeded);
-
     ZoneInfo* z = gCurrentZone;
-    if (!z) {
-        // MEMORY_LOG_DEBUG("[CompactMem] FAIL: no current zone\n");
-        return 0;
-    }
+    if (!z) return 0;
 
-    // MEMORY_LOG_DEBUG("[CompactMem] Zone state before: bytesUsed=%u bytesFree=%u\n", z->bytesUsed, z->bytesFree);
-
-    /* First, try purging */
-    // MEMORY_LOG_DEBUG("[CompactMem] Calling PurgeMem...\n");
+    /* Purge what may be purged, then make the free space as contiguous as it can be without moving anything: callers hold raw
+     * pointers into handle blocks they did not lock, so a block that moved was a block that was overwritten. Free neighbours are
+     * merged and the free lists rebuilt from the walk (the earlier version slid handles over free blocks that the lists still
+     * pointed at, and the heap came out with free-list nodes in the middle of live data). */
     PurgeMem(cbNeeded);
-    // MEMORY_LOG_DEBUG("[CompactMem] PurgeMem complete\n");
 
-    /* Then compact: move unlocked handles together */
+    for (u32 sc = 0; sc < NUM_SIZE_CLASSES; sc++) z->freelists[sc] = NULL;
     u8* scan = z->base;
-    u8* dest = z->base;
-    /* Track size of the last block that ends at 'dest' to maintain prevSize */
-    u32 last_block_size = 0;
-
-    // MEMORY_LOG_DEBUG("[CompactMem] Starting heap walk from %p to %p\n", scan, z->limit);
-    int block_count = 0;
-
     while (scan < z->limit) {
         BlockHeader* b = (BlockHeader*)scan;
-        block_count++;
-
-        if (block_count % 100 == 0) {
-            // MEMORY_LOG_DEBUG("[CompactMem] Processed %d blocks, scan=%p\n", block_count, scan);
-        }
-
-        /* Safety check: detect corrupted block size */
-        if (b->size == 0 || b->size > (u32)(z->limit - scan)) {
-            // MEMORY_LOG_DEBUG("[CompactMem] ERROR: corrupted block at %p: size=%u (remaining=%u)\n",
-            //              b, b->size, (u32)(z->limit - scan));
-            break;
-        }
-
+        if (b->size == 0 || b->size > (u32)(z->limit - scan)) break;      /* a damaged header: stop rather than walk into data */
         if (b->flags & BF_FREE) {
-            scan += b->size;
-            continue;
-        }
-
-        /* Can we move this block? */
-        if ((b->flags & BF_HANDLE) && !(b->flags & BF_LOCKED)) {
-            if (scan != dest) {
-                /* Move the block */
-                BlockHeader* d = (BlockHeader*)dest;
-                /* dataSize not needed; full header+data copied above */
-
-                /* Copy block header and data */
-                memcpy(d, b, b->size);
-
-                /* Update master pointer */
-                if (d->masterPtr && *(d->masterPtr)) {
-                    *(d->masterPtr) = (Ptr)((u8*)d + BLKHDR_SZ);
-                }
-
-                /* Update prevSize of following block */
-                u8* after = dest + d->size;
-                if (after < z->limit) {
-                    BlockHeader* nxt = (BlockHeader*)after;
-                    nxt->prevSize = d->size;
-                }
-
-                dest += d->size;
-                last_block_size = d->size;
-                scan += b->size;
-                continue;
+            for (;;) {                                                     /* swallow the free blocks that follow */
+                u8* after = (u8*)b + b->size;
+                if (after + BLKHDR_SZ > z->limit) break;
+                BlockHeader* nxt = (BlockHeader*)after;
+                if (!(nxt->flags & BF_FREE) || nxt->size == 0 || nxt->size > (u32)(z->limit - after)) break;
+                b->size += nxt->size;
             }
+            u8* after = (u8*)b + b->size;
+            if (after + BLKHDR_SZ <= z->limit) ((BlockHeader*)after)->prevSize = b->size;
+            freelist_insert(z, b);
         }
-
-        /* Non-movable or locked - skip any gap and continue */
-        /* CRITICAL FIX: Use MIN_BLOCK_SIZE instead of BLKHDR_SZ + ALIGN */
-        u32 gap = scan - dest;
-        if (scan != dest && gap >= MIN_BLOCK_SIZE) {
-            /* CRITICAL: Align gap DOWN to avoid overflow! */
-            u32 aligned_gap = gap & ~(ALIGN - 1);
-            if (aligned_gap >= MIN_BLOCK_SIZE) {
-                /* Create free block in the gap */
-                BlockHeader* fb = (BlockHeader*)dest;
-                fb->size = aligned_gap;
-                fb->flags = BF_FREE;
-                /* Set prevSize to size of block that ends at 'dest' */
-                fb->prevSize = (dest > z->base) ? last_block_size : 0;
-                fb->masterPtr = NULL;
-                freelist_insert(z, fb);
-
-                /* The next block at 'scan' now follows 'fb'; fix its prevSize */
-                BlockHeader* next_block = (BlockHeader*)scan;
-                next_block->prevSize = fb->size;
-
-                /* Note: do not advance 'dest' here; we leave a gap and keep 'scan' at b */
-            }
-        }
-
-        dest = scan + b->size;
-        last_block_size = b->size;
-        scan = dest;
+        scan += b->size;
     }
-
-    /* Create trailing free block if needed */
-    if (dest < z->limit) {
-        u32 remaining = z->limit - dest;
-        /* CRITICAL: Align remaining DOWN to avoid exceeding zone limit! */
-        u32 aligned_remaining = remaining & ~(ALIGN - 1);
-        if (aligned_remaining >= MIN_BLOCK_SIZE) {
-            BlockHeader* tail = (BlockHeader*)dest;
-            tail->flags = BF_FREE;
-            tail->size = aligned_remaining;
-            /* Set prevSize based on the last committed block size */
-            tail->prevSize = (dest > z->base) ? last_block_size : 0;
-            tail->masterPtr = NULL;
-            freelist_insert(z, tail);
-        }
-    }
-
-    // MEMORY_LOG_DEBUG("[CompactMem] Heap walk complete: processed %d blocks\n", block_count);
-    u32 max_free = MaxMem();
-    // MEMORY_LOG_DEBUG("[CompactMem] SUCCESS: MaxMem=%u\n", max_free);
-    return max_free;
+    return MaxMem();
 }
 
 void PurgeMem(u32 cbNeeded) {
