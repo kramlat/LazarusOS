@@ -9,6 +9,7 @@ void OpenMonitorsSoundCdev(void);
 void CloseMonitorsSoundCdev(void);
 Boolean MonitorsSound_HandleEvent(EventRecord *event);
 Boolean MonitorsSound_IsWindow(WindowPtr window);
+void MonitorsSound_WindowClosed(WindowPtr window);      /* the Window Manager closed this window (File > Close, shutdown): forget it */
 WindowPtr MonitorsSound_GetWindow(void);
 #ifdef __cplusplus
 }

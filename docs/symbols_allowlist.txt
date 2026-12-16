@@ -2334,6 +2334,7 @@ MonitorDiskEvents
 MonitorsSound_GetWindow
 MonitorsSound_HandleEvent
 MonitorsSound_IsWindow
+MonitorsSound_WindowClosed
 MountVol
 MousePanel_Close
 MousePanel_GetWindow

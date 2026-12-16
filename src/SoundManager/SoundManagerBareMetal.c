@@ -179,7 +179,11 @@ OSErr SoundManagerShutdown(void) {
 void SysBeep(short duration) {
     (void)duration;
     Handle snd = GetResource(FOURCC('s','n','d',' '), gAlertSnd);
-    if (snd && SndPlay(NULL, (SndListHandle)snd, true) == noErr) return;
+    if (snd) {
+        OSErr played = SndPlay(NULL, (SndListHandle)snd, true);          /* the backends play to the end before returning */
+        ReleaseResource(snd);                                            /* not kept: a sound is up to a few hundred KB of the heap */
+        if (played == noErr) return;
+    }
     (void)SoundEffects_Play(kSoundEffectBeep);                           /* a sound that is gone or would not play: the standard beep */
 }
 

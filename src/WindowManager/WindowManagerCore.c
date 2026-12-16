@@ -34,6 +34,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "WindowManager/WindowManagerCore.h"
 #include "Finder/folder_window.h"
+#include "ControlPanels/MonitorsSound.h"
 #include "FontManager/FontManagerCore.h"
 #include "main.h"
 #include "FontManager/FontManager.h"
@@ -423,6 +424,7 @@ void CloseWindow(WindowPtr theWindow) {
     /* Clean up folder window state if this is a folder window */
     WM_LOG_DEBUG("CloseWindow: Calling CleanupFolderWindow\n");
     CleanupFolderWindow(theWindow);
+    MonitorsSound_WindowClosed(theWindow);          /* the panel keeps no pointer to a closed window: an update for it would draw into freed memory */
     __asm__ volatile("nop");  /* Marker after call */
     /* NO LOGGING - WM_LOG_DEBUG uses variadic serial_logf which corrupts stack! */
 

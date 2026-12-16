@@ -219,7 +219,10 @@ static void CacheInsert(ResType type, ResID id, Handle h) {
 }
 
 /* Handle info operations */
+static HandleInfo* FindHandleInfo(Handle h);
 static void RecordHandleInfo(Handle h, ResType type, ResID id, UInt16 nameOff, UInt32 dataLen, SInt16 homeFile, UInt8 attrs) {
+    HandleInfo* old = FindHandleInfo(h);       /* a handle freed and handed out again is the same entry, now another resource */
+    if (old) { old->type = type; old->id = id; old->nameOffset = nameOff; old->dataLen = dataLen; old->homeFile = homeFile; old->attributes = attrs; return; }
     if (gHandleCount >= RM_HANDLE_CAP) return;
 
     /* Linear probe hash table */
@@ -1149,6 +1152,7 @@ Handle Get1NamedResource([[maybe_unused]] ResType theType, ConstStr255Param name
 void ReleaseResource(Handle theResource) {
     /* In read-only mode, just dispose the handle */
     if (theResource) {
+        for (UInt32 i = 0; i < RM_CACHE_CAP; i++) if (gCache[i].h == theResource) gCache[i].type = 0xFFFFFFFFu;   /* GetResource must not hand the freed handle out again; keeps the probe chain, matches nothing */
         DisposeHandle(theResource);
     }
 }

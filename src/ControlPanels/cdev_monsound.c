@@ -274,6 +274,7 @@ static void load_alerts(void) {                                                 
         GetResInfo(h, &id, &t, (char*)nm);                                          /* the name comes as a Pascal string */
         char name[32]; int len = nm[0] < sizeof name - 1 ? nm[0] : (int)sizeof name - 1;
         memcpy(name, nm + 1, (size_t)len); name[len] = 0;
+        ReleaseResource(h);                                                         /* only the ID and name were wanted: not the sound's data, kept in the heap */
         int at = gAlertCount++;
         while (at > 0 && gAlertID[at - 1] > id) { gAlertID[at] = gAlertID[at - 1]; memcpy(gAlertName[at], gAlertName[at - 1], sizeof gAlertName[0]); at--; }
         gAlertID[at] = id; snprintf(gAlertName[at], sizeof gAlertName[0], "%s", len ? name : "Sound");
@@ -292,7 +293,7 @@ static Boolean track_button(const Hit* h) {
     Boolean inside = true;
     ThemeButtonDrawInfo info = { kThemeStatePressed, kThemeButtonOff, 0 };
     DrawThemeButton(&h->r, kThemePushButton, &info, NULL, NULL, NULL, 0);
-    while (StillDown()) { EventPumpYield(); UpdateCursorDisplay(); Point m; GetMouse(&m); inside = PtInRect(m, &h->r); }
+    while (StillDown()) { EventPumpYield(); UpdateCursorDisplay(); Point m; GetMouse(&m); SetPort((GrafPtr)gWin); GlobalToLocal(&m); inside = PtInRect(m, &h->r); }   /* the rectangles are in the window's coordinates */
     return inside;
 }
 
@@ -418,4 +419,5 @@ Boolean MonitorsSound_HandleEvent(EventRecord* event) {
 }
 
 Boolean MonitorsSound_IsWindow(WindowPtr window) { return window != NULL && window == gWin; }
+void MonitorsSound_WindowClosed(WindowPtr window) { if (window != NULL && window == gWin) { gWin = NULL; gPrevPort = NULL; } }
 WindowPtr MonitorsSound_GetWindow(void) { return gWin; }
