@@ -213,8 +213,10 @@ static inline void UpdateResFile(short refNum) {                               /
     rm_copy(m, hd, 16);
     SetEOF(f->ref, 0); SetFPos(f->ref, 1, 0);
     long n = 256; FSWrite(f->ref, &n, hd);
+    unsigned long where = 256;                                          /* where each resource's data now is: a released one is read back from here */
     for (int t = 0; t < nt; t++) for (int i = 0; i < f->n; i++) if (f->e[i].type == types[t]) {
         RMEnt* e = &f->e[i]; unsigned char lb[4]; rm_put32(lb, (unsigned long)g_rmSize[e->h - 1]);
+        e->off = (long)(where + 4); e->size = g_rmSize[e->h - 1]; where += 4 + (unsigned long)g_rmSize[e->h - 1];
         n = 4; FSWrite(f->ref, &n, lb);
         n = g_rmSize[e->h - 1]; if (n > 0) FSWrite(f->ref, &n, g_rmMaster[e->h - 1]);
     }
