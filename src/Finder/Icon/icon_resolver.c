@@ -292,11 +292,15 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    /* Control panels (cdev, or APPC: an application carrying CDEV resources) have one default icon
-     * when nothing knows their creator: no creator, an unset one, the system's own 'MACS', or the
-     * 'cdev' creator the built-in panels carry. A creator with its own icon in a BNDL still wins. */
-    if ((fk->type == FOURCC('c','d','e','v') || fk->type == FOURCC('A','P','P','C') || fk->creator == FOURCC('c','d','e','v')) &&
-        (fk->creator == 0 || fk->creator == FOURCC('\?','\?','\?','\?') || fk->creator == FOURCC('M','A','C','S') || fk->creator == FOURCC('c','d','e','v') || fk->creator == FOURCC('s','d','e','v') || fk->creator == FOURCC('a','l','a','v'))) {
+    /* Monitors & Sound has its own art; every other control panel (cdev, or APPC: an application
+     * carrying CDEV resources) wears the one default panel icon whatever its creator, once nothing
+     * above (a creator's own BNDL icon) has claimed it. */
+    if (fk->type == FOURCC('A','P','P','C') && fk->creator == FOURCC('a','l','a','v')) {
+        out->fam = IconSys_MonitorsSound();
+        out->selected = false;
+        return true;
+    }
+    if (fk->type == FOURCC('c','d','e','v') || fk->type == FOURCC('A','P','P','C') || fk->creator == FOURCC('c','d','e','v')) {
         out->fam = IconSys_ControlPanel();
         out->selected = false;
         return true;

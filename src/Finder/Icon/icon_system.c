@@ -182,6 +182,10 @@ static IconFamily gFolderTemplatesIF = {
     .small = {16, 16, kIconColor32, gFolderTemplates16_ARGB_mask1, gFolderTemplates16_ARGB_img1, gFolderTemplates16_ARGB},
     .hasSmall = true
 };
+static IconFamily gMonitorsSoundIF = {
+    .large = {32, 32, kIconColor32, gMonitorsSound32_ARGB_mask1, gMonitorsSound32_ARGB_img1, gMonitorsSound32_ARGB},
+    .small = {16, 16, kIconColor32, gMonitorsSound16_ARGB_mask1, gMonitorsSound16_ARGB_img1, gMonitorsSound16_ARGB},
+};
 static IconFamily gOpticalIF = {
     .large = {32, 32, kIconColor32, gOptical32_ARGB_mask1, gOptical32_ARGB_img1, gOptical32_ARGB},
     .small = {16, 16, kIconColor32, gOptical16_ARGB_mask1, gOptical16_ARGB_img1, gOptical16_ARGB},
@@ -391,6 +395,7 @@ const IconFamily* IconSys_Finder(void)        { return &gFinderIF; }
 const IconFamily* IconSys_FontSuitcase(void)  { return &gFontSuitcaseIF; }
 const IconFamily* IconSys_FontsFolder(void)   { return &gFontsFolderIF; }
 const IconFamily* IconSys_FontFile(void)      { return &gFontFileIF; }
+const IconFamily* IconSys_MonitorsSound(void) { return &gMonitorsSoundIF; }
 const IconFamily* IconSys_ControlPanel(void)  { return &gControlPanelIF; }
 const IconFamily* IconSys_ExtensionsFolder(void) { return &gExtensionsFolderIF; }
 const IconFamily* IconSys_HelpFolder(void)       { return &gHelpFolderIF; }
@@ -411,6 +416,7 @@ const IconFamily* IconSys_ArtByID(int16_t id) {                  /* art of our o
         case 3707: return &gFolderContextualMenuItemsIF;         /* the Contextual Menu Items folder, 'cmnu' */
         case 3708: return &gFolderControlStripModulesIF;         /* the Control Strip Modules folder, 'cdis' */
         case 3709: return &gFolderDocumentsIF;                   /* the Documents folder, 'docs' */
+        case 3713: return &gMonitorsSoundIF;                     /* the Monitors & Sound control panel, 'APPC' 'alav' */
         case 3712: return &gOpticalIF;                           /* an optical disc (CD, DVD) */
         case 3711: return &gFolderTemplatesIF;                   /* the Templates folder, 'tmpl' */
         case 3710: return &gControlStripModuleIF;                   /* the generic Control Strip module, type 'sdev' */

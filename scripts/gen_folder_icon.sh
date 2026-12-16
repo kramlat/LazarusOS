@@ -269,6 +269,10 @@ emit_mono() {
   echo
   emit_png gControlStripModule16_ARGB 16 resources/icons/control_strip_module.svg 8
   echo
+  emit_png gMonitorsSound32_ARGB 32 resources/icons/monitors_sound.svg 4
+  echo
+  emit_png gMonitorsSound16_ARGB 16 resources/icons/monitors_sound.svg 8
+  echo
   echo "/* 1-bit versions (mask + image), simplified from the colour icons above */"
   for f in "$ICONTMP"/*.png; do emit_mono "$(basename "$f" .png)"; done
 } > "$OUT"
