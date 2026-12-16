@@ -116,6 +116,113 @@ static void draw_icon(int i, int left, int top) {
 
 /* ---- the window ---------------------------------------------------------------------------------------------------------- */
 static void view_size(int* w, int* h) { Rect pr; GetWindowPortBounds(g_win, &pr); *w = pr.right - pr.left - PALW - BAR; *h = pr.bottom - pr.top - BAR; if (*w < 0) *w = 0; if (*h < 0) *h = 0; }
+static void snapshot(void);
+static void blit(void);
+/* ---- selection: the marquee takes a rectangle, the lasso the black pixels inside a loop; dragging inside it lifts it and moves it ---- */
+static unsigned char sel_mask[CH][CRB], fl_cv[CH][CRB], base_cv[CH][CRB];
+static int g_sel, g_sl, g_st, g_sr, g_sb, g_sox, g_soy;       /* 0 none, 1 chosen, 2 lifted: cv is base_cv with the selection painted at the offset */
+static int g_ovw, g_ovh;                                      /* the canvas pixels the window shows, while an overlay is drawn */
+static int mget(const unsigned char (*m)[CRB], int x, int y) { return (m[y][x >> 3] >> (7 - (x & 7))) & 1; }
+static void ov_run(int cx, int cy, int len, int horiz) {      /* invert a run of canvas pixels where the window shows them: drawing it again takes it away */
+    int x1 = cx + (horiz ? len : 1), y1 = cy + (horiz ? 1 : len);
+    int vl = g_sx, vt = g_sy, vr = g_sx + g_ovw, vb = g_sy + g_ovh;
+    if (cx < vl) cx = vl;
+    if (cy < vt) cy = vt;
+    if (x1 > vr) x1 = vr;
+    if (y1 > vb) y1 = vb;
+    if (cx >= x1 || cy >= y1) return;
+    Rect r = { (short)(cy - g_sy), (short)(PALW + cx - g_sx), (short)(y1 - g_sy), (short)(PALW + x1 - g_sx) };
+    InvertRect(&r);
+}
+static void ov_begin(void) { int vw, vh; view_size(&vw, &vh); g_ovw = vw > CW ? CW : vw; g_ovh = vh > CH ? CH : vh; SetPort(g_win); }
+static void ov_rect(int l, int t, int r, int b) {             /* dashes, two on and two off, round the rectangle */
+    for (int x = l; x <= r; x += 4) { int n = r - x + 1 < 2 ? 1 : 2; ov_run(x, t, n, 1); if (b > t) ov_run(x, b, n, 1); }
+    for (int y = t + 4; y <= b - 1; y += 4) { int n = b - y < 2 ? 1 : 2; ov_run(l, y, n, 0); if (r > l) ov_run(r, y, n, 0); }
+}
+static void ov_line(int x0, int y0, int x1, int y1) {         /* a rubber line of the lasso, in canvas pixels */
+    int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y0 - y1 : y1 - y0, sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, er = dx + dy;
+    for (;;) {
+        ov_run(x0, y0, 1, 1);
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * er;
+        if (e2 >= dy) { er += dy; x0 += sx; }
+        if (e2 <= dx) { er += dx; y0 += sy; }
+    }
+}
+static void draw_overlay(void) { if (g_sel) { ov_begin(); ov_rect(g_sl + g_sox, g_st + g_soy, g_sr + g_sox, g_sb + g_soy); } }
+static void sel_compose(void) {
+    copy_cv(cv, base_cv);
+    for (int y = g_st; y <= g_sb; y++) for (int x = g_sl; x <= g_sr; x++) if (mget(sel_mask, x, y)) setpix(x + g_sox, y + g_soy, mget(fl_cv, x, y));
+}
+static void sel_lift(int keepOriginal) {                      /* the selection comes up off the canvas, which is what it was before without it */
+    snapshot(); g_dirty = 1;
+    copy_cv(base_cv, cv); copy_cv(fl_cv, cv);
+    if (!keepOriginal) for (int y = g_st; y <= g_sb; y++) for (int x = g_sl; x <= g_sr; x++) if (mget(sel_mask, x, y)) base_cv[y][x >> 3] &= (unsigned char)~(0x80 >> (x & 7));
+    g_sel = 2;
+}
+static void sel_drop(void) { if (!g_sel) return; g_sel = 0; blit(); }   /* what was lifted stays where it is put down */
+static void sel_set(int l, int t, int r, int b) {            /* the mask is in place: the selection is its bounds */
+    int ml = CW, mt = CH, mr = -1, mb = -1;
+    for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) if (mget(sel_mask, x, y)) { if (x < ml) ml = x; if (x > mr) mr = x; if (y < mt) mt = y; if (y > mb) mb = y; }
+    if (mr < 0) { g_sel = 0; return; }
+    g_sl = ml; g_st = mt; g_sr = mr; g_sb = mb; g_sox = g_soy = 0; g_sel = 1;
+}
+static void sel_lasso_mask(const short (*p)[2], int n, int* l, int* t, int* r, int* b) {   /* the loop's inside (even-odd), black pixels only */
+    static int xs[4096];
+    *l = CW; *t = CH; *r = -1; *b = -1;
+    for (int i = 0; i < n; i++) { if (p[i][0] < *l) *l = p[i][0]; if (p[i][0] > *r) *r = p[i][0]; if (p[i][1] < *t) *t = p[i][1]; if (p[i][1] > *b) *b = p[i][1]; }
+    clear_buf(sel_mask);
+    for (int y = *t; y <= *b; y++) {
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            int x0 = p[i][0], y0 = p[i][1], x1 = p[(i + 1) % n][0], y1 = p[(i + 1) % n][1];
+            if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y)) { int x = x0 + (int)(((long)(y - y0) * (x1 - x0)) / (y1 - y0)); int j = k++; while (j > 0 && xs[j - 1] > x) { xs[j] = xs[j - 1]; j--; } xs[j] = x; }
+        }
+        for (int i = 0; i + 1 < k; i += 2) for (int x = xs[i]; x <= xs[i + 1]; x++) if (getpix(x, y)) sel_mask[y][x >> 3] |= (unsigned char)(0x80 >> (x & 7));
+    }
+}
+static int clampx(int x) { return x < 0 ? 0 : x >= CW ? CW - 1 : x; }
+static int clampy(int y) { return y < 0 ? 0 : y >= CH ? CH - 1 : y; }
+static void select_drag(Point lp, int optionKey) {
+    int x0 = lp.h - PALW + g_sx, y0 = lp.v + g_sy;
+    if (g_sel && x0 >= g_sl + g_sox && x0 <= g_sr + g_sox && y0 >= g_st + g_soy && y0 <= g_sb + g_soy) {          /* inside it: carry it */
+        if (g_sel == 1) sel_lift(optionKey);
+        int ox = g_sox, oy = g_soy;
+        while (StillDown()) {
+            Point p; SetPort(g_win); GetMouse(&p);
+            int nx = ox + (p.h - PALW + g_sx) - x0, ny = oy + (p.v + g_sy) - y0;
+            if (nx != g_sox || ny != g_soy) { g_sox = nx; g_soy = ny; sel_compose(); blit(); }
+        }
+        return;
+    }
+    sel_drop();
+    x0 = clampx(x0); y0 = clampy(y0);
+    static short pts[4096][2]; int n = 0, x1 = x0, y1 = y0, lx = x0, ly = y0;
+    int marquee = g_tool == tMarquee;
+    ov_begin(); pts[n][0] = (short)x0; pts[n][1] = (short)y0; n++;
+    while (StillDown()) {
+        Point p; SetPort(g_win); GetMouse(&p);
+        int x = clampx(p.h - PALW + g_sx), y = clampy(p.v + g_sy);
+        if (x == lx && y == ly) continue;
+        if (marquee) {
+            int l = x0 < x1 ? x0 : x1, r = x0 < x1 ? x1 : x0, t = y0 < y1 ? y0 : y1, b = y0 < y1 ? y1 : y0;
+            ov_rect(l, t, r, b);                                                   /* the old one off */
+            x1 = x; y1 = y;
+            l = x0 < x1 ? x0 : x1; r = x0 < x1 ? x1 : x0; t = y0 < y1 ? y0 : y1; b = y0 < y1 ? y1 : y0;
+            ov_rect(l, t, r, b);
+        } else if (n < 4096) { ov_line(lx, ly, x, y); pts[n][0] = (short)x; pts[n][1] = (short)y; n++; }
+        lx = x; ly = y;
+    }
+    if (marquee) {
+        int l = x0 < x1 ? x0 : x1, r = x0 < x1 ? x1 : x0, t = y0 < y1 ? y0 : y1, b = y0 < y1 ? y1 : y0;
+        if (r - l < 1 && b - t < 1) { blit(); return; }
+        clear_buf(sel_mask);
+        for (int y = t; y <= b; y++) for (int x = l; x <= r; x++) sel_mask[y][x >> 3] |= (unsigned char)(0x80 >> (x & 7));
+        sel_set(l, t, r, b);
+    } else if (n >= 3) { int l, t, r, b; sel_lasso_mask((const short (*)[2])pts, n, &l, &t, &r, &b); sel_set(l, t, r, b); }
+    blit();
+}
+
 static void blit(void) {
     int vw, vh; view_size(&vw, &vh); if (vw <= 0 || vh <= 0) return;
     struct { const void* bits; long rowBytes; Rect bounds, src, dst; } a;
@@ -124,6 +231,7 @@ static void blit(void) {
     a.src.top = g_sy; a.src.left = g_sx; a.src.bottom = (short)(g_sy + h); a.src.right = (short)(g_sx + w);
     a.dst.top = 0; a.dst.left = PALW; a.dst.bottom = (short)h; a.dst.right = (short)(PALW + w);
     SetPort(g_win); LZCopyBits1(&a);
+    draw_overlay();
 }
 static void cell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + (i >> 1) * 28); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 28); }
 static void pcell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + ((NTOOLS + 1) / 2) * 28 + 10 + (i >> 1) * 16); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 16); }
@@ -279,8 +387,9 @@ static int confirm_discard(void) {                                           /* 
     if (r == 1 && !save_doc()) return 0;
     return 1;
 }
-static void new_doc(void) { copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv); g_dirty = 0; g_hasFile = 0; g_format = 0; pcopy(g_name, ps("Untitled")); set_title(); blit(); }
+static void new_doc(void) { g_sel = 0; copy_cv(undo_cv, cv); g_canUndo = 1; clear_buf(cv); g_dirty = 0; g_hasFile = 0; g_format = 0; pcopy(g_name, ps("Untitled")); set_title(); blit(); }
 static void open_doc(short vref, long dir, const unsigned char* name) {
+    g_sel = 0;
     if (!confirm_discard()) return;
     if (!read_file(vref, dir, name)) { SysBeep(1); return; }
     g_vref = vref; g_dir = dir; pcopy(g_name, name); g_hasFile = 1; g_dirty = 0; g_sx = g_sy = 0; set_title(); layout();
@@ -317,13 +426,14 @@ static void do_menu(long r) {
         else if (i == fSave) save_doc();
         else if (i == fSaveAs) save_as();
     } else if (m == mEdit) {
-        if (i == eUndo && g_canUndo) { static unsigned char tmp[CH][CRB]; copy_cv(tmp, cv); copy_cv(cv, undo_cv); copy_cv(undo_cv, tmp); g_dirty = 1; blit(); }
-        else if (i == eInvert) { snapshot(); for (int y = 0; y < CH; y++) for (int x = 0; x < CRB; x++) cv[y][x] = (unsigned char)~cv[y][x]; g_dirty = 1; blit(); }
-        else if (i == eClear) { snapshot(); clear_buf(cv); g_dirty = 1; blit(); }
+        if (i == eUndo && g_canUndo) { g_sel = 0; static unsigned char tmp[CH][CRB]; copy_cv(tmp, cv); copy_cv(cv, undo_cv); copy_cv(undo_cv, tmp); g_dirty = 1; blit(); }
+        else if (i == eInvert) { sel_drop(); snapshot(); for (int y = 0; y < CH; y++) for (int x = 0; x < CRB; x++) cv[y][x] = (unsigned char)~cv[y][x]; g_dirty = 1; blit(); }
+        else if (i == eClear) { sel_drop(); snapshot(); clear_buf(cv); g_dirty = 1; blit(); }
     }
 }
 static void paint_drag(Point start) {                                        /* the mouse is down on the canvas: draw until it goes up */
     int x0 = start.h - PALW + g_sx, y0 = start.v + g_sy, lx = x0, ly = y0, tool = g_tool;
+    sel_drop();
     snapshot(); g_dirty = 1;
     int pencilBlack = !getpix(x0, y0);                                       /* a pencil draws the opposite of the pixel it began on */
     if (tool == tBucket) { bucket(x0, y0, g_pat); blit(); while (StillDown()) {} return; }
@@ -369,7 +479,7 @@ static void click(EventRecord* e) {
             for (int i = 0; i < 16; i++) { Rect r; pcell(i, &r); if (lp.h >= r.left && lp.h < r.right && lp.v >= r.top && lp.v < r.bottom) { g_pat = (short)i; draw_palette(); return; } }
             return;
         }
-        if (g_tool == tLasso || g_tool == tMarquee) return;                  /* (the selection tools come next) */
+        if (g_tool == tLasso || g_tool == tMarquee) { select_drag(lp, (e->modifiers & 0x800) != 0); return; }
         paint_drag(lp);
     }
     else if (part == 6) { if (TrackGoAway(g_win, e->where) && confirm_discard()) g_quit = 1; }
