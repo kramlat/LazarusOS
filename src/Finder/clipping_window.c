@@ -4,6 +4,7 @@
  * it becomes a new clipping, onto a program's window it is handed over. */
 #include "Finder/clipping_window.h"
 #include "Finder/clipping.h"
+#include "Finder/title_path.h"
 #include "Finder/Icon/icon_types.h"
 #include "FS/vfs.h"
 #include "ResourceMgr/ResourceMgr.h"
@@ -41,6 +42,7 @@ typedef struct {
     UInt32 flavor;           /* 'TEXT', 'PICT' or 'snd ' */
     Handle data;             /* the payload */
     long len;                /* its size (the handle's own size is rounded up) */
+    VRefNum vref; DirID dir; /* where the file is */
 } ClipWin;
 
 static ClipWin gClip[kMaxClipWindows];
@@ -121,7 +123,7 @@ Boolean ClippingWindow_Open(VRefNum vref, DirID dir, const char* name) {
     title[0] = (unsigned char)len; memcpy(&title[1], name, len);
     WindowPtr win = NewWindow(NULL, &box, title, false, documentProc, (WindowPtr)-1L, true, 0);
     if (!win) { DisposeHandle(h); return false; }
-    slot->win = win; slot->flavor = flavor; slot->data = h; slot->len = dlen;
+    slot->win = win; slot->flavor = flavor; slot->data = h; slot->len = dlen; slot->vref = vref; slot->dir = dir;
     SetPort((GrafPtr)win);
     if (flavor == FOURCC('T','E','X','T')) {                         /* the height the text takes, measured in the window's own port */
         ForeColor(33); TextFont(geneva); TextSize(10); TextFace(0);
@@ -131,10 +133,22 @@ Boolean ClippingWindow_Open(VRefNum vref, DirID dir, const char* name) {
         short th = (short)(lines * kLineH + 2 * kPad);
         if (th < kTextMaxH) SizeWindow(win, kTextW, th, false);
     }
+    {   /* the clipping file's own icon beside the title */
+        FileKind fk; memset(&fk, 0, sizeof fk); fk.type = Clipping_TypeFor(flavor); fk.creator = kClippingCreator; fk.vref = (int16_t)vref; fk.fileID = (uint32_t)ce.id;
+        IconHandle ih; memset(&ih, 0, sizeof ih);
+        if (Icon_ResolveForNode(&fk, &ih) && ih.fam) SetWindowProxyIcon(win, ih.fam);
+    }
     draw_content(slot);
     ShowWindow(win);
     /* the Window Manager repaints a new window's content after this first draw: an update that comes after it paints it again */
     { Rect pr = win->port.portRect; InvalRect(&pr); PostEvent(updateEvt, (unsigned long)(uintptr_t)win); }
+    return true;
+}
+
+Boolean ClippingWindow_Folder(WindowPtr window, VRefNum* vref, DirID* dir) {
+    ClipWin* c = find_window(window);
+    if (!c) return false;
+    *vref = c->vref; *dir = c->dir;
     return true;
 }
 
@@ -189,7 +203,10 @@ Boolean ClippingWindow_HandleEvent(EventRecord* event) {
             press(c, where);
             break;
         }
-        case inDrag: DragWindow(w, event->where, &qd.screenBits.bounds); break;
+        case inDrag:
+            if (TitlePath_Track(w, event)) break;
+            DragWindow(w, event->where, &qd.screenBits.bounds);
+            break;
         case inGoAway: if (TrackGoAway(w, event->where)) DisposeWindow(w); break;
         default: break;
     }

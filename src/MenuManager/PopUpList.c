@@ -22,6 +22,7 @@
 #include "PS2Controller.h"
 #include "QuickDraw/QDRegions.h"
 #include "SystemInternal.h"
+#include "Finder/Icon/icon_types.h"
 
 #define kRowH 16
 
@@ -29,7 +30,7 @@ Handle SaveMenuBits(const Rect* menuRect);
 OSErr DiscardBits(Handle bitsHandle);
 OSErr RestoreBits(Handle bitsHandle);
 
-static void DrawRow(const MDEFProc* d, short l, short t, short w, const char* name, Boolean hot) {
+static void DrawRow(const MDEFProc* d, short l, short t, short w, const char* name, const IconFamily* icon, Boolean hot) {
     Rect row; SetRect(&row, (short)(l + 1), (short)(t), (short)(l + w - 1), (short)(t + kRowH));
     Appearance_PaintRectRGB(&row, hot ? d->hilite : d->face);
     Str255 ps; short n = (short)strlen(name); if (n > 250) n = 250;
@@ -37,12 +38,13 @@ static void DrawRow(const MDEFProc* d, short l, short t, short w, const char* na
     TextFont(0); TextSize(12); TextFace(0);
     RGBColor ink = hot ? (RGBColor){ 0xFFFF, 0xFFFF, 0xFFFF } : (RGBColor){ 0, 0, 0 };
     RGBForeColor(&ink);
-    MoveTo((short)(l + 10), (short)(t + 12));
+    MoveTo((short)(l + (icon ? 28 : 10)), (short)(t + 12));
     DrawString(ps);
+    if (icon) { IconHandle ih; memset(&ih, 0, sizeof ih); ih.fam = icon; Icon_Draw16(&ih, l + 8, t); }
     ForeColor(blackColor);
 }
 
-int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current) {
+int PopUpList_ChooseIcons(short left, short top, short width, const char* const names[], const IconFamily* const icons[], int count, int current) {
     if (count <= 0) return -1;
     const MDEFProc* d = MDEF_Current();
     GrafPtr save; GetPort(&save);
@@ -64,7 +66,7 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
     Appearance_PaintRectRGB(&boxRect, 0xFF000000u);
     Rect inner = boxRect; InsetRect(&inner, 1, 1);
     Appearance_PaintRectRGB(&inner, d->face);
-    for (int i = 0; i < count; i++) DrawRow(d, left, (short)(top + 2 + i * kRowH), width, names[i], false);
+    for (int i = 0; i < count; i++) DrawRow(d, left, (short)(top + 2 + i * kRowH), width, names[i], icons ? icons[i] : NULL, false);
 
     int hot = -1, chosen = -1;
     Boolean sticky = false, done = false;
@@ -76,8 +78,8 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
         Point p; GetMouse(&p);
         int item = (p.h >= left && p.h < left + width && p.v >= top + 2 && p.v < top + 2 + count * kRowH) ? (p.v - top - 2) / kRowH : -1;
         if (item != hot) {
-            if (hot >= 0) DrawRow(d, left, (short)(top + 2 + hot * kRowH), width, names[hot], false);
-            if (item >= 0) DrawRow(d, left, (short)(top + 2 + item * kRowH), width, names[item], true);
+            if (hot >= 0) DrawRow(d, left, (short)(top + 2 + hot * kRowH), width, names[hot], icons ? icons[hot] : NULL, false);
+            if (item >= 0) DrawRow(d, left, (short)(top + 2 + item * kRowH), width, names[item], icons ? icons[item] : NULL, true);
             hot = item;
         }
         Boolean down = (GetMouseButtons() & 1) != 0;
@@ -97,4 +99,8 @@ int PopUpList_Choose(short left, short top, short width, const char* const names
     if (bits) { RestoreBits(bits); DiscardBits(bits); }
     SetPort(save);
     return chosen;
+}
+
+int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current) {
+    return PopUpList_ChooseIcons(left, top, width, names, NULL, count, current);
 }

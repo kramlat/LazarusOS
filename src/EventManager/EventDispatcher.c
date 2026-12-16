@@ -29,6 +29,7 @@
 #include "Finder/AboutThisMac.h"  /* About This Macintosh window */
 #include "Apps/SimpleText.h"
 #include "Finder/clipping_window.h"
+#include "Finder/title_path.h"
 #include <stdlib.h>  /* For abs() */
 #include "EventManager/EventLogging.h"
 #include "EventManager/EventDispatcher.h"
@@ -381,6 +382,7 @@ Boolean HandleMouseDown(EventRecord* event)
         case inDrag:
             /* Drag window */
             if (whichWindow) {
+                if (TitlePath_Track(whichWindow, event)) return true;   /* Command-click on the title: the folders around it */
                 {   /* a double-click on the title bar collapses the window to it (Appearance Options), as the shade box does */
 
 

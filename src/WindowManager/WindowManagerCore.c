@@ -425,6 +425,7 @@ void CloseWindow(WindowPtr theWindow) {
     /* Clean up folder window state if this is a folder window */
     WM_LOG_DEBUG("CloseWindow: Calling CleanupFolderWindow\n");
     CleanupFolderWindow(theWindow);
+    SetWindowProxyIcon(theWindow, NULL);
     ClippingWindow_WindowClosed(theWindow);
     MonitorsSound_WindowClosed(theWindow);          /* the panel keeps no pointer to a closed window: an update for it would draw into freed memory */
     __asm__ volatile("nop");  /* Marker after call */

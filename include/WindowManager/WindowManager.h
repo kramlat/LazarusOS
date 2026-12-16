@@ -28,6 +28,7 @@
 #include "SystemTypes.h"
 #include "EventManager/EventTypes.h"  /* Include before WindowTypes.h to avoid activeFlag conflict */
 #include "WindowManager/WindowTypes.h"
+#include "Finder/Icon/icon_types.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -275,6 +276,14 @@ void WM_SetActiveWindow(WindowPtr theWindow);
 /* Repaint a window's frame, title bar and controls. The title lives in the
  * chrome, which the content update path does not touch. */
 void WM_RedrawWindowChrome(WindowPtr theWindow);
+/* The 16x16 icon beside a window's title (Mac OS 8.5's proxy icon): bound to the window, drawn at full strength when it is in front and
+ * half strength behind. A window with no icon has none; NULL takes it away. */
+void SetWindowProxyIcon(WindowPtr window, const IconFamily* icon);
+const IconFamily* GetWindowProxyIcon(WindowPtr window);
+/* Is this global point on the window's proxy icon? */
+Boolean WM_PointInProxyIcon(WindowPtr window, Point where);
+/* ... or on the icon or the title's text. */
+Boolean WM_PointInTitle(WindowPtr window, Point where);
 /* The frontmost window with damage recorded but not yet repainted. */
 WindowPtr WM_FindWindowNeedingUpdate(void);
 /* The active window has left the window list; pass activation to the one below. */

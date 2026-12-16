@@ -593,6 +593,13 @@ static void InitializeFolderContentsEx(WindowPtr w, Boolean isTrash, VRefNum vre
     FolderWindowState* st = NULL;
     for (int i = 0; i < MAX_FOLDER_WINDOWS; i++) if (gFolderWindows[i].window == w) { st = &gFolderWindows[i].state; break; }
     if (!st || !st->items || !FW_IsRealDir(w, st)) return;
+    if (!GetWindowProxyIcon(w) && (st->currentDir & kSuitcaseDirTag) == 0) {   /* the folder's own icon, 16x16, beside the title */
+        FileKind fk; memset(&fk, 0, sizeof fk);
+        fk.vref = (int16_t)st->vref; fk.fileID = (uint32_t)st->currentDir;
+        if (st->currentDir == HFS_ROOT_DIR_ID) fk.isVolume = true; else fk.isFolder = true;
+        IconHandle ih; memset(&ih, 0, sizeof ih);
+        if (Icon_ResolveForNode(&fk, &ih) && ih.fam) SetWindowProxyIcon(w, ih.fam);
+    }
     for (short i = 0; i < st->itemCount; i++) {
         CatEntry e;
         if (VFS_GetByID(st->vref, st->items[i].fileID, &e) && (e.locH || e.locV)) {

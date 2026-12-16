@@ -8,12 +8,15 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "SystemTypes.h"
+#include "Finder/Icon/icon_types.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 int PopUpList_Choose(short left, short top, short width, const char* const names[], int count, int current);
+/* The same with a 16x16 icon at the left of each row (icons may be NULL, and any entry may be NULL). */
+int PopUpList_ChooseIcons(short left, short top, short width, const char* const names[], const IconFamily* const icons[], int count, int current);
 
 #ifdef __cplusplus
 }

@@ -10,6 +10,8 @@
 Boolean ClippingWindow_Open(VRefNum vref, DirID dir, const char* name);
 /* Updates, clicks and drags for these windows; true when the event was theirs. */
 Boolean ClippingWindow_HandleEvent(EventRecord* event);
+/* The folder the clipping file of one of these windows is in. False when the window is not one. */
+Boolean ClippingWindow_Folder(WindowPtr window, VRefNum* vref, DirID* dir);
 /* A window is being closed: forget it if it was one of these. */
 void ClippingWindow_WindowClosed(WindowPtr window);
 #endif

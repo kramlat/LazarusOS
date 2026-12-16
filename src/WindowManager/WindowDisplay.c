@@ -24,6 +24,7 @@
 #include "FontManager/FontManager.h"
 #include "ResourceManager.h"
 #include "src/Finder/Icon/icon_port.h"
+#include "Finder/Icon/icon_types.h"
 
 /* Color constants */
 #define blackColor 33
@@ -233,6 +234,81 @@ void WM_ChromePixel(int x, int y, uint32_t colour) {
 }
 
 
+/* ---- proxy icons: the 16x16 icon beside a window's title (Mac OS 8.5 and later) ---- */
+#define kMaxProxy 64
+#define kProxyW 16
+#define kProxyGap 5            /* icon to title */
+static struct { WindowPtr win; const IconFamily* fam; } gProxy[kMaxProxy];
+
+void SetWindowProxyIcon(WindowPtr window, const IconFamily* icon) {
+    if (!window) return;
+    int free = -1;
+    for (int i = 0; i < kMaxProxy; i++) {
+        if (gProxy[i].win == window) { gProxy[i].fam = icon; if (!icon) gProxy[i].win = NULL; return; }
+        if (!gProxy[i].win && free < 0) free = i;
+    }
+    if (icon && free >= 0) { gProxy[free].win = window; gProxy[free].fam = icon; }
+}
+const IconFamily* GetWindowProxyIcon(WindowPtr window) {
+    for (int i = 0; i < kMaxProxy; i++) if (window && gProxy[i].win == window) return gProxy[i].fam;
+    return NULL;
+}
+
+/* Where the icon and the title go in a window W pixels wide (offsets from the window's left): the icon and the title are centred
+ * between the close box and the shade box as one piece. iconX is -1 when there is no icon. */
+typedef struct { int iconX, textLeft, gapL, gapR; } TitleLayout;
+static void title_layout(WindowPtr w, int W, int textWidth, TitleLayout* t) {
+    Boolean icon = GetWindowProxyIcon(w) != NULL;
+    int total = (icon ? kProxyW + kProxyGap : 0) + textWidth;
+    int start = (ZF_TL_W + (W - ZF_TR_W)) / 2 - total / 2;
+    if (start < ZF_TL_W + 5) start = ZF_TL_W + 5;
+    t->iconX = icon ? start : -1;
+    t->textLeft = start + (icon ? kProxyW + kProxyGap : 0);
+    t->gapL = start - 4; t->gapR = start + total + 3;
+    if (t->gapR > W - ZF_TR_W) t->gapR = W - ZF_TR_W;
+    if (t->gapL < ZF_TL_W) t->gapL = ZF_TL_W;
+}
+
+/* The icon at (x, y) of the window frame: in colour its own pixels, blended halfway into the title bar when the window is behind. */
+static void draw_proxy(const IconFamily* fam, int x, int y, Boolean active) {
+    const IconBitmap* b = &fam->small;
+    if (fam->hasSmall && b->depth == kIconColor32 && b->argb32 && !Appearance_IsMonochrome()) {
+        for (int py = 0; py < kProxyW; py++)
+            for (int px = 0; px < kProxyW; px++) {
+                uint32_t c = b->argb32[py * kProxyW + px];
+                if ((c >> 24) == 0) continue;
+                if (!active) {
+                    uint32_t r = (((c >> 16) & 0xFF) + 0xDD) / 2, g = (((c >> 8) & 0xFF) + 0xDD) / 2, bl = ((c & 0xFF) + 0xDD) / 2;
+                    c = 0xFF000000u | r << 16 | g << 8 | bl;
+                }
+                WM_ChromePixel(x + px, y + py, c | 0xFF000000u);
+            }
+        return;
+    }
+    IconHandle h; memset(&h, 0, sizeof h); h.fam = fam;
+    Icon_Draw16(&h, x, y);
+}
+
+/* Is this global point on the window's proxy icon, or (title true) on its title text too? */
+static Boolean point_in_title(WindowPtr window, Point where, Boolean title) {
+    if (!window || !window->visible || !window->strucRgn || !*window->strucRgn) return false;
+    if (!window->titleHandle || !*window->titleHandle) return false;
+    Rect frame = (*window->strucRgn)->rgnBBox;
+    GrafPtr save, wm; GetPort(&save); GetWMgrPort(&wm); SetPort(wm);
+    HLock((Handle)window->titleHandle);
+    unsigned char* t = (unsigned char*)*window->titleHandle;
+    short tw = 0;
+    if (t[0] > 0 && t[0] < 128) { TextFace(window->hilited ? 1 : 0); tw = StringWidth(t); }
+    HUnlock((Handle)window->titleHandle);
+    SetPort(save);
+    TitleLayout tl; title_layout(window, frame.right - frame.left, tw, &tl);
+    int x = frame.left + tl.iconX, y = frame.top + 3;
+    if (tl.iconX >= 0 && where.h >= x && where.h < x + kProxyW && where.v >= y && where.v < y + kProxyW) return true;
+    return title && tw > 0 && where.h >= frame.left + tl.textLeft && where.h < frame.left + tl.textLeft + tw && where.v >= frame.top + 3 && where.v < frame.top + 17;
+}
+Boolean WM_PointInProxyIcon(WindowPtr window, Point where) { return point_in_title(window, where, false); }
+Boolean WM_PointInTitle(WindowPtr window, Point where) { return point_in_title(window, where, true); }
+
 /* The window's image at a different size, composed off-screen from its image at the old size (LiveDrag.c): the zinc frame is
  * drawn fresh at the new size into `out`, the title's pixels are carried over to its new centre, and the content is the old
  * content cropped to the new size (white where the window has grown), without the old scroll bars' place. */
@@ -241,7 +317,7 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
     for (int i = 0; i < nw * nh; i++) out[i] = 0xFFFFFFFFu;
 
     /* where the title is, in each size (as DrawWindowFrame_Unclipped lays it out) */
-    int tw = 0, oldL = 0, newL = 0, gapL = 0, gapR = 0;
+    int tw = 0, oldL = 0, newL = 0, gapL = 0, gapR = 0, carried = 0;
     if (w->titleHandle && *w->titleHandle) {
 
 
@@ -251,11 +327,9 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
         if (t[0] > 0 && t[0] < 128) {
             TextFace(w->hilited ? 1 : 0);
             tw = StringWidth(t);
-            oldL = (ZF_TL_W + (ow - ZF_TR_W)) / 2 - tw / 2; if (oldL < ZF_TL_W + 5) oldL = ZF_TL_W + 5;
-            newL = (ZF_TL_W + (nw - ZF_TR_W)) / 2 - tw / 2; if (newL < ZF_TL_W + 5) newL = ZF_TL_W + 5;
-            gapL = newL - 4; gapR = newL + tw + 3;
-            if (gapR > nw - ZF_TR_W) gapR = nw - ZF_TR_W;
-            if (gapL < ZF_TL_W) gapL = ZF_TL_W;
+            TitleLayout lo, ln; title_layout(w, ow, tw, &lo); title_layout(w, nw, tw, &ln);
+            oldL = lo.gapL + 4; newL = ln.gapL + 4; gapL = ln.gapL; gapR = ln.gapR;
+            carried = ln.gapR - ln.gapL - 7 + 8;          /* the icon and the title together */
         }
         HUnlock((Handle)w->titleHandle);
         SetPort(save);
@@ -269,7 +343,7 @@ void WM_ComposeResizeImage(WindowPtr w, const uint32_t* old, int ow, int oh, uin
 
     /* the title's pixels, from the old image to the new place */
     for (int y = 3; y <= 16; y++)
-        for (int x = 0; x < tw + 8; x++) {
+        for (int x = 0; x < carried; x++) {
             int ox = oldL - 4 + x, nx = newL - 4 + x;
             if (ox >= 0 && ox < ow && nx >= 0 && nx < nw && y < oh && y < nh && tw) out[y * nw + nx] = old[y * ow + ox];
         }
@@ -738,13 +812,12 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         else {
             TextFace(window->hilited ? 1 : 0);
             textWidth = StringWidth(titleStr);
-            int stripeL = ZF_TL_W, stripeR = W - ZF_TR_W;                 /* the stripe region */
-            textLeft = (short)(frame.left + (stripeL + stripeR) / 2 - textWidth / 2);
-            if (textLeft < frame.left + stripeL + 5) textLeft = (short)(frame.left + stripeL + 5);
+            TitleLayout tl; title_layout(window, W, textWidth, &tl);
+            textLeft = (short)(frame.left + tl.textLeft);
         }
     }
-    int gapL = 0, gapR = 0;
-    if (haveTitle) { gapL = textLeft - frame.left - 4; gapR = textLeft - frame.left + textWidth + 3; if (gapR > W - ZF_TR_W) gapR = W - ZF_TR_W; if (gapL < ZF_TL_W) gapL = ZF_TL_W; }
+    int gapL = 0, gapR = 0; TitleLayout lay = { -1, 0, 0, 0 };
+    if (haveTitle) { title_layout(window, W, textWidth, &lay); gapL = lay.gapL; gapR = lay.gapR; }
 
     WDEF_ForWindow(window)->drawFrame(window, &frame, gapL, gapR);
 
@@ -755,6 +828,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         MoveTo(textLeft, (short)(frame.top + 14));
         DrawString(titleStr);
         PenPat(&qd.black); ForeColor(blackColor);
+        if (lay.iconX >= 0) draw_proxy(GetWindowProxyIcon(window), frame.left + lay.iconX, frame.top + 3, window->hilited);
     }
     if (window->refCon == 0x54414254) {                  /* a pop-up window's tab: flat dark, no boxes, only as wide as its title; the rest of the bar is desktop */
         uint32_t dark = window->hilited ? 0xFF3A3A44u : 0xFF55555Du;
