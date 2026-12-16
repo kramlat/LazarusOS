@@ -8,6 +8,7 @@
 #include "SystemTypes.h"
 #include "UserMain.h"
 #include "Apps/MacPaint/macpaint_app.h"
+#include "Apps/MacPaint/tool_icons.h"
 
 
 #define CW 576                      /* the canvas: 576 x 720, one bit a pixel, 1 = black */
@@ -18,8 +19,9 @@
 enum { mFile = 320, mEdit };
 enum { fNew = 1, fOpen, fSep1, fClose, fSave, fSaveAs, fSep2, fQuit };
 enum { eUndo = 1, eSep1, eInvert, eClear };
-enum { tPencil, tBrush, tEraser, tSpray, tBucket, tLine, tRect, tFRect, tOval, tFOval, NTOOLS };
+enum { tLasso, tMarquee, tBucket, tSpray, tBrush, tPencil, tLine, tEraser, tRect, tFRect, tOval, tFOval, NTOOLS };   /* the palette's order, two to a row */
 
+_Static_assert(MP_ICON_COUNT == 12, "one icon for each tool, in the enum's order");
 static unsigned char cv[CH][CRB], undo_cv[CH][CRB], mask_cv[CH][CRB];
 static void* g_win; static void* g_about; static long g_vbar, g_hbar;
 static short g_sx, g_sy, g_tool = tPencil, g_pat = 1;
@@ -104,6 +106,14 @@ static void bucket(int x, int y, int pat) {                 /* every pixel joine
     for (int j = 0; j < CH; j++) for (int i = 0; i < CW; i++) if ((mask_cv[j][i >> 3] >> (7 - (i & 7))) & 1) setpix(i, j, patpix(pat, i, j));
 }
 
+/* ---- the tool icons: the SVGs in resources/icons/macpaint, rasterised into tool_icons.h by scripts/gen_macpaint_icons.pl ---------- */
+static void draw_icon(int i, int left, int top) {
+    struct { const void* bits; long rowBytes; Rect bounds, src, dst; } a;
+    a.bits = kToolIconBits[i]; a.rowBytes = 2; a.bounds.top = 0; a.bounds.left = 0; a.bounds.bottom = 16; a.bounds.right = 16;
+    a.src = a.bounds; a.dst.top = (short)top; a.dst.left = (short)left; a.dst.bottom = (short)(top + 16); a.dst.right = (short)(left + 16);
+    LZCopyBits1(&a);
+}
+
 /* ---- the window ---------------------------------------------------------------------------------------------------------- */
 static void view_size(int* w, int* h) { Rect pr; GetWindowPortBounds(g_win, &pr); *w = pr.right - pr.left - PALW - BAR; *h = pr.bottom - pr.top - BAR; if (*w < 0) *w = 0; if (*h < 0) *h = 0; }
 static void blit(void) {
@@ -116,10 +126,11 @@ static void blit(void) {
     SetPort(g_win); LZCopyBits1(&a);
 }
 static void cell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + (i >> 1) * 28); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 28); }
-static void pcell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + 5 * 28 + 10 + (i >> 1) * 16); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 16); }
+static void pcell(int i, Rect* r) { r->left = (short)(4 + (i & 1) * 32); r->top = (short)(4 + ((NTOOLS + 1) / 2) * 28 + 10 + (i >> 1) * 16); r->right = (short)(r->left + 32); r->bottom = (short)(r->top + 16); }
 static void swatch_rects(Rect* back, Rect* front) {             /* the foreground and background colours: two squares, the front one overlapping the back */
-    front->top = 292; front->left = 12; front->bottom = 316; front->right = 36;
-    back->top = 304; back->left = 24; back->bottom = 328; back->right = 48;
+    short y = (short)(4 + ((NTOOLS + 1) / 2) * 28 + 10 + 8 * 16 + 8);        /* under the patterns */
+    front->top = y; front->left = 12; front->bottom = (short)(y + 24); front->right = 36;
+    back->top = (short)(y + 12); back->left = 24; back->bottom = (short)(y + 36); back->right = 48;
 }
 static void draw_swatches(void) {                               /* hidden with a one-bit document; the colours themselves are wired in with colour support */
     if (!g_color) return;
@@ -128,14 +139,12 @@ static void draw_swatches(void) {                               /* hidden with a
     PaintRect(&f); Rect fi = { (short)(f.top - 1), (short)(f.left - 1), (short)(f.bottom + 1), (short)(f.right + 1) }; FrameRect(&fi);
 }
 static void draw_palette(void) {
-    static const char* glyph[NTOOLS] = { "P", "B", "E", "S", "F", "/", "[]", "#", "O", "@" };
     SetPort(g_win); TextFont(3); TextSize(12);
     Rect pal = { 0, 0, 2000, PALW }; EraseRect(&pal);
     Rect edge = { 0, PALW - 1, 2000, PALW }; FrameRect(&edge);
     for (int i = 0; i < NTOOLS; i++) {
         Rect r; cell(i, &r); FrameRect(&r);
-        const char* g = glyph[i]; int n = 0; while (g[n]) n++;
-        MoveTo((short)(r.left + 16 - n * 3), (short)(r.top + 19)); DrawString(ps(g));
+        draw_icon(i, r.left + 8, r.top + 6);
         if (i == g_tool) { Rect in = { (short)(r.top + 1), (short)(r.left + 1), (short)(r.bottom - 1), (short)(r.right - 1) }; InvertRect(&in); }
     }
     for (int i = 0; i < 16; i++) {                                           /* each pattern cell, drawn from the pattern itself */
@@ -360,6 +369,7 @@ static void click(EventRecord* e) {
             for (int i = 0; i < 16; i++) { Rect r; pcell(i, &r); if (lp.h >= r.left && lp.h < r.right && lp.v >= r.top && lp.v < r.bottom) { g_pat = (short)i; draw_palette(); return; } }
             return;
         }
+        if (g_tool == tLasso || g_tool == tMarquee) return;                  /* (the selection tools come next) */
         paint_drag(lp);
     }
     else if (part == 6) { if (TrackGoAway(g_win, e->where) && confirm_discard()) g_quit = 1; }
