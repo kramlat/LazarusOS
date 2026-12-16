@@ -146,18 +146,7 @@ static void DesktopYield(void);
 static void TrackIconDragSync(short iconIndex, Point startPt);
 
 /* Helper forward declarations */
-static WindowPtr Finder_GetFrontVisibleWindow(void);
 static Boolean Finder_GetWindowBounds(WindowPtr window, Rect* outBounds);
-static void Finder_EraseRegionExcludingRect(RgnHandle baseRgn, const Rect* excludeRect);
-
-static WindowPtr Finder_GetFrontVisibleWindow(void)
-{
-    WindowPtr front = FrontWindow();
-    while (front && !front->visible) {
-        front = front->nextWindow;
-    }
-    return front;
-}
 
 static Boolean Finder_GetWindowBounds(WindowPtr window, Rect* outBounds)
 {
@@ -199,54 +188,20 @@ static void Finder_EraseRectSection(const Rect* rect)
     }
 }
 
-static void Finder_EraseRegionExcludingRect(RgnHandle baseRgn, const Rect* excludeRect)
+/* The desktop is erased everywhere but under the visible windows (all of them, front to back): what a window covers is the window's,
+ * and a window of another program is not asked to repaint when it is only behind the program in front. */
+static void Finder_EraseExcludingWindows(const Rect* base, WindowPtr w)
 {
-    if (!baseRgn || !*baseRgn) {
+    for (; w; w = w->nextWindow) {
+        Rect b, ov;
+        if (!w->visible || !Finder_GetWindowBounds(w, &b) || !SectRect(base, &b, &ov)) continue;
+        if (base->top < ov.top)       { Rect r = *base; r.bottom = ov.top; Finder_EraseExcludingWindows(&r, w->nextWindow); }
+        if (ov.bottom < base->bottom) { Rect r = *base; r.top = ov.bottom; Finder_EraseExcludingWindows(&r, w->nextWindow); }
+        if (base->left < ov.left)     { Rect r; r.top = ov.top; r.bottom = ov.bottom; r.left = base->left; r.right = ov.left; Finder_EraseExcludingWindows(&r, w->nextWindow); }
+        if (ov.right < base->right)   { Rect r; r.top = ov.top; r.bottom = ov.bottom; r.left = ov.right; r.right = base->right; Finder_EraseExcludingWindows(&r, w->nextWindow); }
         return;
     }
-
-    if (!excludeRect) {
-        EraseRgn(baseRgn);
-        return;
-    }
-
-    Rect baseBounds = (*baseRgn)->rgnBBox;
-    Rect overlap;
-    if (!SectRect(&baseBounds, excludeRect, &overlap)) {
-        EraseRgn(baseRgn);
-        return;
-    }
-
-    /* Top strip */
-    if (baseBounds.top < overlap.top) {
-        Rect topRect = baseBounds;
-        topRect.bottom = overlap.top;
-        Finder_EraseRectSection(&topRect);
-    }
-
-    /* Bottom strip */
-    if (overlap.bottom < baseBounds.bottom) {
-        Rect bottomRect = baseBounds;
-        bottomRect.top = overlap.bottom;
-        Finder_EraseRectSection(&bottomRect);
-    }
-
-    /* Middle strips (left/right) */
-    Rect middleRect = baseBounds;
-    middleRect.top = (baseBounds.top > overlap.top) ? baseBounds.top : overlap.top;
-    middleRect.bottom = (baseBounds.bottom < overlap.bottom) ? baseBounds.bottom : overlap.bottom;
-    if (middleRect.top < middleRect.bottom) {
-        if (baseBounds.left < overlap.left) {
-            Rect leftRect = middleRect;
-            leftRect.right = overlap.left;
-            Finder_EraseRectSection(&leftRect);
-        }
-        if (overlap.right < baseBounds.right) {
-            Rect rightRect = middleRect;
-            rightRect.left = overlap.right;
-            Finder_EraseRectSection(&rightRect);
-        }
-    }
+    Finder_EraseRectSection(base);
 }
 
 /*
@@ -769,17 +724,7 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
         }
 
         if (!EmptyRgn(paintRgn)) {
-            /* Only the frontmost window is held back, because rectangle
-             * arithmetic is all that is available here - see the note on
-             * DiffRgn in Finder_EraseDesktopExcludingWindows. A second visible
-             * window overlapping the erase region will still be painted over. */
-            Rect excludeBounds;
-            WindowPtr front = Finder_GetFrontVisibleWindow();
-            if (Finder_GetWindowBounds(front, &excludeBounds)) {
-                Finder_EraseRegionExcludingRect(paintRgn, &excludeBounds);
-            } else {
-                EraseRgn(paintRgn);
-            }
+            Finder_EraseExcludingWindows(&(*paintRgn)->rgnBBox, FrontWindow());
         }
         DisposeRgn(paintRgn);
     } else if (invalidRgn) {
