@@ -13,6 +13,8 @@
 
 /* The file type a flavor ('TEXT', 'PICT', 'snd ') is kept under, kClipUnknown for any other. */
 UInt32 Clipping_TypeFor(UInt32 flavor);
+/* Is this file type one of the four clipping types? */
+Boolean Clipping_IsClippingType(UInt32 type);
 /* A new clipping file in the folder: empty data fork, the flavor's data at resource ID 256 and a 'drag' resource (ID 128) listing it.
  * Named "picture clipping" and so on, made unique. */
 Boolean Clipping_Create(VRefNum vref, DirID dir, UInt32 flavor, const void* data, long len, FileID* id);
@@ -23,4 +25,6 @@ Boolean Clipping_KindName(UInt32 type, char* out, size_t outSize);
 SInt16 Finder_FmapIconID(UInt32 type);
 /* Follow the pointer with an dragRect until the button comes up (the Drag Manager holds the item), then drop on a folder window or the desktop. */
 OSErr Clipping_DragOut(UInt32 flavor, const Rect* dragRect, const void* data, long len);
+/* The picture, text or sound a clipping file holds: a new handle (dispose it), its flavor and its exact length; NULL when the file holds none. */
+Handle Clipping_Load(VRefNum vref, FileID id, UInt32* flavor, long* len);
 #endif

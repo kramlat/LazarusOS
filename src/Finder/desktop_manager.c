@@ -2,6 +2,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "main.h"
 #include "Platform/x86_64/toolbox_bridge.h"
+#include "Finder/clipping.h"
 #include "Finder/desktop_manager.h"
 #include "Finder/folder_window.h"
 /*
@@ -1596,7 +1597,18 @@ static void TrackIconDragSync(short iconIndex, Point startPt)
     /* Check drop targets in priority order */
     Boolean droppedOnTrash = Desktop_IsOverTrash(dropPoint);
 
-    if (!droppedOnTrash && item->type == kDesktopItemVolume && Desktop_DropVolumeCopy(item, dropPoint)) {
+    WindowPtr clipHit = NULL;
+    Boolean clipOnProgram = false;
+    if (!droppedOnTrash && item->type == kDesktopItemFile && item->iconID != 0xFFFFFFFF && Clipping_IsClippingType(item->data.file.fileType) &&
+        FindWindow(dropPoint, &clipHit) == inContent && clipHit && !IsFolderWindow(clipHit)) {
+        /* a clipping dropped on a program's window hands over what it holds (the icon stays where it was) */
+        UInt32 fl = 0; long n = 0;
+        Handle ch = Clipping_Load(VFS_GetBootVRef(), (FileID)item->iconID, &fl, &n);
+        if (ch) { clipOnProgram = UserToolbox_DeliverDrop(clipHit, fl, *ch, n); DisposeHandle(ch); }
+    }
+    if (clipOnProgram) {
+        gDraggingIconIndex = -1; gInMouseTracking = false;
+    } else if (!droppedOnTrash && item->type == kDesktopItemVolume && Desktop_DropVolumeCopy(item, dropPoint)) {
         /* a disk dropped into a window or onto a disk or folder is copied there: nothing else to do */
         gDraggingIconIndex = -1; gInMouseTracking = false;
     } else if (droppedOnTrash && item->type == kDesktopItemVolume && item->data.volume.vRefNum != VFS_GetBootVRef()) {

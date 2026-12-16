@@ -18,7 +18,6 @@
 #include "EventManager/ModernInput.h"
 #include "SoundManager/SoundManager.h"
 #include "ProcessMgr/ProcessMgr.h"
-#include "Image/ImageMem.h"
 #include "System71StdLib.h"
 #include "PS2Controller.h"
 #include "main.h"
@@ -35,6 +34,8 @@
 #define kPad 6
 #define kDragSlop 4
 
+static unsigned rd16(const unsigned char* p) { return (unsigned)p[0] << 8 | p[1]; }
+
 typedef struct {
     WindowPtr win;
     UInt32 flavor;           /* 'TEXT', 'PICT' or 'snd ' */
@@ -43,57 +44,6 @@ typedef struct {
 } ClipWin;
 
 static ClipWin gClip[kMaxClipWindows];
-
-static unsigned rd16(const unsigned char* p) { return (unsigned)p[0] << 8 | p[1]; }
-static unsigned long rd32(const unsigned char* p) { return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3]; }
-
-/* The first picture, text or sound in a resource fork held in memory: a new handle, and its flavor. */
-static Handle payload_of(const unsigned char* f, long n, UInt32* flavor, long* outLen) {
-    if (n < 30) return NULL;
-    unsigned long dataOff = rd32(f), mapOff = rd32(f + 4);
-    if (mapOff + 30 > (unsigned long)n) return NULL;
-    const unsigned char* m = f + mapOff;
-    const unsigned char* tl = m + rd16(m + 24);
-    if (tl + 2 > f + n) return NULL;
-    unsigned types = rd16(tl) + 1u;
-    for (unsigned i = 0; i < types; i++) {
-        const unsigned char* t = tl + 2 + i * 8;
-        if (t + 8 > f + n) return NULL;
-        UInt32 type = (UInt32)rd32(t);
-        if (type != FOURCC('T','E','X','T') && type != FOURCC('P','I','C','T') && type != FOURCC('s','n','d',' ')) continue;
-        const unsigned char* ref = tl + rd16(t + 6);
-        if (ref + 12 > f + n) return NULL;
-        unsigned long off = dataOff + (rd32(ref + 4) & 0x00FFFFFFu);
-        if (off + 4 > (unsigned long)n) return NULL;
-        unsigned long len = rd32(f + off);
-        if (len == 0 || off + 4 + len > (unsigned long)n) return NULL;
-        Handle h = NewHandle((Size)len);
-        if (!h) return NULL;
-        memcpy(*h, f + off + 4, len);
-        *flavor = type; *outLen = (long)len;
-        return h;
-    }
-    return NULL;
-}
-
-static Handle read_clipping(VRefNum vref, DirID dir, const char* name, UInt32* flavor, long* len) {
-    CatEntry ce;
-    if (!VFS_Lookup(vref, dir, name, &ce) || ce.kind == kNodeDir) return NULL;
-    VFSFile* fh = VFS_OpenFile(vref, ce.id, true);
-    if (!fh) return NULL;
-    uint32_t size = VFS_GetFileSize(fh);
-    Handle h = NULL;
-    if (size >= 30 && size <= kMaxFork) {
-        unsigned char* f = Img_Malloc(size);
-        if (f) {
-            uint32_t got = 0;
-            if (VFS_ReadFile(fh, f, size, &got) && got == size) h = payload_of(f, (long)size, flavor, len);
-            Img_Free(f);
-        }
-    }
-    VFS_CloseFile(fh);
-    return h;
-}
 
 static ClipWin* find_window(WindowPtr w) {
     for (int i = 0; i < kMaxClipWindows; i++) if (w && gClip[i].win == w) return &gClip[i];
@@ -143,7 +93,9 @@ static void draw_content(ClipWin* c) {
 
 Boolean ClippingWindow_Open(VRefNum vref, DirID dir, const char* name) {
     UInt32 flavor = 0; long dlen = 0;
-    Handle h = read_clipping(vref, dir, name, &flavor, &dlen);
+    CatEntry ce;
+    if (!VFS_Lookup(vref, dir, name, &ce) || ce.kind == kNodeDir) return false;
+    Handle h = Clipping_Load(vref, ce.id, &flavor, &dlen);
     if (!h) return false;
     ClipWin* slot = NULL;
     for (int i = 0; i < kMaxClipWindows && !slot; i++) if (!gClip[i].win) slot = &gClip[i];

@@ -27,6 +27,7 @@ UInt32 Clipping_TypeFor(UInt32 flavor) {
     if (flavor == FOURCC('s','n','d',' ')) return kClipSound;
     return kClipUnknown;
 }
+Boolean Clipping_IsClippingType(UInt32 type) { return type == kClipText || type == kClipPicture || type == kClipSound || type == kClipUnknown; }
 static const char* clip_name(UInt32 t) {
     return t == kClipText ? "text clipping" : t == kClipPicture ? "picture clipping" : t == kClipSound ? "sound clipping" : "clipping";
 }
@@ -113,6 +114,58 @@ Boolean Clipping_Create(VRefNum vref, DirID dir, UInt32 flavor, const void* data
     if (id) *id = fid;
     return true;
 }
+
+#define kMaxFork (8 * 1024 * 1024)
+
+static unsigned rd16c(const unsigned char* p) { return (unsigned)p[0] << 8 | p[1]; }
+static unsigned long rd32c(const unsigned char* p) { return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3]; }
+
+/* The first picture, text or sound in a resource fork held in memory: a new handle, and its flavor. */
+static Handle payload_of(const unsigned char* f, long n, UInt32* flavor, long* outLen) {
+    if (n < 30) return NULL;
+    unsigned long dataOff = rd32c(f), mapOff = rd32c(f + 4);
+    if (mapOff + 30 > (unsigned long)n) return NULL;
+    const unsigned char* m = f + mapOff;
+    const unsigned char* tl = m + rd16c(m + 24);
+    if (tl + 2 > f + n) return NULL;
+    unsigned types = rd16c(tl) + 1u;
+    for (unsigned i = 0; i < types; i++) {
+        const unsigned char* t = tl + 2 + i * 8;
+        if (t + 8 > f + n) return NULL;
+        UInt32 type = (UInt32)rd32c(t);
+        if (type != FOURCC('T','E','X','T') && type != FOURCC('P','I','C','T') && type != FOURCC('s','n','d',' ')) continue;
+        const unsigned char* ref = tl + rd16c(t + 6);
+        if (ref + 12 > f + n) return NULL;
+        unsigned long off = dataOff + (rd32c(ref + 4) & 0x00FFFFFFu);
+        if (off + 4 > (unsigned long)n) return NULL;
+        unsigned long len = rd32c(f + off);
+        if (len == 0 || off + 4 + len > (unsigned long)n) return NULL;
+        Handle h = NewHandle((Size)len);
+        if (!h) return NULL;
+        memcpy(*h, f + off + 4, len);
+        *flavor = type; *outLen = (long)len;
+        return h;
+    }
+    return NULL;
+}
+
+Handle Clipping_Load(VRefNum vref, FileID id, UInt32* flavor, long* len) {
+    VFSFile* fh = VFS_OpenFile(vref, id, true);
+    if (!fh) return NULL;
+    uint32_t size = VFS_GetFileSize(fh);
+    Handle h = NULL;
+    if (size >= 30 && size <= kMaxFork) {
+        unsigned char* f = Img_Malloc(size);
+        if (f) {
+            uint32_t got = 0;
+            if (VFS_ReadFile(fh, f, size, &got) && got == size) h = payload_of(f, (long)size, flavor, len);
+            Img_Free(f);
+        }
+    }
+    VFS_CloseFile(fh);
+    return h;
+}
+
 
 OSErr Clipping_DragOut(UInt32 flavor, const Rect* dragRect, const void* data, long len) {
     if (!dragRect || !data || len <= 0 || len > MAXCLIP) return paramErr;
