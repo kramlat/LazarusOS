@@ -15,17 +15,10 @@ sub env { my ($t, $a, $d) = @_; return 0 if $t < 0; my $x = $t < $a ? $t / $a : 
 sub fm { my ($t, $fc, $ratio, $index, $idecay, $a, $d) = @_;
     return env($t, $a, $d) * sin(2*$PI*$fc*$t + $index * exp(-$t / $idecay) * sin(2*$PI*$fc*$ratio*$t)); }
 my @snd = (                                   # [ID, name, samples]
-  [256,  'Simple Beep', [ render(0.25, sub { my $t = shift; 0.8 * fm($t, 880, 2, 2.0, 0.05, 0.003, 0.08) }) ]],
-  [512,  'Chime',       [ render(1.0,  sub { my $t = shift; 0.6 * (fm($t, 659.25, 3.5, 3.0, 0.3, 0.004, 0.3) + 0.7 * fm($t - 0.13, 987.77, 3.5, 3.0, 0.3, 0.004, 0.35)) }) ]],
-  [768,  'Ping',        [ render(0.55, sub { my $t = shift; 0.8 * fm($t, 1318.5, 1.4142, 4.0, 0.06, 0.002, 0.14) }) ]],
-  [1024, 'Bubble',      [ render(0.32, sub { my $t = shift; my $f = 300 + 2200 * $t; 0.8 * env($t, 0.005, 0.1) * sin(2*$PI*$f*$t + 1.5 * sin(2*$PI*$f*0.5*$t)) }) ]],
-  [1280, 'Tap',         [ render(0.1,  sub { my $t = shift; 0.9 * fm($t, 180, 1.5, 6.0, 0.012, 0.001, 0.025) }) ]],
-  # the camera click of Command-Shift-6: two short bursts of high-passed noise, the shutter opening and closing, with a little body
   [2048, 'Camera Click', [ do { my ($seed, $lp) = (12345, 0); render(0.16, sub { my $t = shift;
         $seed = ($seed * 1103515245 + 12345) & 0x7FFFFFFF; my $n = ($seed / 0x3FFFFFFF) - 1; my $hp = $n - $lp; $lp += 0.35 * $hp;
         0.95 * ($hp * env($t, 0.0004, 0.006) + 0.6 * $hp * env($t - 0.055, 0.0004, 0.011)) + 0.45 * sin(2*$PI*1800*$t) * env($t, 0.0004, 0.004)
             + 0.35 * sin(2*$PI*900*($t - 0.055)) * env($t - 0.055, 0.0004, 0.006) }) } ]],
-  [1536, 'Warble',      [ render(0.5,  sub { my $t = shift; 0.7 * env($t, 0.01, 0.3) * sin(2*$PI*700*$t + (1.5 + 1.2 * sin(2*$PI*9*$t)) * sin(2*$PI*1400*$t)) }) ]],
 );
 # ---- sound files -> samples (-1..1, mono, 22.05 kHz) ----
 sub read_file { my $f = shift; open my $h, '<:raw', $f or die "$f: $!\n"; local $/; my $d = <$h>; close $h; return $d; }
@@ -80,10 +73,14 @@ sub snd_res {
     my @s = @{$_[0]}; my $data = pack('C*', map { int($_ * 120) + 128 } @s);
     return pack('n n n N n  n n N', 1, 1, 5, 0x80, 1, 0x8051, 0, 20) . pack('N N N N N C C', 0, scalar @s, $RATE << 16, 0, 0, 0, 60) . $data;
 }
+# Simple Beep (256): not a sound but a stand-in for SysBeep - a format 1 'snd ' of a square-wave synth and one callback command (callBackCmd, 13), which
+# asks the Sound Manager for the standard beep (the startup chime). Protected, so the suitcase window does not list it; ResEdit-style tools show it.
+my $beep = pack('n n n N n  n n N', 1, 1, 1, 0, 1, 13, 0, 0);
 my $sdir = "${dir}../resources/sounds"; my $id = 3072;
 if (-d $sdir) { opendir my $dh, $sdir or die; for my $f (sort grep { /\.(wav|aiff?|aifc)$/i } readdir $dh) {
     (my $name = $f) =~ s/\.[^.]*$//; $name =~ tr/_/ /; push @snd, [ $id, $name, load_sound("$sdir/$f"), 1 ]; $id += 256; } closedir $dh; }
 my @res; my $tmp = "$out.d"; mkdir $tmp;
 for my $s (@snd) { my $f = "$tmp/snd_$s->[0].bin"; open my $h, '>:raw', $f or die; print $h ($s->[3] ? snd_res16($s->[2]) : snd_res($s->[2])); close $h; push @res, '-r', "snd :$s->[0]:$s->[1]:$f"; }
+{ my $f = "$tmp/snd_256.bin"; open my $h, '>:raw', $f or die; print $h $beep; close $h; push @res, '-p', "snd :256:Simple Beep:$f"; }
 system('perl', "${dir}mkrsrc.pl", $out, @res) == 0 or die "mkrsrc failed\n";
 system('rm', '-rf', $tmp);

@@ -48,7 +48,7 @@ static SInt16 g_channelCount = 0;
 
 /* The system volume (0..7, 7 full) and the alert sound SysBeep plays: set from the Monitors & Sound panel and from the saved settings at boot. */
 static int gSystemVolume = 7;
-static short gAlertSnd = 256;                                            /* the alert sound: a 'snd ' resource of the System file (256 is Simple Beep) */
+static short gAlertSnd = 256;                                            /* the alert sound: a 'snd ' ID of the System file; 256 is Simple Beep, a stand-in whose callback asks for the standard beep */
 void  SoundManager_SetAlertSound(short id) { gAlertSnd = id; }
 short SoundManager_GetAlertSound(void) { return gAlertSnd; }
 
@@ -180,7 +180,7 @@ void SysBeep(short duration) {
     (void)duration;
     Handle snd = GetResource(FOURCC('s','n','d',' '), gAlertSnd);
     if (snd && SndPlay(NULL, (SndListHandle)snd, true) == noErr) return;
-    (void)SoundEffects_Play(kSoundEffectBeep);                           /* no such sound in the System file, or it would not play: the built-in beep */
+    (void)SoundEffects_Play(kSoundEffectBeep);                           /* a sound that is gone or would not play: the standard beep */
 }
 
 /*
@@ -324,6 +324,7 @@ OSErr SndDisposeChannel(SndChannelPtr chan, Boolean quietNow) {
 #define timbreCmd       44      /* Set timbre */
 #define volumeCmd       46      /* Set volume (param2: hi=right, lo=left) */
 #define waveTableCmd    60      /* Set wave table */
+#define kSndCmdCallBack 13      /* callBackCmd - the sound's creator wants a call back: for Simple Beep, the standard beep */
 #define kSndCmdSound    80      /* soundCmd - play sampled sound from sound header */
 #define kSndCmdBuffer   81      /* bufferCmd - play from buffer (sound header ptr) */
 #define kDataOffsetFlag 0x8000  /* High bit: param2 is offset into resource, not ptr */
@@ -1090,6 +1091,10 @@ static OSErr SndPlay_Format1(const UInt8* sndData, Size dataSize) {
         if ((cmd & ~kDataOffsetFlag) == kSndCmdSound || (cmd & ~kDataOffsetFlag) == kSndCmdBuffer) {
             if ((cmd & kDataOffsetFlag) == 0 || param2 < 0 || param2 >= (SInt32)dataSize) continue;
             return SndPlaySoundHeader(sndData + param2, dataSize - (Size)param2);
+        }
+
+        if (cmd == kSndCmdCallBack) {                                 /* Simple Beep: no sound of its own, the callback asks for the standard beep (the startup chime) */
+            return SoundEffects_Play(kSoundEffectBeep);
         }
 
         switch (cmd) {

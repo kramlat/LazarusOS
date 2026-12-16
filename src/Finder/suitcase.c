@@ -13,7 +13,8 @@ static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
 
 SuitcaseClass Suitcase_ClassOf(uint32_t t, int16_t id, uint8_t attrs, const char* name) {
     switch (t) {
-        case 0x736E6420: /* 'snd ' */
+        case 0x736E6420: /* 'snd ' - a protected one (Simple Beep) is the system's own */
+            return attrs & kResProtected ? kClassSystem : kClassOther;
         case 0x4B434852: /* 'KCHR' */ case 0x6B637323: /* 'kcs#' */ case 0x6B637334: /* 'kcs4' */ case 0x6B637338: /* 'kcs8' */
             return kClassOther;
         case 0x464F4E44: /* 'FOND' */ case 0x4E464E54: /* 'NFNT' */ case 0x464F4E54: /* 'FONT' */ case 0x73666E74: /* 'sfnt' */

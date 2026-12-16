@@ -7,8 +7,8 @@
 #     -l  list what was written
 use strict; use warnings;
 use Getopt::Long qw(:config no_ignore_case);
-my (@imports, @adds, $list);
-GetOptions('i=s' => \@imports, 'r=s' => \@adds, 'l' => \$list) or die "bad options\n";
+my (@imports, @adds, @padds, $list);
+GetOptions('i=s' => \@imports, 'r=s' => \@adds, 'p=s' => \@padds, 'l' => \$list) or die "bad options\n";
 my $out = shift or die "usage: mkrsrc.pl OUT [-i FORK] [-r TYPE:ID:NAME:FILE]\n";
 
 my %res;                                          # "type:id" => { type, id, name, attrs, data }
@@ -32,10 +32,11 @@ sub parse_fork {
     }
 }
 for my $f (@imports) { open my $h, '<:raw', $f or die "$f: $!"; local $/; parse_fork(<$h>); close $h; }
-for my $a (@adds) {
+for my $a (@adds, map { "$_" } @padds) {
+    my $prot = grep { $_ eq $a } @padds;
     my ($t, $id, $name, $file) = split /:/, $a, 4; die "bad -r $a\n" unless defined $file && length($t) == 4;
     open my $h, '<:raw', $file or die "$file: $!"; local $/; my $data = <$h>; close $h;
-    $res{"$t:$id"} = { type => $t, id => $id + 0, name => $name, attrs => 0, data => $data };
+    $res{"$t:$id"} = { type => $t, id => $id + 0, name => $name, attrs => $prot ? 8 : 0, data => $data };      # -p: resProtected
 }
 
 # ---- write ----
