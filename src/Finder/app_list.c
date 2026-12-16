@@ -4,18 +4,15 @@
 #include "Finder/app_palette.h"
 #include "Platform/x86_64/toolbox_bridge.h"
 #include "Apps/SimpleText.h"
-#include "ControlPanels/control_strip.h"
 #include <stdio.h>
 #include "SystemTypes.h"
 #include "System71StdLib.h"
 #include "Finder/app_list.h"
-#include "ControlPanels/DesktopPatterns.h"
 #include "MenuManager/MenuManager.h"
 #include "WindowManager/WindowManager.h"
 #include "Apps/MacPaint/MacPaint_Core.h"
 #include "Apps/MacPaint/MacPaint_Main.h"
 #include "Finder/finder.h"
-#include "ControlPanels/MonitorsSound.h"
 #include "MenuManager/MenuAppIcon.h"
 #include "MenuManager/MenuItems.h"
 #include "TimeManager/TimeBase.h"
@@ -37,22 +34,7 @@ static Boolean finder_owns(WindowPtr w) { return w && IsFolderWindow(w); }
 static void finder_activate(void) { WindowPtr f = FrontWindow(); if (f && IsFolderWindow(f)) return; /* already forward */ }
 static const AppListEntry kFinder = { "Finder", 0x464E4452u /* 'FNDR' */, 0, finder_owns, finder_activate, NULL };
 
-/* ---- Desktop Patterns and the Control Strip panel: APPC, so they are processes ---- */
-static Boolean dp_open(void) { return DesktopPatterns_GetWindow() != NULL; }
-static Boolean dp_owns(WindowPtr w) { return w && w == DesktopPatterns_GetWindow(); }
-static void dp_activate(void) { WindowPtr w = DesktopPatterns_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kDesktopPatterns = { "Appearance", 0x41505043u /* 'APPC' */, dp_open, dp_owns, dp_activate, NULL };
-
-static Boolean ms_open(void) { return MonitorsSound_GetWindow() != NULL; }
-static Boolean ms_owns(WindowPtr w) { return w && w == MonitorsSound_GetWindow(); }
-static void ms_activate(void) { WindowPtr w = MonitorsSound_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kMonitorsSound = { "Monitors & Sound", 0x41505043u, ms_open, ms_owns, ms_activate, NULL };
-
-
-static Boolean cs_open(void) { return ControlStripPanel_GetWindow() != NULL; }
-static Boolean cs_owns(WindowPtr w) { return w && w == ControlStripPanel_GetWindow(); }
-static void cs_activate(void) { WindowPtr w = ControlStripPanel_GetWindow(); if (w) SelectWindow(w); }
-static const AppListEntry kControlStrip = { "Control Strip", 0x41505043u, cs_open, cs_owns, cs_activate, NULL };
+/* Control panels (Appearance, Monitors & Sound, Control Strip) are not applications here: their windows belong to the Finder. */
 
 /* ---- the applications ---- */
 
@@ -67,7 +49,6 @@ void AppList_Init(void) {
     if (g_count) return;
     AppList_Register(&kFinder);
     AppList_Register(&kSimpleText); AppList_Register(&kMacPaint);
-    AppList_Register(&kDesktopPatterns); AppList_Register(&kMonitorsSound); AppList_Register(&kControlStrip);
 }
 
 /* ---- the ring-3 applications: one entry for each process that was started from an application file ---- */
