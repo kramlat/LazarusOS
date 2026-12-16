@@ -302,7 +302,7 @@ static Boolean point_in_title(WindowPtr window, Point where, Boolean title) {
     HUnlock((Handle)window->titleHandle);
     SetPort(save);
     TitleLayout tl; title_layout(window, frame.right - frame.left, tw, &tl);
-    int x = frame.left + tl.iconX, y = frame.top + 3;
+    int x = frame.left + tl.iconX, y = frame.top + 1;
     if (tl.iconX >= 0 && where.h >= x && where.h < x + kProxyW && where.v >= y && where.v < y + kProxyW) return true;
     return title && tw > 0 && where.h >= frame.left + tl.textLeft && where.h < frame.left + tl.textLeft + tw && where.v >= frame.top + 3 && where.v < frame.top + 17;
 }
@@ -828,7 +828,7 @@ static void DrawWindowFrame_Unclipped(WindowPtr window) {
         MoveTo(textLeft, (short)(frame.top + 14));
         DrawString(titleStr);
         PenPat(&qd.black); ForeColor(blackColor);
-        if (lay.iconX >= 0) draw_proxy(GetWindowProxyIcon(window), frame.left + lay.iconX, frame.top + 3, window->hilited);
+        if (lay.iconX >= 0) draw_proxy(GetWindowProxyIcon(window), frame.left + lay.iconX, frame.top + 1, window->hilited);
     }
     if (window->refCon == 0x54414254) {                  /* a pop-up window's tab: flat dark, no boxes, only as wide as its title; the rest of the bar is desktop */
         uint32_t dark = window->hilited ? 0xFF3A3A44u : 0xFF55555Du;
