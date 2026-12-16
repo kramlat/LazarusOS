@@ -14,7 +14,16 @@ use strict;
 use warnings;
 use File::Temp qw(tempdir);
 
-my $out = shift or die "usage: mkicons.pl OUT.rsrc\n";
+# Another program's icons (see scripts/mkmacpaint_rsrc.pl): mkicons.pl OUT.rsrc --icon ID:SVGFILE:D32:D16 ... [--res TYPE:ID:NAME:FILE ...]
+# builds just those families (SVGFILE is a path), and carries the extra raw resources along.
+my $out = shift or die "usage: mkicons.pl OUT.rsrc [--icon ID:SVGFILE:D32:D16 ...] [--res TYPE:ID:NAME:FILE ...]\n";
+my (@extraIcons, @extraRes);
+while (@ARGV) {
+    my $a = shift;
+    if ($a eq '--icon') { push @extraIcons, [ split /:/, shift ] }
+    elsif ($a eq '--res') { push @extraRes, shift }
+    else { die "mkicons.pl: unknown argument $a\n" }
+}
 my $here = $0 =~ s{[^/]*$}{}r;
 my $tmp = tempdir(CLEANUP => 1);
 
@@ -157,9 +166,10 @@ sub add {
     push @args, "-r '$type:$id:$name:$file'";
 }
 
+@ICONS = @extraIcons if @extraIcons;
 for my $ic (@ICONS) {
     my ($id, $name, $d32, $d16) = @$ic;
-    my $svg = "resources/icons/$name.svg";
+    my $svg = @extraIcons ? $name : "resources/icons/$name.svg";
     my %px;
     for my $s ([48, 48, int($d32 * 1.5 + 0.5)], [32, 32, $d32], [16, 16, $d16], [16, 12, $d16]) {
         my ($w, $h, $d) = @$s;
@@ -191,5 +201,6 @@ for my $ic (@ICONS) {
     add($_, $id, $name, $res{$_}) for sort keys %res;
 }
 
+push @args, map { "-r '$_'" } @extraRes;
 system("perl ${here}mkrsrc.pl '$out' " . join(' ', @args) . ' >/dev/null') == 0 or die "mkrsrc failed\n";
 print "wrote $out (" . scalar(@ICONS) . " icon families)\n";
