@@ -38,6 +38,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/finder.h"
 #include "Finder/clipping.h"
+#include "Finder/clipping_window.h"
 #include "FS/vfs.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "ControlManager/ControlManager.h"   /* ZincScrollBar_* */
@@ -3209,9 +3210,9 @@ static void FolderWindow_OpenFileNamedInner(FolderWindowState* state,
         return;
     }
 
-    /* A clipping shows what it holds: the Scrapbook reads its resource fork */
+    /* A clipping shows what it holds, in a window of its own */
     if (itemType == FOURCC('c','l','p','t') || itemType == FOURCC('c','l','p','p') || itemType == FOURCC('c','l','p','s') || itemType == FOURCC('c','l','p','u')) {
-        if (!Finder_OpenDocInFragment(FOURCC('s','b','k','t'), state->vref, state->currentDir, name)) Finder_Alert("The Scrapbook is needed to show a clipping.");
+        if (!ClippingWindow_Open(state->vref, state->currentDir, name)) Finder_Alert("This clipping holds nothing that can be shown.");
         return;
     }
 

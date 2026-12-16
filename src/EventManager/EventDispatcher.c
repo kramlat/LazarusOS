@@ -28,6 +28,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "Finder/AboutThisMac.h"  /* About This Macintosh window */
 #include "Apps/SimpleText.h"
+#include "Finder/clipping_window.h"
 #include <stdlib.h>  /* For abs() */
 #include "EventManager/EventLogging.h"
 #include "EventManager/EventDispatcher.h"
@@ -155,6 +156,10 @@ Boolean DispatchEvent(EventRecord* event)
         return true;
     }
 
+
+    if (ClippingWindow_HandleEvent(event)) {
+        return true;
+    }
 
     if (MonitorsSound_HandleEvent(event)) {
         return true;

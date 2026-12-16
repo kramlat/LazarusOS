@@ -19,6 +19,7 @@ set(LZ_KERNEL_SOURCES
     src/Finder/screenshot.c
     src/Finder/finder_alias.c
     src/Finder/clipping.c
+    src/Finder/clipping_window.c
     src/Finder/alias_manager.c
     src/Finder/trash_folder.c
     src/Finder/font_suitcase.c
