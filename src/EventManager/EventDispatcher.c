@@ -387,7 +387,21 @@ Boolean HandleMouseDown(EventRecord* event)
 
 
                     UInt16 clicks = (event->message >> 16) & 0xFFFF;
-                    if (clicks >= 2 && Appearance_GetShadeOnDoubleClick()) { SelectWindow(whichWindow); WindowShade_Toggle(whichWindow); return true; }
+                    if (clicks >= 2 && Appearance_GetShadeOnDoubleClick()) {
+                        if ((event->modifiers & optionKey) != 0) {   /* Option: every window follows this one, collapsed or opened */
+                            Boolean toShade = !WindowShade_IsShaded(whichWindow);
+                            for (WindowPtr w = FrontWindow(); w; w = (WindowPtr)((WindowRecord*)w)->nextWindow)
+                                if (w->visible && WindowShade_IsShaded(w) != toShade) WindowShade_Toggle(w);
+                            return true;
+                        }
+                        SelectWindow(whichWindow); WindowShade_Toggle(whichWindow); return true;
+                    }
+                }
+                if ((event->modifiers & cmdKey) != 0 && !whichWindow->hilited) {   /* Command-drag moves a window behind without bringing it forward */
+                    Rect bounds; bounds.top = 20; bounds.left = qd.screenBits.bounds.left; bounds.bottom = (SInt16)desk_height; bounds.right = (SInt16)desk_width;
+                    DragWindow(whichWindow, event->where, &bounds);
+                    FolderWindow_SaveBounds(whichWindow);
+                    return true;
                 }
                 /* CRITICAL: Select window first to bring it to front and activate it! */
                 SelectWindow(whichWindow);
@@ -576,6 +590,8 @@ Boolean HandleKeyDownEvent(EventRecord* event)
     if (SimpleText_DispatchEvent(event)) {
         return true;
     }
+
+    if (cmdKeyDown && (event->modifiers & optionKey) != 0 && key == 0x1E && TitlePath_OpenParent(FrontWindow(), true)) return true;   /* Command-Option-Up Arrow */
 
     /* Handle special keys without command modifier */
     if (!cmdKeyDown) {

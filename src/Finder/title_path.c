@@ -67,3 +67,27 @@ Boolean TitlePath_Track(WindowPtr window, const EventRecord* event) {
     }
     return true;
 }
+
+/* The folder a Finder window is the place of: the window itself for a folder, the folder holding the file for a clipping. */
+static Boolean place_of(WindowPtr window, VRefNum* vref, DirID* dir) {
+    if (IsFolderWindow(window)) { *dir = FolderWindow_GetCurrentDir(window); *vref = FolderWindow_GetVRef(window); return *dir != 0; }
+    if (UserToolbox_FolderOfWindow(window, vref, dir)) return *dir != 0;
+    return ClippingWindow_Folder(window, vref, dir) && *dir != 0;
+}
+
+Boolean TitlePath_OpenParent(WindowPtr window, Boolean closeCurrent) {
+    VRefNum vref = 0; DirID dir = 0;
+    if (!window || !place_of(window, &vref, &dir)) return false;
+    DirID target = dir;
+    if (IsFolderWindow(window) || UserToolbox_FolderOfWindow(window, &vref, &dir)) {         /* a folder: its parent; a file: the folder it is in */
+        if (dir == HFS_ROOT_DIR_ID) return true;                                             /* already at the top */
+        if (!VFS_GetParentDir(vref, dir, &target) || !target) return true;
+    }
+    CatEntry ce;
+    if (!VFS_GetByID(vref, target, &ce)) return true;
+    Str255 title; size_t len = strlen(ce.name); if (len > 31) len = 31;
+    title[0] = (unsigned char)len; memcpy(&title[1], ce.name, len);
+    WindowPtr opened = FolderWindow_OpenFolder(vref, target, title);
+    if (opened && closeCurrent && opened != window) CloseWindow(window);
+    return true;
+}
