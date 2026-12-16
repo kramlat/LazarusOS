@@ -177,6 +177,14 @@ bool DT_Register(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator)
     return ok;
 }
 
+/* a document: its icon comes from the bundle of the application that owns its creator code */
+bool DT_RegisterDocument(uint32_t type, uint32_t creator) {
+    int16_t av; uint32_t af;
+    for (int i = 0; i < gDTCount; i++) if (gDT[i].type == type && gDT[i].creator == creator) return gDT[i].ok;
+    if (!DT_FindApplication(creator, &av, &af) || !af) return false;
+    return DT_Register(av, af, type, creator);
+}
+
 bool DT_CanCarryBundle(uint32_t type) {
     return type == FOURCC('I','N','I','T') || type == FOURCC('A','P','P','L') || type == FOURCC('A','P','P','C') || type == FOURCC('c','d','e','v') || type == FOURCC('a','p','p','e') || type == FOURCC('G','B','L','Y');
 }

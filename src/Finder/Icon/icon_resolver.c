@@ -339,6 +339,11 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         if (dtFam) { out->fam = dtFam; out->selected = false; return true; }
     }
 
+    if (!fk->isFolder && !DT_CanCarryBundle(fk->type) && fk->type != FOURCC('A','P','P','L')) {      /* a document: its application's bundle names the icon */
+        const IconFamily* dtFam = NULL;
+        if (DT_RegisterDocument(fk->type, fk->creator) && DT_Lookup(fk->creator, fk->type, &dtFam) && dtFam) { out->fam = dtFam; out->selected = false; return true; }
+    }
+
     /* 3) Bundles: BNDL/FREF by creator/type. Only files reach this now. */
     int16_t iconID = 0;
     if (IconRes_MapTypeCreatorToIcon(fk->type, fk->creator, &iconID)) {
