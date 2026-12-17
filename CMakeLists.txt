@@ -507,6 +507,8 @@ if(LAZARUS_FAT)    # the same disk image under the other CPUs' firmware (edk2 on
                 -drive format=raw,if=none,id=disk,file=${CMAKE_BINARY_DIR}/disk.img -device virtio-blk-pci,drive=disk
         DEPENDS disk_image USES_TERMINAL VERBATIM COMMAND_EXPAND_LISTS)
 endif()
+# bare-metal boot test: sudo scripts/write_usb.sh /dev/sdX   (or: cmake --build build/default --target usb_help)
+add_custom_target(usb_help COMMAND ${CMAKE_COMMAND} -E echo "Write the image with: sudo scripts/write_usb.sh /dev/sdX ${CMAKE_BINARY_DIR}/disk.img" DEPENDS disk_image VERBATIM)
 add_custom_target(lint COMMAND ${PERL} scripts/lint.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_target(lint-strict COMMAND ${PERL} scripts/lint.pl --strict WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_target(check-exports COMMAND bash tools/check_exports.sh "$<TARGET_FILE:kernel>" "${CMAKE_BINARY_DIR}"
