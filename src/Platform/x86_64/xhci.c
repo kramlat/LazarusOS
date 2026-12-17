@@ -36,6 +36,7 @@
 /* Capability registers */
 #define XHCI_CAPLENGTH    0x00
 #define XHCI_HCSPARAMS1   0x04
+#define XHCI_HCSPARAMS2   0x08
 #define XHCI_HCIVERSION   0x02
 #define XHCI_DBOFF        0x14
 #define XHCI_RTSOFF       0x18
@@ -256,8 +257,8 @@ typedef struct xhci_ctl {
     xhci_trb_t evt_ring[32] __attribute__((aligned(64)));
     xhci_erst_entry_t erst[1] __attribute__((aligned(64)));
     uint64_t dcbaa[256] __attribute__((aligned(64)));
-    uint32_t input_ctx[48] __attribute__((aligned(64)));
-    uint32_t dev_ctx[MAX_XHCI_SLOTS][256] __attribute__((aligned(64)));
+    uint32_t input_ctx[33 * 16] __attribute__((aligned(64)));
+    uint32_t dev_ctx[MAX_XHCI_SLOTS][32 * 16] __attribute__((aligned(64)));
     xhci_trb_t ep0_ring[MAX_XHCI_SLOTS][32] __attribute__((aligned(64)));
     uint32_t ep0_buf[MAX_XHCI_SLOTS][64] __attribute__((aligned(64)));
     xhci_hid_io_t hid_kbd_io[MAX_XHCI_PORTS];
@@ -297,6 +298,8 @@ typedef struct xhci_ctl {
     uint32_t slot_route[MAX_XHCI_SLOTS];        /* route string */
     uint8_t hub_child[MAX_XHCI_SLOTS][16];      /* hub slot, port -> slot of the device on it */
     uint32_t hub_poll_tick;
+    uint64_t scratch_arr[64] __attribute__((aligned(64)));      /* scratchpad buffer pointers (DCBAA entry 0) */
+    uint8_t scratch_pg[64][4096] __attribute__((aligned(4096)));  /* the scratchpad pages the controller keeps its own state in */
     uint8_t last_comp;
     uint32_t ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
 } __attribute__((aligned(64))) xhci_ctl_t;
@@ -347,6 +350,8 @@ static int g_ctl_count = 0;
 #define g_slot_route (g_cc->slot_route)
 #define g_hub_child (g_cc->hub_child)
 #define g_hub_poll_tick (g_cc->hub_poll_tick)
+#define g_scratch_arr (g_cc->scratch_arr)
+#define g_scratch_pg (g_cc->scratch_pg)
 #define g_last_comp (g_cc->last_comp)
 #define g_ep0_tmp_buf (g_cc->ep0_tmp_buf)
 
@@ -3233,6 +3238,19 @@ bool xhci_init_x86(void) {
             g_xhci_base = base;
             g_xhci_dboff = dboff;
             g_xhci_rt_base = base + rtsoff;
+            /* Scratchpad buffers: most real controllers (AMD, ASMedia, Intel) keep working state in memory the host gives them, named by
+             * DCBAA entry 0; without it they fail to run or misbehave. QEMU asks for none. */
+            {
+                uint32_t sp2 = mmio_read32(base, XHCI_HCSPARAMS2);
+                uint32_t nsp = (((sp2 >> 21) & 0x1Fu) << 5) | ((sp2 >> 27) & 0x1Fu);
+                if (nsp > 64) { serial_printf("[XHCI] controller wants %u scratchpad pages, only 64 provided\n", nsp); nsp = 64; }
+                if (nsp) {
+                    memset(g_scratch_pg, 0, sizeof g_scratch_pg);
+                    for (uint32_t k = 0; k < nsp; k++) g_scratch_arr[k] = (uint64_t)DMA(&g_scratch_pg[k][0]);
+                    g_dcbaa[0] = (uint64_t)DMA(&g_scratch_arr[0]);
+                    serial_printf("[XHCI] %u scratchpad page(s)\n", nsp);
+                }
+            }
             /* Program DCBAA */
             mmio_write32(op_base, XHCI_DCBAAP_LO, (uint32_t)(DMA(&g_dcbaa[0]) & 0xFFFFFFFFu));
             mmio_write32(op_base, XHCI_DCBAAP_HI, 0);
