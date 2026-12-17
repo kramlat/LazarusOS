@@ -46,6 +46,10 @@ typedef struct LoaderServices {
     /* Reset and power (version 6): the firmware's ResetSystem. type 0 = cold reset, 1 = warm reset, 2 = shut down.
      * Does not return when it works. */
     __attribute__((ms_abi)) void (*reset_system)(int type);
+    /* The debug log (version 7): the kernel hands over its driver log (len <= 8192 bytes of text); the loader keeps it in the firmware's NVRAM
+     * as the EFI variable "LZDEBUG", and on the NEXT boot writes it to \LZDEBUG.TXT on the EFI System Partition (a FAT volume any computer
+     * can read) and deletes the variable. For machines with no serial port and no working input. Returns 1 on success. */
+    __attribute__((ms_abi)) int (*debug_store)(const char* text, uint32_t len);
 } LoaderServices;
 
 #endif

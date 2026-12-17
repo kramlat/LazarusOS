@@ -79,9 +79,10 @@ typedef struct EFI_FILE {
     uint64_t Revision;
     EFI_STATUS (EFIAPI *Open)(struct EFI_FILE *, struct EFI_FILE **, const CHAR16 *, uint64_t mode, uint64_t attr);
     EFI_STATUS (EFIAPI *Close)(struct EFI_FILE *);
-    void *Delete;
+    EFI_STATUS (EFIAPI *Delete)(struct EFI_FILE *);
     EFI_STATUS (EFIAPI *Read)(struct EFI_FILE *, UINTN *size, void *buf);
-    void *Write, *GetPosition, *SetPosition;
+    EFI_STATUS (EFIAPI *Write)(struct EFI_FILE *, UINTN *size, const void *buf);
+    void *GetPosition, *SetPosition;
     EFI_STATUS (EFIAPI *GetInfo)(struct EFI_FILE *, const EFI_GUID *, UINTN *size, void *buf);
 } EFI_FILE;
 

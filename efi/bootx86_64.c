@@ -78,6 +78,12 @@ static int EFIAPI pram_store(const uint8_t *buf) {
     return !g_rt->SetVariable(kPramName, &GUID_LZ_PRAM, 7 /* NV | BS | RT */, 256, buf);
 }
 
+static const CHAR16 kDbgName[] = { 'L', 'Z', 'D', 'E', 'B', 'U', 'G', 0 };
+static int EFIAPI debug_store(const char *text, uint32_t len) {
+    if (!g_rt || len > 8192) return 0;
+    return !g_rt->SetVariable(kDbgName, &GUID_LZ_PRAM, 7, len, text);
+}
+
 static int g_quiet;     /* the startup card is on screen: messages go to the serial port only, not over it */
 static int g_bs_gone;   /* firmware console mirrors to COM1 itself while boot services live */
 
@@ -358,7 +364,7 @@ static void splash_card(const char *caption) {
 
 #include "sadsun.c"
 #include "syserror.c"
-static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 6, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store, time_get, reset_system };
+static LoaderServices g_services = { LOADER_SERVICES_MAGIC, 7, sizeof(LoaderServices), 0, sad_sun, lz_pict_start, 0, 0, system_error, pram_load, pram_store, time_get, reset_system, debug_store };
 
 static void die(const char *msg, EFI_STATUS st) {
     say("\nLAZARUS: FATAL: "); say(msg);
@@ -452,6 +458,48 @@ static void dump_free(void) {
     }
 }
 
+
+/* \LZDEBUG.TXT on the EFI System Partition (FAT: any computer reads it), written by the loader on every boot, while the firmware's disk
+ * drivers are still alive: this boot's PCI inventory, then the previous run's kernel log (the kernel left it in NVRAM; once the kernel
+ * runs, the firmware's disk access is gone and its own USB/disk drivers may not work yet). */
+#include "pci.h"
+int pci_scan(pci_device_t *devs, int max);
+static const EFI_GUID GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11D2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
+static const EFI_GUID GUID_SIMPLE_FS    = {0x964E5B22, 0x6459, 0x11D2, {0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
+static char g_dbgbuf[8192 + 20000];
+static int dbg_cat(int n, const char *t) { while (*t && n < (int)sizeof g_dbgbuf - 1) g_dbgbuf[n++] = *t++; return n; }
+static int dbg_hex(int n, uint32_t v, int digits) { for (int i = digits - 1; i >= 0 && n < (int)sizeof g_dbgbuf - 1; i--) g_dbgbuf[n++] = "0123456789abcdef"[(v >> (i * 4)) & 15]; return n; }
+static void debug_dump_to_esp(EFI_BOOT_SERVICES *BS, EFI_HANDLE image) {
+    int n = 0;
+    n = dbg_cat(n, "== LazarusOS loader: PCI functions seen by the firmware stage (bus:slot.func vendor:device class) ==\n");
+    static pci_device_t devs[PCI_MAX_SCAN];
+    int c = pci_scan(devs, PCI_MAX_SCAN);
+    for (int i = 0; i < c && i < PCI_MAX_SCAN; i++) {
+        n = dbg_hex(n, devs[i].bus, 2); n = dbg_cat(n, ":"); n = dbg_hex(n, devs[i].slot, 2); n = dbg_cat(n, "."); n = dbg_hex(n, devs[i].func, 1);
+        n = dbg_cat(n, " "); n = dbg_hex(n, devs[i].vendor_id, 4); n = dbg_cat(n, ":"); n = dbg_hex(n, devs[i].device_id, 4);
+        n = dbg_cat(n, " class "); n = dbg_hex(n, devs[i].class_code, 2); n = dbg_hex(n, devs[i].subclass, 2); n = dbg_hex(n, devs[i].prog_if, 2);
+        n = dbg_cat(n, "\n");
+    }
+    n = dbg_cat(n, "\n== kernel log of the previous run (empty if it never got that far) ==\n");
+    static char kl[8192]; UINTN sz = sizeof kl; uint32_t attr = 0;
+    if (g_rt && !g_rt->GetVariable(kDbgName, &GUID_LZ_PRAM, &attr, &sz, kl) && sz) {
+        for (UINTN i = 0; i < sz && n < (int)sizeof g_dbgbuf - 1; i++) g_dbgbuf[n++] = kl[i];
+        g_rt->SetVariable(kDbgName, &GUID_LZ_PRAM, 0, 0, (const void *)0);        /* one report per run */
+    }
+    EFI_LOADED_IMAGE *li = 0; EFI_SIMPLE_FS *fs = 0; EFI_FILE *root = 0, *f = 0;
+    if (BS->HandleProtocol(image, &GUID_LOADED_IMAGE, (void **)&li) || !li) return;
+    if (BS->HandleProtocol(li->DeviceHandle, &GUID_SIMPLE_FS, (void **)&fs) || !fs) return;
+    if (fs->OpenVolume(fs, &root) || !root) return;
+    static const CHAR16 nm[] = { 'L','Z','D','E','B','U','G','.','T','X','T', 0 };
+    if (!root->Open(root, &f, nm, 3, 0) && f) f->Delete(f);          /* start from an empty file */
+    f = 0;
+    if (!root->Open(root, &f, nm, 0x8000000000000003ULL, 0) && f) {
+        UINTN w = (UINTN)n; f->Write(f, &w, g_dbgbuf); f->Close(f);
+        say("debug report written to \\LZDEBUG.TXT on the EFI System Partition\n");
+    }
+    root->Close(root);
+}
+
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
 {
     ST = st_; g_rt = (EFI_RUNTIME_SERVICES *)st_->RuntimeServices;
@@ -463,6 +511,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     outb(0x3F9, 0); outb(0x3FB, 0x80); outb(0x3F8, 3); outb(0x3F9, 0); outb(0x3FB, 3);   /* COM1 38400 8N1 */
 
     say("LazarusOS EFI loader (bootx86_64)\n");
+    debug_dump_to_esp(BS, image);
     video_init(BS);
     splash_backdrop();
     int card_drawn = 0;                       /* the startup card is drawn once the System file is read: its caption is a System string */

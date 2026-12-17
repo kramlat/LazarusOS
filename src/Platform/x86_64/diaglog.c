@@ -60,10 +60,20 @@ void DiagOverlay_Tick(int inputPresent, unsigned ticks) {
 /* The log to a file named "debug" (TEXT, creator ttxt) in the root of the boot volume, so a machine with no serial port and no input can be
  * read afterwards from another computer. From the main loop only (never from the tap): at most every 6 s, only when something is new. */
 #include "FS/vfs.h"
+#include "LoaderServices.h"
+#include "Platform/x86_64/crash.h"
 void DiagLog_Flush(unsigned ticks) {
     static unsigned last; static FileID id; static int busy;
     if (busy || !g_dirty || ticks < 600 || ticks - last < 360) return;
     busy = 1; last = ticks;
+    if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices) && g_loader_services->version >= 7 && g_loader_services->debug_store) {
+        /* machines that boot with no way to mount the volume: the log goes to the firmware's NVRAM, and the loader writes it to the
+         * EFI System Partition on the next boot. NVRAM is small: keep the start (what was found) and the end (what is happening). */
+        static char out[8192]; int n = g_allLen;
+        if (n <= 8000) memcpy(out, g_all, (size_t)n);
+        else { memcpy(out, g_all, 4800); memcpy(out + 4800, "\n[... middle of the log left out ...]\n", 38); memcpy(out + 4838, g_all + n - 3100, 3100); n = 4838 + 3100; }
+        g_loader_services->debug_store(out, (uint32_t)n);
+    }
     VRefNum bv = VFS_GetBootVRef(); VFSFile* f = 0;
     if (!id) { CatEntry e; if (VFS_Lookup(bv, 2, "debug", &e)) id = e.id; else VFS_CreateFile(bv, 2, "debug", 0x54455854, 0x74747874, &id); }
     if (id) f = VFS_OpenFile(bv, id, false);
