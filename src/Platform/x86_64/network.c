@@ -12,10 +12,10 @@ static void e1000_irq_handler(uint8_t irq) {
 }
 
 int platform_network_init(void) {
-    pci_device_t devices[32];
-    int found = pci_scan(devices, 32);
-    if (found > 32) {
-        found = 32;
+    static pci_device_t devices[PCI_MAX_SCAN];
+    int found = pci_scan(devices, PCI_MAX_SCAN);
+    if (found > PCI_MAX_SCAN) {
+        found = PCI_MAX_SCAN;
     }
 
     serial_printf("PCI devices found: %d\n", found);

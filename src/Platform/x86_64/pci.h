@@ -6,6 +6,10 @@
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA    0xCFC
 
+/* Room for every function on the machine: a Ryzen board has well over 64 (CPU root complex, chipset bridges, GPU, USB, audio), and
+ * pci_scan scans bus 0 upwards, so a short array loses exactly the devices on the high buses where the chipset and on-die USB/audio live. */
+#define PCI_MAX_SCAN 256
+
 typedef struct {
     uint8_t bus;
     uint8_t slot;

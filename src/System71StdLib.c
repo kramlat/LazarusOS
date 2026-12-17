@@ -1,5 +1,6 @@
 /* System 7.1 Standard Library Implementation */
 
+#include "Platform/x86_64/diaglog.h"
 #include "System71StdLib.h"
 #include "math.h"
 #include "MacTypes.h"
@@ -1724,6 +1725,7 @@ void serial_puts(const char* str) {
 #else
     /* Bounded per-byte wait - see serial_putchar for why this must not spin
      * forever. */
+    DiagLog_Tap(str);
     while (*str) {
         if (*str == '\n') {
             com1_tx_byte('\r');

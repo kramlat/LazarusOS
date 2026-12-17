@@ -12,6 +12,7 @@
 #include "Platform/x86_64/usermode.h"
 #include "Platform/x86_64/virtio_snd.h"
 #include "Platform/x86_64/hda.h"
+#include "Platform/x86_64/diaglog.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include "CodeFragmentManager/CFMDisk.h"
 #include "StartupScreen/BootKeys.h"
@@ -1905,6 +1906,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     }
     while (1) {
         Watchdog_Pet();
+        DiagOverlay_Tick(xhci_hid_available(), (unsigned)TickCount());
 #ifdef CTRL_SMOKE_TEST
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif

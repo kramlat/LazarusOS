@@ -23,7 +23,7 @@ void pci_write_config_dword(uint8_t bus, uint8_t slot, uint8_t func, uint8_t off
 
 int pci_scan(pci_device_t *devs, int max) {
     int n = 0;
-    for (int bus = 0; bus < 8; bus++)
+    for (int bus = 0; bus < 256; bus++)
         for (int slot = 0; slot < 32; slot++)
             for (int func = 0; func < 8; func++) {
                 uint32_t id = pci_read_config_dword((uint8_t)bus, (uint8_t)slot, (uint8_t)func, 0);

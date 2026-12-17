@@ -291,8 +291,8 @@ static void account(void) {
 
 /* ---- the public side ------------------------------------------------------------------------------------------------ */
 int Hda_Probe(void) {
-    static pci_device_t devs[64];                                          /* static: too big for the loader's stack */
-    int n = pci_scan(devs, 64); if (n > 64) n = 64;
+    static pci_device_t devs[PCI_MAX_SCAN];                                          /* static: too big for the loader's stack */
+    int n = pci_scan(devs, PCI_MAX_SCAN); if (n > PCI_MAX_SCAN) n = PCI_MAX_SCAN;
     for (int i = 0; i < n; i++) {
         if (devs[i].class_code != 0x04 || devs[i].subclass != 0x03) continue;
         uint32_t cmd = pci_read_config_dword(devs[i].bus, devs[i].slot, devs[i].func, 0x04);

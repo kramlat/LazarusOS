@@ -147,9 +147,9 @@ static bool bring_up(uintptr_t hba, int portNo, Drive* d, PortMem* mem) {
 }
 
 int ahci_init_x86(void) {
-    pci_device_t devs[64];
-    int found = pci_scan(devs, 64);
-    if (found > 64) found = 64;
+    static pci_device_t devs[PCI_MAX_SCAN];
+    int found = pci_scan(devs, PCI_MAX_SCAN);
+    if (found > PCI_MAX_SCAN) found = PCI_MAX_SCAN;
     say("[AHCI] scanning %d PCI devices\n", found);
     g_count = 0;
     for (int i = 0; i < found && g_count < AHCI_MAX_DRIVES; i++) {

@@ -95,7 +95,14 @@ int pci_scan(pci_device_t* devices, int max_devices) {
                         devices[count].bar_is_io[bar] = 0;
                     }
 
-                    for (int bar = 0; bar < 6; bar++) {
+                    /* Sizing a BAR writes all-ones to it. Do that with the device's decoding off (as every OS does), and only for
+                     * the registers that really are BARs: a PCI bridge (header type 1) has two, and its 0x18.. registers are its bus
+                     * numbers and windows, which must not be poked. */
+                    uint32_t hdr_type = (pci_read_config_dword((uint8_t)bus, slot, func, 0x0C) >> 16) & 0x7F;
+                    int nbars = hdr_type == 0 ? 6 : (hdr_type == 1 ? 2 : 0);
+                    uint32_t cmd_saved = pci_read_config_dword((uint8_t)bus, slot, func, 0x04) & 0xFFFFu;   /* the status half is write-1-to-clear: leave it out */
+                    if (nbars) pci_write_config_dword((uint8_t)bus, slot, func, 0x04, cmd_saved & ~3u);
+                    for (int bar = 0; bar < nbars; bar++) {
                         uint8_t offset = (uint8_t)(0x10 + bar * 4);
                         uint32_t bar_val = pci_read_config_dword((uint8_t)bus, slot, func, offset);
                         devices[count].bars[bar] = bar_val;
@@ -139,6 +146,7 @@ int pci_scan(pci_device_t* devices, int max_devices) {
                         devices[count].bar_sizes[bar] = pci_read_bar_size((uint8_t)bus, slot, func, offset, bar_val);
                     }
 
+                    if (nbars) pci_write_config_dword((uint8_t)bus, slot, func, 0x04, cmd_saved);
                     uint32_t irq_reg = pci_read_config_dword((uint8_t)bus, slot, func, 0x3C);
                     devices[count].irq_line = irq_reg & 0xFF;
                     devices[count].irq_pin = (irq_reg >> 8) & 0xFF;

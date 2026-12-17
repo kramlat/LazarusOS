@@ -51,10 +51,10 @@ static bool uhci_reset(uint16_t io_base) {
 }
 
 bool uhci_init_x86(void) {
-    pci_device_t devices[64];
-    int found = pci_scan(devices, 64);
-    if (found > 64) {
-        found = 64;
+    static pci_device_t devices[PCI_MAX_SCAN];
+    int found = pci_scan(devices, PCI_MAX_SCAN);
+    if (found > PCI_MAX_SCAN) {
+        found = PCI_MAX_SCAN;
     }
 
     for (int i = 0; i < found; i++) {

@@ -22,8 +22,8 @@ static uint8_t cfg8(VDev* d, uint8_t o) { return (uint8_t)(pci_read_config_dword
 
 int VDev_Find(VDev* d, uint16_t pciDeviceId) {
     MemoryPool_Ensure();
-    static pci_device_t devs[64];
-    int n = pci_scan(devs, 64);
+    static pci_device_t devs[PCI_MAX_SCAN];
+    int n = pci_scan(devs, PCI_MAX_SCAN);
     for (int i = 0; i < n; i++) {
         if (devs[i].vendor_id != 0x1AF4 || devs[i].device_id != pciDeviceId) continue;
         d->bus = devs[i].bus; d->slot = devs[i].slot; d->func = devs[i].func;
