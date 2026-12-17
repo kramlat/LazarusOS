@@ -97,6 +97,7 @@ typedef struct __attribute__((packed)) {
 #define XHCI_TRB_TYPE_EVT_CMD_COMPLETE 33
 #define XHCI_TRB_TYPE_ENABLE_SLOT 9
 #define XHCI_TRB_TYPE_ADDRESS_DEVICE 11
+#define XHCI_TRB_TYPE_DISABLE_SLOT 10
 #define XHCI_TRB_TYPE_CONFIGURE_ENDPOINT 12
 #define XHCI_TRB_TYPE_SETUP_STAGE 2
 #define XHCI_TRB_TYPE_DATA_STAGE 3
@@ -283,6 +284,19 @@ typedef struct xhci_ctl {
     uint8_t msc_last_luns[MAX_XHCI_PORTS];
     uint8_t slot_num_configs[MAX_XHCI_SLOTS];
     uint8_t ep0_status_in[MAX_XHCI_SLOTS];
+    /* the device tree: a device is identified by its slot; root ports and hub ports point at slots */
+    uint8_t port_slot[MAX_XHCI_PORTS];          /* root port -> slot of the device on it (0 none) */
+    uint8_t slot_parent[MAX_XHCI_SLOTS];        /* hub slot above this device (0 = on a root port) */
+    uint8_t slot_root[MAX_XHCI_SLOTS];          /* the root port (1-based) it hangs from */
+    uint8_t slot_depth[MAX_XHCI_SLOTS];         /* tier: 1 on a root port */
+    uint8_t slot_speed[MAX_XHCI_SLOTS];         /* xHCI speed id: 1 FS, 2 LS, 3 HS, 4 SS */
+    uint8_t slot_kind[MAX_XHCI_SLOTS];          /* 0 nothing usable, 1 HID/storage configured, 2 hub */
+    uint8_t slot_hub_ports[MAX_XHCI_SLOTS];     /* number of downstream ports of a hub, else 0 */
+    uint8_t slot_tt_slot[MAX_XHCI_SLOTS];       /* the hub whose transaction translator serves this LS/FS device */
+    uint8_t slot_tt_port[MAX_XHCI_SLOTS];
+    uint32_t slot_route[MAX_XHCI_SLOTS];        /* route string */
+    uint8_t hub_child[MAX_XHCI_SLOTS][16];      /* hub slot, port -> slot of the device on it */
+    uint32_t hub_poll_tick;
     uint8_t last_comp;
     uint32_t ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
 } __attribute__((aligned(64))) xhci_ctl_t;
@@ -321,6 +335,18 @@ static int g_ctl_count = 0;
 #define g_msc_last_luns (g_cc->msc_last_luns)
 #define g_slot_num_configs (g_cc->slot_num_configs)
 #define g_ep0_status_in (g_cc->ep0_status_in)
+#define g_port_slot (g_cc->port_slot)
+#define g_slot_parent (g_cc->slot_parent)
+#define g_slot_root (g_cc->slot_root)
+#define g_slot_depth (g_cc->slot_depth)
+#define g_slot_speed (g_cc->slot_speed)
+#define g_slot_kind (g_cc->slot_kind)
+#define g_slot_hub_ports (g_cc->slot_hub_ports)
+#define g_slot_tt_slot (g_cc->slot_tt_slot)
+#define g_slot_tt_port (g_cc->slot_tt_port)
+#define g_slot_route (g_cc->slot_route)
+#define g_hub_child (g_cc->hub_child)
+#define g_hub_poll_tick (g_cc->hub_poll_tick)
 #define g_last_comp (g_cc->last_comp)
 #define g_ep0_tmp_buf (g_cc->ep0_tmp_buf)
 
@@ -420,10 +446,7 @@ static xhci_hid_dev_t *xhci_hid_find_by_slot(xhci_hid_dev_t *devs, uint8_t slot_
     if (!devs || slot_id == 0) {
         return NULL;
     }
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
-    if (ports > MAX_XHCI_PORTS) {
-        ports = MAX_XHCI_PORTS;
-    }
+    uint8_t ports = MAX_XHCI_PORTS;
     for (uint8_t i = 0; i < ports; i++) {
         if (devs[i].slot == slot_id) {
             return &devs[i];
@@ -434,7 +457,7 @@ static xhci_hid_dev_t *xhci_hid_find_by_slot(xhci_hid_dev_t *devs, uint8_t slot_
 
 static xhci_msc_dev_t *xhci_msc_get_present_by_index(uint8_t index, uint8_t *out_port_index) {
     uint8_t count = 0;
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+    uint8_t ports = MAX_XHCI_PORTS;
     if (ports > MAX_XHCI_PORTS) {
         ports = MAX_XHCI_PORTS;
     }
@@ -583,8 +606,7 @@ static void xhci_cmd_ring_enqueue_enable_slot(void) {
     xhci_cmd_wrap_check();
 }
 
-static uint16_t xhci_ep0_mps(uint32_t portsc) {
-    uint32_t speed = (portsc >> 10) & 0xF;
+static uint16_t xhci_ep0_mps(uint32_t speed) {
     switch (speed) {
         case 2: /* low */ return 8;
         case 1: /* full */ return 8;
@@ -594,7 +616,7 @@ static uint16_t xhci_ep0_mps(uint32_t portsc) {
     }
 }
 
-static void xhci_build_contexts(uint8_t slot_id, uint8_t port, uint32_t portsc) {
+static void xhci_build_contexts(uint8_t slot_id, uint8_t port, uint32_t speed, uint32_t route, uint8_t tt_slot, uint8_t tt_port) {
     memset(g_input_ctx, 0, sizeof(g_input_ctx));
     if (slot_id == 0 || slot_id > MAX_XHCI_SLOTS) {
         return;
@@ -611,12 +633,12 @@ static void xhci_build_contexts(uint8_t slot_id, uint8_t port, uint32_t portsc) 
     ictl[1] = (1u << 0) | (1u << 1); /* add slot + ep0 */
 
     /* Slot context */
-    uint32_t speed = (portsc >> 10) & 0xF;
-    slot[0] = (2u << 27) | (speed << 20); /* context entries=2 (slot+EP0), speed */
+    slot[0] = (2u << 27) | (speed << 20) | (route & 0xFFFFFu); /* context entries=2 (slot+EP0), speed, route string */
     slot[1] = ((uint32_t)port << 16); /* root hub port number [23:16] */
+    if (tt_slot) slot[2] = (uint32_t)tt_slot | ((uint32_t)tt_port << 8);   /* a LS/FS device behind a high-speed hub: that hub's translator */
 
     /* EP0 context */
-    uint16_t mps = xhci_ep0_mps(portsc);
+    uint16_t mps = xhci_ep0_mps(speed);
     ep0[0] = 0;
     ep0[1] = (4u << 3) | (3u << 1) | ((uint32_t)mps << 16); /* EP type=control, CErr=3, MPS */
     ep0[2] = (uint32_t)((DMA(&g_ep0_ring[slot_index][0]) & 0xFFFFFFFEu) | 1u); /* DCS=1 */
@@ -670,8 +692,8 @@ static void xhci_build_bulk_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_
 }
 
 static bool xhci_address_device(uintptr_t base, uint32_t dboff, uintptr_t rt_base,
-                                uint8_t slot_id, uint8_t port, uint32_t portsc) {
-    xhci_build_contexts(slot_id, port, portsc);
+                                uint8_t slot_id, uint8_t port, uint32_t speed, uint32_t route, uint8_t tt_slot, uint8_t tt_port) {
+    xhci_build_contexts(slot_id, port, speed, route, tt_slot, tt_port);
 
     xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
     uintptr_t ictx = DMA(&g_input_ctx[0]);
@@ -773,6 +795,8 @@ static void xhci_ep0_enqueue_status(uint8_t slot_id) {
     trb->dword3 = (XHCI_TRB_TYPE_STATUS_STAGE << XHCI_TRB_TYPE_SHIFT) |
                   XHCI_TRB_IOC | (g_ep0_status_in[slot_index] ? (1u << 16) : 0u) |
                   (g_ep0_cycle[slot_index] ? XHCI_TRB_CYCLE : 0);
+    /* the slot after this transfer must not look owned by the controller: it may hold a TRB from an earlier lap with this lap's cycle */
+    if (g_ep0_ring_index[slot_index] < 32) g_ep0_ring[slot_index][g_ep0_ring_index[slot_index]].dword3 = g_ep0_cycle[slot_index] ? 0u : XHCI_TRB_CYCLE;
 }
 
 static void xhci_ep0_ring_doorbell(uintptr_t base, uint32_t dboff, uint8_t slot_id) {
@@ -980,11 +1004,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
 
     serial_printf("[XHCI] Config total length=%u\n", total);
 
-    if (g_xhci_enum_port == 0) {
-        return false;
-    }
-
-    uint8_t port_index = (uint8_t)(g_xhci_enum_port - 1);
+    uint8_t port_index = (uint8_t)(slot_id - 1);                /* devices are tracked by slot, so hub children work like root devices */
     xhci_hid_dev_t *kbd = &g_hid_kbd[port_index];
     xhci_hid_dev_t *mouse = &g_hid_mouse[port_index];
     xhci_msc_dev_t *msc = &g_msc[port_index];
@@ -2048,7 +2068,7 @@ static bool xhci_msc_try_fallback_bot(xhci_msc_dev_t *dev) {
 
 static int xhci_msc_compute_drive_base(uint8_t port_index) {
     int base = hal_storage_get_ata_count();
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+    uint8_t ports = MAX_XHCI_PORTS;
     if (ports > MAX_XHCI_PORTS) {
         ports = MAX_XHCI_PORTS;
     }
@@ -2077,6 +2097,52 @@ static void xhci_msc_fire_events(uint8_t port_index, bool inserted) {
     }
 }
 
+/* ---- the device tree: forgetting a device, and the devices under it -------------------------------------------------------- */
+static void xhci_msc_clear_slot(xhci_msc_dev_t *msc) {
+    msc->present = false; msc->configured = false; msc->bot_configured = false; msc->uasp_failed = false;
+    msc->slot = 0; msc->block_size = 0; msc->block_count = 0;
+    msc->bulk_in_ep = 0; msc->bulk_out_ep = 0; msc->bulk_in_ep_id = 0; msc->bulk_out_ep_id = 0;
+    msc->bot_present = false; msc->bot_in_ep = 0; msc->bot_out_ep = 0; msc->bot_in_ep_id = 0; msc->bot_out_ep_id = 0;
+    memset(msc->lun_valid, 0, sizeof(msc->lun_valid));
+}
+
+static void xhci_disable_slot(uint8_t slot_id) {
+    xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
+    trb->dword0 = 0; trb->dword1 = 0; trb->dword2 = 0;
+    trb->dword3 = (XHCI_TRB_TYPE_DISABLE_SLOT << XHCI_TRB_TYPE_SHIFT) | ((uint32_t)slot_id << 24) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);
+    xhci_cmd_wrap_check();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    xhci_poll_cmd_complete(g_xhci_rt_base, NULL);
+    g_dcbaa[slot_id] = 0;
+    memset(g_ep0_ring[slot_id - 1], 0, sizeof g_ep0_ring[slot_id - 1]);
+    g_ep0_ring_index[slot_id - 1] = 0; g_ep0_cycle[slot_id - 1] = 1;
+}
+
+/* The device in `slot` is gone (unplugged, or the hub it hung from is): take it, and everything under it, out. */
+static void xhci_teardown_slot(uint8_t slot_id, bool disable) {
+    if (slot_id == 0 || slot_id > MAX_XHCI_SLOTS) return;
+    uint8_t i = (uint8_t)(slot_id - 1);
+    for (int pt = 1; pt < 16; pt++) if (g_hub_child[i][pt]) { xhci_teardown_slot(g_hub_child[i][pt], disable); g_hub_child[i][pt] = 0; }
+    xhci_msc_dev_t *msc = &g_msc[i];
+    if (msc->present) { xhci_msc_clear_slot(msc); xhci_msc_fire_events(i, false); g_msc_last_luns[i] = 0; }
+    xhci_hid_dev_t *kbd = &g_hid_kbd[i];
+    if (kbd->present) {
+        kbd->present = false; kbd->configured = false; kbd->slot = 0; kbd->ep_addr = 0; kbd->ep_id = 0; kbd->pending = false; kbd->last_submit_tick = 0;
+        serial_puts("[XHCI] HID keyboard disconnected\n");
+    }
+    xhci_hid_dev_t *mouse = &g_hid_mouse[i];
+    if (mouse->present) {
+        mouse->present = false; mouse->configured = false; mouse->slot = 0; mouse->ep_addr = 0; mouse->ep_id = 0; mouse->pending = false;
+        mouse->last_submit_tick = 0; mouse->absolute_pointer = false;
+        serial_puts("[XHCI] HID mouse disconnected\n");
+    }
+    kbd->interface_num = 0xFF; mouse->interface_num = 0xFF; kbd->alt_setting = 0xFF; mouse->alt_setting = 0xFF;
+    g_slot_kind[i] = 0; g_slot_hub_ports[i] = 0; g_slot_parent[i] = 0;
+    if (disable) xhci_disable_slot(slot_id);
+}
+
+static void xhci_poll_hubs(void);
+
 static void xhci_poll_ports_hotplug(void) {
     if (!g_xhci_base || !g_xhci_cap_len) {
         return;
@@ -2087,8 +2153,10 @@ static void xhci_poll_ports_hotplug(void) {
         ports = MAX_XHCI_PORTS;
     }
     static bool logged_ports = false;
-    static uint8_t retry_budget[MAX_XHCI_PORTS];
-    static uint16_t retry_cooldown[MAX_XHCI_PORTS];
+    static uint8_t retry_budget[XHCI_MAX_CTL][MAX_XHCI_PORTS];
+    static uint16_t retry_cooldown[XHCI_MAX_CTL][MAX_XHCI_PORTS];
+    int ci = (int)(g_cc - g_ctls);
+    uint8_t *budget = retry_budget[ci]; uint16_t *cool = retry_cooldown[ci];
 
     for (uint8_t p = 0; p < ports; p++) {
         uint32_t off = XHCI_PORTSC_BASE + p * XHCI_PORTSC_STRIDE;
@@ -2105,74 +2173,31 @@ static void xhci_poll_ports_hotplug(void) {
 
         if (!connected && g_port_connected[p]) {
             g_port_connected[p] = false;
-            retry_budget[p] = 0;
-            retry_cooldown[p] = 0;
-            xhci_msc_dev_t *msc = &g_msc[p];
-            if (msc->present) {
-                msc->present = false;
-                msc->configured = false;
-                msc->bot_configured = false;
-                msc->uasp_failed = false;
-                msc->slot = 0;
-                msc->block_size = 0;
-                msc->block_count = 0;
-                msc->bulk_in_ep = 0;
-                msc->bulk_out_ep = 0;
-                msc->bulk_in_ep_id = 0;
-                msc->bulk_out_ep_id = 0;
-                msc->bot_present = false;
-                msc->bot_in_ep = 0;
-                msc->bot_out_ep = 0;
-                msc->bot_in_ep_id = 0;
-                msc->bot_out_ep_id = 0;
-                memset(msc->lun_valid, 0, sizeof(msc->lun_valid));
-                xhci_msc_fire_events(p, false);
-                g_msc_last_luns[p] = 0;
-            }
-            xhci_hid_dev_t *kbd = &g_hid_kbd[p];
-            if (kbd->present) {
-                kbd->present = false;
-                kbd->configured = false;
-                kbd->slot = 0;
-                kbd->ep_addr = 0;
-                kbd->ep_id = 0;
-                kbd->pending = false;
-                kbd->last_submit_tick = 0;
-                serial_puts("[XHCI] HID keyboard disconnected\n");
-            }
-            xhci_hid_dev_t *mouse = &g_hid_mouse[p];
-            if (mouse->present) {
-                mouse->present = false;
-                mouse->configured = false;
-                mouse->slot = 0;
-                mouse->ep_addr = 0;
-                mouse->ep_id = 0;
-                mouse->pending = false;
-                mouse->last_submit_tick = 0;
-                mouse->absolute_pointer = false;
-                serial_puts("[XHCI] HID mouse disconnected\n");
-            }
+            budget[p] = 0;
+            cool[p] = 0;
+            if (g_port_slot[p]) { xhci_teardown_slot(g_port_slot[p], true); g_port_slot[p] = 0; }
             continue;
         }
 
         if (connected && !g_port_connected[p]) {
             g_port_connected[p] = true;
-            retry_budget[p] = 5;
-            retry_cooldown[p] = 0;
+            budget[p] = 5;
+            cool[p] = 0;
             xhci_enumerate_port(p);
         }
-        if (connected && g_port_connected[p] &&
-            !g_hid_mouse[p].configured && !g_hid_kbd[p].configured && !g_msc[p].configured) {
-            if (retry_cooldown[p] > 0) {
-                retry_cooldown[p]--;
-            } else if (retry_budget[p] > 0) {
-                retry_budget[p]--;
-                retry_cooldown[p] = 300;
+        if (connected && g_port_connected[p] && !(g_port_slot[p] && g_slot_kind[g_port_slot[p] - 1])) {
+            if (cool[p] > 0) {
+                cool[p]--;
+            } else if (budget[p] > 0) {
+                budget[p]--;
+                cool[p] = 300;
+                if (g_port_slot[p]) { xhci_teardown_slot(g_port_slot[p], true); g_port_slot[p] = 0; }
                 xhci_enumerate_port(p);
             }
         }
     }
     logged_ports = true;
+    xhci_poll_hubs();
 }
 
 static bool xhci_msc_inquiry(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff,
@@ -2219,6 +2244,163 @@ static bool xhci_msc_inquiry(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff
     return true;
 }
 
+/* ---- hubs ------------------------------------------------------------------------------------------------------------------ */
+static void xhci_wait_ms(uint32_t ms) { for (uint32_t i = 0; i < ms * 1000u; i++) __asm__ volatile("outb %%al, $0x80" : : "a"(0)); }   /* a write to port 0x80 takes about a microsecond */
+
+static bool xhci_ctrl_ok(void) { return g_last_comp == 1 || g_last_comp == 13; }     /* success, or a short packet */
+
+/* a control request with an IN data stage of `len` bytes, into out[] */
+static bool xhci_ctrl_in(uint8_t slot, uint8_t bm, uint8_t req, uint16_t wval, uint16_t widx, uint16_t len, void *out) {
+    usb_setup_packet_t su = { .bmRequestType = bm, .bRequest = req, .wValue = wval, .wIndex = widx, .wLength = len };
+    if (len > sizeof g_ep0_tmp_buf) return false;
+    memset(g_ep0_tmp_buf, 0, sizeof g_ep0_tmp_buf);
+    xhci_ep0_enqueue_setup(slot, &su);
+    xhci_ep0_enqueue_data_in(slot, DMA(&g_ep0_tmp_buf[0]), len);
+    xhci_ep0_enqueue_status(slot);
+    xhci_ep0_ring_doorbell(g_xhci_base, g_xhci_dboff, slot);
+    if (!xhci_poll_transfer_complete(g_xhci_rt_base, slot) || !xhci_ctrl_ok()) return false;
+    memcpy(out, g_ep0_tmp_buf, len);
+    return true;
+}
+static bool xhci_ctrl_nodata(uint8_t slot, uint8_t bm, uint8_t req, uint16_t wval, uint16_t widx) {
+    usb_setup_packet_t su = { .bmRequestType = bm, .bRequest = req, .wValue = wval, .wIndex = widx, .wLength = 0 };
+    return xhci_ep0_control_no_data(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot, &su) && xhci_ctrl_ok();
+}
+
+enum { HUB_F_PORT_RESET = 4, HUB_F_PORT_POWER = 8, HUB_F_C_CONNECTION = 16, HUB_F_C_RESET = 20 };
+static bool hub_port_status(uint8_t hub, uint8_t port, uint16_t *st, uint16_t *ch) {
+    uint8_t b[4];
+    if (!xhci_ctrl_in(hub, 0xA3, 0, 0, port, 4, b)) return false;     /* GET_STATUS, class request to the port */
+    *st = (uint16_t)(b[0] | (b[1] << 8)); *ch = (uint16_t)(b[2] | (b[3] << 8));
+    return true;
+}
+static bool hub_set_feature(uint8_t hub, uint8_t port, uint16_t f) { return xhci_ctrl_nodata(hub, 0x23, 3, f, port); }
+static bool hub_clear_feature(uint8_t hub, uint8_t port, uint16_t f) { return xhci_ctrl_nodata(hub, 0x23, 1, f, port); }
+
+static void xhci_bring_up(uint8_t root_port, uint32_t speed, uint32_t route, uint8_t depth, uint8_t parent, uint8_t parent_port, uint8_t tt_slot, uint8_t tt_port);
+
+/* a downstream port of hub `hub` has something on it: reset it and bring the device up */
+static void xhci_enum_hub_port(uint8_t hub, uint8_t port) {
+    uint8_t hi = (uint8_t)(hub - 1);
+    uint16_t st, ch;
+    if (g_hub_child[hi][port] || !hub_port_status(hub, port, &st, &ch) || !(st & 1)) return;
+    if (g_slot_depth[hi] >= 5) { serial_puts("[XHCI] hub nesting too deep\n"); return; }
+    bool ss = g_slot_speed[hi] == 4;
+    hub_clear_feature(hub, port, HUB_F_C_CONNECTION);
+    if (!hub_set_feature(hub, port, HUB_F_PORT_RESET)) { serial_printf("[XHCI] hub %u port %u: reset request failed\n", hub, port); return; }
+    bool done = false;
+    for (int t = 0; t < 60 && !done; t++) {                               /* up to about 600 ms for the reset to finish */
+        xhci_wait_ms(10);
+        if (hub_port_status(hub, port, &st, &ch) && (ch & (1u << 4))) done = true;
+    }
+    hub_clear_feature(hub, port, HUB_F_C_RESET);
+    if (!done || !(st & 2)) { serial_printf("[XHCI] hub %u port %u: no device after reset (status 0x%04x)\n", hub, port, st); return; }
+    uint32_t speed = ss ? 4u : (st & (1u << 9)) ? 2u : (st & (1u << 10)) ? 3u : 1u;
+    serial_printf("[XHCI] hub %u port %u: device, speed %u\n", hub, port, speed);
+    uint32_t route = g_slot_route[hi] | ((uint32_t)port << (4 * (g_slot_depth[hi] - 1)));
+    uint8_t tt_s = 0, tt_p = 0;
+    if (speed == 1 || speed == 2) {                                       /* LS/FS needs a transaction translator: the nearest high-speed hub's */
+        if (g_slot_speed[hi] == 3) { tt_s = hub; tt_p = port; } else { tt_s = g_slot_tt_slot[hi]; tt_p = g_slot_tt_port[hi]; }
+    }
+    xhci_bring_up(g_slot_root[hi], speed, route, (uint8_t)(g_slot_depth[hi] + 1), hub, port, tt_s, tt_p);
+}
+
+/* the hub in `slot` is configured as a device: describe it to the controller, power its ports, and bring up what is on them */
+static void xhci_hub_setup(uint8_t slot, uint8_t config_value) {
+    uint8_t i = (uint8_t)(slot - 1);
+    bool ss = g_slot_speed[i] == 4;
+    if (config_value) xhci_ep0_set_configuration(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot, config_value);
+    if (ss) xhci_ctrl_nodata(slot, 0x20, 12, (uint16_t)(g_slot_depth[i] - 1), 0);     /* SET_HUB_DEPTH */
+    uint8_t d[16];
+    if (!xhci_ctrl_in(slot, 0xA0, 6, (uint16_t)((ss ? 0x2A : 0x29) << 8), 0, ss ? 12 : 9, d)) { serial_printf("[XHCI] hub %u: no hub descriptor\n", slot); return; }
+    uint8_t nports = d[2]; if (nports > 15) nports = 15;
+    uint16_t chars = (uint16_t)(d[3] | (d[4] << 8));
+    uint32_t pwr_ms = ss ? 100u : (uint32_t)d[5] * 2u; if (pwr_ms < 100) pwr_ms = 100;
+    serial_printf("[XHCI] hub slot %u: %u ports, characteristics 0x%04x\n", slot, nports, chars);
+    /* tell the controller it is a hub: Hub flag, port count and think time in the slot context, by a Configure Endpoint */
+    memset(g_input_ctx, 0, sizeof g_input_ctx);
+    uint32_t cd = g_ctx_size / 4, *in_slot = &g_input_ctx[cd], *out_slot = &g_dev_ctx[i][0];
+    for (uint32_t k = 0; k < cd; k++) in_slot[k] = out_slot[k];
+    g_input_ctx[1] = 1u;                                                   /* add: slot context only */
+    in_slot[0] |= (1u << 26);
+    in_slot[1] = (in_slot[1] & 0x00FFFFFFu) | ((uint32_t)nports << 24);
+    if (!ss) in_slot[2] = (in_slot[2] & ~(3u << 16)) | (((chars >> 5) & 3u) << 16);
+    if (!xhci_configure_endpoint(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot)) { serial_printf("[XHCI] hub %u: configure failed\n", slot); return; }
+    g_slot_hub_ports[i] = nports; g_slot_kind[i] = 2;
+    for (uint8_t pt = 1; pt <= nports; pt++) hub_set_feature(slot, pt, HUB_F_PORT_POWER);
+    xhci_wait_ms(pwr_ms);
+    for (uint8_t pt = 1; pt <= nports; pt++) xhci_enum_hub_port(slot, pt);
+}
+
+/* a hub's downstream ports are polled for plug and unplug, about four times a second */
+static void xhci_poll_hubs(void) {
+    uint32_t now = TickCount();
+    if ((uint32_t)(now - g_hub_poll_tick) < 250) return;
+    g_hub_poll_tick = now;
+    for (uint8_t s = 1; s <= MAX_XHCI_SLOTS; s++) {
+        uint8_t n = g_slot_hub_ports[s - 1];
+        if (!n || g_slot_kind[s - 1] != 2) continue;
+        for (uint8_t pt = 1; pt <= n; pt++) {
+            uint16_t st, ch;
+            if (!hub_port_status(s, pt, &st, &ch)) continue;
+            if (ch & 1) {
+                hub_clear_feature(s, pt, HUB_F_C_CONNECTION);
+                if (g_hub_child[s - 1][pt]) { xhci_teardown_slot(g_hub_child[s - 1][pt], true); g_hub_child[s - 1][pt] = 0; }
+                if (st & 1) xhci_enum_hub_port(s, pt);
+            }
+        }
+    }
+}
+
+/* ---- one device, on a root port or a hub port ------------------------------------------------------------------------------- */
+static void xhci_bring_up(uint8_t root_port, uint32_t speed, uint32_t route, uint8_t depth, uint8_t parent, uint8_t parent_port, uint8_t tt_slot, uint8_t tt_port) {
+    xhci_cmd_ring_enqueue_enable_slot();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    uint8_t slot_id = 0;
+    if (!xhci_poll_cmd_complete(g_xhci_rt_base, &slot_id)) {
+        serial_puts("[XHCI] Enable Slot timeout\n");
+        return;
+    }
+    if (slot_id == 0 || slot_id > MAX_XHCI_SLOTS) {
+        serial_printf("[XHCI] Enable Slot returned invalid slot %u\n", slot_id);
+        return;
+    }
+    serial_printf("[XHCI] Enable Slot complete, slot=%u\n", slot_id);
+    uint8_t i = (uint8_t)(slot_id - 1);
+    g_slot_parent[i] = parent; g_slot_root[i] = root_port; g_slot_depth[i] = depth; g_slot_speed[i] = (uint8_t)speed;
+    g_slot_route[i] = route; g_slot_tt_slot[i] = tt_slot; g_slot_tt_port[i] = tt_port; g_slot_kind[i] = 0; g_slot_hub_ports[i] = 0;
+    memset(g_hub_child[i], 0, sizeof g_hub_child[i]);
+    if (parent) g_hub_child[parent - 1][parent_port] = slot_id; else g_port_slot[root_port - 1] = slot_id;
+
+    if (!xhci_address_device(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot_id, root_port, speed, route, tt_slot, tt_port)) {
+        return;
+    }
+    if (!xhci_ep0_get_device_descriptor(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot_id)) {
+        return;
+    }
+    if (((uint8_t *)&g_ep0_buf[i][0])[4] == 9) {                       /* device class: hub */
+        xhci_hub_setup(slot_id, 1);                                   /* hubs have the one configuration, value 1 */
+        return;
+    }
+    uint8_t configs = g_slot_num_configs[i];
+    if (configs == 0) {
+        configs = 1;
+    }
+    bool configured = false;
+    for (uint8_t cfg = 0; cfg < configs; cfg++) {
+        if (xhci_ep0_get_config_descriptor(g_xhci_base, g_xhci_dboff, g_xhci_rt_base,
+                                           slot_id, cfg)) {
+            configured = true;
+            break;
+        }
+    }
+    if (!configured) {
+        serial_printf("[XHCI] No supported configuration found for slot %u\n", slot_id);
+        return;
+    }
+    if (g_hid_kbd[i].configured || g_hid_mouse[i].configured || g_msc[i].configured) g_slot_kind[i] = 1;
+}
+
 static void xhci_enumerate_port(uint8_t port_index) {
     if (!g_xhci_base || !g_xhci_rt_base || !g_xhci_cap_len) {
         return;
@@ -2247,41 +2429,8 @@ static void xhci_enumerate_port(uint8_t port_index) {
     }
 
     serial_printf("[XHCI] port %u reset ok\n", (unsigned)g_xhci_enum_port);
-    xhci_cmd_ring_enqueue_enable_slot();
-    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
-    uint8_t slot_id = 0;
-    if (!xhci_poll_cmd_complete(g_xhci_rt_base, &slot_id)) {
-        serial_puts("[XHCI] Enable Slot timeout\n");
-        return;
-    }
-    if (slot_id == 0 || slot_id > MAX_XHCI_SLOTS) {
-        serial_printf("[XHCI] Enable Slot returned invalid slot %u\n", slot_id);
-        return;
-    }
-    serial_printf("[XHCI] Enable Slot complete, slot=%u\n", slot_id);
-    if (!xhci_address_device(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot_id,
-                             g_xhci_enum_port, portsc)) {
-        return;
-    }
-    if (!xhci_ep0_get_device_descriptor(g_xhci_base, g_xhci_dboff, g_xhci_rt_base, slot_id)) {
-        return;
-    }
-    uint8_t configs = g_slot_num_configs[slot_id - 1];
-    if (configs == 0) {
-        configs = 1;
-    }
-    bool configured = false;
-    for (uint8_t cfg = 0; cfg < configs; cfg++) {
-        if (xhci_ep0_get_config_descriptor(g_xhci_base, g_xhci_dboff, g_xhci_rt_base,
-                                           slot_id, cfg)) {
-            configured = true;
-            break;
-        }
-    }
-    if (!configured) {
-        serial_printf("[XHCI] No supported configuration found for slot %u\n", slot_id);
-        return;
-    }
+    portsc = mmio_read32(op_base, XHCI_PORTSC_BASE + port_index * XHCI_PORTSC_STRIDE);     /* the speed is final after the reset */
+    xhci_bring_up(g_xhci_enum_port, (portsc >> 10) & 0xF, 0, 1, 0, 0, 0, 0);
 }
 
 static bool xhci_msc_test_unit_ready(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff,
@@ -2719,7 +2868,7 @@ OSErr xhci_msc_write_blocks_lun(uint8_t lun, uint64_t start_block, uint32_t bloc
 
 uint8_t xhci_msc_get_device_count(void) {
     uint8_t count = 0;
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+    uint8_t ports = MAX_XHCI_PORTS;
     if (ports > MAX_XHCI_PORTS) {
         ports = MAX_XHCI_PORTS;
     }
@@ -3176,7 +3325,7 @@ void xhci_poll_hid_x86(void) {
     for (int k = 0; k < g_ctl_count; k++) {
         g_cc = &g_ctls[k];
         if (!g_xhci_base || !g_xhci_rt_base) continue;
-        uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+        uint8_t ports = MAX_XHCI_PORTS;
         if (ports > MAX_XHCI_PORTS) ports = MAX_XHCI_PORTS;
         for (uint8_t i = 0; i < ports; i++) {
             xhci_hid_submit(g_xhci_base, g_xhci_dboff, &g_hid_kbd[i]);
