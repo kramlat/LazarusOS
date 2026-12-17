@@ -1418,7 +1418,7 @@ static void xhci_msc_enqueue_out(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t le
         link->dword0 = (uint32_t)(DMA(&MSC_OUT_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->out_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->out_ring_index = 0;
         dev->out_cycle ^= 1;
     }
@@ -1438,7 +1438,7 @@ static void xhci_msc_enqueue_in(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t len
         link->dword0 = (uint32_t)(DMA(&MSC_IN_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->in_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->in_ring_index = 0;
         dev->in_cycle ^= 1;
     }
@@ -1458,7 +1458,7 @@ static void xhci_uasp_enqueue_cmd(xhci_msc_dev_t *dev, uintptr_t buf, uint32_t l
         link->dword0 = (uint32_t)(DMA(&MSC_UASP_CMD_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->uasp_cmd_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->uasp_cmd_ring_index = 0;
         dev->uasp_cmd_cycle ^= 1;
     }
@@ -1478,7 +1478,7 @@ static void xhci_uasp_enqueue_data_in(xhci_msc_dev_t *dev, uintptr_t buf, uint32
         link->dword0 = (uint32_t)(DMA(&MSC_UASP_DATA_IN_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->uasp_data_in_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->uasp_data_in_ring_index = 0;
         dev->uasp_data_in_cycle ^= 1;
     }
@@ -1498,7 +1498,7 @@ static void xhci_uasp_enqueue_data_out(xhci_msc_dev_t *dev, uintptr_t buf, uint3
         link->dword0 = (uint32_t)(DMA(&MSC_UASP_DATA_OUT_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->uasp_data_out_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->uasp_data_out_ring_index = 0;
         dev->uasp_data_out_cycle ^= 1;
     }
@@ -1518,7 +1518,7 @@ static void xhci_uasp_enqueue_status(xhci_msc_dev_t *dev, uintptr_t buf, uint32_
         link->dword0 = (uint32_t)(DMA(&MSC_UASP_STATUS_RING(dev)[0]) & 0xFFFFFFFFu);
         link->dword1 = 0;
         link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (dev->uasp_status_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
         dev->uasp_status_ring_index = 0;
         dev->uasp_status_cycle ^= 1;
     }
@@ -2736,6 +2736,16 @@ static OSErr xhci_msc_read_blocks_internal(xhci_msc_dev_t *dev, uint8_t lun, uin
     return noErr;
 }
 
+/* SYNCHRONIZE CACHE(10): an external drive (a MyPassport, any USB stick) acknowledges a WRITE as soon as the data is in its own cache. Without
+ * this the data can still be lost when the power goes, so after a write it is told to put everything on the platters/flash. Best effort:
+ * a bridge that does not know the command just rejects it. */
+static void xhci_msc_sync_cache(xhci_msc_dev_t *dev, uint8_t lun) {
+    uint8_t cb[16]; memset(cb, 0, sizeof(cb)); cb[0] = 0x35;
+    if (dev->uasp) { (void)xhci_uasp_exec_scsi(dev, lun, cb, 10, NULL, 0, false); return; }
+    if (xhci_msc_send_cbw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base, lun, cb, 10, 0, false))
+        (void)xhci_msc_recv_csw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base);
+}
+
 static OSErr xhci_msc_write_blocks_internal(xhci_msc_dev_t *dev, uint8_t lun,
                                             uint64_t start_block,
                                             uint32_t block_count, const void *buffer) {
@@ -2843,6 +2853,7 @@ static OSErr xhci_msc_write_blocks_internal(xhci_msc_dev_t *dev, uint8_t lun,
         buf += data_len;
     }
 
+    xhci_msc_sync_cache(dev, lun);
     return noErr;
 }
 

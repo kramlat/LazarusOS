@@ -978,7 +978,9 @@ OSErr hal_storage_write_blocks(int drive_index, uint64_t start_block, uint32_t b
         uint8_t dev = 0;
         uint8_t lun = 0;
         if (xhci_map_drive_lun(drive_index, &dev, &lun)) {
-            return xhci_msc_write_blocks_device_lun(dev, lun, start_block, block_count, buffer);
+            OSErr e = xhci_msc_write_blocks_device_lun(dev, lun, start_block, block_count, buffer);
+            if (e != noErr) { static int shown; if (shown++ < 8) serial_puts("[XHCI] USB disk write FAILED (read-only or I/O error)\n"); }
+            return e;
         }
         return paramErr;
     }
