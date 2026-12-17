@@ -1,5 +1,8 @@
 #include "pci.h"
 #include "Platform/include/io.h"
+#include <stdio.h>
+#include "System71StdLib.h"
+
 
 static uint32_t pci_read_bar_size(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t original) {
     pci_write_config_dword(bus, slot, func, offset, 0xFFFFFFFF);
@@ -157,5 +160,17 @@ int pci_scan(pci_device_t* devices, int max_devices) {
         }
     }
 
+    {   /* once: what the machine has, for the debug log (class/subclass/prog-if make an xHCI 0C0330, HDA 040300, NVMe 010802) */
+        static int logged;
+        if (!logged) {
+            logged = 1; char b[96];
+            snprintf(b, sizeof b, "[PCI] %d functions found\n", count); serial_puts(b);
+            for (int i = 0; i < count && i < max_devices; i++) {
+                snprintf(b, sizeof b, "[PCI] %02x:%02x.%x %04x:%04x class %02x%02x%02x\n", devices[i].bus, devices[i].slot, devices[i].func,
+                         devices[i].vendor_id, devices[i].device_id, devices[i].class_code, devices[i].subclass, devices[i].prog_if);
+                serial_puts(b);
+            }
+        }
+    }
     return count;
 }

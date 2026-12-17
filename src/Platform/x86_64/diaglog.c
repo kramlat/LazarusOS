@@ -18,11 +18,15 @@
 static char g_pin[PIN][LEN]; static int g_npin;
 static char g_tail[TAIL][LEN]; static int g_ntail;                   /* total lines seen after the pinned ones */
 static int g_inTap;
+#define ALLMAX 32768
+static char g_all[ALLMAX]; static int g_allLen, g_dirty;
 
 void DiagLog_Tap(const char* s) {
     if (g_inTap || !s) return;
-    if (strncmp(s, "[XHCI]", 6) && strncmp(s, "[HDA]", 5) && strncmp(s, "WATCHDOG", 8)) return;
+    if (strncmp(s, "[XHCI]", 6) && strncmp(s, "[HDA]", 5) && strncmp(s, "[PCI]", 5) && strncmp(s, "WATCHDOG", 8)) return;
     g_inTap = 1;
+    for (int i = 0; s[i] && g_allLen < ALLMAX - 2 && s[i] != '\n'; i++) g_all[g_allLen++] = s[i];   /* the whole log, for the file */
+    if (g_allLen < ALLMAX - 1) { g_all[g_allLen++] = '\n'; g_dirty = 1; }
     char* d = g_npin < PIN ? g_pin[g_npin++] : g_tail[g_ntail++ % TAIL];
     int n = 0; while (s[n] && s[n] != '\n' && n < LEN - 1) { d[n] = s[n]; n++; } d[n] = 0;
     g_inTap = 0;
@@ -51,4 +55,21 @@ void DiagOverlay_Tick(int inputPresent, unsigned ticks) {
     for (int i = 0; i < g_npin; i++) { line(10, y, g_pin[i]); y += 11; }
     if (g_ntail) { line(10, y, "..."); y += 11; for (int i = 0; i < tail; i++) { line(10, y, g_tail[(g_ntail > TAIL ? g_ntail - TAIL + i : i) % TAIL]); y += 11; } }
     SetPort(save);
+}
+
+/* The log to a file named "debug" (TEXT, creator ttxt) in the root of the boot volume, so a machine with no serial port and no input can be
+ * read afterwards from another computer. From the main loop only (never from the tap): at most every 6 s, only when something is new. */
+#include "FS/vfs.h"
+void DiagLog_Flush(unsigned ticks) {
+    static unsigned last; static FileID id; static int busy;
+    if (busy || !g_dirty || ticks < 600 || ticks - last < 360) return;
+    busy = 1; last = ticks;
+    VRefNum bv = VFS_GetBootVRef(); VFSFile* f = 0;
+    if (!id) { CatEntry e; if (VFS_Lookup(bv, 2, "debug", &e)) id = e.id; else VFS_CreateFile(bv, 2, "debug", 0x54455854, 0x74747874, &id); }
+    if (id) f = VFS_OpenFile(bv, id, false);
+    if (f) {
+        int n = g_allLen; g_dirty = 0; uint32_t w = 0;
+        VFS_SetFileSize(f, 0); VFS_SeekFile(f, 0); VFS_WriteFile(f, g_all, (uint32_t)n, &w); VFS_CloseFile(f);
+    }
+    busy = 0;
 }

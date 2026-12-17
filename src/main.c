@@ -1907,6 +1907,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     while (1) {
         Watchdog_Pet();
         DiagOverlay_Tick(xhci_hid_available(), (unsigned)TickCount());
+        DiagLog_Flush((unsigned)TickCount());
 #ifdef CTRL_SMOKE_TEST
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif
