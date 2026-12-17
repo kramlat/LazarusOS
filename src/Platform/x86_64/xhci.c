@@ -3098,19 +3098,26 @@ static bool xhci_reset(uintptr_t base, uint32_t cap_len) {
     return false;
 }
 
+/* About one microsecond per call on a PC (a write to the unused POST-code port waits for the ISA bus): a delay that does not depend on the
+ * timer interrupt, which may not be running yet while the controllers are brought up. */
+static void xhci_udelay(uint32_t us) { for (uint32_t i = 0; i < us; i++) __asm__ volatile("outb %%al, $0x80" :: "a"(0)); }
+
 static bool xhci_start(uintptr_t base, uint32_t cap_len) {
     uintptr_t op_base = base + cap_len;
+    mmio_write32(op_base, XHCI_USBSTS, 0x1C);                     /* clear leftover host-error / event / port-change flags (write 1 to clear) */
     uint32_t cmd = mmio_read32(op_base, XHCI_USBCMD);
     cmd |= XHCI_CMD_RUN | XHCI_CMD_INTE;
     mmio_write32(op_base, XHCI_USBCMD, cmd);
 
-    uint32_t timeout = 100000;
-    while (timeout-- > 0) {
+    for (uint32_t ms = 0; ms < 500; ms++) {                       /* the controller has 16 ms to leave the halted state; give it far more */
         uint32_t sts = mmio_read32(op_base, XHCI_USBSTS);
         if ((sts & XHCI_STS_HCH) == 0) {
             return true;
         }
+        xhci_udelay(1000);
     }
+    serial_printf("[XHCI] start failed: USBSTS=0x%08x USBCMD=0x%08x (bit2 of USBSTS = host system error: a DMA address the controller cannot reach)\n",
+                  mmio_read32(op_base, XHCI_USBSTS), mmio_read32(op_base, XHCI_USBCMD));
     return false;
 }
 
@@ -3133,20 +3140,23 @@ static bool xhci_port_reset(uintptr_t op_base, uint8_t port) {
         return false;
     }
 
-    /* Set PR (port reset). Preserve RW1C bits by writing them as 0. */
-    mmio_write32(op_base, off, portsc | XHCI_PORTSC_PR);
+    /* Set PR (port reset). Write back only the power bit: the change bits are write-1-to-clear and PED is write-1-to-DISABLE, so echoing
+     * the whole register would disable a port and swallow events. */
+    mmio_write32(op_base, off, (portsc & (1u << 9)) | XHCI_PORTSC_PR);
 
-    uint32_t timeout = 100000;
-    while (timeout-- > 0) {
+    /* A USB 2 reset lasts 10-50 ms, and a real controller's registers are read much faster than a virtual one's: wait up to ~0.5 s by the clock,
+     * not by the number of reads. */
+    for (uint32_t ms = 0; ms < 500; ms++) {
         uint32_t now = mmio_read32(op_base, off);
         if ((now & XHCI_PORTSC_PR) == 0) {
-            /* Clear PRC/PEC if set (RW1C) */
-            if (now & (XHCI_PORTSC_PRC | XHCI_PORTSC_PEC)) {
-                mmio_write32(op_base, off, now | XHCI_PORTSC_PRC | XHCI_PORTSC_PEC);
-            }
+            xhci_udelay(20000);                                   /* the device's reset recovery time (10 ms) and then some */
+            now = mmio_read32(op_base, off);
+            mmio_write32(op_base, off, (now & (1u << 9)) | 0x00FE0000u);   /* the change bits (17-23), to clear them */
             return (now & XHCI_PORTSC_PED) != 0;
         }
+        xhci_udelay(1000);
     }
+    serial_printf("[XHCI] port %u: reset did not finish, PORTSC=0x%08x\n", (unsigned)port + 1, mmio_read32(op_base, off));
     return false;
 }
 
