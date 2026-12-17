@@ -69,6 +69,7 @@ void idt_init(void) {
         idt_set_gate((uint8_t)i, g_exception_stubs[i]);
     }
 
+    g_idt[2].ist = 1; g_idt[8].ist = 1; g_idt[18].ist = 1;      /* NMI, double fault, machine check run on the IST1 stack */
     idt_set_gate(0x20, irq0);
     idt_set_gate(0x21, irq1);
     idt_set_gate(0x22, irq2);

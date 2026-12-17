@@ -44,7 +44,17 @@ void SysError_SetDSAT(const void* data, uint32_t size) {
     g_dsatSize = size;
 }
 
-void SysError_SystemUp(void) { g_systemUp = 1; }
+/* The freeze watchdog. The main loop pets it every pass; the timer interrupt counts milliseconds since the last pet, and if
+ * the kernel stops getting round the loop (a driver spinning on hardware that never answers, a deadlock) it ends in the
+ * Sad Sun instead of a frozen screen. It is armed once the system is up. Hangs with interrupts masked cannot be seen
+ * by a timer interrupt; those need an NMI source (a later step). */
+#define WATCHDOG_MS 30000u
+static volatile uint32_t g_wdMs; static volatile int g_wdArmed;
+void Watchdog_Pet(void) { g_wdMs = 0; }
+void Watchdog_Tick(void) {
+    if (g_wdArmed && ++g_wdMs >= WATCHDOG_MS) { g_wdArmed = 0; serial_puts("\nWATCHDOG: the kernel has stopped responding\n"); SadSun_Crash(0x48414E47u /* 'HANG' */, 0); }
+}
+void SysError_SystemUp(void) { g_systemUp = 1; g_wdMs = 0; g_wdArmed = 1; }
 
 /* x86 exception vector -> the classic Mac OS system error ID and its name */
 static int sys_error_for_vector(uint32_t v, const char** name) {

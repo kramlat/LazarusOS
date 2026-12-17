@@ -11,6 +11,8 @@ void SadSun_Crash(uint32_t code1, uint32_t code2) __attribute__((noreturn));
 void SystemFault(uint32_t vector, uint32_t address) __attribute__((noreturn));
 /* Called when the desktop is up: from here on faults show the System Error dialog. */
 void SysError_SystemUp(void);
+void Watchdog_Pet(void);                    /* the main loop is alive */
+void Watchdog_Tick(void);                   /* from the 1 kHz timer: no pet for too long is a freeze, which ends in the Sad Sun */
 /* Keeps a copy of DSAT 2 (from the System file) for the System Error dialog. */
 void SysError_SetDSAT(const void* data, uint32_t size);
 /* The classic SysError(id). */

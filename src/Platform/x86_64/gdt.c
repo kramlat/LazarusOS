@@ -48,6 +48,7 @@ typedef struct __attribute__((packed)) {
 
 static gdt_entry_t g_gdt[7];     /* null, kcode, kdata, udata, ucode, TSS (two slots) */
 static tss_t g_tss;
+static uint8_t g_ist1_stack[16384] __attribute__((aligned(16)));   /* double fault, NMI, machine check: a corrupt kernel stack must not turn them into a triple fault */
 static uint8_t g_rsp0_stack[16384] __attribute__((aligned(16)));    /* ring-3 interrupts and faults land here */
 static gdt_ptr_t g_gdt_ptr;
 
@@ -73,6 +74,7 @@ void gdt_init(void) {
 
     /* the TSS descriptor: type 0x9 (available 64-bit TSS), present, DPL 0; base spans 64 bits */
     g_tss.rsp[0] = (uint64_t)(uintptr_t)&g_rsp0_stack[sizeof g_rsp0_stack];
+    g_tss.ist[0] = (uint64_t)(uintptr_t)&g_ist1_stack[sizeof g_ist1_stack];
     g_tss.iomap_base = sizeof(tss_t);            /* no I/O permission bitmap: ring 3 gets no ports */
     {
         uint64_t base = (uint64_t)(uintptr_t)&g_tss; uint32_t limit = sizeof(tss_t) - 1;

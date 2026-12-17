@@ -1,5 +1,8 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "SystemTypes.h"
+#if defined(__x86_64__)
+#include "Platform/x86_64/crash.h"
+#endif
 #include "multiboot.h"
 #include "System71StdLib.h"
 #include "System/SystemLogging.h"
@@ -592,6 +595,9 @@ void SystemPanic(SystemError error_code, const char* message) {
     }
 
     /* Force halt - no exit in kernel mode */
+#if defined(__x86_64__)
+    SadSun_Crash((uint32_t)error_code, 0x50414E43u /* 'PANC' */);       /* the Sad Sun, not a silent halt */
+#endif
     for (;;) {
         platform_halt();
     }

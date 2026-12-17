@@ -1904,6 +1904,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
         UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
     }
     while (1) {
+        Watchdog_Pet();
 #ifdef CTRL_SMOKE_TEST
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif

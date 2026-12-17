@@ -9,6 +9,7 @@
 #include "Platform/include/serial.h"
 #include "pic.h"
 #include "pit.h"
+#include "crash.h"
 #include "rtc.h"
 #include "gdt.h"
 #include "idt.h"
@@ -37,6 +38,7 @@ uint32_t hal_get_irq0_ticks(void) {
 static void irq_timer_handler(uint8_t irq) {
     (void)irq;
     g_irq0_ticks++;
+    Watchdog_Tick();
 
     /* Three heartbeats, then silence forever. Enough to prove on an unfamiliar
      * machine that IRQ0 is actually being delivered, without leaving a
