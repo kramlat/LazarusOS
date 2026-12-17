@@ -124,14 +124,6 @@ typedef struct __attribute__((packed)) {
 #define MAX_XHCI_PORTS 32
 #define MAX_XHCI_SLOTS 32
 
-static xhci_trb_t __attribute__((aligned(64))) g_cmd_ring[32];
-static xhci_trb_t __attribute__((aligned(64))) g_evt_ring[32];
-static xhci_erst_entry_t __attribute__((aligned(64))) g_erst[1];
-static uint64_t __attribute__((aligned(64))) g_dcbaa[256];
-static uint32_t __attribute__((aligned(64))) g_input_ctx[48];
-static uint32_t __attribute__((aligned(64))) g_dev_ctx[MAX_XHCI_SLOTS][256];
-static xhci_trb_t __attribute__((aligned(64))) g_ep0_ring[MAX_XHCI_SLOTS][32];
-static uint32_t __attribute__((aligned(64))) g_ep0_buf[MAX_XHCI_SLOTS][64];
 
 typedef struct {
     xhci_trb_t ring[32] __attribute__((aligned(64)));
@@ -152,12 +144,7 @@ typedef struct {
     uint8_t uasp_status_iu[32] __attribute__((aligned(64)));
 } xhci_msc_io_t;
 
-static xhci_hid_io_t g_hid_kbd_io[MAX_XHCI_PORTS];
-static xhci_hid_io_t g_hid_mouse_io[MAX_XHCI_PORTS];
-static xhci_msc_io_t g_msc_io[MAX_XHCI_PORTS];
 #define MAX_MSC_LUNS 8
-static bool g_port_connected[MAX_XHCI_PORTS];
-static uint32_t g_ctx_size = 32;
 
 typedef struct {
     uint8_t slot;
@@ -182,8 +169,6 @@ typedef struct {
     bool absolute_pointer;
 } xhci_hid_dev_t;
 
-static xhci_hid_dev_t g_hid_kbd[MAX_XHCI_PORTS];
-static xhci_hid_dev_t g_hid_mouse[MAX_XHCI_PORTS];
 
 typedef struct {
     uint8_t slot;
@@ -246,7 +231,6 @@ typedef struct {
     bool present;
 } xhci_msc_dev_t;
 
-static xhci_msc_dev_t g_msc[MAX_XHCI_PORTS];
 
 #define MSC_IO(dev) ((dev)->io)
 #define MSC_DATA(dev) ((dev)->io->data_buf)
@@ -261,22 +245,80 @@ static xhci_msc_dev_t g_msc[MAX_XHCI_PORTS];
 #define MSC_UASP_DATA_OUT_RING(dev) ((dev)->io->uasp_data_out_ring)
 #define MSC_UASP_STATUS_RING(dev) ((dev)->io->uasp_status_ring)
 
-static uint32_t g_cmd_ring_index = 0;
-static uint32_t g_cmd_cycle = 1;
-static uint32_t g_evt_cycle = 1;
-static uint32_t g_evt_ring_index = 0;
-static uint32_t g_ep0_ring_index[MAX_XHCI_SLOTS];
-static uint32_t g_ep0_cycle[MAX_XHCI_SLOTS];
-static uintptr_t g_xhci_base = 0;
-static uint32_t g_xhci_dboff = 0;
-static uintptr_t g_xhci_rt_base = 0;
-static uint8_t g_xhci_cap_len = 0;
-static uint8_t g_xhci_ports = 0;
-static uint8_t g_xhci_max_slots = 0;
-static uint8_t g_xhci_enum_port = 0;
-static uint8_t g_msc_last_luns[MAX_XHCI_PORTS];
-static uint8_t g_slot_num_configs[MAX_XHCI_SLOTS];
-static uint32_t g_ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
+
+
+/* One controller's whole state: a board can have several (CPU, chipset, add-in), each with its own rings and devices.
+ * The old file-scope names are macros onto g_cc, the controller being worked on. */
+#define XHCI_MAX_CTL 4
+typedef struct xhci_ctl {
+    xhci_trb_t cmd_ring[32] __attribute__((aligned(64)));
+    xhci_trb_t evt_ring[32] __attribute__((aligned(64)));
+    xhci_erst_entry_t erst[1] __attribute__((aligned(64)));
+    uint64_t dcbaa[256] __attribute__((aligned(64)));
+    uint32_t input_ctx[48] __attribute__((aligned(64)));
+    uint32_t dev_ctx[MAX_XHCI_SLOTS][256] __attribute__((aligned(64)));
+    xhci_trb_t ep0_ring[MAX_XHCI_SLOTS][32] __attribute__((aligned(64)));
+    uint32_t ep0_buf[MAX_XHCI_SLOTS][64] __attribute__((aligned(64)));
+    xhci_hid_io_t hid_kbd_io[MAX_XHCI_PORTS];
+    xhci_hid_io_t hid_mouse_io[MAX_XHCI_PORTS];
+    xhci_msc_io_t msc_io[MAX_XHCI_PORTS];
+    bool port_connected[MAX_XHCI_PORTS];
+    uint32_t ctx_size;
+    xhci_hid_dev_t hid_kbd[MAX_XHCI_PORTS];
+    xhci_hid_dev_t hid_mouse[MAX_XHCI_PORTS];
+    xhci_msc_dev_t msc[MAX_XHCI_PORTS];
+    uint32_t cmd_ring_index;
+    uint32_t cmd_cycle;
+    uint32_t evt_cycle;
+    uint32_t evt_ring_index;
+    uint32_t ep0_ring_index[MAX_XHCI_SLOTS];
+    uint32_t ep0_cycle[MAX_XHCI_SLOTS];
+    uintptr_t xhci_base;
+    uint32_t xhci_dboff;
+    uintptr_t xhci_rt_base;
+    uint8_t xhci_cap_len;
+    uint8_t xhci_ports;
+    uint8_t xhci_max_slots;
+    uint8_t xhci_enum_port;
+    uint8_t msc_last_luns[MAX_XHCI_PORTS];
+    uint8_t slot_num_configs[MAX_XHCI_SLOTS];
+    uint32_t ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
+} __attribute__((aligned(64))) xhci_ctl_t;
+static xhci_ctl_t g_ctls[XHCI_MAX_CTL];
+static xhci_ctl_t *g_cc = &g_ctls[0];
+static int g_ctl_count = 0;
+#define g_cmd_ring (g_cc->cmd_ring)
+#define g_evt_ring (g_cc->evt_ring)
+#define g_erst (g_cc->erst)
+#define g_dcbaa (g_cc->dcbaa)
+#define g_input_ctx (g_cc->input_ctx)
+#define g_dev_ctx (g_cc->dev_ctx)
+#define g_ep0_ring (g_cc->ep0_ring)
+#define g_ep0_buf (g_cc->ep0_buf)
+#define g_hid_kbd_io (g_cc->hid_kbd_io)
+#define g_hid_mouse_io (g_cc->hid_mouse_io)
+#define g_msc_io (g_cc->msc_io)
+#define g_port_connected (g_cc->port_connected)
+#define g_ctx_size (g_cc->ctx_size)
+#define g_hid_kbd (g_cc->hid_kbd)
+#define g_hid_mouse (g_cc->hid_mouse)
+#define g_msc (g_cc->msc)
+#define g_cmd_ring_index (g_cc->cmd_ring_index)
+#define g_cmd_cycle (g_cc->cmd_cycle)
+#define g_evt_cycle (g_cc->evt_cycle)
+#define g_evt_ring_index (g_cc->evt_ring_index)
+#define g_ep0_ring_index (g_cc->ep0_ring_index)
+#define g_ep0_cycle (g_cc->ep0_cycle)
+#define g_xhci_base (g_cc->xhci_base)
+#define g_xhci_dboff (g_cc->xhci_dboff)
+#define g_xhci_rt_base (g_cc->xhci_rt_base)
+#define g_xhci_cap_len (g_cc->xhci_cap_len)
+#define g_xhci_ports (g_cc->xhci_ports)
+#define g_xhci_max_slots (g_cc->xhci_max_slots)
+#define g_xhci_enum_port (g_cc->xhci_enum_port)
+#define g_msc_last_luns (g_cc->msc_last_luns)
+#define g_slot_num_configs (g_cc->slot_num_configs)
+#define g_ep0_tmp_buf (g_cc->ep0_tmp_buf)
 
 static inline uint32_t mmio_read32(uintptr_t base, uint32_t off);
 static inline void mmio_write32(uintptr_t base, uint32_t off, uint32_t value);
@@ -2327,29 +2369,19 @@ bool xhci_msc_available(void) {
 }
 
 bool xhci_hid_available(void) {
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
-    if (ports > MAX_XHCI_PORTS) {
-        ports = MAX_XHCI_PORTS;
-    }
-
-    for (uint8_t i = 0; i < ports; i++) {
-        if (g_hid_kbd[i].present || g_hid_mouse[i].present) {
-            return true;
-        }
+    for (int k = 0; k < g_ctl_count; k++) {
+        xhci_ctl_t *c = &g_ctls[k];
+        for (uint8_t i = 0; i < MAX_XHCI_PORTS; i++)
+            if (c->hid_kbd[i].present || c->hid_mouse[i].present) return true;
     }
     return false;
 }
 
 bool xhci_has_absolute_pointer(void) {
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
-    if (ports > MAX_XHCI_PORTS) {
-        ports = MAX_XHCI_PORTS;
-    }
-
-    for (uint8_t i = 0; i < ports; i++) {
-        if (g_hid_mouse[i].present && g_hid_mouse[i].absolute_pointer) {
-            return true;
-        }
+    for (int k = 0; k < g_ctl_count; k++) {
+        xhci_ctl_t *c = &g_ctls[k];
+        for (uint8_t i = 0; i < MAX_XHCI_PORTS; i++)
+            if (c->hid_mouse[i].present && c->hid_mouse[i].absolute_pointer) return true;
     }
     return false;
 }
@@ -2965,7 +2997,13 @@ bool xhci_init_x86(void) {
         found = 64;
     }
 
+    for (int k = 0; k < g_ctl_count; k++) if (g_ctls[k].xhci_base) xhci_halt(g_ctls[k].xhci_base);     /* a second pass starts afresh */
+    memset(g_ctls, 0, sizeof(g_ctls));
+    g_ctl_count = 0;
+    g_cc = &g_ctls[0];
+
     for (int i = 0; i < found; i++) {
+        if (g_ctl_count >= XHCI_MAX_CTL) break;
         if (devices[i].class_code == XHCI_CLASS_CODE &&
             devices[i].subclass == XHCI_SUBCLASS &&
             devices[i].prog_if == XHCI_PROG_IF) {
@@ -2985,6 +3023,7 @@ bool xhci_init_x86(void) {
             if (!base) { serial_puts("[XHCI] cannot map the controller's registers\n"); continue; }
             serial_printf("[XHCI] MMIO phys=0x%llx size=0x%08x\n", (unsigned long long)phys, devices[i].bar_sizes[0]);
             usb_core_x86_register_controller(USB_CTRL_XHCI, base, true);
+            g_cc = &g_ctls[g_ctl_count];
 
             uint8_t cap_len = (uint8_t)(mmio_read32(base, XHCI_CAPLENGTH) & 0xFF);
             uint16_t version = (uint16_t)((mmio_read32(base, XHCI_HCIVERSION)) & 0xFFFF);
@@ -3089,29 +3128,35 @@ bool xhci_init_x86(void) {
             }
 
             serial_puts("[XHCI] Phase-1 init complete (HID keyboard/mouse enabled)\n");
-            if (xhci_hid_available()) return true;
-            serial_puts("[XHCI] no HID device on this controller, trying the next\n");
-            xhci_halt(base);
+            g_ctl_count++;                                                      /* kept: every controller stays running */
         }
     }
-    if (xhci_hid_available()) return true;
+    g_cc = &g_ctls[0];
+    for (int k = 0; k < g_ctl_count; k++) {                                     /* the MSC API works on g_cc: the controller with a disk, else the first with input */
+        xhci_ctl_t *c = &g_ctls[k];
+        for (int j = 0; j < MAX_XHCI_PORTS; j++) if (c->msc[j].present) { g_cc = c; goto picked; }
+    }
+picked:
+    serial_printf("[XHCI] %d controller(s) running\n", g_ctl_count);
+    if (g_ctl_count) return true;
 
     serial_puts("[XHCI] controller not found\n");
     return false;
 }
 
 void xhci_poll_hid_x86(void) {
-    if (!g_xhci_base || !g_xhci_rt_base) {
-        return;
+    xhci_ctl_t *keep = g_cc;
+    for (int k = 0; k < g_ctl_count; k++) {
+        g_cc = &g_ctls[k];
+        if (!g_xhci_base || !g_xhci_rt_base) continue;
+        uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+        if (ports > MAX_XHCI_PORTS) ports = MAX_XHCI_PORTS;
+        for (uint8_t i = 0; i < ports; i++) {
+            xhci_hid_submit(g_xhci_base, g_xhci_dboff, &g_hid_kbd[i]);
+            xhci_hid_submit(g_xhci_base, g_xhci_dboff, &g_hid_mouse[i]);
+        }
+        xhci_hid_poll_events(g_xhci_rt_base);
+        xhci_poll_ports_hotplug();
     }
-    uint8_t ports = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
-    if (ports > MAX_XHCI_PORTS) {
-        ports = MAX_XHCI_PORTS;
-    }
-    for (uint8_t i = 0; i < ports; i++) {
-        xhci_hid_submit(g_xhci_base, g_xhci_dboff, &g_hid_kbd[i]);
-        xhci_hid_submit(g_xhci_base, g_xhci_dboff, &g_hid_mouse[i]);
-    }
-    xhci_hid_poll_events(g_xhci_rt_base);
-    xhci_poll_ports_hotplug();
+    g_cc = keep;
 }
