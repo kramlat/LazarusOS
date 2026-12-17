@@ -11,6 +11,7 @@
 #include "main.h"
 #include "Platform/x86_64/usermode.h"
 #include "Platform/x86_64/virtio_snd.h"
+#include "Platform/x86_64/hda.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include "CodeFragmentManager/CFMDisk.h"
 #include "StartupScreen/BootKeys.h"
@@ -990,6 +991,8 @@ static void init_system71(void) {
 
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe())
                     SoundBackend_RegisterVirtio();                        /* the Virtio Audio Extension: virtio only */
+                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("HD Audio Extension", 0x494E4954u /* INIT */) && Hda_Probe())
+                    SoundBackend_RegisterHDA();                           /* the HD Audio Extension: the board's own codec (Realtek, ...) */
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Soundblaster 16 Extension", 0x494E4954u /* INIT */))
                     SoundBackend_RegisterSB16(); } }              /* the Soundblaster 16 Extension: the SB16, only when its file is there */
             {   /* the saved sound settings: system volume and alert sound (Monitors & Sound) */
