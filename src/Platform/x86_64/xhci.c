@@ -1063,6 +1063,9 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
     memset(msc->lun_valid, 0, sizeof(msc->lun_valid));
 
     bool found_supported = false;
+    bool have_boot_mouse = false;       /* a boot-protocol mouse interface exists: vendor/other HID interfaces (proto 0) are then not the pointer */
+    for (uint32_t o = 0; o + 9 <= total && buf[o] >= 2; o += buf[o])
+        if (buf[o + 1] == 4 && buf[o] >= 9 && buf[o + 5] == 0x03 && buf[o + 6] == 0x01 && buf[o + 7] == 0x02) have_boot_mouse = true;
     while (off + 1 < total) {
         uint8_t len = buf[off];
         uint8_t type = buf[off + 1];
@@ -1088,7 +1091,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
                 msc->interface_num = if_num;
                 found_supported = true;
             }
-            if (cls == 0x03 && ((sub == 0x01 && (proto == 0x01 || proto == 0x02)) || proto == 0x00)) {
+            if (cls == 0x03 && ((sub == 0x01 && (proto == 0x01 || proto == 0x02)) || (proto == 0x00 && !have_boot_mouse))) {
                 bool is_keyboard = (sub == 0x01 && proto == 0x01);
                 xhci_hid_dev_t *dev = is_keyboard ? kbd : mouse;
                 serial_printf("[XHCI] HID iface cls=0x%02x sub=0x%02x proto=0x%02x kbd=%d abs=%d\n",
@@ -1228,6 +1231,8 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
     }
     if (mouse->interface_num != 0xFF && mouse->alt_setting != 0xFF) {
         xhci_ep0_set_interface(base, dboff, rt_base, slot_id, mouse->interface_num, mouse->alt_setting);
+        /* A mouse starts in report protocol, where gaming mice use report IDs and 16-bit axes: ask for the 3-byte boot format */
+        if (!mouse->absolute_pointer) xhci_ep0_set_protocol(base, dboff, rt_base, slot_id, mouse->interface_num, 0);
     }
 
     if (kbd->ep_id != 0 && kbd->slot == slot_id) {
