@@ -32,7 +32,14 @@ int pci_scan(pci_device_t *devs, int max) {
                 pci_device_t *d = &devs[n++];
                 d->bus = (uint8_t)bus; d->slot = (uint8_t)slot; d->func = (uint8_t)func;
                 d->vendor_id = (uint16_t)id; d->device_id = (uint16_t)(id >> 16);
+                uint32_t cls = pci_read_config_dword((uint8_t)bus, (uint8_t)slot, (uint8_t)func, 0x08);
+                d->class_code = (uint8_t)(cls >> 24); d->subclass = (uint8_t)(cls >> 16); d->prog_if = (uint8_t)(cls >> 8);
                 for (int b = 0; b < 6; b++) d->bars[b] = pci_read_config_dword((uint8_t)bus, (uint8_t)slot, (uint8_t)func, (uint8_t)(0x10 + b * 4));
+                for (int b = 0; b < 6; b++) {            /* the address part of each BAR; the upper half of a 64-bit BAR stays whole */
+                    uint32_t v = d->bars[b];
+                    if (v & 1) d->bar_addrs[b] = v & ~3u;
+                    else { d->bar_addrs[b] = v & ~0xFu; if (((v >> 1) & 3) == 2 && b < 5) { d->bar_addrs[b + 1] = d->bars[b + 1]; b++; } }
+                }
                 if (func == 0 && !(pci_read_config_dword((uint8_t)bus, (uint8_t)slot, 0, 0x0C) & 0x00800000)) break;   /* single-function device */
             }
     return n;

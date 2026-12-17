@@ -52,4 +52,5 @@ const char* SoundBackend_Name(SoundBackendType type)
 
 /* What the extensions call when they load (the kernel reaches these through the ROM import table). */
 void SoundBackend_RegisterVirtio(void) { SoundBackend_Register(&kSoundBackendOps_Virtio); }
+void SoundBackend_RegisterHDA(void)    { SoundBackend_Register(&kSoundBackendOps_HDA); }
 void SoundBackend_RegisterSB16(void)   { SoundBackend_Register(&kSoundBackendOps_SB16); }

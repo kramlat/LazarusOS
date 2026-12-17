@@ -334,7 +334,7 @@ add_custom_command(OUTPUT "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict"
     COMMAND ${PERL} scripts/mkpict.pl "${GEN}/startup_sun.png" "${GEN}/startup_sun.pict" 48
     DEPENDS resources/icons/menu_sun.svg scripts/mkpict.pl
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
-set(LZ_EFI_SOURCES efi/bootx86_64.c efi/pict_blob.S efi/virtio_shim.c src/Platform/x86_64/virtio_pci.c src/Platform/x86_64/virtio_snd.c)
+set(LZ_EFI_SOURCES efi/bootx86_64.c efi/pict_blob.S efi/virtio_shim.c src/Platform/x86_64/virtio_pci.c src/Platform/x86_64/virtio_snd.c src/Platform/x86_64/hda.c)
 file(GLOB LZ_EFI_DEPS CONFIGURE_DEPENDS efi/*.c efi/*.h efi/*.S efi/shim/* src/FS/hfsplus/* include/FS/hfsplus.h include/BootCard.h include/PictLite.h include/jollyroger.h src/SoundManager/boot_chime_data.h)
 add_custom_command(OUTPUT "${GEN}/bootx86_64.efi"
     COMMAND ${MINGW_GCC} -Wall -Wextra -Werror -O2 -ffreestanding -fno-stack-protector -fno-builtin

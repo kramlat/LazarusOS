@@ -39,4 +39,5 @@ int SoundBackend_RegisteredCount(void);
 const SoundBackendOps* SoundBackend_Registered(int index);
 
 void SoundBackend_RegisterVirtio(void);   /* called by the Virtio Audio Extension when it loads */
+void SoundBackend_RegisterHDA(void);      /* called by the HD Audio Extension when it loads */
 void SoundBackend_RegisterSB16(void);     /* called by the Soundblaster 16 Extension when it loads */

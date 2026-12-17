@@ -182,6 +182,7 @@ extern uint64_t (*shim_alloc)(size_t pages);
 extern void (*shim_free)(uint64_t addr, size_t pages);
 extern void (*shim_say)(const char *s);
 int VirtioSnd_Probe(void); int VirtioSnd_Play(const void *pcm, uint32_t bytes); void VirtioSnd_Drain(void);
+int Hda_Probe(void); int Hda_Play(const void *pcm, uint32_t bytes); void Hda_Drain(void);
 static EFI_BOOT_SERVICES *g_vbs;
 static uint64_t shim_alloc_pages(size_t pages) { uint64_t a = 0; if (g_vbs->AllocatePages(0, EfiBootServicesData, pages, &a)) return 0; memset((void *)a, 0, pages << 12); return a; }
 static void shim_free_pages(uint64_t a, size_t pages) { g_vbs->FreePages(a, pages); }
@@ -202,8 +203,24 @@ static int virtio_chime(EFI_BOOT_SERVICES *BS) {
     return ok;
 }
 
+/* The same chime through the board's High Definition Audio codec (real hardware): 48 kHz 16-bit stereo, from the 22.05 kHz mono FM samples. */
+static int hda_chime(EFI_BOOT_SERVICES *BS) {
+    if (!Hda_Probe()) return 0;
+    uint32_t n = BOOT_CHIME_DATA_SIZE / 2, frames = (uint32_t)((uint64_t)n * 48000 / BOOT_CHIME_SAMPLE_RATE), bytes = frames * 4;
+    int16_t *pcm = (int16_t *)(uintptr_t)shim_alloc_pages((bytes + 4095) >> 12);
+    if (!pcm) return 0;
+    const int16_t *src = (const int16_t *)gBootChimePCM;
+    for (uint32_t i = 0; i < frames; i++) { uint32_t s = (uint32_t)((uint64_t)i * BOOT_CHIME_SAMPLE_RATE / 48000); if (s >= n) s = n - 1; pcm[2 * i] = pcm[2 * i + 1] = src[s]; }
+    int ok = Hda_Play(pcm, bytes) == 0;
+    Hda_Drain();
+    shim_free_pages((uint64_t)(uintptr_t)pcm, (bytes + 4095) >> 12);
+    (void)BS;
+    return ok;
+}
+
 static void boot_chime(EFI_BOOT_SERVICES *BS) {
-    if (virtio_chime(BS)) return;       /* virtio-sound, the same chord: QEMU and other virtual machines */
+    if (virtio_chime(BS)) return;
+    if (hda_chime(BS)) return;          /* the real chord through the board's HD Audio codec */
     if (sb16_chime(BS)) return;         /* the real chord, through a Sound Blaster 16 */
     speaker_note(BS, 392, 110000);      /* G4 - the PC speaker's version: the chord as an arpeggio */
     speaker_note(BS, 494, 110000);      /* B4 */

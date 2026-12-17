@@ -171,6 +171,7 @@ typedef struct RomHost {
     X(SInt16, ExtensionManager_GetActiveCount,   (void),                     ()) \
     /* Sound backends, registered by the audio extensions */ \
     X(void,   SoundBackend_RegisterVirtio,       (void),                     ()) \
+    X(void,   SoundBackend_RegisterHDA,          (void),                     ()) \
     X(void,   SoundBackend_RegisterSB16,         (void),                     ()) \
     X(OSErr,  CDEFLoader_Initialize,             (void),                     ()) \
     X(SInt16, CDEFLoader_LoadAllCDEFs,           (void),                     ()) \

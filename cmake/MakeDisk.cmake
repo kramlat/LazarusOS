@@ -68,6 +68,7 @@ set(items
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
+    "i:HD Audio Extension:INIT/HDAU:${GEN}/virtio_audio.rsrc"
     "i:Soundblaster 16 Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "p:System Folder/Preferences/System Preferences:pref/macs:-:${GEN}/System_Preferences.rsrc"
     "p:System Folder/Control Panels/Appearance:APPC/apcp:-:${GEN}/System_Preferences.rsrc"
