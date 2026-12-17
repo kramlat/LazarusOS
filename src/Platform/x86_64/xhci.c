@@ -2926,6 +2926,38 @@ static bool xhci_port_reset(uintptr_t op_base, uint8_t port) {
     return false;
 }
 
+/* USB Legacy Support (xECP capability 1): take the controller from the firmware, which otherwise keeps it for legacy keyboard emulation. */
+static void xhci_take_from_firmware(uintptr_t base, uint32_t hccparams1) {
+    uint32_t off = ((hccparams1 >> 16) & 0xFFFFu) << 2;
+    for (int guard = 0; off && guard < 32; guard++) {
+        uint32_t cap = mmio_read32(base, off);
+        if ((cap & 0xFFu) == 1) {
+            serial_printf("[XHCI] legacy support cap at +0x%x = 0x%08x\n", off, cap);
+            if (cap & (1u << 16)) {                                            /* BIOS owned */
+                mmio_write32(base, off, cap | (1u << 24));                      /* request OS ownership */
+                for (int t = 0; t < 1000000; t++) {
+                    if (!(mmio_read32(base, off) & (1u << 16))) break;
+                    __asm__ volatile("pause");
+                }
+                serial_printf("[XHCI] handoff %s\n", (mmio_read32(base, off) & (1u << 16)) ? "timed out" : "done");
+            }
+            mmio_write32(base, off + 4, 0xE0000000u);                           /* SMI enables off, pending status cleared */
+            return;
+        }
+        uint32_t next = (cap >> 8) & 0xFFu;
+        if (!next) break;
+        off += next << 2;
+    }
+}
+
+/* stop a controller we are done with, so it stops using the rings the next one will reuse */
+static void xhci_halt(uintptr_t base) {
+    uintptr_t op = base + (mmio_read32(base, XHCI_CAPLENGTH) & 0xFFu);
+    mmio_write32(op, XHCI_USBCMD, mmio_read32(op, XHCI_USBCMD) & ~XHCI_CMD_RUN);
+    for (int t = 0; t < 500000 && !(mmio_read32(op, XHCI_USBSTS) & XHCI_STS_HCH); t++) __asm__ volatile("pause");
+    mmio_write32(op, XHCI_USBCMD, mmio_read32(op, XHCI_USBCMD) | XHCI_CMD_RESET);
+}
+
 bool xhci_init_x86(void) {
     pci_device_t devices[64];
     int found = pci_scan(devices, 64);
@@ -2970,13 +3002,14 @@ bool xhci_init_x86(void) {
             g_xhci_ports = ports;
             g_xhci_max_slots = max_slots;
 
-            serial_printf("[XHCI] caplen=%u version=%x ports=%u slots=%u\n",
-                          cap_len, version, ports, max_slots);
+            serial_printf("[XHCI] controller %d:%02x.%x caplen=%u version=%x ports=%u slots=%u\n",
+                          devices[i].bus, devices[i].slot, devices[i].func, cap_len, version, ports, max_slots);
+            xhci_take_from_firmware(base, hccparams1);
             serial_printf("[XHCI] dboff=0x%08x rtsoff=0x%08x ctx=%u\n", dboff, rtsoff, g_ctx_size);
 
             if (!xhci_reset(base, cap_len)) {
                 serial_puts("[XHCI] reset timeout\n");
-                return false;
+                continue;
             }
 
             xhci_ring_init();
@@ -3025,7 +3058,7 @@ bool xhci_init_x86(void) {
 
             if (!xhci_start(base, cap_len)) {
                 serial_puts("[XHCI] start timeout\n");
-                return false;
+                continue;
             }
 
             /* Power on ports if needed */
@@ -3056,9 +3089,12 @@ bool xhci_init_x86(void) {
             }
 
             serial_puts("[XHCI] Phase-1 init complete (HID keyboard/mouse enabled)\n");
-            return true;
+            if (xhci_hid_available()) return true;
+            serial_puts("[XHCI] no HID device on this controller, trying the next\n");
+            xhci_halt(base);
         }
     }
+    if (xhci_hid_available()) return true;
 
     serial_puts("[XHCI] controller not found\n");
     return false;
