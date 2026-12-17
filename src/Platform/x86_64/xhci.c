@@ -282,6 +282,8 @@ typedef struct xhci_ctl {
     uint8_t xhci_enum_port;
     uint8_t msc_last_luns[MAX_XHCI_PORTS];
     uint8_t slot_num_configs[MAX_XHCI_SLOTS];
+    uint8_t ep0_status_in[MAX_XHCI_SLOTS];
+    uint8_t last_comp;
     uint32_t ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
 } __attribute__((aligned(64))) xhci_ctl_t;
 static xhci_ctl_t g_ctls[XHCI_MAX_CTL];
@@ -318,6 +320,8 @@ static int g_ctl_count = 0;
 #define g_xhci_enum_port (g_cc->xhci_enum_port)
 #define g_msc_last_luns (g_cc->msc_last_luns)
 #define g_slot_num_configs (g_cc->slot_num_configs)
+#define g_ep0_status_in (g_cc->ep0_status_in)
+#define g_last_comp (g_cc->last_comp)
 #define g_ep0_tmp_buf (g_cc->ep0_tmp_buf)
 
 static inline uint32_t mmio_read32(uintptr_t base, uint32_t off);
@@ -448,6 +452,20 @@ static xhci_msc_dev_t *xhci_msc_get_present_by_index(uint8_t index, uint8_t *out
     return NULL;
 }
 
+/* The command ring is 32 TRBs, the last of which is a Link back to the start; the cycle bit flips each lap. The Link carries the
+ * cycle of the lap it ends, not always 1. */
+static void xhci_cmd_wrap_check(void) {
+    if (g_cmd_ring_index >= 31) {
+        xhci_trb_t *link = &g_cmd_ring[g_cmd_ring_index++];
+        link->dword0 = (uint32_t)(DMA(&g_cmd_ring[0]) & 0xFFFFFFFFu);
+        link->dword1 = (uint32_t)(DMA(&g_cmd_ring[0]) >> 32);
+        link->dword2 = 0;
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0) | (1u << 1);
+        g_cmd_ring_index = 0;
+        g_cmd_cycle ^= 1;
+    }
+}
+
 static void xhci_cmd_ring_enqueue_noop(void) {
     xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
     trb->dword0 = 0;
@@ -455,15 +473,7 @@ static void xhci_cmd_ring_enqueue_noop(void) {
     trb->dword2 = 0;
     trb->dword3 = (XHCI_TRB_TYPE_NOOP << XHCI_TRB_TYPE_SHIFT) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);
 
-    if (g_cmd_ring_index >= 31) {
-        xhci_trb_t *link = &g_cmd_ring[g_cmd_ring_index++];
-        link->dword0 = (uint32_t)(DMA(&g_cmd_ring[0]) & 0xFFFFFFFFu);
-        link->dword1 = 0;
-        link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
-        g_cmd_ring_index = 0;
-        g_cmd_cycle ^= 1;
-    }
+    xhci_cmd_wrap_check();
 }
 
 static bool xhci_poll_cmd_complete(uintptr_t rt_base, uint8_t *out_slot_id) {
@@ -538,6 +548,7 @@ static bool xhci_poll_transfer_complete(uintptr_t rt_base, uint8_t slot_id) {
                 mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
 #endif
                 if (evt_slot == slot_id) {
+                    g_last_comp = (uint8_t)comp;
                     return true;
                 }
             } else {
@@ -569,15 +580,7 @@ static void xhci_cmd_ring_enqueue_enable_slot(void) {
     trb->dword3 = (XHCI_TRB_TYPE_ENABLE_SLOT << XHCI_TRB_TYPE_SHIFT) |
                   (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);
 
-    if (g_cmd_ring_index >= 31) {
-        xhci_trb_t *link = &g_cmd_ring[g_cmd_ring_index++];
-        link->dword0 = (uint32_t)(DMA(&g_cmd_ring[0]) & 0xFFFFFFFFu);
-        link->dword1 = 0;
-        link->dword2 = 0;
-        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | XHCI_TRB_CYCLE | (1u << 1);
-        g_cmd_ring_index = 0;
-        g_cmd_cycle ^= 1;
-    }
+    xhci_cmd_wrap_check();
 }
 
 static uint16_t xhci_ep0_mps(uint32_t portsc) {
@@ -678,6 +681,7 @@ static bool xhci_address_device(uintptr_t base, uint32_t dboff, uintptr_t rt_bas
     trb->dword3 = (XHCI_TRB_TYPE_ADDRESS_DEVICE << XHCI_TRB_TYPE_SHIFT) |
                   ((uint32_t)slot_id << 24) |
                   (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);
+    xhci_cmd_wrap_check();
 
     xhci_ring_doorbell(base, dboff, 0);
     if (xhci_poll_cmd_complete(rt_base, NULL)) {
@@ -698,6 +702,7 @@ static bool xhci_configure_endpoint(uintptr_t base, uint32_t dboff, uintptr_t rt
     trb->dword3 = (XHCI_TRB_TYPE_CONFIGURE_ENDPOINT << XHCI_TRB_TYPE_SHIFT) |
                   ((uint32_t)slot_id << 24) |
                   (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);
+    xhci_cmd_wrap_check();
 
     xhci_ring_doorbell(base, dboff, 0);
     if (xhci_poll_cmd_complete(rt_base, NULL)) {
@@ -708,19 +713,36 @@ static bool xhci_configure_endpoint(uintptr_t base, uint32_t dboff, uintptr_t rt
     return false;
 }
 
+/* A control transfer takes at most 3 TRBs (setup, data, status); the ring is 32 with a Link in the last slot. Make room, wrapping with
+ * the Link when fewer than 3 are left, so a device that is talked to often (a hub being polled) cannot run off its ring. */
+static void xhci_ep0_make_room(uint8_t slot_index) {
+    if (g_ep0_ring_index[slot_index] + 3 > 31) {
+        xhci_trb_t *link = &g_ep0_ring[slot_index][g_ep0_ring_index[slot_index]];
+        uintptr_t base = DMA(&g_ep0_ring[slot_index][0]);
+        link->dword0 = (uint32_t)base; link->dword1 = (uint32_t)(base >> 32); link->dword2 = 0;
+        link->dword3 = (6u << XHCI_TRB_TYPE_SHIFT) | (g_ep0_cycle[slot_index] ? XHCI_TRB_CYCLE : 0) | (1u << 1);
+        g_ep0_ring_index[slot_index] = 0;
+        g_ep0_cycle[slot_index] ^= 1;
+    }
+}
+
 static void xhci_ep0_enqueue_setup(uint8_t slot_id, const usb_setup_packet_t *setup) {
     if (slot_id == 0 || slot_id > MAX_XHCI_SLOTS) {
         return;
     }
     uint8_t slot_index = (uint8_t)(slot_id - 1);
+    xhci_ep0_make_room(slot_index);
     xhci_trb_t *trb = &g_ep0_ring[slot_index][g_ep0_ring_index[slot_index]++];
     uint32_t words[2];                      /* the 8-byte setup packet as two little-endian words */
     __builtin_memcpy(words, setup, sizeof words);
     trb->dword0 = words[0];
     trb->dword1 = words[1];
     trb->dword2 = 8;
+    /* transfer type: 0 no data, 2 OUT data stage, 3 IN data stage; the status stage runs the other way (IN after no data or OUT) */
+    uint32_t trt = setup->wLength == 0 ? 0u : ((setup->bmRequestType & 0x80) ? 3u : 2u);
+    g_ep0_status_in[slot_index] = (setup->wLength == 0 || !(setup->bmRequestType & 0x80)) ? 1 : 0;
     trb->dword3 = (XHCI_TRB_TYPE_SETUP_STAGE << XHCI_TRB_TYPE_SHIFT) |
-                  (2u << 16) | /* transfer type: IN data stage */
+                  (trt << 16) |
                   XHCI_TRB_IDT |
                   (g_ep0_cycle[slot_index] ? XHCI_TRB_CYCLE : 0);
 }
@@ -749,7 +771,7 @@ static void xhci_ep0_enqueue_status(uint8_t slot_id) {
     trb->dword1 = 0;
     trb->dword2 = 0;
     trb->dword3 = (XHCI_TRB_TYPE_STATUS_STAGE << XHCI_TRB_TYPE_SHIFT) |
-                  XHCI_TRB_IOC |
+                  XHCI_TRB_IOC | (g_ep0_status_in[slot_index] ? (1u << 16) : 0u) |
                   (g_ep0_cycle[slot_index] ? XHCI_TRB_CYCLE : 0);
 }
 
