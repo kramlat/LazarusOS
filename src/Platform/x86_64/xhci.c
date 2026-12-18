@@ -3134,7 +3134,7 @@ static void xhci_handle_hid_keyboard(xhci_hid_dev_t *dev, const uint8_t *report)
 
     for (uint8_t i = 2; i < end; i++) {
         uint8_t key = dev->last_report[i];
-        if (key != 0 && !xhci_hid_has_key(report, key, end)) {
+        if (key > 3 && !xhci_hid_has_key(report, key, end)) {            /* 1-3 are rollover/POST error codes, not keys (as in usbkbd) */
             UInt16 sc = xhci_hid_to_mac_scan(key);
             if (sc != 0xFFFF) {
                 ProcessRawKeyboardEvent(sc, false, modifiers, ts);
@@ -3144,7 +3144,7 @@ static void xhci_handle_hid_keyboard(xhci_hid_dev_t *dev, const uint8_t *report)
 
     for (uint8_t i = 2; i < end; i++) {
         uint8_t key = report[i];
-        if (key != 0 && !xhci_hid_has_key(dev->last_report, key, end)) {
+        if (key > 3 && !xhci_hid_has_key(dev->last_report, key, end)) {
             UInt16 sc = xhci_hid_to_mac_scan(key);
             if (sc != 0xFFFF) {
                 ProcessRawKeyboardEvent(sc, true, modifiers, ts);
