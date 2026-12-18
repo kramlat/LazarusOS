@@ -24,4 +24,9 @@ Boolean QDVK_DisposePixels(Ptr base);
 Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect,
                         SInt16 srcRowBytes, SInt16 dstRowBytes);
 
+/* A rectangle filled with one 32-bit pixel value (PaintRect/FillRect/EraseRect with a solid pattern): a render pass and
+ * vkCmdClearAttachments when the pixels at `base` (rowBytes apart; rectangle in pixels from base) lie inside a Vulkan image.
+ * The pixel's four bytes land in memory exactly as the CPU path would write them. False: not handled. */
+Boolean QDVK_FillRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, UInt32 pixel);
+
 #endif /* QD_VULKAN_H */

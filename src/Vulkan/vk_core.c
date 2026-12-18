@@ -17,7 +17,7 @@
 
 #define LZVK_MAGIC 0x4C5A564Bu      /* 'LZVK': a dispatchable handle the caller did not make up */
 
-typedef enum { LZVK_CLEAR, LZVK_COPY, LZVK_BLIT } lzvk_op_t;
+typedef enum { LZVK_CLEAR, LZVK_COPY, LZVK_BLIT, LZVK_CLEAR_RECT } lzvk_op_t;   /* CLEAR_RECT: part of an image, from a render pass */
 
 typedef struct {
     lzvk_op_t op;
@@ -25,6 +25,7 @@ typedef struct {
     VkClearColorValue color;
     VkImageCopy copy;
     VkImageBlit blit;
+    VkRect2D rect;
 } lzvk_cmd_t;
 
 struct VkInstance_T       { uint32_t magic; };
@@ -35,7 +36,10 @@ struct VkDeviceMemory_T   { uint8_t *data; VkDeviceSize size; VkBool32 imported;
 struct VkImage_T          { VkFormat format; uint32_t width, height, bpp; VkDeviceSize row_pitch, size; uint8_t *pixels; };
 struct VkFence_T          { VkBool32 signaled; };
 struct VkCommandPool_T    { uint32_t family; };
-struct VkCommandBuffer_T  { uint32_t magic; lzvk_cmd_t *cmds; uint32_t count, cap; VkBool32 recording, failed; };
+struct VkImageView_T      { VkImage image; };
+struct VkRenderPass_T     { VkFormat format; VkAttachmentLoadOp load; };
+struct VkFramebuffer_T    { VkRenderPass pass; VkImageView view; uint32_t width, height; };
+struct VkCommandBuffer_T  { uint32_t magic; lzvk_cmd_t *cmds; uint32_t count, cap; VkBool32 recording, failed; VkFramebuffer fb; };
 
 static struct VkPhysicalDevice_T g_cpu = { LZVK_MAGIC };
 
@@ -356,6 +360,7 @@ VkResult vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferRese
     (void)flags;
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC) return VK_ERROR_INITIALIZATION_FAILED;
     commandBuffer->count = 0;
+    commandBuffer->fb = VK_NULL_HANDLE;
     commandBuffer->recording = VK_FALSE;
     commandBuffer->failed = VK_FALSE;
     return VK_SUCCESS;
@@ -428,6 +433,105 @@ void vkCmdPipelineBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags sr
     (void)bufferMemoryBarrierCount; (void)pBufferMemoryBarriers; (void)imageMemoryBarrierCount; (void)pImageMemoryBarriers;
 }
 
+/* ---- image views, render passes, framebuffers ----------------------------------------------------------------------------------
+ * Enough of the render-pass model for clears: one colour attachment, one subpass. vkCmdClearAttachments is how Vulkan fills rectangles
+ * of an attachment without a pipeline; drawing with pipelines and shaders is a later stage. */
+
+VkResult vkCreateImageView(VkDevice device, const VkImageViewCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkImageView *pView) {
+    (void)device; (void)pAllocator;
+    if (!pCreateInfo || !pView || !pCreateInfo->image || pCreateInfo->viewType != VK_IMAGE_VIEW_TYPE_2D) return VK_ERROR_INITIALIZATION_FAILED;
+    if (pCreateInfo->format != pCreateInfo->image->format) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    struct VkImageView_T *v = lzvk_alloc(sizeof *v);
+    if (!v) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    v->image = pCreateInfo->image;
+    *pView = v;
+    return VK_SUCCESS;
+}
+
+void vkDestroyImageView(VkDevice device, VkImageView imageView, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    lzvk_free(imageView);
+}
+
+VkResult vkCreateRenderPass(VkDevice device, const VkRenderPassCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
+                            VkRenderPass *pRenderPass) {
+    (void)device; (void)pAllocator;
+    if (!pCreateInfo || !pRenderPass || pCreateInfo->attachmentCount != 1 || pCreateInfo->subpassCount != 1) return VK_ERROR_INITIALIZATION_FAILED;
+    const VkSubpassDescription *sp = &pCreateInfo->pSubpasses[0];
+    if (sp->colorAttachmentCount != 1 || sp->pDepthStencilAttachment || sp->inputAttachmentCount) return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (!lzvk_bpp(pCreateInfo->pAttachments[0].format)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    struct VkRenderPass_T *rp = lzvk_alloc(sizeof *rp);
+    if (!rp) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    rp->format = pCreateInfo->pAttachments[0].format;
+    rp->load = pCreateInfo->pAttachments[0].loadOp;
+    *pRenderPass = rp;
+    return VK_SUCCESS;
+}
+
+void vkDestroyRenderPass(VkDevice device, VkRenderPass renderPass, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    lzvk_free(renderPass);
+}
+
+VkResult vkCreateFramebuffer(VkDevice device, const VkFramebufferCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
+                             VkFramebuffer *pFramebuffer) {
+    (void)device; (void)pAllocator;
+    if (!pCreateInfo || !pFramebuffer || pCreateInfo->attachmentCount != 1 || !pCreateInfo->pAttachments || !pCreateInfo->renderPass)
+        return VK_ERROR_INITIALIZATION_FAILED;
+    VkImageView v = pCreateInfo->pAttachments[0];
+    if (!v || !v->image || pCreateInfo->width > v->image->width || pCreateInfo->height > v->image->height || pCreateInfo->layers != 1)
+        return VK_ERROR_INITIALIZATION_FAILED;
+    struct VkFramebuffer_T *fb = lzvk_alloc(sizeof *fb);
+    if (!fb) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    fb->pass = pCreateInfo->renderPass;
+    fb->view = v;
+    fb->width = pCreateInfo->width;
+    fb->height = pCreateInfo->height;
+    *pFramebuffer = fb;
+    return VK_SUCCESS;
+}
+
+void vkDestroyFramebuffer(VkDevice device, VkFramebuffer framebuffer, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    lzvk_free(framebuffer);
+}
+
+static void lzvk_record_clear_rect(VkCommandBuffer cb, const VkRect2D *r, const VkClearColorValue *color) {
+    if (!cb->fb) return;
+    lzvk_cmd_t *c = lzvk_record(cb);
+    if (!c) return;
+    c->op = LZVK_CLEAR_RECT;
+    c->dst = cb->fb->view->image;
+    c->color = *color;
+    c->rect = *r;
+    /* a render pass draws inside its framebuffer only */
+    if (c->rect.offset.x < 0) { c->rect.extent.width = (uint32_t)((int32_t)c->rect.extent.width + c->rect.offset.x); c->rect.offset.x = 0; }
+    if (c->rect.offset.y < 0) { c->rect.extent.height = (uint32_t)((int32_t)c->rect.extent.height + c->rect.offset.y); c->rect.offset.y = 0; }
+    if ((uint32_t)c->rect.offset.x + c->rect.extent.width > cb->fb->width) c->rect.extent.width = cb->fb->width - (uint32_t)c->rect.offset.x;
+    if ((uint32_t)c->rect.offset.y + c->rect.extent.height > cb->fb->height) c->rect.extent.height = cb->fb->height - (uint32_t)c->rect.offset.y;
+}
+
+void vkCmdBeginRenderPass(VkCommandBuffer commandBuffer, const VkRenderPassBeginInfo *pRenderPassBegin, VkSubpassContents contents) {
+    (void)contents;
+    if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !pRenderPassBegin || !pRenderPassBegin->framebuffer) return;
+    commandBuffer->fb = pRenderPassBegin->framebuffer;
+    if (pRenderPassBegin->framebuffer->pass->load == VK_ATTACHMENT_LOAD_OP_CLEAR && pRenderPassBegin->clearValueCount >= 1)
+        lzvk_record_clear_rect(commandBuffer, &pRenderPassBegin->renderArea, &pRenderPassBegin->pClearValues[0].color);
+}
+
+void vkCmdEndRenderPass(VkCommandBuffer commandBuffer) {
+    if (commandBuffer && commandBuffer->magic == LZVK_MAGIC) commandBuffer->fb = VK_NULL_HANDLE;
+}
+
+void vkCmdClearAttachments(VkCommandBuffer commandBuffer, uint32_t attachmentCount, const VkClearAttachment *pAttachments,
+                           uint32_t rectCount, const VkClearRect *pRects) {
+    if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !commandBuffer->fb) return;
+    for (uint32_t a = 0; pAttachments && a < attachmentCount; a++) {
+        if (!(pAttachments[a].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) || pAttachments[a].colorAttachment != 0) continue;
+        for (uint32_t r = 0; pRects && r < rectCount; r++) lzvk_record_clear_rect(commandBuffer, &pRects[r].rect, &pAttachments[a].clearValue.color);
+    }
+}
+
 /* ---- execution ----------------------------------------------------------------------------------------------------------------- */
 
 static uint8_t lzvk_unorm8(float v) {
@@ -456,6 +560,22 @@ static void lzvk_exec_clear(const lzvk_cmd_t *c) {
     for (uint32_t y = 0; y < d->height; y++) {
         uint8_t *row = d->pixels + y * d->row_pitch;
         for (uint32_t x = 0; x < d->width; x++) memcpy(row + x * 4, px, 4);
+    }
+}
+
+static void lzvk_exec_clear_rect(const lzvk_cmd_t *c) {
+    VkImage d = c->dst;
+    if (!d || !d->pixels || c->rect.offset.x < 0 || c->rect.offset.y < 0) return;
+    uint32_t x0 = (uint32_t)c->rect.offset.x, y0 = (uint32_t)c->rect.offset.y, w = c->rect.extent.width, h = c->rect.extent.height;
+    if (x0 >= d->width || y0 >= d->height) return;
+    if (x0 + w > d->width) w = d->width - x0;
+    if (y0 + h > d->height) h = d->height - y0;
+    uint8_t rgba[4] = { lzvk_unorm8(c->color.float32[0]), lzvk_unorm8(c->color.float32[1]), lzvk_unorm8(c->color.float32[2]),
+                        lzvk_unorm8(c->color.float32[3]) }, px[4];
+    lzvk_pack(d->format, rgba, px);
+    for (uint32_t y = 0; y < h; y++) {
+        uint8_t *row = d->pixels + (y0 + y) * d->row_pitch + (VkDeviceSize)x0 * 4u;
+        for (uint32_t x = 0; x < w; x++) memcpy(row + x * 4u, px, 4);
     }
 }
 
@@ -510,6 +630,7 @@ VkResult vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo *
                     case LZVK_CLEAR: lzvk_exec_clear(c); break;
                     case LZVK_COPY:  lzvk_exec_copy(c);  break;
                     case LZVK_BLIT:  lzvk_exec_blit(c);  break;
+                    case LZVK_CLEAR_RECT: lzvk_exec_clear_rect(c); break;
                     default: break;
                 }
             }

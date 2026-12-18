@@ -6,6 +6,7 @@
 #include "MacTypes.h"
 #include "rom/rom_main.h"
 #include "QuickDraw/QuickDraw.h"
+#include "QuickDraw/QDVulkan.h"
 #include "QuickDraw/QuickDrawPlatform.h"
 #include "QuickDrawConstants.h"  /* For paint, frame, erase, patCopy */
 #include "FontManager/FontTypes.h"  /* For FontStrike */
@@ -522,6 +523,44 @@ void QDPlatform_DrawLine(GrafPtr port, Point startPt, Point endPt,
 /* For Pattern Manager color patterns */
 
 /* Draw a shape using platform capabilities - called from QuickDrawCore */
+/* A one-colour pattern: every pixel gets the same value (all foreground or all background). */
+static Boolean QDPatternIsSolid(const Pattern *pat) {
+    for (int i = 0; i < 8; i++) if (pat->pat[i] != pat->pat[0]) return false;
+    return pat->pat[0] == 0x00 || pat->pat[0] == 0xFF;
+}
+
+/* A solid rectangle fill on Vulkan (QDVulkan.h), writing exactly the pixels QDPlatform_SetPixel would: the same target (the colour
+ * port's pixel map, the screen, or a plain bitmap), the same coordinates and the same bounds. False: the caller fills on the CPU. */
+static Boolean QDPlatform_FillRectVulkan(const Rect *rect, UInt32 color) {
+    if (!g_currentPort) return false;
+    Ptr base;
+    SInt16 rowBytes;
+    SInt32 l = rect->left, t = rect->top, r = rect->right, b = rect->bottom, w, h;
+    Boolean isColorPort = (g_currentCPort != NULL && (GrafPtr)g_currentCPort == g_currentPort);
+    if (isColorPort) {
+        CGrafPtr cport = (CGrafPtr)g_currentPort;
+        if (!cport->portPixMap || !*cport->portPixMap || (*cport->portPixMap)->pixelSize != 32) return false;
+        PixMapPtr pm = *cport->portPixMap;
+        base = pm->baseAddr; rowBytes = pm->rowBytes & 0x3FFF;
+        w = pm->bounds.right - pm->bounds.left; h = pm->bounds.bottom - pm->bounds.top;
+    } else if (g_currentPort->portBits.baseAddr == (Ptr)framebuffer) {
+        base = (Ptr)framebuffer; rowBytes = (SInt16)(fb_pitch & 0x3FFF);
+        w = (SInt32)desk_width; h = (SInt32)desk_height;
+    } else {
+        base = g_currentPort->portBits.baseAddr; rowBytes = g_currentPort->portBits.rowBytes & 0x3FFF;
+        l -= g_currentPort->portBits.bounds.left; r -= g_currentPort->portBits.bounds.left;
+        t -= g_currentPort->portBits.bounds.top;  b -= g_currentPort->portBits.bounds.top;
+        w = g_currentPort->portRect.right - g_currentPort->portRect.left; h = g_currentPort->portRect.bottom - g_currentPort->portRect.top;
+    }
+    if (!base || rowBytes <= 0) return false;
+    if (l < 0) l = 0;
+    if (t < 0) t = 0;
+    if (r > w) r = w;
+    if (b > h) b = h;
+    if (r <= l || b <= t) return true;                                  /* nothing inside: the CPU path would draw nothing either */
+    return QDVK_FillRect32(base, rowBytes, l, t, r, b, color);
+}
+
 void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                          SInt16 shapeType, const Pattern* pat,
                          SInt16 ovalWidth, SInt16 ovalHeight) {
@@ -538,6 +577,12 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
 
     /* For now, just draw rectangles */
     if (shapeType == 0) {  /* Rectangle */
+        /* One colour over the whole rectangle (no pattern, or a solid one): a Vulkan clear when the pixels are a Vulkan image. */
+        if ((verb == paint || verb == erase || (verb == fill && pat)) && (!pat || QDPatternIsSolid(pat))) {
+            UInt32 fallback = (verb == erase) ? pack_color(255, 255, 255) : pack_color(0, 0, 0);
+            UInt32 color = pat ? QDPlatform_SelectPatternColor(port, pat, rect->left, rect->top, fallback) : fallback;
+            if (QDPlatform_FillRectVulkan(rect, color)) return;
+        }
         if (verb == paint) {
             /* Fill rectangle with pattern or black */
             if (pat) {

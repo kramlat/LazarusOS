@@ -19,6 +19,8 @@ typedef struct {
     uint32_t width, height;
     VkImage img;
     VkDeviceMemory mem;
+    VkImageView view;           /* made the first time the image is drawn into through a render pass */
+    VkFramebuffer fb;
 } qdvk_image_t;
 
 static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable */
@@ -28,6 +30,7 @@ static VkQueue g_queue;
 static VkCommandPool g_pool;
 static VkCommandBuffer g_cb;
 static VkFence g_fence;
+static VkRenderPass g_pass;     /* one colour attachment, contents kept (load/store) */
 static qdvk_image_t g_img[QDVK_MAX_IMAGES];
 static qdvk_image_t g_screen;
 
@@ -69,6 +72,15 @@ static bool qdvk_ready(void) {
     if (vkAllocateCommandBuffers(g_dev, &cai, &g_cb) != VK_SUCCESS) return false;
     VkFenceCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
     if (vkCreateFence(g_dev, &fci, NULL, &g_fence) != VK_SUCCESS) return false;
+    VkAttachmentDescription att = { .format = VK_FORMAT_B8G8R8A8_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+                                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE, .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                    .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .initialLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                    .finalLayout = VK_IMAGE_LAYOUT_GENERAL };
+    VkAttachmentReference aref = { 0, VK_IMAGE_LAYOUT_GENERAL };
+    VkSubpassDescription subpass = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &aref };
+    VkRenderPassCreateInfo rpci = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att,
+                                    .subpassCount = 1, .pSubpasses = &subpass };
+    if (vkCreateRenderPass(g_dev, &rpci, NULL, &g_pass) != VK_SUCCESS) return false;
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(pd, &props);
@@ -80,6 +92,8 @@ static bool qdvk_ready(void) {
 }
 
 static void qdvk_release(qdvk_image_t *im) {
+    if (im->fb) vkDestroyFramebuffer(g_dev, im->fb, NULL);
+    if (im->view) vkDestroyImageView(g_dev, im->view, NULL);
     if (im->img) vkDestroyImage(g_dev, im->img, NULL);
     if (im->mem) vkFreeMemory(g_dev, im->mem, NULL);
     memset(im, 0, sizeof *im);
@@ -159,15 +173,14 @@ static const qdvk_image_t *qdvk_screen(void) {
     return &g_screen;
 }
 
-/* The image a pixel map lies in, and the pixel (x0, y0) where its baseAddr points. */
-static const qdvk_image_t *qdvk_find(const BitMap *bm, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
-    const uint8_t *p = (const uint8_t *)bm->baseAddr;
-    const qdvk_image_t *hit = NULL;
+/* The image the pixels at `p` lie in, and the pixel (x0, y0) `p` points at. */
+static qdvk_image_t *qdvk_find_ptr(const uint8_t *p, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
+    qdvk_image_t *hit = NULL;
     for (int i = 0; i < QDVK_MAX_IMAGES && !hit; i++)
         if (g_img[i].img && p >= g_img[i].base && p < g_img[i].base + g_img[i].size) hit = &g_img[i];
     if (!hit) {
         const qdvk_image_t *s = qdvk_screen();
-        if (s && p >= s->base && p < s->base + s->size) hit = s;
+        if (s && p >= s->base && p < s->base + s->size) hit = &g_screen;
     }
     if (!hit || hit->pitch != (VkDeviceSize)(UInt16)rowBytes) return NULL;
     VkDeviceSize off = (VkDeviceSize)(p - hit->base);
@@ -175,6 +188,50 @@ static const qdvk_image_t *qdvk_find(const BitMap *bm, SInt16 rowBytes, int32_t 
     *y0 = (int32_t)(off / hit->pitch);
     *x0 = (int32_t)((off % hit->pitch) / 4u);
     return hit;
+}
+
+static const qdvk_image_t *qdvk_find(const BitMap *bm, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
+    return qdvk_find_ptr((const uint8_t *)bm->baseAddr, rowBytes, x0, y0);
+}
+
+static bool qdvk_submit(void) {
+    if (vkEndCommandBuffer(g_cb) != VK_SUCCESS || vkResetFences(g_dev, 1, &g_fence) != VK_SUCCESS) return false;
+    VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &g_cb };
+    if (vkQueueSubmit(g_queue, 1, &si, g_fence) != VK_SUCCESS) return false;
+    return vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+}
+
+Boolean QDVK_FillRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, UInt32 pixel) {
+    if (g_state <= 0 || !base || right <= left || bottom <= top) return false;
+    int32_t x0, y0;
+    qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
+    if (!im) return false;
+    int32_t l = x0 + left, t = y0 + top, r = x0 + right, b = y0 + bottom;
+    if (l < 0 || t < 0 || r > (int32_t)im->width || b > (int32_t)im->height) return false;
+    if (!im->view) {
+        VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = im->img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                      .format = VK_FORMAT_B8G8R8A8_UNORM, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+        if (vkCreateImageView(g_dev, &vci, NULL, &im->view) != VK_SUCCESS) { im->view = VK_NULL_HANDLE; return false; }
+        VkFramebufferCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_pass, .attachmentCount = 1,
+                                        .pAttachments = &im->view, .width = im->width, .height = im->height, .layers = 1 };
+        if (vkCreateFramebuffer(g_dev, &fci, NULL, &im->fb) != VK_SUCCESS) { im->fb = VK_NULL_HANDLE; return false; }
+    }
+    /* The pixel's bytes as B8G8R8A8 channels, so memory ends up byte for byte what the CPU path writes. */
+    VkClearAttachment ca = { .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0,
+                             .clearValue = { .color = { .float32 = { (float)((pixel >> 16) & 0xFFu) / 255.0f, (float)((pixel >> 8) & 0xFFu) / 255.0f,
+                                                                     (float)(pixel & 0xFFu) / 255.0f, (float)(pixel >> 24) / 255.0f } } } };
+    VkClearRect cr = { .rect = { { l, t }, { (uint32_t)(r - l), (uint32_t)(b - t) } }, .baseArrayLayer = 0, .layerCount = 1 };
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_pass, .framebuffer = im->fb,
+                                  .renderArea = { { l, t }, { (uint32_t)(r - l), (uint32_t)(b - t) } } };
+    vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdClearAttachments(g_cb, 1, &ca, 1, &cr);
+    vkCmdEndRenderPass(g_cb);
+    if (!qdvk_submit()) return false;
+    static bool announced;
+    if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first solid rectangle fill done on Vulkan (render pass + vkCmdClearAttachments)\n"); }
+    return true;
 }
 
 Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect,
@@ -215,10 +272,7 @@ Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect
                           .dstSubresource = layer, .dstOffsets = { { dl, dt, 0 }, { dr, db, 1 } } };
         vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_NEAREST);
     }
-    if (vkEndCommandBuffer(g_cb) != VK_SUCCESS || vkResetFences(g_dev, 1, &g_fence) != VK_SUCCESS) return false;
-    VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &g_cb };
-    if (vkQueueSubmit(g_queue, 1, &si, g_fence) != VK_SUCCESS) return false;
-    if (vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return false;
+    if (!qdvk_submit()) return false;
 
     static bool to_screen, offscreen;                                    /* once each: proof in the log that both paths are used */
     if (d == &g_screen && !to_screen) { to_screen = true; qdvk_log("[VK] QuickDraw: first offscreen-to-screen CopyBits done on Vulkan\n"); }

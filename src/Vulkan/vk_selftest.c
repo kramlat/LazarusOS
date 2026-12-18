@@ -109,6 +109,37 @@ static const char *run(char *detail, size_t detail_len) {
     if (vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "vkWaitForFences";
     if (vkQueueWaitIdle(q) != VK_SUCCESS || vkDeviceWaitIdle(dev) != VK_SUCCESS) return "wait idle";
 
+    /* A render pass over C, and a 4x4 rectangle cleared green inside it with vkCmdClearAttachments. */
+    VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = c, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                  .format = VK_FORMAT_R8G8B8A8_UNORM, .subresourceRange = all };
+    VkImageView view = VK_NULL_HANDLE;
+    if (vkCreateImageView(dev, &vci, NULL, &view) != VK_SUCCESS) return "vkCreateImageView";
+    VkAttachmentDescription att = { .format = VK_FORMAT_R8G8B8A8_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+                                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE, .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                    .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .initialLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                    .finalLayout = VK_IMAGE_LAYOUT_GENERAL };
+    VkAttachmentReference aref = { 0, VK_IMAGE_LAYOUT_GENERAL };
+    VkSubpassDescription subpass = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &aref };
+    VkRenderPassCreateInfo rpci = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att,
+                                    .subpassCount = 1, .pSubpasses = &subpass };
+    VkRenderPass rp = VK_NULL_HANDLE;
+    if (vkCreateRenderPass(dev, &rpci, NULL, &rp) != VK_SUCCESS) return "vkCreateRenderPass";
+    VkFramebufferCreateInfo fbci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = rp, .attachmentCount = 1,
+                                     .pAttachments = &view, .width = 64, .height = 32, .layers = 1 };
+    VkFramebuffer fb = VK_NULL_HANDLE;
+    if (vkCreateFramebuffer(dev, &fbci, NULL, &fb) != VK_SUCCESS) return "vkCreateFramebuffer";
+    if (vkBeginCommandBuffer(cb, &bi) != VK_SUCCESS) return "vkBeginCommandBuffer (render pass)";
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = rp, .framebuffer = fb,
+                                  .renderArea = { { 0, 0 }, { 64, 32 } } };
+    vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    VkClearAttachment ca = { .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0,
+                             .clearValue = { .color = { .float32 = { 0.0f, 1.0f, 0.0f, 1.0f } } } };
+    VkClearRect cr = { .rect = { { 8, 8 }, { 4, 4 } }, .baseArrayLayer = 0, .layerCount = 1 };
+    vkCmdClearAttachments(cb, 1, &ca, 1, &cr);
+    vkCmdEndRenderPass(cb);
+    if (vkEndCommandBuffer(cb) != VK_SUCCESS || vkResetFences(dev, 1, &fence) != VK_SUCCESS) return "vkEndCommandBuffer (render pass)";
+    if (vkQueueSubmit(q, 1, &si, fence) != VK_SUCCESS || vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "submit (render pass)";
+
     VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
     VkSubresourceLayout lb, lc;
     vkGetImageSubresourceLayout(dev, b, &sub, &lb);
@@ -116,18 +147,22 @@ static const char *run(char *detail, size_t detail_len) {
     void *pb = NULL, *pc = NULL;
     if (vkMapMemory(dev, bm, 0, VK_WHOLE_SIZE, 0, &pb) != VK_SUCCESS || vkMapMemory(dev, cm, 0, VK_WHOLE_SIZE, 0, &pc) != VK_SUCCESS) return "vkMapMemory";
     static const uint8_t bgra_red[4] = { 0, 0, 255, 255 }, bgra_blue[4] = { 255, 0, 0, 255 };
-    static const uint8_t rgba_red[4] = { 255, 0, 0, 255 }, rgba_blue[4] = { 0, 0, 255, 255 };
+    static const uint8_t rgba_red[4] = { 255, 0, 0, 255 }, rgba_blue[4] = { 0, 0, 255, 255 }, rgba_green[4] = { 0, 255, 0, 255 };
     const uint8_t *B = (const uint8_t *)pb, *C = (const uint8_t *)pc;
     const char *bad = NULL;
     if (!px_is(B, lb.rowPitch, 0, 0, bgra_blue)) bad = "clear";
     else if (!px_is(B, lb.rowPitch, 8, 8, bgra_red) || !px_is(B, lb.rowPitch, 23, 23, bgra_red) || !px_is(B, lb.rowPitch, 24, 24, bgra_blue)) bad = "copy";
     else if (!px_is(B, lb.rowPitch, 44, 4, bgra_red) || !px_is(B, lb.rowPitch, 48, 4, bgra_blue)) bad = "blit";
     else if (!px_is(C, lc.rowPitch, 1, 1, rgba_red) || !px_is(C, lc.rowPitch, 5, 5, rgba_blue)) bad = "format-converting blit";
+    else if (!px_is(C, lc.rowPitch, 9, 9, rgba_green) || !px_is(C, lc.rowPitch, 12, 12, rgba_blue)) bad = "render pass clear";
     vkUnmapMemory(dev, bm);
     vkUnmapMemory(dev, cm);
 
     if (vkResetFences(dev, 1, &fence) != VK_SUCCESS || vkGetFenceStatus(dev, fence) != VK_NOT_READY) bad = bad ? bad : "vkResetFences";
     if (vkResetCommandBuffer(cb, 0) != VK_SUCCESS) bad = bad ? bad : "vkResetCommandBuffer";
+    vkDestroyFramebuffer(dev, fb, NULL);
+    vkDestroyRenderPass(dev, rp, NULL);
+    vkDestroyImageView(dev, view, NULL);
     vkDestroyFence(dev, fence, NULL);
     vkFreeCommandBuffers(dev, pool, 1, &cb);
     vkDestroyCommandPool(dev, pool, NULL);
@@ -144,6 +179,6 @@ void VK_SelfTest(void) {
     char detail[96] = "", line[160];
     const char *failed = run(detail, sizeof detail);
     if (failed) snprintf(line, sizeof line, "[VK] self-test FAILED at: %s\n", failed);
-    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit\n", detail);
+    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit, render-pass clear\n", detail);
     serial_puts(line);                                                  /* serial_printf drops tags it does not know */
 }
