@@ -227,6 +227,7 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/ps2.c
     src/Platform/x86_64/pci.c
     src/Platform/x86_64/pci_irq.c
+    src/Platform/x86_64/lapic.c
     src/Platform/x86_64/hda.c
     src/Platform/x86_64/diaglog.c
     src/Platform/x86_64/xhci.c

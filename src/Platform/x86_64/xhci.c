@@ -27,6 +27,9 @@
 #include "Platform/x86_64/mmio.h"
 #include "main.h"
 #include "TimeManager/TimeBase.h"
+#include "pci_irq.h"
+#include "lapic.h"
+#include "Platform/include/boot.h"
 
 
 #define XHCI_CLASS_CODE 0x0C
@@ -252,6 +255,10 @@ typedef struct {
 /* One controller's whole state: a board can have several (CPU, chipset, add-in), each with its own rings and devices.
  * The old file-scope names are macros onto g_cc, the controller being worked on. */
 #define XHCI_MAX_CTL 4
+/* Events are copied off the controller's 32-entry ring as soon as they arrive (by the MSI handler, or by whoever is waiting), so the ring
+ * never fills while the main loop is busy; their owners take them from this queue. */
+#define XHCI_EVQ_LEN 128
+
 typedef struct xhci_ctl {
     xhci_trb_t cmd_ring[32] __attribute__((aligned(64)));
     xhci_trb_t evt_ring[32] __attribute__((aligned(64)));
@@ -301,6 +308,10 @@ typedef struct xhci_ctl {
     uint64_t scratch_arr[64] __attribute__((aligned(64)));      /* scratchpad buffer pointers (DCBAA entry 0) */
     uint8_t scratch_pg[64][4096] __attribute__((aligned(4096)));  /* the scratchpad pages the controller keeps its own state in */
     uint8_t last_comp;
+    uint8_t last_cmd_comp;                      /* completion code of the last command (1 = success) */
+    uint8_t msi;                                /* MSI is on: the interrupt drains the event ring into evq */
+    volatile uint32_t evq_head, evq_tail;       /* events taken off the controller's ring, not yet handled */
+    xhci_trb_t evq[XHCI_EVQ_LEN];
     uint32_t ep0_tmp_buf[(1024 + 3) / 4] __attribute__((aligned(64)));
 } __attribute__((aligned(64))) xhci_ctl_t;
 static xhci_ctl_t g_ctls[XHCI_MAX_CTL];
@@ -353,6 +364,7 @@ static int g_ctl_count = 0;
 #define g_scratch_arr (g_cc->scratch_arr)
 #define g_scratch_pg (g_cc->scratch_pg)
 #define g_last_comp (g_cc->last_comp)
+#define g_last_cmd_comp (g_cc->last_cmd_comp)
 #define g_ep0_tmp_buf (g_cc->ep0_tmp_buf)
 
 static inline uint32_t mmio_read32(uintptr_t base, uint32_t off);
@@ -504,99 +516,114 @@ static void xhci_cmd_ring_enqueue_noop(void) {
     xhci_cmd_wrap_check();
 }
 
-static bool xhci_poll_cmd_complete(uintptr_t rt_base, uint8_t *out_slot_id) {
-    for (uint32_t i = 0; i < 2000000; i++) {
-        xhci_trb_t *evt = &g_evt_ring[g_evt_ring_index];
-        uint32_t cycle = evt->dword3 & XHCI_TRB_CYCLE;
-        if (cycle == (g_evt_cycle ? XHCI_TRB_CYCLE : 0)) {
-            uint32_t type = (evt->dword3 & XHCI_TRB_TYPE_MASK) >> XHCI_TRB_TYPE_SHIFT;
-            if (type == XHCI_TRB_TYPE_EVT_CMD_COMPLETE) {
-                if (out_slot_id) {
-                    *out_slot_id = (uint8_t)((evt->dword3 >> 24) & 0xFF);
-                }
+/* About one microsecond per call on a PC (a write to the unused POST-code port waits for the ISA bus): a delay that does not depend on the
+ * timer interrupt, which may not be running yet while the controllers are brought up. */
+static void xhci_udelay(uint32_t us) { for (uint32_t i = 0; i < us; i++) __asm__ volatile("outb %%al, $0x80" :: "a"(0)); }
 
-                /* advance dequeue */
-                g_evt_ring_index++;
-                if (g_evt_ring_index >= (sizeof(g_evt_ring) / sizeof(g_evt_ring[0]))) {
-                    g_evt_ring_index = 0;
-                    g_evt_cycle ^= 1;
-                }
+/* ---- Events -------------------------------------------------------------------------------------------------------------------------
+ * The controller writes events into its ring and raises an interrupt (MSI, through the local APIC). The handler only copies them into the
+ * controller's queue and hands the ring space back (ERDP); it does no USB work. Code that waits for a command or a transfer sleeps in
+ * HLT until an event arrives or its deadline passes, and events that are not its own (a keyboard report that lands while a disk command
+ * is running) are given to their owner instead of being thrown away, so no endpoint is ever left without its next transfer.
+ *
+ * Without MSI (no capability, or no usable local APIC), or before interrupts are switched on during boot, the waits drain the ring
+ * themselves: the same code, just woken by the 1 ms timer or a short delay instead of by the controller.
+ *
+ * Deadlines are by the clock. A command completes in microseconds, but a control transfer to a full- or low-speed device goes out in 1 ms
+ * frames and a disk that has to spin up can take seconds. (A wait that counted reads instead ran out after about a millisecond on a 4 GHz
+ * CPU; QEMU finishes the work inside the doorbell write, so that never showed there.) */
+#define XHCI_CMD_TIMEOUT_US      1000000u
+#define XHCI_TRANSFER_TIMEOUT_US 5000000u
 
-                uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
-                mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
-#if UINTPTR_MAX > 0xFFFFFFFFu
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
-#else
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
-#endif
-                return true;
-            } else {
-                /* Advance past unrelated events (e.g., port status change) */
-                g_evt_ring_index++;
-                if (g_evt_ring_index >= (sizeof(g_evt_ring) / sizeof(g_evt_ring[0]))) {
-                    g_evt_ring_index = 0;
-                    g_evt_cycle ^= 1;
-                }
-                uintptr_t erdp = DMA(&g_evt_ring[g_evt_ring_index]);
-                mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp & 0xFFFFFFFFu) | (1u << 3));
-#if UINTPTR_MAX > 0xFFFFFFFFu
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp >> 32));
-#else
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
-#endif
-            }
+/* Copy every new event off controller cc's ring. Runs with interrupts off (in the MSI handler, or under cli). */
+static void xhci_drain_ring(xhci_ctl_t *cc) {
+    uint32_t n = 0;
+    while (cc->evq_head - cc->evq_tail < XHCI_EVQ_LEN) {
+        volatile xhci_trb_t *e = &cc->evt_ring[cc->evt_ring_index];
+        uint32_t d3 = e->dword3;
+        if ((d3 & XHCI_TRB_CYCLE) != (cc->evt_cycle ? XHCI_TRB_CYCLE : 0)) break;
+        xhci_trb_t *q = &cc->evq[cc->evq_head % XHCI_EVQ_LEN];
+        q->dword0 = e->dword0; q->dword1 = e->dword1; q->dword2 = e->dword2; q->dword3 = d3;
+        cc->evq_head++;
+        if (++cc->evt_ring_index >= (uint32_t)(sizeof(cc->evt_ring) / sizeof(cc->evt_ring[0]))) { cc->evt_ring_index = 0; cc->evt_cycle ^= 1; }
+        n++;
+    }
+    if (n) {
+        uintptr_t erdp = DMA(&cc->evt_ring[cc->evt_ring_index]);
+        mmio_write32(cc->xhci_rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp & ~0xFu) | (1u << 3));      /* bit 3: event handler busy, cleared */
+        mmio_write32(cc->xhci_rt_base, XHCI_RT_ERDP_HI, (uint32_t)((uint64_t)erdp >> 32));
+    }
+}
+
+static inline uint64_t xhci_irq_save(void) { uint64_t f; __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory"); return f; }
+static inline void xhci_irq_restore(uint64_t f) { if (f & (1u << 9)) __asm__ volatile("sti" ::: "memory"); }
+
+/* Take the current controller's next event, if there is one. */
+static bool xhci_take_event(xhci_trb_t *out) {
+    uint64_t f = xhci_irq_save();
+    xhci_drain_ring(g_cc);
+    bool got = g_cc->evq_tail != g_cc->evq_head;
+    if (got) { *out = g_cc->evq[g_cc->evq_tail % XHCI_EVQ_LEN]; g_cc->evq_tail++; }
+    xhci_irq_restore(f);
+    return got;
+}
+
+/* Wait up to timeout_us for the current controller's next event. With interrupts on, the CPU sleeps until the controller's MSI or the
+ * timer wakes it ("sti; hlt" is one step: an interrupt between the check and the sleep still wakes it). */
+static bool xhci_next_event(xhci_trb_t *out, uint32_t timeout_us) {
+    uint64_t f; __asm__ volatile("pushfq; popq %0" : "=r"(f));
+    bool irqs_on = (f & (1u << 9)) != 0;
+    uint32_t start = hal_get_irq0_ticks(), limit_ms = timeout_us / 1000u + 1u, spun = 0;
+    for (;;) {
+        if (xhci_take_event(out)) return true;
+        if (irqs_on) {
+            if (hal_get_irq0_ticks() - start >= limit_ms) return false;
+            __asm__ volatile("cli");
+            if (g_cc->evq_tail == g_cc->evq_head) __asm__ volatile("sti; hlt" ::: "memory");
+            else __asm__ volatile("sti" ::: "memory");
+        } else {
+            if (spun >= timeout_us) return false;
+            xhci_udelay(5); spun += 5;
         }
     }
+}
+
+static void xhci_route_event(const xhci_trb_t *e);      /* gives an event that nobody is waiting for to its owner (a HID endpoint) */
+
+static uint32_t xhci_evt_type(const xhci_trb_t *e) { return (e->dword3 & XHCI_TRB_TYPE_MASK) >> XHCI_TRB_TYPE_SHIFT; }
+
+static bool xhci_poll_cmd_complete(uintptr_t rt_base, uint8_t *out_slot_id) {
+    (void)rt_base;
+    xhci_trb_t e;
+    while (xhci_next_event(&e, XHCI_CMD_TIMEOUT_US)) {
+        if (xhci_evt_type(&e) == XHCI_TRB_TYPE_EVT_CMD_COMPLETE) {
+            if (out_slot_id) *out_slot_id = (uint8_t)((e.dword3 >> 24) & 0xFF);
+            g_last_cmd_comp = (uint8_t)((e.dword2 >> 24) & 0xFF);
+            return true;
+        }
+        xhci_route_event(&e);
+    }
+    serial_printf("[XHCI] command timeout (evt_idx=%u)\n", g_evt_ring_index);
     return false;
 }
 
-static bool xhci_poll_transfer_complete(uintptr_t rt_base, uint8_t slot_id) {
-    for (uint32_t i = 0; i < 2000000; i++) {
-        xhci_trb_t *evt = &g_evt_ring[g_evt_ring_index];
-        uint32_t cycle = evt->dword3 & XHCI_TRB_CYCLE;
-        if (cycle == (g_evt_cycle ? XHCI_TRB_CYCLE : 0)) {
-            uint32_t type = (evt->dword3 & XHCI_TRB_TYPE_MASK) >> XHCI_TRB_TYPE_SHIFT;
-            if (type == XHCI_TRB_TYPE_EVT_TRANSFER) {
-                uint8_t evt_slot = (uint8_t)((evt->dword3 >> 24) & 0xFF);
-                uint32_t comp = (evt->dword2 >> 24) & 0xFF;
-                uint32_t len = evt->dword2 & 0xFFFFFF;
-                serial_printf("[XHCI] Transfer complete slot=%u code=%u len=%u\n",
-                              evt_slot, comp, len);
+static bool xhci_is_hid_event(const xhci_trb_t *e);
 
-                g_evt_ring_index++;
-                if (g_evt_ring_index >= (sizeof(g_evt_ring) / sizeof(g_evt_ring[0]))) {
-                    g_evt_ring_index = 0;
-                    g_evt_cycle ^= 1;
-                }
-                uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
-                mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
-#if UINTPTR_MAX > 0xFFFFFFFFu
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
-#else
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
-#endif
-                if (evt_slot == slot_id) {
-                    g_last_comp = (uint8_t)comp;
-                    return true;
-                }
-            } else {
-                g_evt_ring_index++;
-                if (g_evt_ring_index >= (sizeof(g_evt_ring) / sizeof(g_evt_ring[0]))) {
-                    g_evt_ring_index = 0;
-                    g_evt_cycle ^= 1;
-                }
-                uintptr_t erdp = DMA(&g_evt_ring[g_evt_ring_index]);
-                mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp & 0xFFFFFFFFu) | (1u << 3));
-#if UINTPTR_MAX > 0xFFFFFFFFu
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp >> 32));
-#else
-                mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
-#endif
-            }
+static bool xhci_poll_transfer_complete(uintptr_t rt_base, uint8_t slot_id) {
+    (void)rt_base;
+    xhci_trb_t e;
+    while (xhci_next_event(&e, XHCI_TRANSFER_TIMEOUT_US)) {
+        if (xhci_evt_type(&e) == XHCI_TRB_TYPE_EVT_TRANSFER && !xhci_is_hid_event(&e)) {
+            uint8_t evt_slot = (uint8_t)((e.dword3 >> 24) & 0xFF);
+            uint32_t comp = (e.dword2 >> 24) & 0xFF;
+            if (comp != 1 && comp != 13)
+                serial_printf("[XHCI] transfer slot=%u ep=%u code=%u residue=%u\n", evt_slot, (unsigned)((e.dword3 >> 16) & 0x1F), comp, e.dword2 & 0xFFFFFF);
+            if (evt_slot == slot_id) { g_last_comp = (uint8_t)comp; return true; }
+            continue;                                   /* a late event for another device's finished wait: nobody wants it now */
         }
+        xhci_route_event(&e);
     }
-    serial_printf("[XHCI] Transfer poll timeout for slot %u (evt_idx=%u)\n",
-                  slot_id, g_evt_ring_index);
+    serial_printf("[XHCI] Transfer poll timeout for slot %u (evt_idx=%u)\n", slot_id, g_evt_ring_index);
     return false;
 }
 
@@ -712,6 +739,10 @@ static bool xhci_address_device(uintptr_t base, uint32_t dboff, uintptr_t rt_bas
 
     xhci_ring_doorbell(base, dboff, 0);
     if (xhci_poll_cmd_complete(rt_base, NULL)) {
+        if (g_last_cmd_comp != 1) {
+            serial_printf("[XHCI] Address Device FAILED for slot %u: code %u\n", slot_id, g_last_cmd_comp);
+            return false;
+        }
         serial_printf("[XHCI] Address Device complete for slot %u\n", slot_id);
         return true;
     }
@@ -733,6 +764,10 @@ static bool xhci_configure_endpoint(uintptr_t base, uint32_t dboff, uintptr_t rt
 
     xhci_ring_doorbell(base, dboff, 0);
     if (xhci_poll_cmd_complete(rt_base, NULL)) {
+        if (g_last_cmd_comp != 1) {
+            serial_printf("[XHCI] Configure Endpoint FAILED for slot %u: code %u\n", slot_id, g_last_cmd_comp);
+            return false;
+        }
         serial_printf("[XHCI] Configure Endpoint complete for slot %u\n", slot_id);
         return true;
     }
@@ -1575,41 +1610,6 @@ static void xhci_uasp_enqueue_status(xhci_msc_dev_t *dev, uintptr_t buf, uint32_
     }
 }
 
-static int xhci_poll_transfer_event(uintptr_t rt_base, uint8_t *out_slot) {
-    xhci_trb_t *evt = &g_evt_ring[g_evt_ring_index];
-    uint32_t cycle = evt->dword3 & XHCI_TRB_CYCLE;
-    if (cycle != (g_evt_cycle ? XHCI_TRB_CYCLE : 0)) {
-        return 0;
-    }
-
-    uint32_t type = (evt->dword3 & XHCI_TRB_TYPE_MASK) >> XHCI_TRB_TYPE_SHIFT;
-    if (type == XHCI_TRB_TYPE_EVT_TRANSFER) {
-        uint8_t evt_slot = (uint8_t)((evt->dword3 >> 24) & 0xFF);
-        uint32_t comp = (evt->dword2 >> 24) & 0xFF;
-        uint32_t len = evt->dword2 & 0xFFFFFF;
-        if (comp != 1) {
-            serial_printf("[XHCI] Transfer complete slot=%u code=%u len=%u\n",
-                          evt_slot, comp, len);
-        }
-        if (out_slot) {
-            *out_slot = evt_slot;
-        }
-    }
-
-    g_evt_ring_index++;
-    if (g_evt_ring_index >= (sizeof(g_evt_ring) / sizeof(g_evt_ring[0]))) {
-        g_evt_ring_index = 0;
-        g_evt_cycle ^= 1;
-    }
-    uintptr_t erdp_addr = DMA(&g_evt_ring[g_evt_ring_index]);
-    mmio_write32(rt_base, XHCI_RT_ERDP_LO, (uint32_t)(erdp_addr & ~0xFu) | (1u << 3));
-#if UINTPTR_MAX > 0xFFFFFFFFu
-    mmio_write32(rt_base, XHCI_RT_ERDP_HI, (uint32_t)(erdp_addr >> 32));
-#else
-    mmio_write32(rt_base, XHCI_RT_ERDP_HI, 0);
-#endif
-    return (type == XHCI_TRB_TYPE_EVT_TRANSFER) ? 1 : -1;
-}
 
 static void xhci_handle_hid_keyboard(xhci_hid_dev_t *dev, const uint8_t *report);
 static void xhci_handle_hid_mouse(xhci_hid_dev_t *dev, const uint8_t *report, uint32_t len) {
@@ -1663,34 +1663,50 @@ static void xhci_hid_submit(uintptr_t base, uint32_t dboff, xhci_hid_dev_t *dev)
     dev->pending_tick = TickCount();
 }
 
-static void xhci_hid_poll_events(uintptr_t rt_base) {
-    uint8_t ports __attribute__((unused)) = g_xhci_ports ? g_xhci_ports : MAX_XHCI_PORTS;
+/* A transfer event from a keyboard's or mouse's interrupt endpoint (slot and endpoint both match). */
+static xhci_hid_dev_t *xhci_hid_for_event(const xhci_trb_t *e) {
+    if (xhci_evt_type(e) != XHCI_TRB_TYPE_EVT_TRANSFER) return NULL;
+    uint8_t slot = (uint8_t)((e->dword3 >> 24) & 0xFF), ep = (uint8_t)((e->dword3 >> 16) & 0x1F);
+    xhci_hid_dev_t *d = xhci_hid_find_by_slot(g_hid_kbd, slot);
+    if (d && d->ep_id == ep) return d;
+    d = xhci_hid_find_by_slot(g_hid_mouse, slot);
+    if (d && d->ep_id == ep) return d;
+    return NULL;
+}
 
-    /* Process up to 32 events to clear any backlog */
-    for (int i = 0; i < 32; i++) {
-        uint8_t slot = 0;
-        int res = xhci_poll_transfer_event(rt_base, &slot);
+static bool xhci_is_hid_event(const xhci_trb_t *e) { return xhci_hid_for_event(e) != NULL; }
 
-        if (res == 0) break;
-        if (res < 0) continue;
-
-        xhci_hid_dev_t *kbd = xhci_hid_find_by_slot(g_hid_kbd, slot);
-        if (kbd && kbd->pending) {
-            kbd->pending = false;
-            xhci_handle_hid_keyboard(kbd, (const uint8_t *)kbd->buf);
-            /* Re-submit immediately so the pipe never goes dry */
-            xhci_hid_submit(g_xhci_base, g_xhci_dboff, kbd);
-            continue;
-        }
-
-        xhci_hid_dev_t *mouse = xhci_hid_find_by_slot(g_hid_mouse, slot);
-        if (mouse && (mouse->pending || mouse->configured)) {
-            mouse->pending = false;
-            xhci_handle_hid_mouse(mouse, (const uint8_t *)mouse->buf, mouse->mps);
-            /* Re-submit immediately */
-            xhci_hid_submit(g_xhci_base, g_xhci_dboff, mouse);
-        }
+static void xhci_route_event(const xhci_trb_t *e) {
+    xhci_hid_dev_t *d = xhci_hid_for_event(e);
+    if (!d) return;                                     /* port-status changes are picked up by the hot-plug scan of PORTSC */
+    uint32_t comp = (e->dword2 >> 24) & 0xFF;
+    d->pending = false;
+    if (comp == 1 || comp == 13) {
+        if (xhci_hid_find_by_slot(g_hid_kbd, d->slot) == d) xhci_handle_hid_keyboard(d, (const uint8_t *)d->buf);
+        else xhci_handle_hid_mouse(d, (const uint8_t *)d->buf, d->mps);
+    } else {
+        serial_printf("[XHCI] HID report error: slot=%u code=%u\n", d->slot, comp);
     }
+    xhci_hid_submit(g_xhci_base, g_xhci_dboff, d);       /* re-arm at once so the pipe never goes dry */
+}
+
+static void xhci_hid_poll_events(uintptr_t rt_base) {
+    (void)rt_base;
+    xhci_trb_t e;
+    for (int i = 0; i < XHCI_EVQ_LEN && xhci_take_event(&e); i++) xhci_route_event(&e);
+}
+
+/* The controller's MSI: copy its events off the ring and acknowledge. Nothing else happens in interrupt context. */
+static void xhci_msi_handler(uint8_t irq) {
+    int k = (int)irq - MSI_IRQ_XHCI0;
+    if (k < 0 || k >= XHCI_MAX_CTL) return;
+    xhci_ctl_t *cc = &g_ctls[k];
+    if (!cc->msi || !cc->xhci_rt_base) return;
+    static uint8_t announced;                                                       /* once per controller: proof the interrupt arrives */
+    if (!(announced & (1u << k))) { announced |= (uint8_t)(1u << k); serial_printf("[XHCI] controller %d: first MSI received\n", k); }
+    mmio_write32(cc->xhci_base + cc->xhci_cap_len, XHCI_USBSTS, XHCI_STS_EINT);    /* write 1 to clear */
+    mmio_write32(cc->xhci_rt_base, XHCI_RT_IMAN, 0x3);                             /* interrupt pending cleared, interrupts stay enabled */
+    xhci_drain_ring(cc);
 }
 
 /* A bulk endpoint that stalled (completion code 6) is halted in the CONTROLLER until the host resets it; telling the device (CLEAR_FEATURE
@@ -3165,10 +3181,6 @@ static inline void mmio_write32(uintptr_t base, uint32_t off, uint32_t value) {
     *ptr = value;
 }
 
-/* About one microsecond per call on a PC (a write to the unused POST-code port waits for the ISA bus): a delay that does not depend on the
- * timer interrupt, which may not be running yet while the controllers are brought up. */
-static void xhci_udelay(uint32_t us) { for (uint32_t i = 0; i < us; i++) __asm__ volatile("outb %%al, $0x80" :: "a"(0)); }
-
 /* Halt, reset, and wait until the controller is ready, in the order the spec and Linux's xhci_reset use: the reset bit must clear first (while
  * it is set the controller may not yet show "not ready", so looking at CNR alone can see the state from BEFORE the reset begins and let us
  * program registers that the reset then wipes), and only then CNR. All waits are by the clock. */
@@ -3243,14 +3255,17 @@ static bool xhci_port_reset(uintptr_t op_base, uint8_t port) {
      * the whole register would disable a port and swallow events. */
     mmio_write32(op_base, off, (portsc & (1u << 9)) | XHCI_PORTSC_PR);
 
-    /* A USB 2 reset lasts 10-50 ms, and a real controller's registers are read much faster than a virtual one's: wait up to ~0.5 s by the clock,
-     * not by the number of reads. */
+    /* Done is "Port Reset Change" set, or PR clear with the port enabled. PR alone is not enough: right after the write a controller may
+     * not show PR yet, and a read of "PR clear" then means "not started", not "finished" (the X470 chipset controller does this: our old
+     * check gave up at once and the ports were enabled a moment later). A USB 2 reset lasts 10-50 ms; allow half a second. */
+    xhci_udelay(1000);
     for (uint32_t ms = 0; ms < 500; ms++) {
         uint32_t now = mmio_read32(op_base, off);
-        if ((now & XHCI_PORTSC_PR) == 0) {
+        if ((now & XHCI_PORTSC_PRC) || (!(now & XHCI_PORTSC_PR) && (now & XHCI_PORTSC_PED))) {
             xhci_udelay(20000);                                   /* the device's reset recovery time (10 ms) and then some */
             now = mmio_read32(op_base, off);
             mmio_write32(op_base, off, (now & (1u << 9)) | 0x00FE0000u);   /* the change bits (17-23), to clear them */
+            if (!(now & XHCI_PORTSC_PED)) serial_printf("[XHCI] port %u: reset finished but port not enabled, PORTSC=0x%08x\n", (unsigned)port + 1, now);
             return (now & XHCI_PORTSC_PED) != 0;
         }
         xhci_udelay(1000);
@@ -3268,9 +3283,9 @@ static void xhci_take_from_firmware(uintptr_t base, uint32_t hccparams1) {
             serial_printf("[XHCI] legacy support cap at +0x%x = 0x%08x\n", off, cap);
             if (cap & (1u << 16)) {                                            /* BIOS owned */
                 mmio_write32(base, off, cap | (1u << 24));                      /* request OS ownership */
-                for (int t = 0; t < 1000000; t++) {
+                for (int ms = 0; ms < 1000; ms++) {                            /* the firmware gets a second, as in Linux */
                     if (!(mmio_read32(base, off) & (1u << 16))) break;
-                    __asm__ volatile("pause");
+                    xhci_udelay(1000);
                 }
                 serial_printf("[XHCI] handoff %s\n", (mmio_read32(base, off) & (1u << 16)) ? "timed out" : "done");
             }
@@ -3287,7 +3302,7 @@ static void xhci_take_from_firmware(uintptr_t base, uint32_t hccparams1) {
 static void xhci_halt(uintptr_t base) {
     uintptr_t op = base + (mmio_read32(base, XHCI_CAPLENGTH) & 0xFFu);
     mmio_write32(op, XHCI_USBCMD, mmio_read32(op, XHCI_USBCMD) & ~XHCI_CMD_RUN);
-    for (int t = 0; t < 500000 && !(mmio_read32(op, XHCI_USBSTS) & XHCI_STS_HCH); t++) __asm__ volatile("pause");
+    for (int ms = 0; ms < 20 && !(mmio_read32(op, XHCI_USBSTS) & XHCI_STS_HCH); ms++) xhci_udelay(1000);
     mmio_write32(op, XHCI_USBCMD, mmio_read32(op, XHCI_USBCMD) | XHCI_CMD_RESET);
 }
 
@@ -3409,6 +3424,14 @@ bool xhci_init_x86(void) {
             }
             mmio_write32(op_base, XHCI_CONFIG, slots_enabled);
 
+            /* Interrupts: MSI to the local APIC on this controller's own line. Without it the waits drain the ring themselves. */
+            {
+                uint8_t irq = (uint8_t)(MSI_IRQ_XHCI0 + (g_cc - g_ctls));
+                g_cc->evq_head = g_cc->evq_tail = 0;
+                g_cc->msi = pci_msi_enable(&devices[i], irq, xhci_msi_handler) ? 1 : 0;
+                serial_printf("[XHCI] interrupts: %s\n", g_cc->msi ? "MSI" : "none (no MSI capability or local APIC): polled");
+            }
+
             if (!xhci_start(base, cap_len)) {
                 serial_puts("[XHCI] start timeout\n");
                 continue;
@@ -3425,9 +3448,7 @@ bool xhci_init_x86(void) {
 
             /* Wait for devices to signal connection after port power-on */
             serial_puts("[XHCI] Waiting for port power settle...\n");
-            for (volatile int dly = 0; dly < 2000000; dly++) {
-                __asm__ volatile("pause");
-            }
+            xhci_udelay(120000);        /* power-on-to-power-good (20 ms) plus the 100 ms connect debounce USB 2.0 asks for */
 
             /* Test: issue a NO-OP command */
             xhci_cmd_ring_enqueue_noop();

@@ -4,6 +4,10 @@
 
 #include "pci_irq.h"
 #include "pic.h"
+#include "lapic.h"
+#include "Platform/x86_64/mmio.h"
+#include "System71StdLib.h"
+#include <stdio.h>
 
 typedef struct {
     uint8_t bus;
@@ -45,5 +49,91 @@ bool pci_irq_register_handler(const pci_device_t *dev, irq_handler_t handler) {
     pci_irq_record(dev);
     irq_register_handler(dev->irq_line, handler);
     pic_unmask_irq(dev->irq_line);
+    return true;
+}
+
+/* The MSI capability (PCI Local Bus spec 6.8.1): id 5 in the capability list. Message Control is the upper half of its first dword; bit 7
+ * says whether the address is 64-bit, which moves the data register from +8 to +12. One message, edge-triggered, fixed delivery to the
+ * boot CPU: address 0xFEE00000 | (APIC id << 12), data = the IDT vector. */
+static uint8_t pci_find_cap(const pci_device_t *dev, uint8_t id) {
+    uint32_t status = pci_read_config_dword(dev->bus, dev->slot, dev->func, 0x04) >> 16;
+    if (!(status & (1u << 4))) return 0;                                   /* no capability list */
+    uint8_t off = (uint8_t)(pci_read_config_dword(dev->bus, dev->slot, dev->func, 0x34) & 0xFC);
+    for (int guard = 0; off && guard < 48; guard++) {
+        uint32_t cap = pci_read_config_dword(dev->bus, dev->slot, dev->func, off);
+        if ((cap & 0xFF) == id) return off;
+        off = (uint8_t)((cap >> 8) & 0xFC);
+    }
+    return 0;
+}
+
+/* MSI-X (PCI spec 6.8.2), for devices without plain MSI (QEMU's xHCI, for one). The vectors live in a table in one of the device's BARs;
+ * only entry 0 is used, which is the one interrupter 0 of an xHCI (and the first queue of most devices) signals on. */
+static bool pci_msix_enable(const pci_device_t *dev, uint8_t irq, irq_handler_t handler) {
+    uint8_t cap = pci_find_cap(dev, 0x11);
+    if (!cap) return false;
+    uint32_t hdr = pci_read_config_dword(dev->bus, dev->slot, dev->func, cap);
+    uint32_t tbl = pci_read_config_dword(dev->bus, dev->slot, dev->func, (uint8_t)(cap + 4));
+    unsigned bir = tbl & 7u, entries = ((hdr >> 16) & 0x7FFu) + 1u;
+    if (bir > 5 || !dev->bar_addrs[bir] || dev->bar_is_io[bir]) return false;
+    uint64_t phys = dev->bar_addrs[bir];
+    if (((dev->bars[bir] >> 1) & 3) == 2 && bir < 5) phys |= (uint64_t)dev->bar_addrs[bir + 1] << 32;
+    volatile uint32_t *t = (volatile uint32_t *)Mmio_Map(phys + (tbl & ~7u), entries * 16u);
+    if (!t) return false;
+
+    uint32_t vector = LAPIC_MSI_VECTOR_BASE + (uint32_t)(irq - MSI_IRQ_FIRST);
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, cap, (hdr & 0xFFFFu) | ((((hdr >> 16) | (1u << 14)) & ~(1u << 15)) << 16));   /* off, all masked */
+    irq_register_handler(irq, handler);
+    for (unsigned i = 1; i < entries; i++) t[i * 4 + 3] |= 1u;               /* every other entry masked */
+    t[0] = 0xFEE00000u | ((lapic_id() & 0xFFu) << 12);
+    t[1] = 0;
+    t[2] = vector;
+    t[3] = 0;                                                               /* entry 0 unmasked */
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, cap, (hdr & 0xFFFFu) | ((((hdr >> 16) | (1u << 15)) & ~(1u << 14)) << 16)); /* on, unmasked */
+
+    uint32_t cmd = pci_read_config_dword(dev->bus, dev->slot, dev->func, 0x04);
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, 0x04, (cmd & 0xFFFFu) | (1u << 10) | (1u << 2));
+    char line[80];
+    snprintf(line, sizeof line, "[PCI] %02x:%02x.%x MSI-X entry 0 -> vector 0x%02x\n", dev->bus, dev->slot, dev->func, (unsigned)vector);
+    serial_puts(line);
+    return true;
+}
+
+bool pci_msi_enable(const pci_device_t *dev, uint8_t irq, irq_handler_t handler) {
+    if (!dev || !handler || irq < MSI_IRQ_FIRST || irq > MSI_IRQ_LAST) return false;
+    if (!lapic_init()) return false;
+    uint8_t cap = pci_find_cap(dev, 0x05);
+    if (!cap) {
+        if (pci_msix_enable(dev, irq, handler)) return true;
+        char line[80];                                   /* serial_printf drops [PCI] lines */
+        snprintf(line, sizeof line, "[PCI] %02x:%02x.%x has neither MSI nor a usable MSI-X\n", dev->bus, dev->slot, dev->func);
+        serial_puts(line);
+        return false;
+    }
+
+    uint32_t hdr = pci_read_config_dword(dev->bus, dev->slot, dev->func, cap);
+    uint32_t ctrl = hdr >> 16;
+    bool is64 = (ctrl & (1u << 7)) != 0;
+    uint32_t vector = LAPIC_MSI_VECTOR_BASE + (uint32_t)(irq - MSI_IRQ_FIRST);
+
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, cap, hdr & ~(1u << 16));      /* MSI off while it is reprogrammed */
+    irq_register_handler(irq, handler);
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, (uint8_t)(cap + 4), 0xFEE00000u | ((lapic_id() & 0xFFu) << 12));
+    if (is64) {
+        pci_write_config_dword(dev->bus, dev->slot, dev->func, (uint8_t)(cap + 8), 0);
+        pci_write_config_dword(dev->bus, dev->slot, dev->func, (uint8_t)(cap + 12), vector);
+    } else {
+        pci_write_config_dword(dev->bus, dev->slot, dev->func, (uint8_t)(cap + 8), vector);
+    }
+    ctrl &= ~(7u << 4);                                                     /* Multiple Message Enable = 1 message */
+    ctrl |= 1u;                                                             /* MSI Enable */
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, cap, (hdr & 0xFFFFu) | (ctrl << 16));
+
+    uint32_t cmd = pci_read_config_dword(dev->bus, dev->slot, dev->func, 0x04);
+    cmd = (cmd & 0xFFFFu) | (1u << 10) | (1u << 2);                         /* INTx off, bus master on (MSI is a memory write); keep status */
+    pci_write_config_dword(dev->bus, dev->slot, dev->func, 0x04, cmd);
+    char line[80];
+    snprintf(line, sizeof line, "[PCI] %02x:%02x.%x MSI -> vector 0x%02x\n", dev->bus, dev->slot, dev->func, (unsigned)vector);
+    serial_puts(line);
     return true;
 }

@@ -6,12 +6,13 @@
 #include "Platform/x86_64/usermode.h"
 #include "crash.h"
 #include "pic.h"
+#include "lapic.h"
 #include "Platform/include/serial.h"
 
 #include <stdint.h>
 #include "Platform/x86_64/idt.h"
 
-static irq_handler_t g_irq_handlers[16] = {0};
+static irq_handler_t g_irq_handlers[32] = {0};   /* 0-15: the 8259 lines; 16-31: MSI lines (lapic.h) */
 
 typedef struct __attribute__((packed)) {
     uint16_t offset_low;
@@ -86,6 +87,12 @@ void idt_init(void) {
     idt_set_gate(0x2D, irq13);
     idt_set_gate(0x2E, irq14);
     idt_set_gate(0x2F, irq15);
+    {
+        static void (*const msi_stubs[LAPIC_MSI_LINES])(void) = {
+            irq16, irq17, irq18, irq19, irq20, irq21, irq22, irq23, irq24, irq25, irq26, irq27, irq28, irq29, irq30, irq31
+        };
+        for (int i = 0; i < LAPIC_MSI_LINES; i++) idt_set_gate((uint8_t)(LAPIC_MSI_VECTOR_BASE + i), msi_stubs[i]);
+    }
 
     g_idt_ptr.limit = (uint16_t)(sizeof(g_idt) - 1);
     g_idt_ptr.base = (uint64_t)(uintptr_t)&g_idt[0];
@@ -160,21 +167,22 @@ void irq_dispatch(uint64_t irq, uint64_t cs) {
         announced |= (uint16_t)(1u << irq);
         serial_puts("[IRQ] line active\n");
     }
-    if (irq < 16 && g_irq_handlers[irq]) {
+    if (irq < 32 && g_irq_handlers[irq]) {
         g_irq_handlers[irq]((uint8_t)irq);
     }
+    if (irq >= 16) { lapic_eoi(); return; }          /* an MSI line: the local APIC, not the 8259, takes the end-of-interrupt */
     pic_send_eoi((uint8_t)irq);
     if (irq == 0 && (cs & 3) == 3) Sched_Tick();       /* the timer fired in ring 3: the running process may have used its slice */
 }
 
 void irq_register_handler(uint8_t irq, irq_handler_t handler) {
-    if (irq < 16) {
+    if (irq < 32) {
         g_irq_handlers[irq] = handler;
     }
 }
 
 void irq_unregister_handler(uint8_t irq) {
-    if (irq < 16) {
+    if (irq < 32) {
         g_irq_handlers[irq] = 0;
     }
 }

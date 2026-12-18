@@ -17,7 +17,7 @@ static char g_all[ALLMAX]; static int g_allLen, g_dirty;
 
 void DiagLog_Tap(const char* s) {
     if (g_inTap || !s) return;
-    if (strncmp(s, "[XHCI]", 6) && strncmp(s, "[HDA]", 5) && strncmp(s, "[PCI]", 5) && strncmp(s, "WATCHDOG", 8)) return;
+    if (strncmp(s, "[XHCI]", 6) && strncmp(s, "[HDA]", 5) && strncmp(s, "[PCI]", 5) && strncmp(s, "[APIC]", 6) && strncmp(s, "WATCHDOG", 8)) return;
     g_inTap = 1;
     for (int i = 0; s[i] && g_allLen < ALLMAX - 2 && s[i] != '\n'; i++) g_all[g_allLen++] = s[i];   /* the whole log, for the file */
     if (g_allLen < ALLMAX - 1) { g_all[g_allLen++] = '\n'; g_dirty = 1; }

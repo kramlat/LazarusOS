@@ -31,6 +31,23 @@ irq\n:
     IRQ 13
     IRQ 14
     IRQ 15
+    /* MSI lines (IRQ numbers 16-31, IDT vectors 0x40-0x4F): delivered by the local APIC, see lapic.h */
+    IRQ 16
+    IRQ 17
+    IRQ 18
+    IRQ 19
+    IRQ 20
+    IRQ 21
+    IRQ 22
+    IRQ 23
+    IRQ 24
+    IRQ 25
+    IRQ 26
+    IRQ 27
+    IRQ 28
+    IRQ 29
+    IRQ 30
+    IRQ 31
 
 .macro PUSH_VOLATILE
     pushq %rax

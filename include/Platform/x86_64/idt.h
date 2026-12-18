@@ -27,6 +27,10 @@ extern void irq6(void);
 extern void irq7(void);
 extern void irq8(void);
 extern void irq9(void);
+extern void irq16(void); extern void irq17(void); extern void irq18(void); extern void irq19(void);
+extern void irq20(void); extern void irq21(void); extern void irq22(void); extern void irq23(void);
+extern void irq24(void); extern void irq25(void); extern void irq26(void); extern void irq27(void);
+extern void irq28(void); extern void irq29(void); extern void irq30(void); extern void irq31(void);
 extern void isr_default(void);
 
 #endif /* LAZARUS_IDT_H */
