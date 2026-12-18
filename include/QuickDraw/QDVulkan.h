@@ -24,9 +24,16 @@ Boolean QDVK_DisposePixels(Ptr base);
 Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect,
                         SInt16 srcRowBytes, SInt16 dstRowBytes);
 
-/* A rectangle filled with one 32-bit pixel value (PaintRect/FillRect/EraseRect with a solid pattern): a render pass and
- * vkCmdClearAttachments when the pixels at `base` (rowBytes apart; rectangle in pixels from base) lie inside a Vulkan image.
- * The pixel's four bytes land in memory exactly as the CPU path would write them. False: not handled. */
-Boolean QDVK_FillRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, UInt32 pixel);
+typedef struct { SInt32 left, top, right, bottom; } QDVKRect;      /* in pixels from a base address */
+
+/* Rectangles filled with one 32-bit pixel value (solid fills, and the rows of solid ovals, round rectangles and lines): one render
+ * pass and one vkCmdClearAttachments when the pixels at `base` (rowBytes apart) lie inside a Vulkan image. The pixel's four bytes
+ * land in memory exactly as the CPU path writes them. False: not handled (nothing was drawn, or the caller may redraw on the CPU:
+ * every fill here is idempotent). */
+Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt32 count, UInt32 pixel);
+
+/* A rectangle filled with an 8x8 tile of pixels (a QuickDraw pattern, already in phase: tile[j * 8 + i] is the pixel at
+ * left + i, top + j): the tile is copied into place and then doubled across and down with vkCmdCopyImage. */
+Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, const UInt32 tile[64]);
 
 #endif /* QD_VULKAN_H */

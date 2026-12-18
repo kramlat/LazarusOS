@@ -33,6 +33,7 @@ static VkFence g_fence;
 static VkRenderPass g_pass;     /* one colour attachment, contents kept (load/store) */
 static qdvk_image_t g_img[QDVK_MAX_IMAGES];
 static qdvk_image_t g_screen;
+static qdvk_image_t g_tile;          /* the 8x8 pattern tile, written by the host before each patterned fill */
 
 static void qdvk_log(const char *s) { serial_puts(s); }    /* serial_printf drops [VK] */
 
@@ -201,36 +202,91 @@ static bool qdvk_submit(void) {
     return vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
 }
 
-Boolean QDVK_FillRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, UInt32 pixel) {
-    if (g_state <= 0 || !base || right <= left || bottom <= top) return false;
+/* The image view and framebuffer an image needs to be a render-pass attachment, made once. */
+static bool qdvk_attachable(qdvk_image_t *im) {
+    if (im->fb) return true;
+    VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = im->img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                  .format = VK_FORMAT_B8G8R8A8_UNORM, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+    if (!im->view && vkCreateImageView(g_dev, &vci, NULL, &im->view) != VK_SUCCESS) { im->view = VK_NULL_HANDLE; return false; }
+    VkFramebufferCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_pass, .attachmentCount = 1,
+                                    .pAttachments = &im->view, .width = im->width, .height = im->height, .layers = 1 };
+    if (vkCreateFramebuffer(g_dev, &fci, NULL, &im->fb) != VK_SUCCESS) { im->fb = VK_NULL_HANDLE; return false; }
+    return true;
+}
+
+#define QDVK_MAX_RECTS 256
+
+Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt32 count, UInt32 pixel) {
+    if (g_state <= 0 || !base || !rects || !count) return false;
     int32_t x0, y0;
     qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
-    if (!im) return false;
-    int32_t l = x0 + left, t = y0 + top, r = x0 + right, b = y0 + bottom;
-    if (l < 0 || t < 0 || r > (int32_t)im->width || b > (int32_t)im->height) return false;
-    if (!im->view) {
-        VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = im->img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                                      .format = VK_FORMAT_B8G8R8A8_UNORM, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
-        if (vkCreateImageView(g_dev, &vci, NULL, &im->view) != VK_SUCCESS) { im->view = VK_NULL_HANDLE; return false; }
-        VkFramebufferCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_pass, .attachmentCount = 1,
-                                        .pAttachments = &im->view, .width = im->width, .height = im->height, .layers = 1 };
-        if (vkCreateFramebuffer(g_dev, &fci, NULL, &im->fb) != VK_SUCCESS) { im->fb = VK_NULL_HANDLE; return false; }
-    }
+    if (!im || !qdvk_attachable(im)) return false;
     /* The pixel's bytes as B8G8R8A8 channels, so memory ends up byte for byte what the CPU path writes. */
     VkClearAttachment ca = { .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0,
                              .clearValue = { .color = { .float32 = { (float)((pixel >> 16) & 0xFFu) / 255.0f, (float)((pixel >> 8) & 0xFFu) / 255.0f,
                                                                      (float)(pixel & 0xFFu) / 255.0f, (float)(pixel >> 24) / 255.0f } } } };
-    VkClearRect cr = { .rect = { { l, t }, { (uint32_t)(r - l), (uint32_t)(b - t) } }, .baseArrayLayer = 0, .layerCount = 1 };
+    for (UInt32 done = 0; done < count; ) {
+        VkClearRect cr[QDVK_MAX_RECTS];
+        uint32_t n = 0;
+        for (; done < count && n < QDVK_MAX_RECTS; done++) {
+            int32_t l = x0 + rects[done].left, t = y0 + rects[done].top, r = x0 + rects[done].right, b = y0 + rects[done].bottom;
+            if (r <= l || b <= t) continue;
+            if (l < 0 || t < 0 || r > (int32_t)im->width || b > (int32_t)im->height) return false;
+            cr[n++] = (VkClearRect){ .rect = { { l, t }, { (uint32_t)(r - l), (uint32_t)(b - t) } }, .baseArrayLayer = 0, .layerCount = 1 };
+        }
+        if (!n) continue;
+        VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+        if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+        VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_pass, .framebuffer = im->fb,
+                                      .renderArea = { { 0, 0 }, { im->width, im->height } } };
+        vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdClearAttachments(g_cb, 1, &ca, n, cr);
+        vkCmdEndRenderPass(g_cb);
+        if (!qdvk_submit()) return false;
+    }
+    static bool announced;
+    if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first solid fill done on Vulkan (render pass + vkCmdClearAttachments)\n"); }
+    return true;
+}
+
+Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, const UInt32 tile[64]) {
+    if (g_state <= 0 || !base || !tile || right <= left || bottom <= top) return false;
+    int32_t x0, y0;
+    qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
+    if (!im) return false;
+    int32_t l = x0 + left, t = y0 + top, w = right - left, h = bottom - top;
+    if (l < 0 || t < 0 || l + w > (int32_t)im->width || t + h > (int32_t)im->height) return false;
+    if (!g_tile.img && !qdvk_make(8, 8, NULL, 0, &g_tile)) return false;
+    for (int j = 0; j < 8; j++) memcpy(g_tile.base + (VkDeviceSize)j * g_tile.pitch, &tile[j * 8], 32);   /* host write, then submit */
+
     VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
     if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
-    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_pass, .framebuffer = im->fb,
-                                  .renderArea = { { l, t }, { (uint32_t)(r - l), (uint32_t)(b - t) } } };
-    vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdClearAttachments(g_cb, 1, &ca, 1, &cr);
-    vkCmdEndRenderPass(g_cb);
+    VkImageSubresourceLayers layer = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                           .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT };
+    int32_t cw = w < 8 ? w : 8, ch = h < 8 ? h : 8;
+    VkImageCopy c0 = { .srcSubresource = layer, .srcOffset = { 0, 0, 0 }, .dstSubresource = layer, .dstOffset = { l, t, 0 },
+                       .extent = { (uint32_t)cw, (uint32_t)ch, 1 } };
+    vkCmdCopyImage(g_cb, g_tile.img, VK_IMAGE_LAYOUT_GENERAL, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c0);
+    while (cw < w) {                                                    /* double across: the copied part is a whole number of tiles */
+        int32_t n = cw < w - cw ? cw : w - cw;
+        vkCmdPipelineBarrier(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+        VkImageCopy c = { .srcSubresource = layer, .srcOffset = { l, t, 0 }, .dstSubresource = layer, .dstOffset = { l + cw, t, 0 },
+                          .extent = { (uint32_t)n, (uint32_t)ch, 1 } };
+        vkCmdCopyImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        cw += n;
+    }
+    while (ch < h) {                                                    /* then down */
+        int32_t n = ch < h - ch ? ch : h - ch;
+        vkCmdPipelineBarrier(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+        VkImageCopy c = { .srcSubresource = layer, .srcOffset = { l, t, 0 }, .dstSubresource = layer, .dstOffset = { l, t + ch, 0 },
+                          .extent = { (uint32_t)w, (uint32_t)n, 1 } };
+        vkCmdCopyImage(g_cb, im->img, VK_IMAGE_LAYOUT_GENERAL, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        ch += n;
+    }
     if (!qdvk_submit()) return false;
     static bool announced;
-    if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first solid rectangle fill done on Vulkan (render pass + vkCmdClearAttachments)\n"); }
+    if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first patterned fill done on Vulkan (tile + doubling vkCmdCopyImage)\n"); }
     return true;
 }
 
