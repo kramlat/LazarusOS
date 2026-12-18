@@ -23,6 +23,7 @@
 #include "main.h"
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/PS2Input.h"
+#include "lapic.h"
 
 
 static volatile uint32_t g_irq0_ticks = 0;
@@ -92,6 +93,14 @@ void hal_boot_init(void *boot_arg) {
     pic_unmask_irq(0);   /* PIT timer */
     serial_puts("[HAL] IRQ0 (timer) unmasked; PS/2 lines unmasked by InitPS2Controller\n");
     PS2_SetIRQDriven(false);
+
+    /* Interrupts on, right after the handshake with the loader (rom_client_boot), as soon as there is somewhere for them to go: the GDT,
+     * IDT, 8259 and timer are all set up above. The "Welcome to LazarusOS" card is still on screen. Everything from here on - USB
+     * enumeration, the first disk reads - waits on interrupts (the 1 ms timer, and the controllers' MSIs) instead of spinning. */
+    lapic_init();
+    __asm__ volatile("sti");
+    serial_puts("[HAL] interrupts on\n");
+
     xhci_init_x86();
     ehci_init_x86();
     uhci_init_x86();

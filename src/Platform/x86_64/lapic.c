@@ -21,6 +21,11 @@
 #define LAPIC_REG_ID   0x020
 #define LAPIC_REG_EOI  0x0B0
 #define LAPIC_REG_SVR  0x0F0
+#define LAPIC_REG_LVT_TIMER   0x320
+#define LAPIC_REG_LVT_THERMAL 0x330
+#define LAPIC_REG_LVT_PERF    0x340
+#define LAPIC_REG_LVT_ERROR   0x370
+#define LAPIC_LVT_MASKED      (1u << 16)
 
 static volatile uint32_t *g_lapic;      /* xAPIC register page; NULL in x2APIC mode */
 static bool g_x2apic;
@@ -55,6 +60,14 @@ bool lapic_init(void) {
         g_lapic = (volatile uint32_t *)Mmio_Map(base & 0xFFFFFF000ull, 0x1000);    /* uncached window */
         if (!g_lapic) { serial_puts("[APIC] cannot map the local APIC: MSI unavailable\n"); return false; }
     }
+
+    /* Mask the local sources the firmware may have left armed (its APIC timer above all): with interrupts on, one of those would arrive
+     * on a vector nobody acknowledges, and an unacknowledged vector blocks every MSI of the same or lower priority. LINT0/LINT1 stay as
+     * they are: LINT0 is how the 8259's timer reaches the CPU. */
+    lapic_write(LAPIC_REG_LVT_TIMER, lapic_read(LAPIC_REG_LVT_TIMER) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_LVT_THERMAL, lapic_read(LAPIC_REG_LVT_THERMAL) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_LVT_PERF, lapic_read(LAPIC_REG_LVT_PERF) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_REG_LVT_ERROR, lapic_read(LAPIC_REG_LVT_ERROR) | LAPIC_LVT_MASKED);
 
     uint32_t svr = lapic_read(LAPIC_REG_SVR);
     if (!(svr & 0x100)) lapic_write(LAPIC_REG_SVR, (svr & ~0xFFu) | 0x100 | LAPIC_SPURIOUS_VECTOR);   /* software-enable */
