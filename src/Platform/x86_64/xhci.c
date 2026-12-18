@@ -3121,37 +3121,41 @@ static inline void mmio_write32(uintptr_t base, uint32_t off, uint32_t value) {
     *ptr = value;
 }
 
+/* About one microsecond per call on a PC (a write to the unused POST-code port waits for the ISA bus): a delay that does not depend on the
+ * timer interrupt, which may not be running yet while the controllers are brought up. */
+static void xhci_udelay(uint32_t us) { for (uint32_t i = 0; i < us; i++) __asm__ volatile("outb %%al, $0x80" :: "a"(0)); }
+
+/* Halt, reset, and wait until the controller is ready, in the order the spec and Linux's xhci_reset use: the reset bit must clear first (while
+ * it is set the controller may not yet show "not ready", so looking at CNR alone can see the state from BEFORE the reset begins and let us
+ * program registers that the reset then wipes), and only then CNR. All waits are by the clock. */
 static bool xhci_reset(uintptr_t base, uint32_t cap_len) {
     uintptr_t op_base = base + cap_len;
     uint32_t cmd = mmio_read32(op_base, XHCI_USBCMD);
     cmd &= ~XHCI_CMD_RUN;
     mmio_write32(op_base, XHCI_USBCMD, cmd);
 
-    uint32_t timeout = 500000;
-    while (timeout-- > 0) {
-        uint32_t sts = mmio_read32(op_base, XHCI_USBSTS);
-        if (sts & XHCI_STS_HCH) {
-            break;
-        }
+    for (uint32_t ms = 0; ms < 200; ms++) {                       /* halted within 16 ms on a working controller */
+        if (mmio_read32(op_base, XHCI_USBSTS) & XHCI_STS_HCH) break;
+        xhci_udelay(1000);
     }
 
-    cmd |= XHCI_CMD_RESET;
+    cmd = mmio_read32(op_base, XHCI_USBCMD) | XHCI_CMD_RESET;
     mmio_write32(op_base, XHCI_USBCMD, cmd);
+    xhci_udelay(1000);                                            /* some controllers must not be touched for 1 ms after HCRST */
 
-    timeout = 100000;
-    while (timeout-- > 0) {
-        uint32_t sts = mmio_read32(op_base, XHCI_USBSTS);
-        if ((sts & XHCI_STS_CNR) == 0) {
-            return true;
-        }
+    bool reset_done = false;
+    for (uint32_t ms = 0; ms < 1000; ms++) {
+        if ((mmio_read32(op_base, XHCI_USBCMD) & XHCI_CMD_RESET) == 0) { reset_done = true; break; }
+        xhci_udelay(1000);
     }
+    if (!reset_done) return false;
 
+    for (uint32_t ms = 0; ms < 1000; ms++) {
+        if ((mmio_read32(op_base, XHCI_USBSTS) & XHCI_STS_CNR) == 0) return true;
+        xhci_udelay(1000);
+    }
     return false;
 }
-
-/* About one microsecond per call on a PC (a write to the unused POST-code port waits for the ISA bus): a delay that does not depend on the
- * timer interrupt, which may not be running yet while the controllers are brought up. */
-static void xhci_udelay(uint32_t us) { for (uint32_t i = 0; i < us; i++) __asm__ volatile("outb %%al, $0x80" :: "a"(0)); }
 
 static bool xhci_start(uintptr_t base, uint32_t cap_len) {
     uintptr_t op_base = base + cap_len;
