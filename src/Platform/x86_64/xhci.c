@@ -935,6 +935,54 @@ static bool xhci_ep0_set_protocol(uintptr_t base, uint32_t dboff, uintptr_t rt_b
     return xhci_poll_transfer_complete(rt_base, slot_id);
 }
 
+/* What Linux's usbhid does to every HID interface before using it, and which some keyboards and mice need before they send anything:
+ * SET_IDLE(0) ("report only when something changes"), and for a keyboard a SET_REPORT that sets the LEDs (all off): "some keyboards don't work
+ * until their LEDs have been set" (hid-core's usbhid_start). A device that does not know SET_IDLE stalls it: that is fine and ignored. */
+static bool xhci_ep0_set_idle(uintptr_t base, uint32_t dboff, uintptr_t rt_base, uint8_t slot_id, uint8_t interface_num) {
+    usb_setup_packet_t setup = { .bmRequestType = 0x21, .bRequest = 0x0A, .wValue = 0, .wIndex = interface_num, .wLength = 0 };
+    xhci_ep0_enqueue_setup(slot_id, &setup);
+    xhci_ep0_enqueue_status(slot_id);
+    xhci_ep0_ring_doorbell(base, dboff, slot_id);
+    return xhci_poll_transfer_complete(rt_base, slot_id);
+}
+
+static bool xhci_ep0_set_leds_off(uintptr_t base, uint32_t dboff, uintptr_t rt_base, uint8_t slot_id, uint8_t interface_num) {
+    usb_setup_packet_t setup = { .bmRequestType = 0x21, .bRequest = 0x09 /* SET_REPORT */, .wValue = 0x0200 /* output report 0 */, .wIndex = interface_num, .wLength = 1 };
+    uint8_t si = (uint8_t)(slot_id - 1);
+    g_ep0_buf[si][0] = 0;
+    xhci_ep0_enqueue_setup(slot_id, &setup);
+    {   xhci_trb_t *trb = &g_ep0_ring[si][g_ep0_ring_index[si]++];                  /* the data stage, OUT */
+        uintptr_t buf = DMA(&g_ep0_buf[si][0]);
+        trb->dword0 = (uint32_t)(buf & 0xFFFFFFFFu); trb->dword1 = 0; trb->dword2 = 1;
+        trb->dword3 = (XHCI_TRB_TYPE_DATA_STAGE << XHCI_TRB_TYPE_SHIFT) | (g_ep0_cycle[si] ? XHCI_TRB_CYCLE : 0); }
+    xhci_ep0_enqueue_status(slot_id);
+    xhci_ep0_ring_doorbell(base, dboff, slot_id);
+    return xhci_poll_transfer_complete(rt_base, slot_id);
+}
+
+/* A control request the device refuses (a STALL, completion code 6) halts its control endpoint until the host resets it: Reset Endpoint,
+ * then Set TR Dequeue Pointer to the next free slot of the ring. Without this one refused optional request (SET_IDLE) would break every
+ * request after it. */
+static void xhci_ep0_recover_if_stalled(uint8_t slot_id) {
+    if (g_last_comp != 6 || slot_id == 0 || slot_id > MAX_XHCI_SLOTS) return;
+    uint8_t si = (uint8_t)(slot_id - 1);
+    xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
+    trb->dword0 = 0; trb->dword1 = 0; trb->dword2 = 0;
+    trb->dword3 = (14u << XHCI_TRB_TYPE_SHIFT) | (1u << 16) | ((uint32_t)slot_id << 24) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);     /* Reset Endpoint, DCI 1 */
+    xhci_cmd_wrap_check();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    xhci_poll_cmd_complete(g_xhci_rt_base, NULL);
+    xhci_ep0_make_room(si);
+    uintptr_t dq = DMA(&g_ep0_ring[si][g_ep0_ring_index[si]]);
+    trb = &g_cmd_ring[g_cmd_ring_index++];
+    trb->dword0 = (uint32_t)(dq & 0xFFFFFFF0u) | (g_ep0_cycle[si] ? 1u : 0u); trb->dword1 = (uint32_t)((uint64_t)dq >> 32); trb->dword2 = 0;
+    trb->dword3 = (16u << XHCI_TRB_TYPE_SHIFT) | (1u << 16) | ((uint32_t)slot_id << 24) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);       /* Set TR Dequeue Pointer */
+    xhci_cmd_wrap_check();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    xhci_poll_cmd_complete(g_xhci_rt_base, NULL);
+    g_last_comp = 1;
+}
+
 static bool xhci_ep0_get_device_descriptor(uintptr_t base, uint32_t dboff, uintptr_t rt_base, uint8_t slot_id) {
     usb_setup_packet_t setup = {
         .bmRequestType = 0x80,
@@ -1275,11 +1323,14 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
         xhci_ep0_set_interface(base, dboff, rt_base, slot_id, kbd->interface_num, kbd->alt_setting);
         /* Request boot protocol for keyboards */
         xhci_ep0_set_protocol(base, dboff, rt_base, slot_id, kbd->interface_num, 0);
+        xhci_ep0_set_idle(base, dboff, rt_base, slot_id, kbd->interface_num); xhci_ep0_recover_if_stalled(slot_id);
+        xhci_ep0_set_leds_off(base, dboff, rt_base, slot_id, kbd->interface_num); xhci_ep0_recover_if_stalled(slot_id);
     }
     if (mouse->interface_num != 0xFF && mouse->alt_setting != 0xFF) {
         xhci_ep0_set_interface(base, dboff, rt_base, slot_id, mouse->interface_num, mouse->alt_setting);
         /* A mouse starts in report protocol, where gaming mice use report IDs and 16-bit axes: ask for the 3-byte boot format */
         if (!mouse->absolute_pointer) xhci_ep0_set_protocol(base, dboff, rt_base, slot_id, mouse->interface_num, 0);
+        xhci_ep0_set_idle(base, dboff, rt_base, slot_id, mouse->interface_num); xhci_ep0_recover_if_stalled(slot_id);
     }
 
     if (kbd->ep_id != 0 && kbd->slot == slot_id) {
