@@ -24,6 +24,7 @@
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/PS2Input.h"
 #include "lapic.h"
+#include "acpi.h"
 
 
 static volatile uint32_t g_irq0_ticks = 0;
@@ -64,7 +65,6 @@ static void irq_ps2_handler(uint8_t irq) {
  * This function can be extended to handle x86-specific early init.
  */
 void hal_boot_init(void *boot_arg) {
-    (void)boot_arg;
     /* GDT must come first: the IDT's gate selectors are resolved against
      * whatever GDT is live when an interrupt fires, and GRUB's temporary one
      * does not survive kernel memory allocation. */
@@ -97,6 +97,7 @@ void hal_boot_init(void *boot_arg) {
     /* Interrupts on, right after the handshake with the loader (rom_client_boot), as soon as there is somewhere for them to go: the GDT,
      * IDT, 8259 and timer are all set up above. The "Welcome to LazarusOS" card is still on screen. Everything from here on - USB
      * enumeration, the first disk reads - waits on interrupts (the 1 ms timer, and the controllers' MSIs) instead of spinning. */
+    acpi_init(boot_arg);
     lapic_init();
     __asm__ volatile("sti");
     serial_puts("[HAL] interrupts on\n");
