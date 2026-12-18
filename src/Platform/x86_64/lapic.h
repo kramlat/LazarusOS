@@ -18,6 +18,7 @@
 
 /* The MSI lines each driver uses (IRQ numbers), fixed so a second pass over the hardware reuses them. */
 #define MSI_IRQ_XHCI0 16                /* 16..19: xHCI controllers 0-3 */
+#define MSI_IRQ_GSI0  24                /* 24..31: PCI INTx through the IOAPIC (ACPI _PRT), one line per global interrupt */
 #define MSI_IRQ_FIRST 16
 #define MSI_IRQ_LAST  31
 

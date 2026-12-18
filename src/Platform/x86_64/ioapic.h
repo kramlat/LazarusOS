@@ -18,5 +18,7 @@ bool ioapic_owns(uint8_t isa_irq);      /* the line is delivered by the IOAPIC (
 bool ioapic_route(uint8_t isa_irq);     /* take the line from the 8259 and unmask it in the IOAPIC */
 void ioapic_mask(uint8_t isa_irq);
 void ioapic_fallback(void);             /* give every line back to the 8259 */
+/* A PCI interrupt (from ACPI _PRT) on IDT vector `vector`; level-triggered/active-low as _PRT says. */
+bool ioapic_route_gsi(uint32_t gsi, uint8_t vector, bool level, bool low);
 
 #endif /* X86_IOAPIC_H */

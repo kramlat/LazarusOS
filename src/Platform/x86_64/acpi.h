@@ -55,4 +55,11 @@ const acpi_info_t *acpi_get(void);     /* NULL before acpi_init or without ACPI 
 bool acpi_sci_init(void);
 bool acpi_power_button_pressed(void);  /* true once per press (test and clear) */
 
+/* Stage 3 (needs the Memory Manager): load the DSDT and SSDTs into the AML interpreter, tell the firmware the interrupt model (_PIC),
+ * run \\_SB._INI, and build the PCI interrupt routing table from every _PRT (link devices through their _CRS, bridges without a _PRT
+ * by the standard swizzle). */
+bool acpi_aml_init(void);
+/* The global interrupt a PCI device's INTx pin (1 = INTA) is wired to, from _PRT. */
+bool acpi_pci_gsi(uint8_t bus, uint8_t dev, uint8_t pin, uint32_t *gsi, bool *level, bool *low);
+
 #endif /* X86_ACPI_H */

@@ -5,6 +5,8 @@
 #include "pci_irq.h"
 #include "pic.h"
 #include "lapic.h"
+#include "ioapic.h"
+#include "acpi.h"
 #include "Platform/x86_64/mmio.h"
 #include "System71StdLib.h"
 #include <stdio.h>
@@ -39,10 +41,48 @@ uint8_t pci_irq_line(const pci_device_t *dev) {
     return dev->irq_line;
 }
 
+/* PCI INTx through the IOAPIC: one line per global interrupt, shared by every device wired to it (INTx is level-triggered and
+ * shareable, so each handler on the line is called and checks its own device). */
+#define GSI_LINES 8
+#define GSI_SHARE 4
+static struct { uint32_t gsi; uint8_t n; irq_handler_t h[GSI_SHARE]; } g_gsi_line[GSI_LINES];
+
+static void gsi_dispatch(uint8_t irq) {
+    int k = (int)irq - MSI_IRQ_GSI0;
+    if (k < 0 || k >= GSI_LINES) return;
+    for (uint8_t i = 0; i < g_gsi_line[k].n; i++) g_gsi_line[k].h[i](irq);
+}
+
+static bool pci_irq_via_prt(const pci_device_t *dev, irq_handler_t handler) {
+    uint32_t gsi; bool level, low;
+    if (!ioapic_active() || !dev->irq_pin || !acpi_pci_gsi(dev->bus, dev->slot, dev->irq_pin, &gsi, &level, &low)) return false;
+    int k = -1;
+    for (int i = 0; i < GSI_LINES && k < 0; i++) if (g_gsi_line[i].n && g_gsi_line[i].gsi == gsi) k = i;
+    for (int i = 0; i < GSI_LINES && k < 0; i++) if (!g_gsi_line[i].n) k = i;
+    if (k < 0 || g_gsi_line[k].n >= GSI_SHARE) return false;
+    bool fresh = g_gsi_line[k].n == 0;
+    g_gsi_line[k].gsi = gsi;
+    g_gsi_line[k].h[g_gsi_line[k].n++] = handler;
+    if (fresh) {
+        irq_register_handler((uint8_t)(MSI_IRQ_GSI0 + k), gsi_dispatch);
+        if (!ioapic_route_gsi(gsi, (uint8_t)(LAPIC_MSI_VECTOR_BASE + MSI_IRQ_GSI0 - MSI_IRQ_FIRST + k), level, low)) {
+            g_gsi_line[k].n = 0;
+            irq_unregister_handler((uint8_t)(MSI_IRQ_GSI0 + k));
+            return false;
+        }
+    }
+    char line[96];
+    snprintf(line, sizeof line, "[PCI] %02x:%02x.%x INT%c -> GSI %u (%s, %s) via ACPI _PRT\n", dev->bus, dev->slot, dev->func,
+             'A' + dev->irq_pin - 1, (unsigned)gsi, level ? "level" : "edge", low ? "low" : "high");
+    serial_puts(line);
+    return true;
+}
+
 bool pci_irq_register_handler(const pci_device_t *dev, irq_handler_t handler) {
     if (!dev || !handler) {
         return false;
     }
+    if (pci_irq_via_prt(dev, handler)) return true;
     if (dev->irq_line == 0 || dev->irq_line == 0xFF) {
         return false;
     }

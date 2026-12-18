@@ -97,6 +97,15 @@ bool ioapic_route(uint8_t irq) {
     return true;
 }
 
+bool ioapic_route_gsi(uint32_t gsi, uint8_t vector, bool level, bool low) {
+    uint32_t pin;
+    const ioapic_t *io = g_active ? ioapic_for(gsi, &pin) : NULL;
+    if (!io) return false;
+    io_write(io, 0x11 + 2 * pin, (lapic_id() & 0xFFu) << 24);
+    io_write(io, 0x10 + 2 * pin, vector | (level ? IOAPIC_LEVEL : 0u) | (low ? IOAPIC_ACTLOW : 0u));
+    return true;
+}
+
 void ioapic_mask(uint8_t irq) {
     if (!ioapic_owns(irq)) return;
     uint32_t flags, pin, gsi = isa_gsi(irq, &flags);

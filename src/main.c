@@ -1706,6 +1706,9 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     init_system71();
     serial_puts("KERNEL: init_system71 returned\n");
 
+#if defined(__x86_64__)
+    { acpi_aml_init(); }   /* ACPI stage 3: the AML namespace and PCI interrupt routing; needs the Memory Manager, before PCI drivers */
+#endif
     platform_network_init();
 
     /* Remove early test - let DrawDesktop do all the drawing */

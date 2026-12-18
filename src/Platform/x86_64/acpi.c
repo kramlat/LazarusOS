@@ -10,10 +10,15 @@
 #include "Platform/include/io.h"
 #include "rom/rom_main.h"
 #include "idt.h"
+#include "aml.h"
+#include "ioapic.h"
+#include "pci.h"
 #include <stdio.h>
 #include <string.h>
 
 static acpi_info_t g_acpi;
+static const uint8_t *g_aml_tables[16];        /* DSDT first, then the SSDTs: what stage 3 loads */
+static uint32_t g_aml_count;
 
 static void acpi_log(const char *line) { serial_puts(line); }   /* serial_printf drops tags it does not know */
 
@@ -164,6 +169,7 @@ bool acpi_init(const void *mb2_info) {
         else if (!memcmp(t, "FACP", 4)) acpi_parse_fadt(t);
         else if (!memcmp(t, "MCFG", 4)) acpi_parse_mcfg(t);
         else if (!memcmp(t, "HPET", 4) && rd32(t + 4) >= 52) g_acpi.hpet_base = rd64(t + 44);
+        else if (!memcmp(t, "SSDT", 4) && g_aml_count < 15) g_aml_tables[1 + g_aml_count++] = t;   /* slot 0 is the DSDT's */
     }
     if (pos > 0 && pos + 2 < (int)sizeof list) { list[pos++] = '\n'; list[pos] = 0; }
     acpi_log(list);
@@ -262,5 +268,178 @@ bool acpi_sci_init(void) {
 bool acpi_power_button_pressed(void) {
     if (!g_power_button) return false;
     g_power_button = false;
+    return true;
+}
+
+/* ---- Stage 3: the AML namespace -------------------------------------------------------------------------------------------------- */
+
+typedef struct { uint8_t bus, dev, pin; uint32_t gsi; bool level, low; } prt_entry_t;
+typedef struct { uint8_t sec, pbus, pdev; bool has_prt; } prt_bridge_t;
+
+static prt_entry_t g_prt[256];
+static uint32_t g_prt_n;
+static prt_bridge_t g_br[64];
+static uint32_t g_br_n;
+
+/* The interrupt a link device (PNP0C0F) delivers, from its current resources: an IRQ descriptor or an extended interrupt one. */
+static bool link_gsi(aml_node *link, uint32_t *gsi, bool *level, bool *low) {
+    aml_obj *crs = aml_eval_child(link, "_CRS");
+    const uint8_t *b = aml_bytes(crs);
+    uint32_t len = aml_len(crs);
+    if (!b || aml_type(crs) != AML_BUFFER) return false;
+    for (uint32_t i = 0; i < len; ) {
+        uint8_t tag = b[i];
+        if (tag & 0x80u) {
+            if (i + 3 > len) break;
+            uint32_t l = (uint32_t)b[i + 1] | ((uint32_t)b[i + 2] << 8);
+            if (tag == 0x89 && l >= 6 && i + 9 <= len) {
+                uint8_t fl = b[i + 3];
+                *gsi = (uint32_t)b[i + 5] | ((uint32_t)b[i + 6] << 8) | ((uint32_t)b[i + 7] << 16) | ((uint32_t)b[i + 8] << 24);
+                *level = !(fl & 2u);
+                *low = (fl & 4u) != 0;
+                return true;
+            }
+            i += 3 + l;
+        } else {
+            uint8_t type = (uint8_t)((tag >> 3) & 0x0Fu), l = (uint8_t)(tag & 7u);
+            if (type == 0x0F) break;
+            if (type == 0x04 && l >= 2 && i + 3 <= len) {
+                uint16_t mask = (uint16_t)(b[i + 1] | (b[i + 2] << 8));
+                uint8_t info = (l >= 3 && i + 4 <= len) ? b[i + 3] : 0x01u;      /* no flags byte: edge, active high */
+                if (!mask) return false;                                      /* link not set up: needs _SRS, deferred */
+                uint32_t n = 0;
+                while (!(mask & 1u)) { mask >>= 1; n++; }
+                *gsi = n;
+                *level = !(info & 1u);
+                *low = (info & 8u) != 0;
+                return true;
+            }
+            i += 1u + l;
+        }
+    }
+    return false;
+}
+
+static void prt_scan(aml_node *dev, uint8_t bus, int depth) {
+    if (!dev || depth > 8) return;
+    aml_begin();
+    aml_obj *prt = aml_eval_child(dev, "_PRT");
+    for (uint32_t i = 0; prt && i < aml_len(prt) && g_prt_n < 256; i++) {
+        aml_obj *e = aml_elem(prt, i);
+        if (aml_type(e) != AML_PACKAGE || aml_len(e) < 4) continue;
+        prt_entry_t *p = &g_prt[g_prt_n];
+        p->bus = bus;
+        p->dev = (uint8_t)(aml_int(aml_elem(e, 0)) >> 16);
+        p->pin = (uint8_t)aml_int(aml_elem(e, 1));
+        aml_obj *src = aml_elem(e, 2);
+        aml_node *link = aml_ref_node(src);
+        if (link) {
+            if (!link_gsi(link, &p->gsi, &p->level, &p->low)) continue;
+        } else {
+            p->gsi = (uint32_t)aml_int(aml_elem(e, 3));                       /* a global interrupt, level and active low */
+            p->level = true;
+            p->low = true;
+        }
+        g_prt_n++;
+    }
+    for (aml_node *k = aml_first_child(dev); k; k = aml_next(k)) {        /* PCI-to-PCI bridges below: their own _PRT, or swizzling */
+        if (aml_node_type(k) != AML_DEVICE || !aml_lookup(k, "_ADR")) continue;
+        aml_begin();
+        uint64_t adr = aml_int(aml_eval_child(k, "_ADR"));
+        uint8_t slot = (uint8_t)(adr >> 16), fn = (uint8_t)(adr & 7u);
+        uint32_t id = pci_read_config_dword(bus, slot, fn, 0x00);
+        if ((id & 0xFFFFu) == 0xFFFFu) continue;
+        uint32_t cls = pci_read_config_dword(bus, slot, fn, 0x08) >> 16;
+        if (cls != 0x0604u && cls != 0x0607u) continue;
+        uint8_t sec = (uint8_t)((pci_read_config_dword(bus, slot, fn, 0x18) >> 8) & 0xFFu);
+        if (!sec || sec == bus || g_br_n >= 64) continue;
+        g_br[g_br_n++] = (prt_bridge_t){ sec, bus, slot, aml_lookup(k, "_PRT") != NULL };
+        prt_scan(k, sec, depth + 1);
+    }
+}
+
+static void prt_build(aml_node *n, int depth) {
+    if (depth > 6) return;
+    for (aml_node *k = aml_first_child(n); k; k = aml_next(k)) {
+        if (aml_node_type(k) != AML_DEVICE) continue;
+        aml_begin();
+        uint64_t hid = aml_int(aml_eval_child(k, "_HID")), cid = aml_int(aml_eval_child(k, "_CID"));
+        aml_obj *hs = aml_eval_child(k, "_HID");
+        bool root = hid == 0x030AD041u || hid == 0x080AD041u || cid == 0x030AD041u || cid == 0x080AD041u ||
+                    (aml_type(hs) == AML_STRING && (!strcmp((const char *)aml_bytes(hs), "PNP0A03") || !strcmp((const char *)aml_bytes(hs), "PNP0A08")));
+        if (root) {
+            uint8_t bus = (uint8_t)(aml_lookup(k, "_BBN") ? aml_int(aml_eval_child(k, "_BBN")) : 0);
+            prt_scan(k, bus, 0);
+        } else prt_build(k, depth + 1);
+    }
+}
+
+bool acpi_pci_gsi(uint8_t bus, uint8_t dev, uint8_t pin, uint32_t *gsi, bool *level, bool *low) {
+    if (!pin || pin > 4) return false;
+    for (int hop = 0; hop < 8; hop++) {
+        for (uint32_t i = 0; i < g_prt_n; i++) {
+            const prt_entry_t *p = &g_prt[i];
+            if (p->bus == bus && p->dev == dev && p->pin == pin - 1u) { *gsi = p->gsi; *level = p->level; *low = p->low; return true; }
+        }
+        const prt_bridge_t *br = NULL;
+        for (uint32_t i = 0; i < g_br_n && !br; i++) if (g_br[i].sec == bus) br = &g_br[i];
+        if (!br || br->has_prt) return false;
+        pin = (uint8_t)(((pin - 1u + dev) % 4u) + 1u);                          /* the standard bridge swizzle */
+        dev = br->pdev;
+        bus = br->pbus;
+    }
+    return false;
+}
+
+static void sleep_state(const char *name, char *out, size_t len) {
+    aml_begin();
+    aml_obj *p = aml_eval(aml_lookup(aml_root(), name), NULL, 0);
+    if (aml_type(p) == AML_PACKAGE && aml_len(p) >= 1)
+        snprintf(out, len, "%s(%llu,%llu)", name + 1, (unsigned long long)aml_int(aml_elem(p, 0)),
+                 (unsigned long long)(aml_len(p) >= 2 ? aml_int(aml_elem(p, 1)) : 0));
+    else snprintf(out, len, "%s absent", name + 1);
+}
+
+static uint32_t count_nodes(aml_node *n, int depth) {
+    uint32_t c = 0;
+    for (aml_node *k = aml_first_child(n); k && depth < 32; k = aml_next(k)) c += 1u + count_nodes(k, depth + 1);
+    return c;
+}
+
+bool acpi_aml_init(void) {
+    char line[160];
+    if (!g_acpi.present || !g_acpi.dsdt) { acpi_log("[ACPI] AML: no DSDT\n"); return false; }
+    const uint8_t *dsdt = acpi_table(g_acpi.dsdt);
+    if (!dsdt || memcmp(dsdt, "DSDT", 4)) { acpi_log("[ACPI] AML: DSDT missing or bad checksum\n"); return false; }
+    g_aml_tables[0] = dsdt;
+    if (!aml_load(g_aml_tables, 1 + g_aml_count, dsdt[8] >= 2)) return false;
+    snprintf(line, sizeof line, "[ACPI] AML: DSDT + %u SSDT(s) loaded, %u namespace objects, %u-bit integers\n",
+             (unsigned)g_aml_count, (unsigned)count_nodes(aml_root(), 0), dsdt[8] >= 2 ? 64u : 32u);
+    acpi_log(line);
+
+    if (ioapic_active()) {                                                    /* tell the firmware which interrupt model is in use */
+        aml_begin();
+        aml_obj *one[1] = { aml_make_int(1) };
+        aml_node *pic = aml_lookup(aml_root(), "\\_PIC");
+        if (pic) aml_eval(pic, one, 1);
+    }
+    aml_node *ini = aml_lookup(aml_root(), "\\_SB_._INI");
+    if (ini) { aml_begin(); aml_eval(ini, NULL, 0); }
+
+    char s3[40], s5[40];
+    sleep_state("\\_S3_", s3, sizeof s3);
+    sleep_state("\\_S5_", s5, sizeof s5);
+    snprintf(line, sizeof line, "[ACPI] sleep states: %s, %s\n", s3, s5);
+    acpi_log(line);
+
+    prt_build(aml_root(), 0);
+    snprintf(line, sizeof line, "[ACPI] PCI interrupt routing: %u _PRT entries, %u bridge(s)\n", (unsigned)g_prt_n, (unsigned)g_br_n);
+    acpi_log(line);
+    for (uint32_t i = 0; i < g_prt_n && i < 16; i++) {
+        snprintf(line, sizeof line, "[ACPI] _PRT %02x:%02x INT%c -> GSI %u (%s, %s)\n", g_prt[i].bus, g_prt[i].dev, 'A' + g_prt[i].pin,
+                 (unsigned)g_prt[i].gsi, g_prt[i].level ? "level" : "edge", g_prt[i].low ? "low" : "high");
+        acpi_log(line);
+    }
+    aml_begin();
     return true;
 }
