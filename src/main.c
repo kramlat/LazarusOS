@@ -15,6 +15,7 @@
 #include "Platform/x86_64/diaglog.h"
 #include "Platform/x86_64/acpi.h"
 #include "MenuCommands.h"
+#include "vulkan/vk_lazarus.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include "CodeFragmentManager/CFMDisk.h"
 #include "StartupScreen/BootKeys.h"
@@ -1872,6 +1873,8 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 
     /* Add cursor update counter to throttle cursor redraws */
     static uint32_t cursor_update_counter = 0;
+
+    { VK_SelfTest(); }   /* the Vulkan layer (CPU device for now), through its public API */
 
     SYSTEM_LOG_DEBUG("MAIN: Entering main event loop NOW!\n");
     serial_puts("MAIN: Entering event loop\n");

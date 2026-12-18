@@ -230,6 +230,8 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/lapic.c
     src/Platform/x86_64/acpi.c
     src/Platform/x86_64/ioapic.c
+    src/Vulkan/vk_core.c
+    src/Vulkan/vk_selftest.c
     src/Platform/x86_64/hda.c
     src/Platform/x86_64/diaglog.c
     src/Platform/x86_64/xhci.c
