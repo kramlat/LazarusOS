@@ -7,7 +7,8 @@
  *
  * Stage 1 covers what copying pixels needs: instance and physical-device queries, device and queue, device memory, images (one mip
  * level, one layer, 32-bit colour formats), command pools and buffers, vkCmdClearColorImage / vkCmdCopyImage / vkCmdBlitImage /
- * vkCmdPipelineBarrier, fences, vkQueueSubmit. Not a conformant implementation: no validation, allocation callbacks are ignored (memory
+ * vkCmdPipelineBarrier, fences, vkQueueSubmit. Device extensions: VK_KHR_external_memory and VK_EXT_external_memory_host (an image over
+ * memory that already exists, such as the desktop surface). Not a conformant implementation: no validation, allocation callbacks are ignored (memory
  * comes from the Memory Manager), and anything not listed is deferred.
  */
 #ifndef VK_LAZARUS_H

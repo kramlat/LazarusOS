@@ -18,6 +18,7 @@
 #include <string.h>
 #include "QuickDraw/GWorld.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "QuickDraw/QDVulkan.h"
 #include "ResourceManager.h"
 
 /* Current GWorld state */
@@ -131,8 +132,16 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
         DisposePtr((Ptr)gworld);
         return memFullErr;
     }
+    /* 32-bit pixels are a Vulkan image when Vulkan is there (QDVulkan.h), so copying them to the screen can run on it; plain memory
+     * otherwise. Either way QuickDraw draws into them directly. */
+    Ptr pixelBuffer = NULL;
+    if (pixelDepth == 32) {
+        SInt16 vkRowBytes = 0;
+        pixelBuffer = QDVK_NewPixels(width, height, &vkRowBytes);
+        if (pixelBuffer) { rowBytes = vkRowBytes; pm->rowBytes = rowBytes | 0x8000; }
+    }
     UInt32 bufferSize = (UInt32)height * (UInt32)rowBytes;
-    Ptr pixelBuffer = NewPtr(bufferSize);
+    if (!pixelBuffer) pixelBuffer = NewPtr(bufferSize);
     if (!pixelBuffer) {
         serial_logf((SystemLogModule)3, (SystemLogLevel)2, "[GWORLD] NewGWorld: Failed to allocate pixel buffer (size=%u)\n", bufferSize);
         DisposePixMap(pmHandle);
@@ -177,7 +186,7 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
         serial_puts("[GWORLD] regions FAILED\n");
         if (gworld->visRgn) DisposeRgn(gworld->visRgn);
         if (gworld->clipRgn) DisposeRgn(gworld->clipRgn);
-        DisposePtr(pixelBuffer);
+        if (!QDVK_DisposePixels(pixelBuffer)) DisposePtr(pixelBuffer);
         DisposePixMap(pmHandle);
         DisposePtr((Ptr)gworld);
         return memFullErr;
@@ -242,7 +251,7 @@ void DisposeGWorld(GWorldPtr offscreenGWorld) {
         serial_puts("[GWORLD] About to check baseAddr\n");
         if (pm->baseAddr) {
             serial_puts("[GWORLD] About to call DisposePtr for pixel buffer\n");
-            DisposePtr(pm->baseAddr);
+            if (!QDVK_DisposePixels(pm->baseAddr)) DisposePtr(pm->baseAddr);
             serial_puts("[GWORLD] DisposePtr for pixel buffer returned\n");
             pm->baseAddr = NULL;
         }

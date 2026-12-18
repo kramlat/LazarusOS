@@ -1,4 +1,5 @@
 #include "QuickDraw/QuickDrawInternal.h"
+#include "QuickDraw/QDVulkan.h"
 #include "rom/rom_main.h"
 #include <string.h>
 #include <stdint.h>
@@ -623,6 +624,8 @@ static void CopyBitsUnscaled(const BitMap *srcBits, const BitMap *dstBits,
         if (srcPm && dstPm && srcBits->baseAddr && dstBits->baseAddr) {
             SInt16 srcRowBytes = GetPixMapRowBytes(srcPm);
             SInt16 dstRowBytes = GetPixMapRowBytes(dstPm);
+            /* Both inside Vulkan images (a GWorld, the screen): the copy runs on the Vulkan device. */
+            if (QDVK_CopyBits32(srcBits, dstBits, srcRect, dstRect, srcRowBytes, dstRowBytes)) return;
             UInt8 *srcBase = (UInt8 *)srcBits->baseAddr;
             UInt8 *dstBase = (UInt8 *)dstBits->baseAddr;
 

@@ -1,0 +1,227 @@
+/*
+ * QDVulkan.c - QuickDraw's pixels on Vulkan (see include/QuickDraw/QDVulkan.h)
+ *
+ * One Vulkan device, queue, command buffer and fence serve all of QuickDraw, made the first time a 32-bit GWorld is created. A copy is
+ * recorded, submitted and waited for at once: CopyBits returns with the pixels in place, as QuickDraw callers expect.
+ */
+#include "QuickDraw/QDVulkan.h"
+#include "vulkan/vk_lazarus.h"
+#include "System71StdLib.h"
+#include "main.h"
+#include <stdio.h>
+#include <string.h>
+
+#define QDVK_MAX_IMAGES 128
+
+typedef struct {
+    uint8_t *base;
+    VkDeviceSize size, pitch;
+    uint32_t width, height;
+    VkImage img;
+    VkDeviceMemory mem;
+} qdvk_image_t;
+
+static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable */
+static VkInstance g_inst;
+static VkDevice g_dev;
+static VkQueue g_queue;
+static VkCommandPool g_pool;
+static VkCommandBuffer g_cb;
+static VkFence g_fence;
+static qdvk_image_t g_img[QDVK_MAX_IMAGES];
+static qdvk_image_t g_screen;
+
+static void qdvk_log(const char *s) { serial_puts(s); }    /* serial_printf drops [VK] */
+
+static bool qdvk_has_ext(VkPhysicalDevice pd, const char *name) {
+    VkExtensionProperties e[8];
+    uint32_t n = 8;
+    if (vkEnumerateDeviceExtensionProperties(pd, NULL, &n, e) < 0) return false;
+    for (uint32_t i = 0; i < n; i++) if (strcmp(e[i].extensionName, name) == 0) return true;
+    return false;
+}
+
+static bool qdvk_ready(void) {
+    if (g_state) return g_state > 0;
+    g_state = -1;
+    VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "QuickDraw", .apiVersion = VK_API_VERSION_1_0 };
+    VkInstanceCreateInfo ici = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app };
+    if (vkCreateInstance(&ici, NULL, &g_inst) != VK_SUCCESS) return false;
+    VkPhysicalDevice pd = VK_NULL_HANDLE;
+    uint32_t n = 1;
+    if (vkEnumeratePhysicalDevices(g_inst, &n, &pd) < 0 || n < 1) return false;
+    if (!qdvk_has_ext(pd, VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME) || !qdvk_has_ext(pd, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)) {
+        qdvk_log("[VK] QuickDraw: the device cannot import host memory; GWorlds stay on the CPU\n");
+        return false;
+    }
+    const char *ext[] = { VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME };
+    float prio = 1.0f;
+    VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = 0, .queueCount = 1, .pQueuePriorities = &prio };
+    VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
+                               .enabledExtensionCount = 2, .ppEnabledExtensionNames = ext };
+    if (vkCreateDevice(pd, &dci, NULL, &g_dev) != VK_SUCCESS) return false;
+    vkGetDeviceQueue(g_dev, 0, 0, &g_queue);
+    VkCommandPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+                                    .queueFamilyIndex = 0 };
+    if (!g_queue || vkCreateCommandPool(g_dev, &pci, NULL, &g_pool) != VK_SUCCESS) return false;
+    VkCommandBufferAllocateInfo cai = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = g_pool,
+                                        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1 };
+    if (vkAllocateCommandBuffers(g_dev, &cai, &g_cb) != VK_SUCCESS) return false;
+    VkFenceCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+    if (vkCreateFence(g_dev, &fci, NULL, &g_fence) != VK_SUCCESS) return false;
+
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(pd, &props);
+    char line[128];
+    snprintf(line, sizeof line, "[VK] QuickDraw: 32-bit GWorlds and the screen are Vulkan images on the %s\n", props.deviceName);
+    qdvk_log(line);
+    g_state = 1;
+    return true;
+}
+
+static void qdvk_release(qdvk_image_t *im) {
+    if (im->img) vkDestroyImage(g_dev, im->img, NULL);
+    if (im->mem) vkFreeMemory(g_dev, im->mem, NULL);
+    memset(im, 0, sizeof *im);
+}
+
+/* A linear B8G8R8A8 image, over `host` (imported, size host_size) or over new device memory (mapped). */
+static bool qdvk_make(uint32_t w, uint32_t h, void *host, VkDeviceSize host_size, qdvk_image_t *out) {
+    memset(out, 0, sizeof *out);
+    VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_B8G8R8A8_UNORM,
+                             .extent = { w, h, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
+                             .tiling = VK_IMAGE_TILING_LINEAR, .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                             .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED };
+    if (vkCreateImage(g_dev, &ci, NULL, &out->img) != VK_SUCCESS) return false;
+    VkMemoryRequirements req;
+    vkGetImageMemoryRequirements(g_dev, out->img, &req);
+    VkImportMemoryHostPointerInfoEXT imp = { .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
+                                             .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, .pHostPointer = host };
+    VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = host ? &imp : NULL,
+                                .allocationSize = host ? host_size : req.size, .memoryTypeIndex = 0 };
+    if (host && host_size < req.size) { qdvk_release(out); return false; }
+    if (vkAllocateMemory(g_dev, &ai, NULL, &out->mem) != VK_SUCCESS || vkBindImageMemory(g_dev, out->img, out->mem, 0) != VK_SUCCESS) {
+        qdvk_release(out);
+        return false;
+    }
+    void *p = host;
+    if (!host && vkMapMemory(g_dev, out->mem, 0, VK_WHOLE_SIZE, 0, &p) != VK_SUCCESS) { qdvk_release(out); return false; }
+    VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
+    VkSubresourceLayout lay;
+    vkGetImageSubresourceLayout(g_dev, out->img, &sub, &lay);
+    out->base = (uint8_t *)p + lay.offset;
+    out->size = lay.size;
+    out->pitch = lay.rowPitch;
+    out->width = w;
+    out->height = h;
+    return true;
+}
+
+Ptr QDVK_NewPixels(SInt16 width, SInt16 height, SInt16 *rowBytes) {
+    if (width <= 0 || height <= 0 || !rowBytes || !qdvk_ready()) return NULL;
+    for (int i = 0; i < QDVK_MAX_IMAGES; i++) {
+        if (g_img[i].img) continue;
+        if (!qdvk_make((uint32_t)width, (uint32_t)height, NULL, 0, &g_img[i])) return NULL;
+        if (g_img[i].pitch > 0x3FFE) { qdvk_release(&g_img[i]); return NULL; }      /* a PixMap keeps rowBytes in 14 bits */
+        *rowBytes = (SInt16)g_img[i].pitch;
+        return (Ptr)g_img[i].base;
+    }
+    return NULL;                                                        /* table full: this GWorld stays in plain memory */
+}
+
+Boolean QDVK_DisposePixels(Ptr base) {
+    if (!base || g_state <= 0) return false;
+    for (int i = 0; i < QDVK_MAX_IMAGES; i++) {
+        if (g_img[i].img && g_img[i].base == (uint8_t *)base) { qdvk_release(&g_img[i]); return true; }
+    }
+    return false;
+}
+
+/* The screen as an image over the memory QuickDraw draws into, re-made when the mode or the surface changes. Only the display globals
+ * the Toolbox ROM keeps itself are used here (rom_main.c); the copy that asks is already 32-bit to 32-bit. */
+static const qdvk_image_t *qdvk_screen(void) {
+    if (!framebuffer || !fb_pitch || (fb_pitch & 3u)) return NULL;
+    uint32_t rows = desk_height > fb_height ? desk_height : fb_height;
+    if (g_screen.img && g_screen.base == (uint8_t *)framebuffer && g_screen.pitch == fb_pitch && g_screen.height == rows) return &g_screen;
+    if (g_screen.img) qdvk_release(&g_screen);
+    if (!qdvk_make(fb_pitch / 4u, rows, framebuffer, (VkDeviceSize)fb_pitch * rows, &g_screen) || g_screen.pitch != fb_pitch) {
+        static bool told;
+        if (!told) {
+            told = true;
+            char line[128];
+            snprintf(line, sizeof line, "[VK] QuickDraw: cannot import the screen as an image (%ux%u, pitch %u)\n",
+                     (unsigned)(fb_pitch / 4u), (unsigned)rows, (unsigned)fb_pitch);
+            qdvk_log(line);
+        }
+        if (g_screen.img) qdvk_release(&g_screen);
+        return NULL;
+    }
+    return &g_screen;
+}
+
+/* The image a pixel map lies in, and the pixel (x0, y0) where its baseAddr points. */
+static const qdvk_image_t *qdvk_find(const BitMap *bm, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
+    const uint8_t *p = (const uint8_t *)bm->baseAddr;
+    const qdvk_image_t *hit = NULL;
+    for (int i = 0; i < QDVK_MAX_IMAGES && !hit; i++)
+        if (g_img[i].img && p >= g_img[i].base && p < g_img[i].base + g_img[i].size) hit = &g_img[i];
+    if (!hit) {
+        const qdvk_image_t *s = qdvk_screen();
+        if (s && p >= s->base && p < s->base + s->size) hit = s;
+    }
+    if (!hit || hit->pitch != (VkDeviceSize)(UInt16)rowBytes) return NULL;
+    VkDeviceSize off = (VkDeviceSize)(p - hit->base);
+    if ((off % hit->pitch) % 4u) return NULL;
+    *y0 = (int32_t)(off / hit->pitch);
+    *x0 = (int32_t)((off % hit->pitch) / 4u);
+    return hit;
+}
+
+Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect,
+                        SInt16 srcRowBytes, SInt16 dstRowBytes) {
+    if (g_state <= 0 || !srcBits || !dstBits || !srcRect || !dstRect) return false;
+    int32_t sx0, sy0, dx0, dy0;
+    const qdvk_image_t *s = qdvk_find(srcBits, srcRowBytes, &sx0, &sy0);
+    const qdvk_image_t *d = qdvk_find(dstBits, dstRowBytes, &dx0, &dy0);
+    if (!s || !d || s == d) {                                           /* within one image the regions may overlap: the CPU handles it */
+        static bool told;
+        if (!told) {
+            told = true;
+            char line[128];
+            snprintf(line, sizeof line, "[VK] QuickDraw: a 32-bit CopyBits stays on the CPU (%s; screen image %s, pitch %u/%u)\n",
+                     !s ? "source is not a Vulkan image" : !d ? "destination is not a Vulkan image" : "source and destination are one image",
+                     g_screen.img ? "made" : "not made", (unsigned)fb_pitch, (unsigned)(UInt16)dstRowBytes);
+            qdvk_log(line);
+        }
+        return false;
+    }
+
+    int32_t sl = sx0 + (srcRect->left - srcBits->bounds.left), st = sy0 + (srcRect->top - srcBits->bounds.top);
+    int32_t sr = sl + (srcRect->right - srcRect->left), sb = st + (srcRect->bottom - srcRect->top);
+    int32_t dl = dx0 + (dstRect->left - dstBits->bounds.left), dt = dy0 + (dstRect->top - dstBits->bounds.top);
+    int32_t dr = dl + (dstRect->right - dstRect->left), db = dt + (dstRect->bottom - dstRect->top);
+    if (sl < 0 || st < 0 || dl < 0 || dt < 0 || sr <= sl || sb <= st || dr <= dl || db <= dt ||
+        sr > (int32_t)s->width || sb > (int32_t)s->height || dr > (int32_t)d->width || db > (int32_t)d->height) return false;
+
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+    VkImageSubresourceLayers layer = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    if (sr - sl == dr - dl && sb - st == db - dt) {
+        VkImageCopy r = { .srcSubresource = layer, .srcOffset = { sl, st, 0 }, .dstSubresource = layer, .dstOffset = { dl, dt, 0 },
+                          .extent = { (uint32_t)(sr - sl), (uint32_t)(sb - st), 1 } };
+        vkCmdCopyImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    } else {
+        VkImageBlit r = { .srcSubresource = layer, .srcOffsets = { { sl, st, 0 }, { sr, sb, 1 } },
+                          .dstSubresource = layer, .dstOffsets = { { dl, dt, 0 }, { dr, db, 1 } } };
+        vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_NEAREST);
+    }
+    if (vkEndCommandBuffer(g_cb) != VK_SUCCESS || vkResetFences(g_dev, 1, &g_fence) != VK_SUCCESS) return false;
+    VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &g_cb };
+    if (vkQueueSubmit(g_queue, 1, &si, g_fence) != VK_SUCCESS) return false;
+    if (vkWaitForFences(g_dev, 1, &g_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return false;
+
+    static bool to_screen, offscreen;                                    /* once each: proof in the log that both paths are used */
+    if (d == &g_screen && !to_screen) { to_screen = true; qdvk_log("[VK] QuickDraw: first offscreen-to-screen CopyBits done on Vulkan\n"); }
+    if (d != &g_screen && !offscreen) { offscreen = true; qdvk_log("[VK] QuickDraw: first offscreen-to-offscreen CopyBits done on Vulkan\n"); }
+    return true;
+}

@@ -289,6 +289,7 @@ set(LZ_ROM_EXPORTED_SOURCES
     src/QuickDraw/Pictures.c
     src/QuickDraw/ColorQuickDraw.c
     src/QuickDraw/GWorld.c
+    src/QuickDraw/QDVulkan.c
     src/QuickDraw/Patterns.c
     src/QuickDraw/display_bezel.c
     src/FontManager/FontManagerCore.c

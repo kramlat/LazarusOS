@@ -31,7 +31,7 @@ struct VkInstance_T       { uint32_t magic; };
 struct VkPhysicalDevice_T { uint32_t magic; };
 struct VkQueue_T          { uint32_t magic; };
 struct VkDevice_T         { uint32_t magic; struct VkQueue_T queue; };
-struct VkDeviceMemory_T   { uint8_t *data; VkDeviceSize size; };
+struct VkDeviceMemory_T   { uint8_t *data; VkDeviceSize size; VkBool32 imported; };   /* imported: the caller's memory, not ours to free */
 struct VkImage_T          { VkFormat format; uint32_t width, height, bpp; VkDeviceSize row_pitch, size; uint8_t *pixels; };
 struct VkFence_T          { VkBool32 signaled; };
 struct VkCommandPool_T    { uint32_t family; };
@@ -141,13 +141,52 @@ void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice physicalDevice, VkForm
     pFormatProperties->optimalTilingFeatures = f;
 }
 
+/* ---- device extensions --------------------------------------------------------------------------------------------------------
+ * VK_EXT_external_memory_host lets memory that already exists (the desktop surface, the firmware framebuffer) become device memory,
+ * so an image can be put over it without a copy. On Vulkan 1.0 it needs VK_KHR_external_memory as well. */
+
+static const char *const g_dev_ext[] = { VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME };
+static const uint32_t g_dev_ext_ver[] = { VK_KHR_EXTERNAL_MEMORY_SPEC_VERSION, VK_EXT_EXTERNAL_MEMORY_HOST_SPEC_VERSION };
+#define LZVK_DEV_EXT_COUNT 2u
+
+VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice physicalDevice, const char *pLayerName, uint32_t *pPropertyCount,
+                                              VkExtensionProperties *pProperties) {
+    (void)physicalDevice;
+    if (pLayerName) return VK_ERROR_LAYER_NOT_PRESENT;
+    if (!pPropertyCount) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!pProperties) { *pPropertyCount = LZVK_DEV_EXT_COUNT; return VK_SUCCESS; }
+    uint32_t n = *pPropertyCount < LZVK_DEV_EXT_COUNT ? *pPropertyCount : LZVK_DEV_EXT_COUNT;
+    for (uint32_t i = 0; i < n; i++) {
+        memset(&pProperties[i], 0, sizeof pProperties[i]);
+        strncpy(pProperties[i].extensionName, g_dev_ext[i], VK_MAX_EXTENSION_NAME_SIZE - 1);
+        pProperties[i].specVersion = g_dev_ext_ver[i];
+    }
+    *pPropertyCount = n;
+    return n < LZVK_DEV_EXT_COUNT ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+static bool lzvk_dev_ext_known(const char *name) {
+    for (uint32_t i = 0; i < LZVK_DEV_EXT_COUNT; i++) if (name && strcmp(name, g_dev_ext[i]) == 0) return true;
+    return false;
+}
+
+VkResult vkGetMemoryHostPointerPropertiesEXT(VkDevice device, VkExternalMemoryHandleTypeFlagBits handleType, const void *pHostPointer,
+                                             VkMemoryHostPointerPropertiesEXT *pMemoryHostPointerProperties) {
+    (void)device;
+    if (handleType != VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT || !pHostPointer || !pMemoryHostPointerProperties)
+        return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+    pMemoryHostPointerProperties->memoryTypeBits = 1u;                   /* the CPU's memory type is the only one, and any RAM is it */
+    return VK_SUCCESS;
+}
+
 /* ---- device and queue ---------------------------------------------------------------------------------------------------------- */
 
 VkResult vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                         VkDevice *pDevice) {
     (void)pAllocator;
     if (physicalDevice != &g_cpu || !pCreateInfo || !pDevice) return VK_ERROR_INITIALIZATION_FAILED;
-    if (pCreateInfo->enabledExtensionCount) return VK_ERROR_EXTENSION_NOT_PRESENT;
+    for (uint32_t i = 0; i < pCreateInfo->enabledExtensionCount; i++)
+        if (!lzvk_dev_ext_known(pCreateInfo->ppEnabledExtensionNames[i])) return VK_ERROR_EXTENSION_NOT_PRESENT;
     for (uint32_t i = 0; i < pCreateInfo->queueCreateInfoCount; i++) {
         const VkDeviceQueueCreateInfo *q = &pCreateInfo->pQueueCreateInfos[i];
         if (q->queueFamilyIndex != 0 || q->queueCount > 1) return VK_ERROR_INITIALIZATION_FAILED;
@@ -179,8 +218,22 @@ VkResult vkAllocateMemory(VkDevice device, const VkMemoryAllocateInfo *pAllocate
                           VkDeviceMemory *pMemory) {
     (void)device; (void)pAllocator;
     if (!pAllocateInfo || !pMemory || pAllocateInfo->memoryTypeIndex != 0 || !pAllocateInfo->allocationSize) return VK_ERROR_INITIALIZATION_FAILED;
+    const VkImportMemoryHostPointerInfoEXT *import = NULL;
+    for (const VkBaseInStructure *n = (const VkBaseInStructure *)pAllocateInfo->pNext; n; n = n->pNext)
+        if (n->sType == VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT) import = (const VkImportMemoryHostPointerInfoEXT *)n;
     struct VkDeviceMemory_T *m = lzvk_alloc(sizeof *m);
     if (!m) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    if (import) {
+        if (import->handleType != VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT || !import->pHostPointer) {
+            lzvk_free(m);
+            return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+        }
+        m->data = (uint8_t *)import->pHostPointer;
+        m->size = pAllocateInfo->allocationSize;
+        m->imported = VK_TRUE;
+        *pMemory = m;
+        return VK_SUCCESS;
+    }
     m->data = lzvk_alloc((size_t)pAllocateInfo->allocationSize);
     if (!m->data) { lzvk_free(m); return VK_ERROR_OUT_OF_DEVICE_MEMORY; }
     m->size = pAllocateInfo->allocationSize;
@@ -191,7 +244,7 @@ VkResult vkAllocateMemory(VkDevice device, const VkMemoryAllocateInfo *pAllocate
 void vkFreeMemory(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks *pAllocator) {
     (void)device; (void)pAllocator;
     if (!memory) return;
-    lzvk_free(memory->data);
+    if (!memory->imported) lzvk_free(memory->data);
     lzvk_free(memory);
 }
 
