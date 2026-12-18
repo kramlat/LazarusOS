@@ -1693,6 +1693,35 @@ static void xhci_hid_poll_events(uintptr_t rt_base) {
     }
 }
 
+/* A bulk endpoint that stalled (completion code 6) is halted in the CONTROLLER until the host resets it; telling the device (CLEAR_FEATURE
+ * ENDPOINT_HALT) is only half of it. The controller's dequeue pointer is wherever it stopped, so the ring is restarted from its first slot
+ * with Reset Endpoint + Set TR Dequeue Pointer, and the old entries are wiped (they carry the cycle bit the restarted ring will use, and
+ * would otherwise look like fresh work). */
+static void xhci_ep_restart_ring(uint8_t slot_id, uint8_t dci, xhci_trb_t *ring, uint32_t entries) {
+    xhci_trb_t *trb = &g_cmd_ring[g_cmd_ring_index++];
+    trb->dword0 = 0; trb->dword1 = 0; trb->dword2 = 0;
+    trb->dword3 = (14u << XHCI_TRB_TYPE_SHIFT) | ((uint32_t)dci << 16) | ((uint32_t)slot_id << 24) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);      /* Reset Endpoint */
+    xhci_cmd_wrap_check();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    xhci_poll_cmd_complete(g_xhci_rt_base, NULL);
+    memset(ring, 0, entries * sizeof(xhci_trb_t));
+    uintptr_t dq = DMA(&ring[0]);
+    trb = &g_cmd_ring[g_cmd_ring_index++];
+    trb->dword0 = (uint32_t)(dq & 0xFFFFFFF0u) | 1u; trb->dword1 = (uint32_t)((uint64_t)dq >> 32); trb->dword2 = 0;
+    trb->dword3 = (16u << XHCI_TRB_TYPE_SHIFT) | ((uint32_t)dci << 16) | ((uint32_t)slot_id << 24) | (g_cmd_cycle ? XHCI_TRB_CYCLE : 0);        /* Set TR Dequeue Pointer */
+    xhci_cmd_wrap_check();
+    xhci_ring_doorbell(g_xhci_base, g_xhci_dboff, 0);
+    xhci_poll_cmd_complete(g_xhci_rt_base, NULL);
+}
+
+static void xhci_msc_unstall(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff, uintptr_t rt_base, bool in) {
+    uint8_t ep = in ? dev->bulk_in_ep : dev->bulk_out_ep;
+    serial_printf("[XHCI] MSC bulk %s endpoint stalled: clearing\n", in ? "IN" : "OUT");
+    if (ep) xhci_ep0_clear_halt(base, dboff, rt_base, dev->slot, ep);
+    if (in) { dev->in_ring_index = 0; dev->in_cycle = 1; xhci_ep_restart_ring(dev->slot, dev->bulk_in_ep_id, MSC_IN_RING(dev), 32); }
+    else    { dev->out_ring_index = 0; dev->out_cycle = 1; xhci_ep_restart_ring(dev->slot, dev->bulk_out_ep_id, MSC_OUT_RING(dev), 32); }
+}
+
 static bool xhci_msc_bulk_transfer(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff,
                                    uintptr_t rt_base, bool in, const void *buf, uint32_t len) {
     if (!dev || !dev->configured) {
@@ -1705,7 +1734,12 @@ static bool xhci_msc_bulk_transfer(xhci_msc_dev_t *dev, uintptr_t base, uint32_t
         xhci_msc_enqueue_out(dev, DMA(buf), len);
         mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->bulk_out_ep_id);
     }
-    return xhci_poll_transfer_complete(rt_base, dev->slot);
+    if (!xhci_poll_transfer_complete(rt_base, dev->slot)) return false;
+    if (g_last_comp == 6) {                       /* a stall: Linux clears it and goes on to the status stage, and so do we */
+        xhci_msc_unstall(dev, base, dboff, rt_base, in);
+        return true;
+    }
+    return g_last_comp == 1 || g_last_comp == 13; /* success, or a short packet; anything else (bus error, babble) is a failure */
 }
 
 static bool xhci_uasp_transfer_cmd(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dboff,
@@ -1785,6 +1819,12 @@ static bool xhci_msc_recv_csw(xhci_msc_dev_t *dev, uintptr_t base, uint32_t dbof
         serial_puts("[XHCI] MSC CSW bad signature\n");
         return false;
     }
+    {   uint32_t t = (uint32_t)csw[4] | ((uint32_t)csw[5] << 8) | ((uint32_t)csw[6] << 16) | ((uint32_t)csw[7] << 24);
+        if (t != dev->tag - 1) {                 /* the status of some other command: out of step with the device, so the caller recovers */
+            serial_printf("[XHCI] MSC CSW tag mismatch (got %u, expected %u)\n", t, dev->tag - 1);
+            return false;
+        }
+    }
     dev->last_status = csw[12];
     if (dev->last_status != 0) {
         serial_printf("[XHCI] MSC CSW status=%u\n", dev->last_status);
@@ -1855,6 +1895,8 @@ static bool xhci_msc_recover_bot(xhci_msc_dev_t *dev, uintptr_t base, uint32_t d
     dev->out_ring_index = 0;
     dev->in_cycle = 1;
     dev->out_cycle = 1;
+    xhci_ep_restart_ring(dev->slot, dev->bulk_in_ep_id, MSC_IN_RING(dev), 32);       /* the controller's pointers back to the start too */
+    xhci_ep_restart_ring(dev->slot, dev->bulk_out_ep_id, MSC_OUT_RING(dev), 32);
     return true;
 }
 
@@ -1900,15 +1942,14 @@ static bool xhci_uasp_exec_scsi(xhci_msc_dev_t *dev, uint8_t lun, uint8_t *cdb, 
     for (;;) {
         uint8_t *cmd_iu = MSC_UASP_CMD_IU(dev);
         memset(cmd_iu, 0, 32);
+        /* The UAS command IU (usb-storage's struct command_iu): id, reserved, tag (big endian, 1 or more: it is also the stream id), priority and
+         * task attribute (0 = simple), reserved, extra CDB length in 4-byte units (0), reserved, 8-byte LUN, 16-byte CDB. The data length is NOT
+         * in it, as it is in a BOT command wrapper: the transfer itself says how much. */
+        uint16_t utag = (uint16_t)((dev->tag & 0x7FFF) + 1);
         cmd_iu[0] = 0x01; /* Command IU */
-        cmd_iu[2] = (uint8_t)(dev->tag & 0xFF);
-        cmd_iu[3] = (uint8_t)((dev->tag >> 8) & 0xFF);
-        cmd_iu[4] = (uint8_t)(data_len & 0xFF);
-        cmd_iu[5] = (uint8_t)((data_len >> 8) & 0xFF);
-        cmd_iu[6] = (uint8_t)((data_len >> 16) & 0xFF);
-        cmd_iu[7] = (uint8_t)((data_len >> 24) & 0xFF);
-        cmd_iu[8] = lun;
-        memset(&cmd_iu[9], 0, 7);
+        cmd_iu[2] = (uint8_t)(utag >> 8);
+        cmd_iu[3] = (uint8_t)(utag & 0xFF);
+        cmd_iu[9] = lun;                  /* a single-level LUN sits in the second byte of the 8-byte field */
         memcpy(&cmd_iu[16], cdb, cdb_len);
 
         dev->tag++;
@@ -1930,7 +1971,7 @@ static bool xhci_uasp_exec_scsi(xhci_msc_dev_t *dev, uint8_t lun, uint8_t *cdb, 
                 serial_printf("[XHCI] UASP status IU id=0x%02x\n", status_iu[0]);
                 /* fall through to recovery */
             } else {
-                dev->last_status = status_iu[4];
+                dev->last_status = status_iu[6];        /* the SCSI status: bytes 4-5 are the status qualifier (usb-storage's struct sense_iu) */
                 if (dev->last_status != 0) {
                     serial_printf("[XHCI] UASP status=0x%02x\n", dev->last_status);
                     /* fall through to recovery */
@@ -2569,6 +2610,8 @@ static bool xhci_msc_init_if_needed(xhci_msc_dev_t *dev) {
         return true;
     }
 
+    xhci_msc_delay_ticks(60);        /* Linux waits a second before using a newly attached storage device (usb-storage's delay_use): a disk that has just been
+                                      * enumerated, a hard drive above all, is not ready to take commands at once */
     if (!xhci_msc_test_unit_ready(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base, 0)) {
         serial_puts("[XHCI] MSC not ready\n");
     }
@@ -2792,9 +2835,10 @@ static OSErr xhci_msc_read_blocks_internal(xhci_msc_dev_t *dev, uint8_t lun, uin
  * a bridge that does not know the command just rejects it. */
 static void xhci_msc_sync_cache(xhci_msc_dev_t *dev, uint8_t lun) {
     uint8_t cb[16]; memset(cb, 0, sizeof(cb)); cb[0] = 0x35;
-    if (dev->uasp) { (void)xhci_uasp_exec_scsi(dev, lun, cb, 10, NULL, 0, false); return; }
-    if (xhci_msc_send_cbw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base, lun, cb, 10, 0, false))
-        (void)xhci_msc_recv_csw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base);
+    if (dev->uasp) { if (!xhci_uasp_exec_scsi(dev, lun, cb, 10, NULL, 0, false)) (void)xhci_msc_request_sense_uasp(dev, lun); return; }
+    if (xhci_msc_send_cbw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base, lun, cb, 10, 0, false) &&
+        !xhci_msc_recv_csw(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base))
+        xhci_msc_request_sense_bot(dev, g_xhci_base, g_xhci_dboff, g_xhci_rt_base, lun);     /* a device that refuses it: read the sense, as Linux does */
 }
 
 static OSErr xhci_msc_write_blocks_internal(xhci_msc_dev_t *dev, uint8_t lun,
