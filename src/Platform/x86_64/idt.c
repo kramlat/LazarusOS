@@ -7,6 +7,7 @@
 #include "crash.h"
 #include "pic.h"
 #include "lapic.h"
+#include "ioapic.h"
 #include "Platform/include/serial.h"
 
 #include <stdint.h>
@@ -170,7 +171,7 @@ void irq_dispatch(uint64_t irq, uint64_t cs) {
     if (irq < 32 && g_irq_handlers[irq]) {
         g_irq_handlers[irq]((uint8_t)irq);
     }
-    if (irq >= 16) { lapic_eoi(); return; }          /* an MSI line: the local APIC, not the 8259, takes the end-of-interrupt */
+    if (irq >= 16 || ioapic_owns((uint8_t)irq)) { lapic_eoi(); return; }   /* MSI and IOAPIC lines: the local APIC takes the EOI */
     pic_send_eoi((uint8_t)irq);
     if (irq == 0 && (cs & 3) == 3) Sched_Tick();       /* the timer fired in ring 3: the running process may have used its slice */
 }
@@ -179,6 +180,20 @@ void irq_register_handler(uint8_t irq, irq_handler_t handler) {
     if (irq < 32) {
         g_irq_handlers[irq] = handler;
     }
+}
+
+/* Unmask a legacy (ISA) line wherever it is delivered: through the IOAPIC when one is in use, else the 8259. */
+void irq_unmask(uint8_t irq) {
+    if (irq >= 16) return;
+    if (ioapic_active() && ioapic_route(irq)) return;
+    pic_unmask_irq(irq);
+    if (irq >= 8) pic_unmask_irq(2);                                    /* the slave 8259 needs the cascade */
+}
+
+void irq_mask(uint8_t irq) {
+    if (irq >= 16) return;
+    if (ioapic_owns(irq)) ioapic_mask(irq);
+    else pic_mask_irq(irq);
 }
 
 void irq_unregister_handler(uint8_t irq) {

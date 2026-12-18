@@ -11,5 +11,7 @@ void exception_dispatch(uint64_t vector, uint64_t error_code, uint64_t eip, uint
 typedef void (*irq_handler_t)(uint8_t irq);
 void irq_register_handler(uint8_t irq, irq_handler_t handler);
 void irq_unregister_handler(uint8_t irq);
+void irq_unmask(uint8_t irq);          /* an ISA line: through the IOAPIC when one is in use, else the 8259 */
+void irq_mask(uint8_t irq);
 
 #endif /* X86_IDT_H */

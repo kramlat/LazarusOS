@@ -1201,17 +1201,7 @@ static void HandleSpecialMenu(short item)
 
         case kCmdShutDown: {  /* Shut Down */
             MENU_LOG_INFO("Special > Shut Down\n");
-
-            /* Confirmation dialog — real System 7 asks before shutting down */
-            ParamText(PSTR(""), PSTR(""), PSTR(""), PSTR(""));
-            { short hit = CautionAlert(9010, NULL);          /* Shut Down, Cancel, Restart, Sleep */
-              if (hit == 3) { SystemFile_Flush(); ShutdownCheck_Clean(); restart_now(); break; }
-              /* Sleep (hit 4) waits for LAPIC + ACPI; until then it behaves as Cancel. */
-              if (hit != 1) break; }
-
-            SystemFile_Flush(); ShutdownCheck_Clean();
-            show_safe_to_switch_off();
-    platform_halt();
+            Finder_PowerKey();
             break;
         }
 
@@ -1219,6 +1209,18 @@ static void HandleSpecialMenu(short item)
             MENU_LOG_WARN("Unknown Special menu item: %d\n", item);
             break;
     }
+}
+
+/* Special > Shut Down, and the power key. Real System 7 asks first. */
+void Finder_PowerKey(void) {
+    ParamText(PSTR(""), PSTR(""), PSTR(""), PSTR(""));
+    short hit = CautionAlert(9010, NULL);                /* Shut Down, Cancel, Restart, Sleep */
+    if (hit == 3) { SystemFile_Flush(); ShutdownCheck_Clean(); restart_now(); return; }
+    /* Sleep (hit 4) waits for ACPI sleep states (AML); until then it behaves as Cancel. */
+    if (hit != 1) return;
+    SystemFile_Flush(); ShutdownCheck_Clean();
+    show_safe_to_switch_off();
+    platform_halt();
 }
 
 /* ========================================================================

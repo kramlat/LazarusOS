@@ -13,6 +13,8 @@
 #include "Platform/x86_64/virtio_snd.h"
 #include "Platform/x86_64/hda.h"
 #include "Platform/x86_64/diaglog.h"
+#include "Platform/x86_64/acpi.h"
+#include "MenuCommands.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include "CodeFragmentManager/CFMDisk.h"
 #include "StartupScreen/BootKeys.h"
@@ -1906,6 +1908,9 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     }
     while (1) {
         Watchdog_Pet();
+#if defined(__x86_64__)
+        if (acpi_power_button_pressed()) Finder_PowerKey();   /* the power key, as on a Mac: "Are you sure you want to shut down?" */
+#endif
         DiagLog_Flush((unsigned)TickCount());
 #ifdef CTRL_SMOKE_TEST
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */

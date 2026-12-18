@@ -15,6 +15,7 @@
 #include "PS2Controller.h"
 #include "Platform/include/input.h"
 #include <stdint.h>
+#include "idt.h"
 #include "Platform/PlatformLogging.h"
 #include <string.h>
 
@@ -719,15 +720,9 @@ Boolean InitPS2Controller(void) {
 
     /* PLATFORM_LOG_DEBUG("Initializing PS/2 controller...\n"); */
 
-    /* CRITICAL FIX #1: Unmask IRQ12 and IRQ2 in PIC */
-    /* PLATFORM_LOG_DEBUG("PS2: Unmasking IRQ12 and IRQ2 in PIC...\n"); */
-    uint8_t pic1_mask = inb(PIC1_DATA);
-    uint8_t pic2_mask = inb(PIC2_DATA);
-    /* PLATFORM_LOG_DEBUG("PS2: PIC1 mask before: 0x%02x, PIC2 mask before: 0x%02x\n", pic1_mask, pic2_mask); */
-
-    pic1_mask &= ~0x04;  /* Unmask IRQ2 (cascade) */
-    pic1_mask &= ~0x02;  /* Unmask IRQ1 (keyboard) - bit 1 */
-    pic2_mask &= ~0x10;  /* Unmask IRQ12 (mouse) - bit 4 for IRQ12 */
+    /* Through the IOAPIC when one is in use, else the 8259 (irq_unmask decides, and opens the 8259 cascade for IRQ12 when needed). */
+    irq_unmask(1);       /* keyboard */
+    irq_unmask(12);      /* mouse */
 
     /* IRQ1 has to be unmasked for the same reason IRQ12 is. main.c turns on
      * IRQ-driven mode, which stops ProcessModernInput from calling
@@ -736,12 +731,6 @@ Boolean InitPS2Controller(void) {
      * the next mouse packet happened to drain them - so typing did nothing
      * unless you moved the mouse at the same time. */
 
-    outb(PIC1_DATA, pic1_mask);
-    outb(PIC2_DATA, pic2_mask);
-
-    pic1_mask = inb(PIC1_DATA);
-    pic2_mask = inb(PIC2_DATA);
-    /* PLATFORM_LOG_DEBUG("PS2: PIC1 mask after: 0x%02x, PIC2 mask after: 0x%02x\n", pic1_mask, pic2_mask); */
 
     /* Disable both PS/2 ports during initialization */
     ps2_send_command(PS2_CMD_DISABLE_PORT1);

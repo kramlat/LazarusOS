@@ -8,4 +8,7 @@
 
 /* Shared with other source files (formerly extern copies) */
 
+/* The power key (the ACPI power button): the same "Are you sure you want to shut down?" alert as Special > Shut Down. */
+void Finder_PowerKey(void);
+
 #endif /* LAZARUS_MENUCOMMANDS_H */

@@ -42,9 +42,17 @@ typedef struct {
     uint64_t reset_addr;
     uint8_t reset_value;
     uint64_t dsdt;
+    uint8_t acpi_enable_value;          /* written to smi_cmd to switch the firmware into ACPI mode */
+    uint32_t pm1b_evt, pm1b_cnt, gpe0_blk, gpe1_blk;
+    uint8_t pm1_evt_len, gpe0_len, gpe1_len;
 } acpi_info_t;
 
 bool acpi_init(const void *mb2_info);  /* reads the tables once; false when there is no RSDP */
 const acpi_info_t *acpi_get(void);     /* NULL before acpi_init or without ACPI */
+
+/* Stage 2: switch the firmware into ACPI mode and take the SCI. Every general-purpose event is disabled (with no AML nobody could
+ * answer one, and an unanswered level-triggered SCI would fire forever); the fixed power button is enabled. */
+bool acpi_sci_init(void);
+bool acpi_power_button_pressed(void);  /* true once per press (test and clear) */
 
 #endif /* X86_ACPI_H */

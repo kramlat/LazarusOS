@@ -7,6 +7,9 @@
 #include "acpi.h"
 #include "Platform/x86_64/mmio.h"
 #include "System71StdLib.h"
+#include "Platform/include/io.h"
+#include "rom/rom_main.h"
+#include "idt.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -89,6 +92,14 @@ static void acpi_parse_fadt(const uint8_t *t) {
     g_acpi.pm_timer = rd32(t + 76);
     g_acpi.boot_arch = rd16(t + 109);
     g_acpi.fadt_flags = rd32(t + 112);
+    g_acpi.acpi_enable_value = t[52];
+    g_acpi.pm1b_evt = rd32(t + 60);
+    g_acpi.pm1b_cnt = rd32(t + 68);
+    g_acpi.gpe0_blk = rd32(t + 80);
+    g_acpi.gpe1_blk = rd32(t + 84);
+    g_acpi.pm1_evt_len = t[88];
+    g_acpi.gpe0_len = t[92];
+    g_acpi.gpe1_len = t[93];
     if (len >= 129) {
         g_acpi.reset_supported = (g_acpi.fadt_flags & (1u << 10)) != 0;
         g_acpi.reset_space = t[116];
@@ -179,3 +190,77 @@ bool acpi_init(const void *mb2_info) {
 }
 
 const acpi_info_t *acpi_get(void) { return g_acpi.present ? &g_acpi : NULL; }
+
+/* ---- Stage 2: ACPI mode and the SCI ----------------------------------------------------------------------------------------------- */
+
+#define PM1_PWRBTN      (1u << 8)
+#define PM1_CNT_SCI_EN  (1u << 0)
+#define FADT_PWR_BUTTON (1u << 4)       /* set: the power button is a control-method device (needs AML), not the fixed one */
+#define FADT_HW_REDUCED (1u << 20)
+
+static volatile bool g_power_button;
+static volatile uint32_t g_sci_count;
+
+/* A GPE block: the first half is status (write 1 to clear), the second half enable. */
+static void acpi_gpe_quiet(uint32_t blk, uint8_t len) {
+    if (!blk || !len) return;
+    for (uint8_t i = 0; i < len / 2; i++) {
+        hal_outb((uint16_t)(blk + len / 2 + i), 0);
+        hal_outb((uint16_t)(blk + i), 0xFF);
+    }
+}
+
+static void acpi_pm1_ack(uint32_t evt) {
+    if (!evt) return;
+    uint16_t sts = hal_inw((uint16_t)evt);
+    if (sts & PM1_PWRBTN) g_power_button = true;
+    if (sts) hal_outw((uint16_t)evt, sts);                             /* write 1 to clear what was set */
+}
+
+static void acpi_sci_handler(uint8_t irq) {
+    (void)irq;
+    g_sci_count++;
+    acpi_pm1_ack(g_acpi.pm1a_evt);
+    acpi_pm1_ack(g_acpi.pm1b_evt);
+    acpi_gpe_quiet(g_acpi.gpe0_blk, g_acpi.gpe0_len);                  /* none are enabled, but never leave a status set on a level line */
+    acpi_gpe_quiet(g_acpi.gpe1_blk, g_acpi.gpe1_len);
+}
+
+bool acpi_sci_init(void) {
+    char line[128];
+    if (!g_acpi.present || !g_acpi.pm1a_evt || !g_acpi.pm1a_cnt) { acpi_log("[ACPI] no fixed hardware: SCI not used\n"); return false; }
+    if (g_acpi.fadt_flags & FADT_HW_REDUCED) { acpi_log("[ACPI] hardware-reduced ACPI: events come through GPIO, not the SCI\n"); return false; }
+
+    if (!(hal_inw((uint16_t)g_acpi.pm1a_cnt) & PM1_CNT_SCI_EN)) {
+        if (!g_acpi.smi_cmd || !g_acpi.acpi_enable_value) { acpi_log("[ACPI] not in ACPI mode and no way to switch: SCI not used\n"); return false; }
+        hal_outb((uint16_t)g_acpi.smi_cmd, g_acpi.acpi_enable_value);
+        int ms = 0;
+        for (; ms < 3000 && !(hal_inw((uint16_t)g_acpi.pm1a_cnt) & PM1_CNT_SCI_EN); ms++)
+            for (int us = 0; us < 1000; us++) hal_outb(0x80, 0);         /* about 1 ms */
+        if (ms >= 3000) { acpi_log("[ACPI] firmware did not enter ACPI mode\n"); return false; }
+    }
+
+    acpi_gpe_quiet(g_acpi.gpe0_blk, g_acpi.gpe0_len);
+    acpi_gpe_quiet(g_acpi.gpe1_blk, g_acpi.gpe1_len);
+    bool fixed_button = !(g_acpi.fadt_flags & FADT_PWR_BUTTON);
+    uint8_t half = (uint8_t)(g_acpi.pm1_evt_len / 2);
+    uint32_t evts[2] = { g_acpi.pm1a_evt, g_acpi.pm1b_evt };
+    for (int i = 0; i < 2; i++) {
+        if (!evts[i]) continue;
+        hal_outw((uint16_t)(evts[i] + half), fixed_button ? PM1_PWRBTN : 0);   /* enables: the power button only */
+        hal_outw((uint16_t)evts[i], 0xFFFF);                                  /* stale status cleared */
+    }
+
+    irq_register_handler((uint8_t)g_acpi.sci_irq, acpi_sci_handler);
+    irq_unmask((uint8_t)g_acpi.sci_irq);
+    snprintf(line, sizeof line, "[ACPI] ACPI mode on, SCI on IRQ %u, GPEs disabled, power button %s\n", g_acpi.sci_irq,
+             fixed_button ? "enabled (fixed)" : "is a control-method device: needs AML");
+    acpi_log(line);
+    return true;
+}
+
+bool acpi_power_button_pressed(void) {
+    if (!g_power_button) return false;
+    g_power_button = false;
+    return true;
+}

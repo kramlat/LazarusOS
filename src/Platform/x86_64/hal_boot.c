@@ -25,6 +25,8 @@
 #include "Platform/PS2Input.h"
 #include "lapic.h"
 #include "acpi.h"
+#include "ioapic.h"
+#include "rom/rom_main.h"
 
 
 static volatile uint32_t g_irq0_ticks = 0;
@@ -90,17 +92,29 @@ void hal_boot_init(void *boot_arg) {
      * the event queue, with no guard against the main loop reading the same
      * state. That is a real hazard, but it is one the mouse has been living
      * with, not a reason to leave the keyboard dead. */
-    pic_unmask_irq(0);   /* PIT timer */
-    serial_puts("[HAL] IRQ0 (timer) unmasked; PS/2 lines unmasked by InitPS2Controller\n");
     PS2_SetIRQDriven(false);
 
     /* Interrupts on, right after the handshake with the loader (rom_client_boot), as soon as there is somewhere for them to go: the GDT,
      * IDT, 8259 and timer are all set up above. The "Welcome to LazarusOS" card is still on screen. Everything from here on - USB
      * enumeration, the first disk reads - waits on interrupts (the 1 ms timer, and the controllers' MSIs) instead of spinning. */
     acpi_init(boot_arg);
-    lapic_init();
+    if (lapic_init()) ioapic_init();                 /* the IOAPIC (when the MADT lists one) delivers the ISA lines from here on */
+    irq_unmask(0);                                    /* PIT timer; PS/2 lines are unmasked by InitPS2Controller */
     __asm__ volatile("sti");
     serial_puts("[HAL] interrupts on\n");
+
+    /* Proof the timer arrives (about 100 ms by port-0x80 delays). Through an IOAPIC that does not deliver, give everything back to the
+     * 8259: a machine must boot even when a newer interrupt path fails. */
+    {
+        uint32_t t0 = g_irq0_ticks;
+        for (int us = 0; us < 100000 && g_irq0_ticks - t0 < 5; us++) hal_outb(0x80, 0);
+        if (g_irq0_ticks - t0 < 5 && ioapic_owns(0)) {
+            __asm__ volatile("cli");
+            ioapic_fallback();
+            __asm__ volatile("sti");
+        }
+    }
+    acpi_sci_init();                                  /* ACPI mode, the SCI and the power button */
 
     xhci_init_x86();
     ehci_init_x86();
