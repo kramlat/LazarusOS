@@ -44,7 +44,7 @@ typedef struct {
     uint64_t dsdt;
     uint8_t acpi_enable_value;          /* written to smi_cmd to switch the firmware into ACPI mode */
     uint32_t pm1b_evt, pm1b_cnt, gpe0_blk, gpe1_blk;
-    uint8_t pm1_evt_len, gpe0_len, gpe1_len;
+    uint8_t pm1_evt_len, gpe0_len, gpe1_len, gpe1_base;
 } acpi_info_t;
 
 bool acpi_init(const void *mb2_info);  /* reads the tables once; false when there is no RSDP */
@@ -61,5 +61,9 @@ bool acpi_power_button_pressed(void);  /* true once per press (test and clear) *
 bool acpi_aml_init(void);
 /* The global interrupt a PCI device's INTx pin (1 = INTA) is wired to, from _PRT. */
 bool acpi_pci_gsi(uint8_t bus, uint8_t dev, uint8_t pin, uint32_t *gsi, bool *level, bool *low);
+
+/* Stage 4, from the main loop: run the AML handlers (_Lxx/_Exx) of the general-purpose events the SCI latched, and act on the Notify
+ * calls AML made (a control-method power button becomes the power key). Interrupt context never runs AML. */
+void acpi_poll_events(void);
 
 #endif /* X86_ACPI_H */

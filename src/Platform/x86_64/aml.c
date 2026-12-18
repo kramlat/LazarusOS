@@ -76,6 +76,7 @@ static uint64_t g_ones = ~0ull;
 static int g_depth;
 static bool g_failed_logged;
 static aml_obj g_debug_obj = { .type = AML_DEBUG };
+static aml_notify_fn g_notify;
 
 /* ---- memory ---------------------------------------------------------------------------------------------------------------------- */
 
@@ -863,7 +864,14 @@ static aml_obj *eval(aml_ctx *c) {
             }
             return deref(c, r);
         }
-        case 0x86: { aml_target t; rd_target(c, &t); (void)eval(c); return mk_int(0); }    /* Notify: no OS handlers yet */
+        case 0x86: {                                                    /* Notify: tell the OS about the object */
+            aml_target t;
+            rd_target(c, &t);
+            uint64_t v = to_int(c, eval(c));
+            aml_node *n = t.kind == TG_NODE ? t.node : (t.kind == TG_REF ? ref_target(t.ref) : NULL);
+            if (n && g_notify && c->flow == FLOW_NORMAL) g_notify(n, v);
+            return mk_int(0);
+        }
         case 0x87: {                                                    /* SizeOf */
             aml_target t; rd_target(c, &t);
             aml_obj *v = deref(c, target_read(c, &t));
@@ -1346,6 +1354,8 @@ aml_node *aml_lookup(aml_node *scope, const char *path) {
     }
     return s;
 }
+
+void aml_set_notify(aml_notify_fn fn) { g_notify = fn; }
 
 void aml_begin(void) { arena_reset(); g_failed_logged = false; }
 

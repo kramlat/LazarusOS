@@ -49,4 +49,8 @@ const uint8_t *aml_bytes(const aml_obj *o);              /* string/buffer conten
 aml_obj *aml_elem(const aml_obj *pkg, uint32_t i);
 aml_node *aml_ref_node(const aml_obj *o);                /* the named object a reference (or a name in a package) points to */
 
+/* Notify(object, value) from AML. Called in the middle of an evaluation: the handler must only record it (no aml_* calls). */
+typedef void (*aml_notify_fn)(aml_node *n, uint64_t value);
+void aml_set_notify(aml_notify_fn fn);
+
 #endif /* X86_AML_H */

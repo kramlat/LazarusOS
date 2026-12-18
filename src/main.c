@@ -1915,6 +1915,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     while (1) {
         Watchdog_Pet();
 #if defined(__x86_64__)
+        acpi_poll_events();                                   /* AML handlers for ACPI events, outside interrupt context */
         if (acpi_power_button_pressed()) Finder_PowerKey();   /* the power key, as on a Mac: "Are you sure you want to shut down?" */
 #endif
         DiagLog_Flush((unsigned)TickCount());

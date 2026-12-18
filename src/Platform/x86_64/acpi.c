@@ -11,6 +11,7 @@
 #include "rom/rom_main.h"
 #include "idt.h"
 #include "aml.h"
+#include "Platform/include/boot.h"
 #include "ioapic.h"
 #include "pci.h"
 #include <stdio.h>
@@ -105,6 +106,7 @@ static void acpi_parse_fadt(const uint8_t *t) {
     g_acpi.pm1_evt_len = t[88];
     g_acpi.gpe0_len = t[92];
     g_acpi.gpe1_len = t[93];
+    g_acpi.gpe1_base = t[94];
     if (len >= 129) {
         g_acpi.reset_supported = (g_acpi.fadt_flags & (1u << 10)) != 0;
         g_acpi.reset_space = t[116];
@@ -223,13 +225,29 @@ static void acpi_pm1_ack(uint32_t evt) {
     if (sts) hal_outw((uint16_t)evt, sts);                             /* write 1 to clear what was set */
 }
 
+static volatile uint8_t g_gpe_pend[32];      /* GPEs the SCI saw fire, masked until the main loop has run their method */
+
+/* In the SCI: every enabled GPE whose status is set is masked and remembered; its method runs later, from the main loop. */
+static void acpi_gpe_latch(uint32_t blk, uint8_t len, uint32_t base) {
+    if (!blk || !len) return;
+    for (uint8_t i = 0; i < len / 2; i++) {
+        uint8_t sts = hal_inb((uint16_t)(blk + i)), en = hal_inb((uint16_t)(blk + len / 2 + i)), hit = (uint8_t)(sts & en);
+        if (!hit) continue;
+        hal_outb((uint16_t)(blk + len / 2 + i), (uint8_t)(en & ~hit));
+        for (uint32_t b = 0; b < 8; b++) {
+            uint32_t g = base + i * 8u + b;
+            if ((hit >> b) & 1u && g < 256) g_gpe_pend[g / 8] |= (uint8_t)(1u << (g % 8));
+        }
+    }
+}
+
 static void acpi_sci_handler(uint8_t irq) {
     (void)irq;
     g_sci_count++;
     acpi_pm1_ack(g_acpi.pm1a_evt);
     acpi_pm1_ack(g_acpi.pm1b_evt);
-    acpi_gpe_quiet(g_acpi.gpe0_blk, g_acpi.gpe0_len);                  /* none are enabled, but never leave a status set on a level line */
-    acpi_gpe_quiet(g_acpi.gpe1_blk, g_acpi.gpe1_len);
+    acpi_gpe_latch(g_acpi.gpe0_blk, g_acpi.gpe0_len, 0);
+    acpi_gpe_latch(g_acpi.gpe1_blk, g_acpi.gpe1_len, g_acpi.gpe1_base);
 }
 
 bool acpi_sci_init(void) {
@@ -406,6 +424,155 @@ static uint32_t count_nodes(aml_node *n, int depth) {
     return c;
 }
 
+/* ---- Stage 4: device initialisation, general-purpose events, Notify -------------------------------------------------------------- */
+
+static aml_node *g_gpe_method[256];
+static bool g_gpe_edge[256];
+static uint8_t g_gpe_wake[32];                /* GPEs a device's _PRW names: wake-up only, never enabled while running */
+static uint16_t g_gpe_count[256];
+static uint32_t g_gpe_window[256];
+static bool g_aml_ready;
+static struct { aml_node *n; uint64_t v; } g_nq[16];
+static uint32_t g_nq_n;
+static uint32_t g_dev_present, g_ini_run;
+
+static void acpi_notify(aml_node *n, uint64_t v) {
+    if (g_nq_n < 16) { g_nq[g_nq_n].n = n; g_nq[g_nq_n].v = v; g_nq_n++; }
+}
+
+/* The spec's start-up walk: a device whose _STA says present gets its _INI run and its children walked; one that is absent but
+ * "functioning" has only its children walked; anything else is skipped with all it contains. _PRW (wake GPEs) is noted on the way. */
+static void dev_walk(aml_node *n, int depth) {
+    if (depth > 12) return;
+    for (aml_node *k = aml_first_child(n); k; k = aml_next(k)) {
+        int type = aml_node_type(k);
+        if (type != AML_DEVICE && type != AML_PROCESSOR && type != AML_THERMAL && type != AML_POWER) continue;
+        aml_begin();
+        uint64_t sta = aml_lookup(k, "_STA") ? aml_int(aml_eval_child(k, "_STA")) : 0x0Fu;
+        if (!(sta & 1u)) { if (sta & 8u) dev_walk(k, depth + 1); continue; }
+        g_dev_present++;
+        aml_obj *prw = aml_eval_child(k, "_PRW");
+        if (aml_type(prw) == AML_PACKAGE && aml_type(aml_elem(prw, 0)) == AML_INTEGER) {
+            uint64_t g = aml_int(aml_elem(prw, 0));
+            if (g < 256) g_gpe_wake[g / 8] |= (uint8_t)(1u << (g % 8));
+        }
+        aml_node *ini = aml_lookup(k, "_INI");
+        if (ini && aml_node_type(ini) == AML_METHOD) { aml_begin(); aml_eval(ini, NULL, 0); g_ini_run++; }
+        dev_walk(k, depth + 1);
+    }
+}
+
+static void acpi_devices_init(void) {
+    aml_set_notify(acpi_notify);
+    aml_node *sb = aml_lookup(aml_root(), "\\_SB_");
+    if (sb) dev_walk(sb, 0);
+    char line[96];
+    snprintf(line, sizeof line, "[ACPI] devices: %u present, %u _INI method(s) run\n", (unsigned)g_dev_present, (unsigned)g_ini_run);
+    acpi_log(line);
+}
+
+static bool gpe_ports(uint32_t g, uint16_t *sts, uint16_t *en) {
+    uint32_t n0 = (uint32_t)g_acpi.gpe0_len / 2u * 8u, n1 = (uint32_t)g_acpi.gpe1_len / 2u * 8u;
+    if (g_acpi.gpe0_blk && g < n0) {
+        *sts = (uint16_t)(g_acpi.gpe0_blk + g / 8u); *en = (uint16_t)(g_acpi.gpe0_blk + g_acpi.gpe0_len / 2u + g / 8u);
+        return true;
+    }
+    if (g_acpi.gpe1_blk && g >= g_acpi.gpe1_base && g < g_acpi.gpe1_base + n1) {
+        uint32_t r = (g - g_acpi.gpe1_base) / 8u;
+        *sts = (uint16_t)(g_acpi.gpe1_blk + r); *en = (uint16_t)(g_acpi.gpe1_blk + g_acpi.gpe1_len / 2u + r);
+        return true;
+    }
+    return false;
+}
+
+static void gpe_enable(uint32_t g, bool on) {
+    uint16_t sts, en;
+    if (!gpe_ports(g, &sts, &en)) return;
+    uint8_t bit = (uint8_t)(1u << (g % 8u));
+    __asm__ volatile("cli");
+    uint8_t v = hal_inb(en);
+    hal_outb(en, on ? (uint8_t)(v | bit) : (uint8_t)(v & ~bit));
+    __asm__ volatile("sti");
+}
+
+/* Every GPE with an _Lxx (level) or _Exx (edge) method under \_GPE is enabled, except the wake-only ones. */
+static void acpi_gpe_setup(void) {
+    aml_node *gpe = aml_lookup(aml_root(), "\\_GPE");
+    char list[160];
+    int pos = snprintf(list, sizeof list, "[ACPI] GPEs enabled:");
+    uint32_t on = 0, wake = 0;
+    for (uint32_t g = 0; gpe && g < 256; g++) {
+        char name[5];
+        uint16_t sts, en;
+        if (!gpe_ports(g, &sts, &en)) continue;
+        aml_node *m = NULL;
+        bool edge = false;
+        snprintf(name, sizeof name, "_L%02X", (unsigned)g);
+        m = aml_lookup(gpe, name);
+        if (!m) { snprintf(name, sizeof name, "_E%02X", (unsigned)g); m = aml_lookup(gpe, name); edge = m != NULL; }
+        if (!m || aml_node_type(m) != AML_METHOD) continue;
+        if (g_gpe_wake[g / 8] & (1u << (g % 8))) { wake++; continue; }
+        g_gpe_method[g] = m;
+        g_gpe_edge[g] = edge;
+        hal_outb(sts, (uint8_t)(1u << (g % 8u)));                         /* stale status first */
+        gpe_enable(g, true);
+        on++;
+        if (pos > 0 && pos + 6 < (int)sizeof list) pos += snprintf(list + pos, sizeof list - (size_t)pos, " %s", name);
+    }
+    if (pos > 0 && pos + 40 < (int)sizeof list) snprintf(list + pos, sizeof list - (size_t)pos, " (%u; %u wake-only left off)\n", (unsigned)on, (unsigned)wake);
+    acpi_log(list);
+    g_aml_ready = true;
+}
+
+static bool hid_is(aml_node *n, uint32_t eisa, const char *str) {
+    aml_begin();
+    aml_obj *h = aml_eval_child(n, "_HID");
+    if (aml_type(h) == AML_INTEGER) return aml_int(h) == eisa;
+    if (aml_type(h) == AML_STRING) return !strcmp((const char *)aml_bytes(h), str);
+    return false;
+}
+
+void acpi_poll_events(void) {
+    if (!g_aml_ready) return;
+    for (uint32_t g = 0; g < 256; g++) {
+        if (!(g_gpe_pend[g / 8] & (1u << (g % 8)))) continue;
+        __asm__ volatile("cli");
+        g_gpe_pend[g / 8] &= (uint8_t)~(1u << (g % 8));
+        __asm__ volatile("sti");
+        uint16_t sts, en;
+        if (!g_gpe_method[g] || !gpe_ports(g, &sts, &en)) continue;
+        uint8_t bit = (uint8_t)(1u << (g % 8u));
+        if (g_gpe_edge[g]) hal_outb(sts, bit);                           /* edge: acknowledge, then handle */
+        aml_begin();
+        aml_eval(g_gpe_method[g], NULL, 0);
+        if (!g_gpe_edge[g]) hal_outb(sts, bit);                          /* level: handle, then acknowledge */
+        uint32_t now = hal_get_irq0_ticks();
+        if (now - g_gpe_window[g] > 1000u) { g_gpe_window[g] = now; g_gpe_count[g] = 0; }
+        if (++g_gpe_count[g] > 50u) {                                    /* a source nobody is quieting: leave it off */
+            char line[80];
+            snprintf(line, sizeof line, "[ACPI] GPE %02X fires continuously: disabled\n", (unsigned)g);
+            acpi_log(line);
+            g_gpe_method[g] = NULL;
+            continue;
+        }
+        gpe_enable(g, true);
+    }
+    for (uint32_t i = 0; i < g_nq_n; i++) {
+        aml_node *n = g_nq[i].n;
+        uint64_t v = g_nq[i].v;
+        if (v == 0x80 && hid_is(n, 0x0C0CD041u, "PNP0C0C")) { g_power_button = true; continue; }   /* control-method power button */
+        static uint32_t logged;
+        if (logged++ < 16) {
+            char path[64], line[112];
+            aml_node_path(n, path, sizeof path);
+            snprintf(line, sizeof line, "[ACPI] Notify(%s, 0x%02llx): no handler yet\n", path, (unsigned long long)v);
+            acpi_log(line);
+        }
+    }
+    g_nq_n = 0;
+    aml_begin();
+}
+
 bool acpi_aml_init(void) {
     char line[160];
     if (!g_acpi.present || !g_acpi.dsdt) { acpi_log("[ACPI] AML: no DSDT\n"); return false; }
@@ -432,6 +599,7 @@ bool acpi_aml_init(void) {
     snprintf(line, sizeof line, "[ACPI] sleep states: %s, %s\n", s3, s5);
     acpi_log(line);
 
+    acpi_devices_init();
     prt_build(aml_root(), 0);
     snprintf(line, sizeof line, "[ACPI] PCI interrupt routing: %u _PRT entries, %u bridge(s)\n", (unsigned)g_prt_n, (unsigned)g_br_n);
     acpi_log(line);
@@ -440,6 +608,7 @@ bool acpi_aml_init(void) {
                  (unsigned)g_prt[i].gsi, g_prt[i].level ? "level" : "edge", g_prt[i].low ? "low" : "high");
         acpi_log(line);
     }
+    acpi_gpe_setup();
     aml_begin();
     return true;
 }
