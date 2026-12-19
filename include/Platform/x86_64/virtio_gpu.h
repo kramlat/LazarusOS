@@ -22,6 +22,11 @@ void VirtioGpu_Present(uint32_t sc);
 /* Page flipping for a scanout recomposed whole every frame: a second resource (EnableFlip, again after each SetMode), the buffer to
  * build the next frame in (BackBuffer), and Flip - transfer it, show it, flush; then the two trade places. */
 int       VirtioGpu_EnableFlip(uint32_t sc);
+/* For the Venus driver (venus.c): the features accepted, one command (request and reply at most 2048 bytes each; the reply's type),
+ * and the host-visible memory window. */
+uint32_t VirtioGpu_Features(void);
+uint32_t VirtioGpu_Command(const void* req, uint32_t len, void* reply, uint32_t rlen);
+volatile uint8_t* VirtioGpu_HostWindow(uint64_t* len);
 uint32_t* VirtioGpu_BackBuffer(uint32_t sc);
 void      VirtioGpu_Flip(uint32_t sc);
 int VirtioGpu_PciPresent(void);

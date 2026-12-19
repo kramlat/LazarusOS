@@ -3,6 +3,7 @@
  * to a 2D resource that scanout 0 shows. */
 #include "virtio_pci.h"
 #include "Platform/x86_64/virtio_gpu.h"
+#include "Platform/x86_64/venus.h"
 #include "Platform/include/serial.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include <stdint.h>
@@ -37,6 +38,7 @@ int VirtioGpu_Probe(void) {
     g_ok = 1;
     serial_puts("virtio-gpu: up\n");
     Venus_Report();
+    Venus_Stage2();
     return 1;
 }
 
@@ -222,4 +224,23 @@ static void Venus_Report(void) {
     snprintf(line, sizeof line, "[GPU] Venus: host-visible window %llu MiB %s\n", (unsigned long long)(len >> 20), w ? "mapped" : "could not be mapped");
     serial_puts(line);
     if ((g_feat & kFeatContextInit) && (g_feat & kFeatBlob) && w) serial_puts("[GPU] Venus: stage 1 ready (context init, blob resources, host-visible memory)\n");
+}
+
+/* ---- for the Venus driver (venus.c) ---------------------------------------------------------------------------------------------- */
+uint32_t VirtioGpu_Features(void) { return g_ok ? g_feat : 0; }
+
+/* One command: `len` bytes of request (at most 2048), its reply (`rlen`, at most 2048) copied to `reply`; the reply's type, 0 on failure. */
+uint32_t VirtioGpu_Command(const void* req, uint32_t len, void* reply, uint32_t rlen) {
+    if (!g_ok || len > 2048 || rlen > 2048) return 0;
+    for (uint32_t i = 0; i < len; i++) vBuf[i] = ((const uint8_t*)req)[i];
+    uint32_t t = vcmd(len, rlen);
+    for (uint32_t i = 0; reply && i < rlen; i++) ((uint8_t*)reply)[i] = vBuf[2048 + i];
+    return t;
+}
+
+/* The host-visible memory window (shared memory region 1), mapped; NULL when there is none or it is too large to map now. */
+volatile uint8_t* VirtioGpu_HostWindow(uint64_t* len) {
+    for (int i = 0; i < g_dev.shmCount; i++)
+        if (g_dev.shm[i].id == kShmHostVisible && g_dev.shm[i].len <= kShmMapMax) return VDev_MapShm(&g_dev, kShmHostVisible, len);
+    return 0;
 }
