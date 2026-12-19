@@ -64,4 +64,5 @@ NEXT_IMPLEMENTATION_TARGETS.md
 tests/image/decode_test
 tests/image/wp_test
 tests/image/decode_test_host
+tests/polaris/atom_test
 _site/

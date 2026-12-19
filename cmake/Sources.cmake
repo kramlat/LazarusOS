@@ -247,6 +247,8 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/virtio_pci.c
     src/Platform/x86_64/virtio_gpu.c
     src/Platform/x86_64/polaris.c
+    src/Platform/x86_64/polaris_dce.c
+    src/Platform/x86_64/atom.c
     src/Platform/x86_64/venus.c
     src/Platform/x86_64/virtio_snd.c
     src/Platform/x86_64/network.c

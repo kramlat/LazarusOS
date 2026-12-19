@@ -1,14 +1,15 @@
 /*
- * polaris.c - AMD Polaris (GCN 4: RX 470/480/570/580/590), stage 1: find the card and say what it is.
+ * polaris.c - AMD Polaris (GCN 4: RX 460-590, RX 540-560): find the card, say what it is, and hand its display to polaris_dce.c.
  *
- * Read only: nothing here writes to the card, which the firmware's GOP framebuffer is still running on. It finds the card on PCI,
+ * This file only reads: it finds the card on PCI,
  * reports its BARs, reads two registers through the register BAR (BAR 5) - the memory size the memory controller was set up with
  * (CONFIG_MEMSIZE) and the graphics engine's status (GRBM_STATUS) - and reads the video BIOS the firmware used, from ACPI's VFCT
  * table (on UEFI machines the VBIOS is published there): its ATOM header, part number and firmware info. Everything goes to the
  * diagnostic log ([GPU]), so it reaches LZDEBUG.TXT on the board.
  *
  * Register offsets and table layouts are AMD's public ones (the GCN 4 register map, ATOM BIOS); Linux's amdgpu is a behavioural
- * reference only. Later stages: the display engine (DCE 11.2: real page flips and vblank), then memory, rings and microcode.
+ * reference only. Stage 2, the display engine (DCE 11.2: vblank, page flips, modesetting), is polaris_dce.c; later: memory, rings
+ * and microcode.
  */
 #include <stdint.h>
 #include <string.h>
@@ -27,12 +28,12 @@ static void gpu_log(const char* line) { serial_puts(line); }
 
 /* Polaris 10/20/30 (RX 470/480/570/580/590), 11 (RX 460/560), 12 (RX 540/550). */
 static int is_polaris(uint16_t id) {
-    return (id >= 0x67C0 && id <= 0x67FF) || (id >= 0x6980 && id <= 0x699F);
+    return (id >= 0x67C0 && id <= 0x67FF) || (id >= 0x6980 && id <= 0x699F) || id == 0x6FDF;   /* 0x6FDF: RX 580 2048SP */
 }
 
 static const char* polaris_name(uint16_t id, uint8_t rev) {
     if (id == 0x67DF && rev == 0xE1) return "Polaris 30 (RX 590)";
-    if (id >= 0x67C0 && id <= 0x67DF) return "Polaris 10/20 (RX 470/480/570/580)";
+    if ((id >= 0x67C0 && id <= 0x67DF) || id == 0x6FDF) return "Polaris 10/20 (RX 470/480/570/580)";
     if (id >= 0x67E0 && id <= 0x67FF) return "Polaris 11 (RX 460/560)";
     return "Polaris 12 (RX 540/550)";
 }
@@ -96,6 +97,7 @@ static void report_vbios(const uint8_t* rom, uint32_t len) {
 void Polaris_Probe(void) {
     static pci_device_t devs[PCI_MAX_SCAN];
     int n = pci_scan(devs, PCI_MAX_SCAN), found = 0;
+    bool started = false;
     char line[160];
     for (int i = 0; i < n; i++) {
         const pci_device_t* d = &devs[i];
@@ -113,8 +115,9 @@ void Polaris_Probe(void) {
                  (unsigned long long)vram, (unsigned long long)doorbell, (unsigned)(d->bars[4] & ~0x3u), (unsigned)d->bar_addrs[5],
                  (unsigned)(d->bar_sizes[5] / 1024));
         gpu_log(line);
+        volatile uint32_t* r = 0;
         if (d->bar_addrs[5] && d->bar_sizes[5] >= 0x10000 && (cmd & 2)) {          /* memory decode on: the registers can be read */
-            volatile uint32_t* r = (volatile uint32_t*)Mmio_Map(d->bar_addrs[5], d->bar_sizes[5]);
+            r = (volatile uint32_t*)Mmio_Map(d->bar_addrs[5], d->bar_sizes[5]);
             if (r) {
                 uint32_t mem = r[kRegConfigMemsize], grbm = r[kRegGrbmStatus];
                 snprintf(line, sizeof line, "[GPU] Polaris: CONFIG_MEMSIZE %u MiB, GRBM_STATUS 0x%08x (graphics %s)\n", (unsigned)mem,
@@ -126,6 +129,7 @@ void Polaris_Probe(void) {
         const uint8_t* rom = vfct_image(d, &rlen);
         if (rom) report_vbios(rom, rlen);
         else gpu_log("[GPU] Polaris: no VBIOS for it in ACPI VFCT\n");
+        if (r && rom && !started) started = Polaris_DisplayStart(d, r, d->bar_sizes[5], rom, rlen);   /* stage 2: the display, one card */
     }
     if (!found) gpu_log("[GPU] Polaris: no Polaris card on the bus\n");
 }

@@ -5,7 +5,7 @@
 #ifndef TOOLBOXROM_BOOTEXT_H
 #define TOOLBOXROM_BOOTEXT_H
 #include <stdint.h>
-#define BOOT_EXT_MAX 4
+#define BOOT_EXT_MAX 8
 #define BOOT_FOLDER_ARENA      2      /* not a file: memory the loader reserved for pictures (data_addr, data_size) */
 #define BOOT_FOLDER_PRESENT    3      /* a file in System Folder:Extensions, only noted (name, type, creator): the kernel needs to know of it before
                                          it mounts the volume and loads it (the Compositing Extension decides the screen's surface) */

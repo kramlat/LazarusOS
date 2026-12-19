@@ -33,6 +33,12 @@ void DM_Init(void);               /* registers the displays the drivers found; c
 void DM_Tick(void);               /* from the main loop: pushes extra monitors to the screen */
 
 
+/* The firmware framebuffer a surface is shown on, for a driver taking over its display (Polaris): where it is, its mode, and the
+ * largest mode the surface has room for. 0 when QuickDraw draws straight into it (no surface). */
+typedef struct { uint64_t phys; uint32_t width, height, pitch, roomW, roomH; } DMScanout;
+int  DM_FirmwareScanout(DMScanout* out);
+void DM_AttachPolaris(void);      /* the Polaris driver shows the main screen from now on: flips, and its modes */
+
 /* ---- internal declarations (were defined without a prototype) ---- */
 void DM_SurfaceSetup(void);
 int DM_SurfaceInUse(void);

@@ -8,6 +8,7 @@
 #include "StartupScreen/BootKeys.h"
 #include "Platform/x86_64/virtio_gpu.h"
 #include "Platform/x86_64/venus.h"
+#include "Platform/x86_64/polaris.h"
 #include "rom/rom_main.h"
 #include <string.h>
 #include "Display/DisplayManager.h"
@@ -49,6 +50,7 @@ static int g_capW = 1920, g_capH = 1200;               /* the largest mode: sets
 static int g_edidMaxW, g_edidMaxH, g_prefW, g_prefH;   /* what the EDID says */
 static Mode g_edidModes[MAXMODES]; static int g_nEdid;
 #define NVMODES g_nmodes
+static int g_polaris;                                   /* the Polaris driver shows the main screen: its modes, its flips */
 
 static void add_mode(int w, int h) {
     if (w < 640 || h < 480 || w > g_capW || h > g_capH || g_nmodes >= MAXMODES) return;
@@ -176,9 +178,10 @@ void DM_Init(void) {
 
 int DM_Count(void) { return g_n; }
 int DM_GetInfo(int d, DMDisplayInfo* out) { if (d < 0 || d >= g_n) return -1; *out = g_d[d].info; return 0; }
-int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return NVMODES; }
+int DM_CountModes(int d) { if (d < 0 || d >= g_n) return 0; return d == 0 && g_polaris ? Polaris_ModeCount() : NVMODES; }
 int DM_GetMode(int d, int m, int* w, int* h) {
     if (d < 0 || d >= g_n || m < 0 || m >= DM_CountModes(d)) return -1;
+    if (d == 0 && g_polaris) return Polaris_GetMode(m, w, h) ? 0 : -1;    /* the monitor's own timings (EDID), as the card can drive them */
     *w = g_modes[m].w; *h = g_modes[m].h;
     return 0;
 }
@@ -233,27 +236,39 @@ static int g_dirty; static uint32_t g_lastPresent;
 
 
 /* No virtio-gpu, but the Compositing Extension: the firmware framebuffer gets a surface too, the size of the screen, so the extension can
- * present it with the outlines over it (they never go into what QuickDraw draws). The mode stays the firmware's. Without the extension,
- * or with extensions off, QuickDraw draws straight into the framebuffer as before. */
+ * present it with the outlines over it (they never go into what QuickDraw draws). The mode stays the firmware's. With the Polaris Graphics
+ * Extension the surface is as wide as QuickDraw allows and as tall as memory allows, so the Polaris driver can change the mode live.
+ * Without either, or with extensions off, QuickDraw draws straight into the framebuffer as before. */
+static uint64_t g_fwPhys; static uint32_t g_fwW, g_fwH, g_fwPitch, g_surfRows;
 static void surface_on_firmware(void) {
     if (!framebuffer || fb_bpp != 32 || !fb_width || !fb_height || fb_width * 4u > 0x3FFFu) return;   /* QuickDraw's 14-bit rowBytes */
-    if (!CFM_ExtensionAtBoot("Compositing Extension", 0x494E4954u /* INIT */)) return;     /* the volume is not mounted yet: the loader saw it */
+    bool polaris = CFM_ExtensionAtBoot("Polaris Graphics Extension", 0x494E4954u /* INIT */);
+    if (!CFM_ExtensionAtBoot("Compositing Extension", 0x494E4954u /* INIT */) && !polaris) return;     /* the volume is not mounted yet: the loader saw it */
     MemoryPool_Ensure();
     if (!PhysPages_IsReady()) return;
-    uint32_t pitch = fb_width * 4u;
-    uint64_t pages = ((uint64_t)pitch * fb_height + 4095) / 4096;
+    uint32_t pitch = fb_width * 4u, rows = fb_height;
+    g_fwPhys = (uint64_t)(uintptr_t)framebuffer; g_fwW = fb_width; g_fwH = fb_height; g_fwPitch = fb_pitch;
+    if (polaris) {      /* the Polaris driver can change the mode live: room for the largest one memory allows (as for virtio-gpu) */
+        static const Mode tiers[] = { {1920,1200}, {2560,1600}, {3840,2400} };
+        size_t freePg = PhysPages_FreeCount();
+        int t = 2;
+        while (t > 0 && (size_t)(2L * kSurfW * tiers[t].h * 4 / 4096) > freePg / 2) t--;                /* surface + back buffer within half */
+        if ((uint32_t)tiers[t].h >= fb_height && (uint32_t)kSurfW >= fb_width) { pitch = (uint32_t)kSurfW * 4u; rows = (uint32_t)tiers[t].h; g_capW = tiers[t].w; g_capH = tiers[t].h; }
+    }
+    g_surfRows = rows;
+    uint64_t pages = ((uint64_t)pitch * rows + 4095) / 4096;
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("DM: no memory for a surface in front of the firmware framebuffer\n"); return; }
     for (uint32_t y = 0; y < fb_height; y++)                                    /* what is on the screen now (the startup card) */
-        memcpy((uint8_t*)(uintptr_t)mem + (uint64_t)y * pitch, (const uint8_t*)framebuffer + (uint64_t)y * fb_pitch, pitch);
+        memcpy((uint8_t*)(uintptr_t)mem + (uint64_t)y * pitch, (const uint8_t*)framebuffer + (uint64_t)y * fb_pitch, (size_t)fb_width * 4u);
     g_hw = (uint8_t*)framebuffer; g_hwPitch = fb_pitch;
     framebuffer = (void*)(uintptr_t)mem; fb_pitch = pitch; g_surface_pitch = pitch;
     uint64_t back = PhysPages_Alloc(pages);                                    /* the frame being built: the firmware cannot flip */
     if (back) { g_back = (uint8_t*)(uintptr_t)back; g_backPitch = pitch; }
     g_surface = 1; g_fwSurface = 1;
     rom_client_sync_display();
-    char b[112]; snprintf(b, sizeof b, "DM: firmware framebuffer %ux%u behind a surface: the Compositing Extension presents it\n",
-                          (unsigned)fb_width, (unsigned)fb_height);
+    char b[128]; snprintf(b, sizeof b, "DM: firmware framebuffer %ux%u behind a %ux%u surface (%s)\n", (unsigned)fb_width, (unsigned)fb_height,
+                          (unsigned)(pitch / 4), (unsigned)rows, polaris ? "room for the Polaris driver's modes" : "the Compositing Extension presents it");
     serial_puts(b);
 }
 
@@ -328,6 +343,7 @@ static void wait_retrace(void) {
 static void present_main_now(void) {
     uint8_t* target = g_fwSurface ? (g_back ? g_back : g_hw) : (uint8_t*)VirtioGpu_BackBuffer(0);
     uint32_t pitch = g_fwSurface && g_back ? g_backPitch : g_hwPitch;
+    if (g_polaris) target = Polaris_BackBuffer(&pitch);                           /* the Polaris driver's buffer not on screen */
     if (!target) return;
     QDVKPresent pr = { (Ptr)framebuffer, fb_pitch, (Ptr)target, pitch, fb_width, fb_height, kQDVKPathAuto };
     if (!QDVK_Present(&pr)) {                                                       /* no Compositing Extension: copied here */
@@ -338,7 +354,8 @@ static void present_main_now(void) {
         }
     }
     Pointer_Composite((uint32_t*)target, pitch / 4, fb_width, fb_height);        /* the pointer goes on the display copy only, never into the surface */
-    if (!g_fwSurface) { VirtioGpu_Flip(0); }
+    if (g_polaris) Polaris_Flip();                                                  /* shown from the next vertical blank */
+    else if (!g_fwSurface) { VirtioGpu_Flip(0); }
     else if (g_back) {
         wait_retrace();
         for (uint32_t y = 0; y < fb_height; y++) memcpy(g_hw + (uint64_t)y * g_hwPitch, g_back + (uint64_t)y * g_backPitch, (size_t)fb_width * 4u);
@@ -432,10 +449,14 @@ static void relayout_windows(int oldW, int oldH) {
 static int set_main_mode(int w, int h) {
     if ((int)fb_width == w && (int)fb_height == h) return 0;
     int oldW = (int)fb_width, oldH = (int)fb_height;
-    uint32_t* gfb = VirtioGpu_SetMode(0, (uint32_t)w, (uint32_t)h);
-    if (!gfb) return -1;
-    g_hw = (uint8_t*)gfb; g_hwPitch = (uint32_t)w * 4;
-    VirtioGpu_EnableFlip(0);
+    if (g_polaris) {                                                                  /* the card's display engine reprogrammed for it */
+        if ((uint32_t)w > g_surface_pitch / 4 || (uint32_t)h > g_surfRows || !Polaris_SetMode(w, h)) return -1;
+    } else {
+        uint32_t* gfb = VirtioGpu_SetMode(0, (uint32_t)w, (uint32_t)h);
+        if (!gfb) return -1;
+        g_hw = (uint8_t*)gfb; g_hwPitch = (uint32_t)w * 4;
+        VirtioGpu_EnableFlip(0);
+    }
     fb_width = (uint32_t)w; fb_height = (uint32_t)h;
     SetRect(&g_d[0].info.rect, 0, 0, (short)w, (short)h); g_d[0].info.width = w; g_d[0].info.height = h;
     if (g_ticked) { qd.screenBits.bounds = g_d[0].info.rect; }
@@ -459,10 +480,37 @@ static int set_main_mode(int w, int h) {
     return 0;
 }
 
-/* The user's choice for the main screen: remember it in PRAM, and apply it now when the virtio-gpu drives it. */
+/* The user's choice for the main screen: remember it in PRAM, and apply it now when the virtio-gpu or the Polaris driver drives it. */
 static int main_choice(int w, int h) {
-    int ok = 0; for (int m = 0; m < NVMODES; m++) if (g_modes[m].w == w && g_modes[m].h == h) ok = 1;
+    int ok = 0;
+    for (int m = 0; m < DM_CountModes(0); m++) { int mw = 0, mh = 0; if (DM_GetMode(0, m, &mw, &mh) == 0 && mw == w && mh == h) ok = 1; }
     if (!ok) return -1;
-    PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h);
-    return g_surface && !g_fwSurface ? set_main_mode(w, h) : 0;      /* without a virtio display the loader applies it next start */
+    if (g_polaris || (g_surface && !g_fwSurface)) { if (set_main_mode(w, h) != 0) return -1; }
+    PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h);   /* without either, the loader applies it next start */
+    return 0;
+}
+
+/* ---- the Polaris driver --------------------------------------------------------------------------------------------------- */
+int DM_FirmwareScanout(DMScanout* out) {
+    if (!g_fwSurface || !g_fwPhys) return 0;
+    out->phys = g_fwPhys; out->width = g_fwW; out->height = g_fwH; out->pitch = g_fwPitch;
+    out->roomW = g_surface_pitch / 4; out->roomH = g_surfRows;
+    return 1;
+}
+
+/* From here on frames go to the Polaris driver's buffers and flip at vertical blank; the main screen offers the monitor's modes,
+ * switched live. The mode the user chose last time is put back if the firmware did not (its GOP offers few modes). */
+void DM_AttachPolaris(void) {
+    g_polaris = 1;
+    g_d[0].info.canSwitch = 1;
+    strcpy(g_d[0].info.name, "Main Display");
+    serial_puts("DM: the Polaris driver shows the main screen (page flips at vertical blank)\n");
+    uint32_t pw = PRAM_GetWord(kPramMainW), ph = PRAM_GetWord(kPramMainH);
+    if (pw && ph && (pw != fb_width || ph != fb_height)) {
+        for (int m = 0; m < DM_CountModes(0); m++) {
+            int mw = 0, mh = 0;
+            if (DM_GetMode(0, m, &mw, &mh) == 0 && (uint32_t)mw == pw && (uint32_t)mh == ph) { set_main_mode(mw, mh); break; }
+        }
+    }
+    present_main_now();
 }

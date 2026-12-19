@@ -31,10 +31,10 @@ void DiagLog_Tap(const char* s) {
 #include "FS/vfs.h"
 #include "LoaderServices.h"
 #include "Platform/x86_64/crash.h"
-void DiagLog_Flush(unsigned ticks) {
-    static unsigned last; static FileID id; static int busy;
-    if (busy || !g_dirty || ticks < 600 || ticks - last < 360) return;
-    busy = 1; last = ticks;
+static FileID g_fileId; static int g_busy;
+static void flush_out(void) {
+    FileID id = g_fileId;
+    g_busy = 1;
     if (g_loader_services && g_loader_services->size >= sizeof(LoaderServices) && g_loader_services->version >= 7 && g_loader_services->debug_store) {
         /* machines that boot with no way to mount the volume: the log goes to the firmware's NVRAM, and the loader writes it to the
          * EFI System Partition on the next boot. NVRAM is small: keep the start (what was found) and the end (what is happening). */
@@ -50,5 +50,14 @@ void DiagLog_Flush(unsigned ticks) {
         int n = g_allLen; g_dirty = 0; uint32_t w = 0;
         VFS_SetFileSize(f, 0); VFS_SeekFile(f, 0); VFS_WriteFile(f, g_all, (uint32_t)n, &w); VFS_CloseFile(f);
     }
-    busy = 0;
+    g_fileId = id;
+    g_busy = 0;
 }
+void DiagLog_Flush(unsigned ticks) {
+    static unsigned last;
+    if (g_busy || !g_dirty || ticks < 600 || ticks - last < 360) return;
+    last = ticks;
+    flush_out();
+}
+/* Before a driver step that can hang the machine or leave the screen dark: the log as it is, now, whatever the time. */
+void DiagLog_FlushNow(void) { if (!g_busy && g_dirty) flush_out(); }

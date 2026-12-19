@@ -641,9 +641,10 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
     }
     /* 2c. Extensions the kernel must know of before it mounts the volume, noted only (it loads them itself): the Compositing Extension
      * decides whether the firmware framebuffer gets a surface, which is settled as the screen is first set up, and the QuickDraw Vulkan
-     * Extension whether QuickDraw draws on its Vulkan device, settled at its first drawing. */
+     * Extension whether QuickDraw draws on its Vulkan device, settled at its first drawing; the Polaris Graphics Extension makes that surface
+     * big enough for the modes its driver can switch to live. */
     {
-        static const char *const kNoted[] = { "Compositing Extension", "QuickDraw Vulkan Extension" };
+        static const char *const kNoted[] = { "Compositing Extension", "QuickDraw Vulkan Extension", "Polaris Graphics Extension" };
         static HPEntry xf, ce;                                     /* static: kept off the stack (the frame is large already) */
         bool haveFolder = HP_LookupChild(&g_vol, blessed, "Extensions", &xf) && xf.isFolder;
         for (unsigned k = 0; haveFolder && k < sizeof kNoted / sizeof kNoted[0]; k++) {
