@@ -25,6 +25,7 @@
 #include "pci.h"
 #include "Platform/x86_64/atom.h"
 #include "Platform/x86_64/polaris.h"
+#include "Platform/x86_64/polaris_fw.h"
 #include "Platform/x86_64/mmio.h"
 #include "Platform/x86_64/diaglog.h"
 #include "Platform/include/serial.h"
@@ -886,7 +887,7 @@ static bool rung_modeset(void) {
 /* ================================================================================================================================
  * The ladder, and what the Display Manager calls */
 
-bool Polaris_DisplayStart(const pci_device_t* d, volatile uint32_t* regs, uint32_t regBytes, const uint8_t* rom, uint32_t romLen) {
+static bool display_ladder(const pci_device_t* d, volatile uint32_t* regs, uint32_t regBytes, const uint8_t* rom, uint32_t romLen) {
     memset(&g, 0, sizeof g);
     g.regs = regs; g.regBytes = regBytes;
     DMScanout fw;
@@ -912,6 +913,21 @@ bool Polaris_DisplayStart(const pci_device_t* d, volatile uint32_t* regs, uint32
     DM_AttachPolaris();
     return true;
 }
+
+/* The display ladder, then stage 3 whatever became of it: the engines need only the card's memory map, which the state rung found. */
+bool Polaris_DisplayStart(const pci_device_t* d, volatile uint32_t* regs, uint32_t regBytes, const uint8_t* rom, uint32_t romLen) {
+    bool shown = display_ladder(d, regs, regBytes, rom, romLen);
+    if (!g.regs || !g.vramBytes || !g.off[0]) { log_line("[GPU] Polaris gfx: the card's memory map was not found; engines left off\n"); return shown; }
+    if (!g_tscPerUs && !calibrate_tsc()) { log_line("[GPU] Polaris gfx: no clock (PIT channel 2 does not count); engines left off\n"); return shown; }
+    uint64_t free = g.off[1] ? g.off[1] + g.bufBytes : g.off[0] + (uint64_t)g.roomW * g.roomH * 4;
+    PolarisCard c = { g.regs, g.regBytes, PolarisFw_ChipFor(d->device_id), g.fbBase, g.vramBytes, g.barSize, free };
+    Polaris_GfxStart(&c);
+    return shown;
+}
+
+uint8_t* Polaris_MapVram(uint64_t off, uint64_t bytes) { return map_vram(off, bytes); }
+void Polaris_UDelay(uint32_t us) { udelay(us); }
+uint64_t Polaris_NowUs(void) { return now_us(); }
 
 int Polaris_ModeCount(void) {
     int n = 0;

@@ -18,4 +18,17 @@ uint8_t* Polaris_BackBuffer(uint32_t* pitch);     /* where the next frame goes (
 void     Polaris_Flip(void);                      /* shows that buffer from the next vertical blank */
 bool     Polaris_SetMode(int w, int h);           /* a mode from the list: the display is reprogrammed for it */
 
+/* ---- stage 3: the engines (polaris_gfx.c), started by the display ladder once it is done ---- */
+typedef struct {
+    volatile uint32_t* regs; uint32_t regBytes;
+    int chip;                                  /* 10, 11 or 12 */
+    uint64_t fbBase;                           /* VRAM's address as the card's memory controller sees it */
+    uint64_t vramBytes, barBytes;              /* the VRAM, and how much of it the CPU can reach through BAR 0 */
+    uint64_t freeOff;                          /* the first VRAM offset nothing of the display's uses */
+} PolarisCard;
+bool     Polaris_GfxStart(const PolarisCard* card);
+uint8_t* Polaris_MapVram(uint64_t off, uint64_t bytes);      /* VRAM offset -> a CPU address (polaris_dce.c) */
+void     Polaris_UDelay(uint32_t us);
+uint64_t Polaris_NowUs(void);
+
 #endif
