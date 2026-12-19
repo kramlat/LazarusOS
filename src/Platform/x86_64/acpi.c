@@ -171,6 +171,7 @@ bool acpi_init(const void *mb2_info) {
         else if (!memcmp(t, "FACP", 4)) acpi_parse_fadt(t);
         else if (!memcmp(t, "MCFG", 4)) acpi_parse_mcfg(t);
         else if (!memcmp(t, "HPET", 4) && rd32(t + 4) >= 52) g_acpi.hpet_base = rd64(t + 44);
+        else if (!memcmp(t, "VFCT", 4)) g_acpi.vfct = t;
         else if (!memcmp(t, "SSDT", 4) && g_aml_count < 15) g_aml_tables[1 + g_aml_count++] = t;   /* slot 0 is the DSDT's */
     }
     if (pos > 0 && pos + 2 < (int)sizeof list) { list[pos++] = '\n'; list[pos] = 0; }

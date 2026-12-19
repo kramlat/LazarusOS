@@ -68,6 +68,7 @@ set(items
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
     "p:System Folder/Extensions/Compositing Extension:INIT/CMGR:${GEN}/CompositingExtension.fat.pef:${GEN}/CompositingExtension.rsrc"
     "i:QuickDraw Vulkan Extension:INIT/QDVK:${GEN}/QuickDrawVulkan.rsrc"
+    "i:Polaris Graphics Extension:INIT/PLRS:${GEN}/PolarisGraphics.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:HD Audio Extension:INIT/HDAU:${GEN}/virtio_audio.rsrc"

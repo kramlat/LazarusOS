@@ -468,6 +468,10 @@ endforeach()
 set_source_files_properties(src/CodeFragmentManager/CFMDisk.c PROPERTIES OBJECT_DEPENDS
     "${GEN}/booticon_compositing.h;${GEN}/booticon_quickdraw_vulkan.h")
 
+# The Polaris Graphics Extension: the switch for the AMD Polaris driver (polaris.c), which runs only when this file is in Extensions.
+add_custom_command(OUTPUT "${GEN}/PolarisGraphics.rsrc"
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/PolarisGraphics.rsrc" PLRS INIT resources/icons/init_default.svg "Polaris Graphics Extension"
+    DEPENDS resources/icons/init_default.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 # The QuickDraw Vulkan Extension: no code, a switch - QuickDraw draws on its Vulkan device only when this file is in Extensions.
 add_custom_command(OUTPUT "${GEN}/QuickDrawVulkan.rsrc"
     COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/QuickDrawVulkan.rsrc" QDVK INIT resources/icons/init_quickdraw_vulkan.svg "QuickDraw Vulkan Extension"
@@ -549,6 +553,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
     "${GEN}/QuickDrawVulkan.rsrc"
+    "${GEN}/PolarisGraphics.rsrc"
     "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.rsrc"
     ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"

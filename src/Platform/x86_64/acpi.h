@@ -45,6 +45,7 @@ typedef struct {
     uint8_t acpi_enable_value;          /* written to smi_cmd to switch the firmware into ACPI mode */
     uint32_t pm1b_evt, pm1b_cnt, gpe0_blk, gpe1_blk;
     uint8_t pm1_evt_len, gpe0_len, gpe1_len, gpe1_base;
+    const uint8_t* vfct;                /* AMD's VFCT: the video BIOS images the firmware used (VBIOS for the card), or NULL */
 } acpi_info_t;
 
 bool acpi_init(const void *mb2_info);  /* reads the tables once; false when there is no RSDP */

@@ -18,6 +18,7 @@
 #include "vulkan/vk_lazarus.h"
 #include "QuickDraw/QDVulkan.h"
 #include "Platform/x86_64/virtio_gpu.h"
+#include "Platform/x86_64/polaris.h"
 #include "CodeFragmentManager/CFMDisk.h"
 #include "StartupScreen/BootKeys.h"
 #include "StartupScreen/BootScreen.h"
@@ -992,6 +993,7 @@ static void init_system71(void) {
             {  
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Monitors Extension", 0x494E4954u /* INIT */)) VirtioGpu_Probe(); else serial_puts("virtio-gpu: Virtio Monitors Extension not loaded\n");
               DM_Init();
+              if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Polaris Graphics Extension", 0x494E4954u /* INIT */)) Polaris_Probe();   /* stage 1: report only */
               { 
 
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe())
