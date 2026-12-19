@@ -86,10 +86,6 @@ static struct {
     Boolean accessibilityEnabled;
     Boolean capsLockLatched;
     UInt32 pollCounter;  /* PS/2 poll throttling */
-#if QEMU_JITTER_HACK
-    UInt32 lastDownTick;  /* Tick of last mouseDown to coalesce jitter */
-    UInt16 coalescedPolls; /* Count of coalesced down events in same tick */
-#endif
 } g_modernInput = {
     false,
     NULL,
@@ -104,10 +100,6 @@ static struct {
     false,
     false,
     0
-#if QEMU_JITTER_HACK
-    , 0
-    , 0
-#endif
 };
 
 static Boolean KeyMapHasKey(const KeyMap map, UInt16 scanCode)
@@ -240,6 +232,100 @@ void EventPumpYield(void)
     ProcessModernInput();
 }
 
+/* One change of the button level, as the event it is: a mouseDown with its click count, or a mouseUp. Nothing when the level is
+ * what it was. */
+static void ModernInput_ButtonChange(UInt8 currentButtonState, Point currentMousePos, KeyMap currentKeyMap) {
+    if (currentButtonState == g_modernInput.lastButtonState) return;
+
+    /* Simple debug: log button state changes */
+    if (currentButtonState & 0x01) {
+        serial_puts("[CLICK] Button DOWN\n");
+    } else {
+        serial_puts("[CLICK] Button UP\n");
+    }
+
+    UInt32 currentTime = TickCount();
+
+    if ((currentButtonState & 1) && !(g_modernInput.lastButtonState & 1)) {
+        /* Mouse button pressed - down transition */
+
+        /* Check for multi-click using GetDblTime() and gDoubleClickSlop */
+        UInt32 threshold = GetDblTime();
+
+        /* Hardcoded slop value - gDoubleClickSlop global not working. The Mouse panel's "Assist with Double-Clicking"
+         * allows a wider move and a longer pause between the two clicks. */
+        UInt16 kClickSlop = 6;
+        if (SystemSettings_Peek(kMouseDoubleClickAssist) == 1) { kClickSlop = 16; threshold += threshold / 2; }
+
+        SInt16 dx = currentMousePos.h - g_modernInput.lastClickPos.h;
+        SInt16 dy = currentMousePos.v - g_modernInput.lastClickPos.v;
+
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+
+        /* Handle first-ever click (lastClickTime == 0) */
+        if (g_modernInput.lastClickTime == 0) {
+            /* First click since boot - always single click */
+            g_modernInput.clickCount = 1;
+        } else {
+            UInt32 dt = currentTime - g_modernInput.lastClickTime;
+
+#if QEMU_JITTER_HACK
+            /* QEMU grace: allow ≤3 tick late arrival if within slop */
+            const UInt32 kJitterGrace = 3;
+            UInt32 effectiveThreshold = threshold + kJitterGrace;
+#else
+            UInt32 effectiveThreshold = threshold;
+#endif
+
+            if (dt <= effectiveThreshold && dx <= kClickSlop && dy <= kClickSlop) {
+                /* Within time and distance - increment click count (cap at 3) */
+                g_modernInput.clickCount = (g_modernInput.clickCount < 3)
+                    ? (g_modernInput.clickCount + 1) : 3;
+            } else {
+                /* Outside window - reset to single click */
+                g_modernInput.clickCount = 1;
+            }
+        }
+
+        /* Update Event Manager mouse position BEFORE posting event */
+        UpdateMouseState(currentMousePos, currentButtonState);
+
+        /* Generate mouseDown event with classic System 7 encoding:
+         * message = (clickCount << 16) | (SInt16)partCode
+         * High word: click count (1, 2, or 3)
+         * Low word: part code (0 for desktop by default)
+         */
+        if (!gInMouseTracking) {
+            SInt16 partCode = 0;  /* Desktop default; FindWindow may update later */
+            SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
+
+
+            UInt16 dm = ComputeModifiersFromKeyMap(currentKeyMap, currentButtonState);
+            if (MouseRightHeld()) dm |= controlKey;                  /* the right button: a Control-click */
+            PostEventWithModifiers(mouseDown, (unsigned long)message, dm);
+        }
+
+        /* Update last click time and position */
+        g_modernInput.lastClickTime = currentTime;
+        g_modernInput.lastClickPos = currentMousePos;
+
+    } else if (!(currentButtonState & 1) && (g_modernInput.lastButtonState & 1)) {
+        /* Mouse button released - up transition */
+        /* Update position before posting event */
+        UpdateMouseState(currentMousePos, currentButtonState);
+        if (!gInMouseTracking) {
+            /* mouseUp: same encoding as mouseDown - high word = click count */
+            SInt16 partCode = 0;
+            SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
+            PostEvent(mouseUp, message);
+        }
+        /* Do NOT reset clickCount on mouseUp - next mouseDown decides based on time+slop */
+    }
+
+    g_modernInput.lastButtonState = currentButtonState;
+}
+
 /**
  * Process modern input events
  * Should be called regularly from main event loop
@@ -277,7 +363,7 @@ void ProcessModernInput(void)
 
 
     currentMousePos = g_mousePos;  /* Use file-scope extern */
-    currentButtonState = GetMouseButtonsLatched();
+    currentButtonState = GetMouseButtons();      /* the level now; the changes since the last poll are replayed below */
 
     /* DEBUG: Check if g_mousePos is actually being read */
     static int posReadCount = 0;
@@ -319,113 +405,12 @@ void ProcessModernInput(void)
         g_modernInput.lastMousePos = currentMousePos;
     }
 
-    /* Check for mouse button changes */
-    if (currentButtonState != g_modernInput.lastButtonState) {
-
-
-        /* Simple debug: log button state changes */
-        if (currentButtonState & 0x01) {
-            serial_puts("[CLICK] Button DOWN\n");
-        } else {
-            serial_puts("[CLICK] Button UP\n");
-        }
-
-        UInt32 currentTime = TickCount();
-
-        if ((currentButtonState & 1) && !(g_modernInput.lastButtonState & 1)) {
-            /* Mouse button pressed - down transition */
-
-
-#if QEMU_JITTER_HACK
-            /* QEMU PS/2 jitter: coalesce rapid downs in same tick AND same position */
-            if (currentTime == g_modernInput.lastDownTick &&
-                currentMousePos.h == g_modernInput.lastClickPos.h &&
-                currentMousePos.v == g_modernInput.lastClickPos.v) {
-                g_modernInput.coalescedPolls++;
-                /* EVT_LOG_TRACE removed - can hang on ARM64 */
-                /* Skip duplicate down event - already posted */
-                g_modernInput.lastButtonState = currentButtonState;
-                return;
-            }
-            g_modernInput.lastDownTick = currentTime;
-            g_modernInput.coalescedPolls = 1;
-#endif
-
-            /* Check for multi-click using GetDblTime() and gDoubleClickSlop */
-            UInt32 threshold = GetDblTime();
-
-            /* Hardcoded slop value - gDoubleClickSlop global not working. The Mouse panel's "Assist with Double-Clicking"
-             * allows a wider move and a longer pause between the two clicks. */
-            UInt16 kClickSlop = 6;
-            if (SystemSettings_Peek(kMouseDoubleClickAssist) == 1) { kClickSlop = 16; threshold += threshold / 2; }
-
-            SInt16 dx = currentMousePos.h - g_modernInput.lastClickPos.h;
-            SInt16 dy = currentMousePos.v - g_modernInput.lastClickPos.v;
-
-            if (dx < 0) dx = -dx;
-            if (dy < 0) dy = -dy;
-
-            /* Handle first-ever click (lastClickTime == 0) */
-            if (g_modernInput.lastClickTime == 0) {
-                /* First click since boot - always single click */
-                g_modernInput.clickCount = 1;
-            } else {
-                UInt32 dt = currentTime - g_modernInput.lastClickTime;
-
-#if QEMU_JITTER_HACK
-                /* QEMU grace: allow ≤3 tick late arrival if within slop */
-                const UInt32 kJitterGrace = 3;
-                UInt32 effectiveThreshold = threshold + kJitterGrace;
-#else
-                UInt32 effectiveThreshold = threshold;
-#endif
-
-                if (dt <= effectiveThreshold && dx <= kClickSlop && dy <= kClickSlop) {
-                    /* Within time and distance - increment click count (cap at 3) */
-                    g_modernInput.clickCount = (g_modernInput.clickCount < 3)
-                        ? (g_modernInput.clickCount + 1) : 3;
-                } else {
-                    /* Outside window - reset to single click */
-                    g_modernInput.clickCount = 1;
-                }
-            }
-
-            /* Update Event Manager mouse position BEFORE posting event */
-            UpdateMouseState(currentMousePos, currentButtonState);
-
-            /* Generate mouseDown event with classic System 7 encoding:
-             * message = (clickCount << 16) | (SInt16)partCode
-             * High word: click count (1, 2, or 3)
-             * Low word: part code (0 for desktop by default)
-             */
-            if (!gInMouseTracking) {
-                SInt16 partCode = 0;  /* Desktop default; FindWindow may update later */
-                SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
-
-
-                UInt16 dm = ComputeModifiersFromKeyMap(currentKeyMap, currentButtonState);
-                if (MouseRightHeld()) dm |= controlKey;                  /* the right button: a Control-click */
-                PostEventWithModifiers(mouseDown, (unsigned long)message, dm);
-            }
-
-            /* Update last click time and position */
-            g_modernInput.lastClickTime = currentTime;
-            g_modernInput.lastClickPos = currentMousePos;
-
-        } else if (!(currentButtonState & 1) && (g_modernInput.lastButtonState & 1)) {
-            /* Mouse button released - up transition */
-            /* Update position before posting event */
-            UpdateMouseState(currentMousePos, currentButtonState);
-            if (!gInMouseTracking) {
-                /* mouseUp: same encoding as mouseDown - high word = click count */
-                SInt16 partCode = 0;
-                SInt32 message = ((SInt32)g_modernInput.clickCount << 16) | (SInt16)partCode;
-                PostEvent(mouseUp, message);
-            }
-            /* Do NOT reset clickCount on mouseUp - next mouseDown decides based on time+slop */
-        }
-
-        g_modernInput.lastButtonState = currentButtonState;
+    /* Every change of the buttons since the last poll, in order: a click released before the next poll, or a quick double-click
+     * between two polls, is still each of its presses and releases (see PS2_DequeueButtonLevel). */
+    {
+        UInt8 level;
+        while (PS2_DequeueButtonLevel(&level)) ModernInput_ButtonChange(level, currentMousePos, currentKeyMap);
+        ModernInput_ButtonChange(currentButtonState, currentMousePos, currentKeyMap);   /* the level now: catches up after a full ring */
     }
 
     /* Drain queued key transitions.

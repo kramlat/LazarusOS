@@ -116,41 +116,40 @@ struct {
 } g_mouseState = {400, 300, 0, {0, 0, 0, 0}, 0, 3, 0};
 
 /*
- * A press that is also released before the input layer next polls would
- * otherwise vanish. The packet handler stores only the current button level,
- * and ModernInput detects clicks by comparing that level against the previous
- * poll - so buttons going 0 -> 1 -> 0 between two polls reads as 0 both times
- * and the click is never seen at all.
+ * Every change of the button level, in order, for ModernInput (PS2_DequeueButtonLevel) - from PS/2 packets and USB reports alike.
+ * ModernInput used to compare one sample of the level per poll, so a click pressed and released between two polls vanished, and
+ * a whole double-click between two polls (down, up, down) read as one press: a quick double-click while the system was busy did
+ * not open anything. A press-only latch caught the first case but not the second, and USB mice had no latch at all. As with the
+ * keys (PS2_DequeueKeyTransition), the drivers now record each transition and the poll replays them.
  *
- * The event loop normally polls far faster than a human can click, so this
- * needs a stall (a long repaint, say) to bite. Latching each press means it is
- * reported at least once whatever the poll timing.
- *
- * Only ModernInput consumes the latch, via GetMouseButtonsLatched. Callers that
- * want the instantaneous level - menu tracking polling for button-still-down -
- * keep using GetMouseButtons and are unaffected.
+ * Written in the interrupt, read by the poll: one producer, one consumer. A full ring drops the newest change; the poll then
+ * catches up from the current level, as it always did.
  */
-static volatile uint8_t g_pendingPress = 0;
+#define kButtonRingSize 32
+static volatile uint8_t g_buttonRing[kButtonRingSize];
+static volatile uint32_t g_buttonHead, g_buttonTail;
+static uint8_t g_buttonQueued;                       /* the level last put in the ring */
+
+static void QueueButtonLevel(uint8_t level) {
+    if (level == g_buttonQueued) return;
+    uint32_t h = g_buttonHead;
+    if (h - g_buttonTail >= kButtonRingSize) return;
+    g_buttonRing[h % kButtonRingSize] = level;
+    g_buttonHead = h + 1;
+    g_buttonQueued = level;
+}
+
+Boolean PS2_DequeueButtonLevel(UInt8* level) {
+    uint32_t t = g_buttonTail;
+    if (t == g_buttonHead) return false;
+    *level = g_buttonRing[t % kButtonRingSize];
+    g_buttonTail = t + 1;
+    return true;
+}
 
 /* Get raw mouse button state - platform-independent interface */
 uint8_t GetMouseButtons(void) {
     return g_mouseState.buttons;
-}
-
-/*
- * Current button level, with any press seen since the last call OR'd in.
- * Reporting a latched press clears it, so the following call sees the real
- * level and the click completes as a normal down-then-up.
- */
-uint8_t GetMouseButtonsLatched(void) {
-    uint8_t level = g_mouseState.buttons;
-    uint8_t pending = g_pendingPress;
-
-    if (pending) {
-        g_pendingPress = 0;
-        return (uint8_t)(level | pending);
-    }
-    return level;
 }
 
 /* A second button is a click with the Control key held, as on a classic Mac with a two-button mouse: the right button reads as
@@ -181,6 +180,7 @@ void UpdateMouseStateDelta(SInt16 dx, SInt16 dy, UInt8 buttons) {
     if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
     g_mouseState.buttons = FoldButtons(buttons);
+    QueueButtonLevel(g_mouseState.buttons);
     g_mousePos.h = g_mouseState.x;
     g_mousePos.v = g_mouseState.y;
 }
@@ -195,6 +195,7 @@ void UpdateMouseStateAbsolute(SInt16 x, SInt16 y, UInt8 buttons) {
     if (desk_height > 0 && g_mouseState.y >= (int16_t)desk_height) g_mouseState.y = desk_height - 1;
 
     g_mouseState.buttons = FoldButtons(buttons);
+    QueueButtonLevel(g_mouseState.buttons);
     g_mousePos.h = g_mouseState.x;
     g_mousePos.v = g_mouseState.y;
 }
@@ -240,9 +241,8 @@ static Ps2KeyboardState g_keyboardState = {
  * of the KeyMap. That loses any key pressed and released between two polls -
  * and worse, two different keys pressed and released in the same gap can
  * cancel out and produce nothing at all, which is why typing "Rep" into a
- * dialog delivered one character. The mouse hit the same problem and solved it
- * with GetMouseButtonsLatched; this is the same idea for keys, except that a
- * ring is needed rather than a latch because keystrokes have an order.
+ * dialog delivered one character. The mouse buttons have the same kind of ring
+ * (PS2_DequeueButtonLevel): a click, like a keystroke, is a sequence of changes.
  *
  * Single producer (the IRQ1 handler) and single consumer (the main loop), so
  * the volatile head/tail pair needs no lock: the producer only advances head
@@ -562,10 +562,7 @@ static void process_mouse_packet(void) {
         return;
     }
 
-    uint8_t old_buttons = g_mouseState.buttons;
-
     UpdateMouseStateDelta(dx, -dy, status & 0x07); /* PS/2 Y is inverted */
-    uint8_t new_buttons = g_mouseState.buttons;
 
     /* Extract scroll wheel delta from 4th byte (Intellimouse) */
     if (g_mouseState.packet_size == 4) {
@@ -579,13 +576,6 @@ static void process_mouse_packet(void) {
         }
     }
 
-    /* Check button state changes */
-    if (new_buttons != old_buttons) {
-        g_mouseState.buttons = new_buttons;
-        /* Latch newly pressed buttons so a press that is released again before
-         * the next poll is still reported - see GetMouseButtonsLatched. */
-        g_pendingPress |= (uint8_t)(new_buttons & ~old_buttons);
-    }
 
     /* Reset packet index */
     g_mouseState.packet_index = 0;

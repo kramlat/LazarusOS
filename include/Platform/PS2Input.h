@@ -27,9 +27,9 @@ void PollPS2Input(void);
 void SetMousePosition(SInt16 x, SInt16 y);
 void SetMouseButtons(UInt8 buttons);
 
-/* Like GetMouseButtons, but reports a press that arrived and released
- * between polls so a fast click is not lost. */
-UInt8 GetMouseButtonsLatched(void);
+/* The next change of the button level since the last call, in order (every press and release, however fast): false when
+ * there is none. */
+Boolean PS2_DequeueButtonLevel(UInt8* level);
 
 /* Keyboard Functions */
 void SetModifiers(UInt16 mods);
