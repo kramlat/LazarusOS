@@ -50,9 +50,27 @@ typedef struct {
 Boolean QDVK_BrushRects32(Ptr base, SInt16 rowBytes, SInt32 qdx, SInt32 qdy, const QDVKRect *rects, UInt32 count,
                           const QDVKBrush *brush, QDVKOp op);
 
+/* The compositor (stage 6). A layer is a rectangle of 32-bit pixels placed on a destination (the screen, or any 32-bit pixels):
+ * opaque xRGB (QuickDraw's pixels, whose fourth byte means nothing) or premultiplied ARGB, with an opacity for the whole layer.
+ * Only damaged rectangles are composited, source-over; an opaque layer at full opacity is a plain copy. */
+typedef struct {
+    Ptr pixels;                     /* the layer's top-left pixel */
+    SInt16 rowBytes;
+    SInt32 width, height;
+    SInt32 h, v;                    /* where that pixel lies on the destination */
+    UInt8 opacity;                  /* 255: opaque */
+    Boolean alpha;                  /* the pixels carry premultiplied alpha */
+} QDVKLayer;
+
+/* Composites `layer` onto the dstWidth x dstHeight pixels at dstBase within the damage rectangles (destination pixels, at most 256):
+ * on Vulkan when both lie in Vulkan images, else on the CPU with the same arithmetic, so the bytes are the same either way.
+ * False only for bad arguments. */
+Boolean QDVK_Composite(Ptr dstBase, SInt16 dstRowBytes, SInt32 dstWidth, SInt32 dstHeight, const QDVKLayer *layer, const QDVKRect *damage,
+                       UInt32 count);
+
 /* Run once at startup: the same QuickDraw drawing (fills, patterns, inversions, ovals, round rectangles, arcs, thick XOR lines, OR,
- * BIC and not-copy lines) into two ports over Vulkan images, once on Vulkan and once on the CPU loops, compared pixel for pixel;
- * logs [VK]. */
+ * BIC and not-copy lines) into two GWorlds, once on Vulkan and once on the CPU loops, then an opaque and a translucent layer
+ * composited over each the same two ways; compared pixel for pixel; logs [VK]. */
 void QDVK_SelfTest(void);
 
 #endif /* QD_VULKAN_H */

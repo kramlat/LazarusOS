@@ -33,6 +33,7 @@
 #include "TimeManager/TimeBase.h"
 #include "stdio.h"
 #include "QuickDraw/Regions.h"
+#include "QuickDraw/QDVulkan.h"
 #include "EventManager/MouseEvents.h"
 #include "ProcessMgr/ProcessMgr.h"
 #include "SystemInternal.h"
@@ -751,78 +752,45 @@ void EndUpdate(WindowPtr theWindow) {
                      * as the Macintosh HD window and the one underneath drew
                      * straight over it. */
                     RgnHandle visible = theWindow->visRgn;
-                    SInt16 bandCount;
+                    (void)srcRect;   /* the layer below maps the whole offscreen buffer onto the window's place */
 
-                    if (!visible || !*visible) {
-                        visible = NULL;   /* nothing known - copy the lot */
-                        bandCount = 1;
-                    } else if (EmptyRgn(visible)) {
-                        bandCount = 0;    /* wholly covered - copy nothing */
-                    } else {
-                        bandCount = WM_RegionRectCount(visible);
-                    }
-
-                    PixMap fbPixMap;
-                    /* Offset framebuffer pointer to the window's top-left */
-                    SInt16 dstTop = dstRect.top;
-                    SInt16 dstLeft = dstRect.left;
-                    uint8_t* fbBase = (uint8_t*)framebuffer + (size_t)dstTop * fb_pitch + (size_t)dstLeft * 4u;
-                    fbPixMap.baseAddr = (Ptr)fbBase;
-                    fbPixMap.rowBytes = (SInt16)(fb_pitch | 0x8000);  /* Set PixMap flag, preserve actual pitch */
-                    fbPixMap.bounds = dstRect;
-                    fbPixMap.pmVersion = 0;
-                    fbPixMap.packType = 0;
-                    fbPixMap.packSize = 0;
-                    fbPixMap.hRes = 72 << 16;  /* 72 DPI in Fixed */
-                    fbPixMap.vRes = 72 << 16;
-                    fbPixMap.pixelType = 16;  /* Direct color */
-                    fbPixMap.pixelSize = 32;  /* 32-bit ARGB */
-                    fbPixMap.cmpCount = 3;    /* R, G, B */
-                    fbPixMap.cmpSize = 8;     /* 8 bits per component */
-                    fbPixMap.planeBytes = 0;
-                    fbPixMap.pmTable = NULL;
-                    fbPixMap.pmReserved = 0;
-
-                    for (SInt16 band = 0; band < bandCount; band++) {
-                        Rect bandDst = dstRect;
-
-                        if (visible) {
-                            Rect visRect;
-                            WM_RegionGetRect(visible, band, &visRect);
-                            if (!SectRect(&dstRect, &visRect, &bandDst)) {
-                                continue;   /* this band is entirely covered */
-                            }
+                    /* The window's offscreen buffer is a compositor layer at
+                     * the window's place, and only the damage is put on the
+                     * screen: what is visible of the window AND was updated.
+                     * BeginUpdate cleared the whole buffer but the drawing was
+                     * clipped to the update region, so outside it the buffer
+                     * holds nothing worth showing and the screen keeps what it
+                     * had. With no update region at all, all that is visible. */
+                    RgnHandle damage = NULL;
+                    if (visible && *visible && !EmptyRgn(visible)) {
+                        damage = NewRgn();
+                        if (damage) {
+                            if (theWindow->updateRgn && *theWindow->updateRgn) SectRgn(visible, theWindow->updateRgn, damage);
+                            else CopyRgn(visible, damage);
                         }
+                    } else if (!visible || !*visible) {
+                        damage = NewRgn();             /* nothing known - the lot */
+                        if (damage) RectRgn(damage, &dstRect);
+                    }                                   /* else wholly covered - nothing */
 
-                        /* Take the matching piece of the offscreen buffer:
-                         * source and destination differ only by the window's
-                         * position on screen. */
-                        Rect bandSrc;
-                        bandSrc.left   = srcRect.left   + (bandDst.left   - dstRect.left);
-                        bandSrc.top    = srcRect.top    + (bandDst.top    - dstRect.top);
-                        bandSrc.right  = srcRect.right  - (dstRect.right  - bandDst.right);
-                        bandSrc.bottom = srcRect.bottom - (dstRect.bottom - bandDst.bottom);
-
-                        if (bandSrc.left >= bandSrc.right ||
-                            bandSrc.top  >= bandSrc.bottom) {
-                            continue;
-                        }
-
-                        /* The framebuffer PixMap is described relative to the
-                         * pixels it points at, so it moves with the band. */
-                        fbPixMap.baseAddr = (Ptr)((uint8_t*)framebuffer +
-                                                  (size_t)bandDst.top * fb_pitch +
-                                                  (size_t)bandDst.left * 4u);
-                        fbPixMap.bounds = bandDst;
-
-                        serial_logf(kLogModuleWindow, kLogLevelDebug,
-                                   "[COPYBITS] src=(%d,%d,%d,%d) dst=(%d,%d,%d,%d)\n",
-                                   bandSrc.left, bandSrc.top, bandSrc.right, bandSrc.bottom,
-                                   bandDst.left, bandDst.top, bandDst.right, bandDst.bottom);
-
-                        CopyBits((BitMap*)(*gwPixMap), (BitMap*)&fbPixMap,
-                                &bandSrc, &bandDst, srcCopy, NULL);
+                    SInt16 bandCount = damage ? WM_RegionRectCount(damage) : 0;
+                    QDVKRect bands[128];
+                    UInt32 nb = 0;
+                    for (SInt16 band = 0; band < bandCount && nb < 128; band++) {
+                        Rect r;
+                        WM_RegionGetRect(damage, band, &r);
+                        Rect cut;
+                        if (!SectRect(&dstRect, &r, &cut)) continue;
+                        bands[nb++] = (QDVKRect){ cut.left, cut.top, cut.right, cut.bottom };
                     }
+                    if (damage) DisposeRgn(damage);
+
+                    const Rect *at = &theWindow->port.portBits.bounds;   /* the window's place: the layer's pixel (0,0) */
+                    QDVKLayer layer = { (*gwPixMap)->baseAddr, (SInt16)((*gwPixMap)->rowBytes & 0x3FFF),
+                                        (*gwPixMap)->bounds.right - (*gwPixMap)->bounds.left,
+                                        (*gwPixMap)->bounds.bottom - (*gwPixMap)->bounds.top,
+                                        at->left, at->top, 255, false };
+                    if (nb) QDVK_Composite((Ptr)framebuffer, (SInt16)fb_pitch, (SInt32)desk_width, (SInt32)desk_height, &layer, bands, nb);
 
                     serial_logf(kLogModuleWindow, kLogLevelDebug, "[COPYBITS] Done\n");
                 }

@@ -2,8 +2,9 @@
  * vk_selftest.c - proof at startup that the Vulkan layer works, through the public API only
  *
  * Two 64x32 images in different formats: A cleared red, B cleared blue; a 16x16 copy from A into B at (8,8); a 2x2 corner of A blitted
- * (scaled) into B's 8x8 block at (40,0), and a format-converting blit of A's red into the top-left of a third, RGBA, image. Then the
- * pixels are read back through mapped memory. The result is one [VK] line in the log.
+ * (scaled) into B's 8x8 block at (40,0), and a format-converting blit of A's red into the top-left of a third, RGBA, image; then
+ * render passes: a clear, QuickDraw brush pipelines (logic ops), and a compositor layer (B sampled through a descriptor set, blended
+ * at half opacity over C). Then the pixels are read back through mapped memory. The result is one [VK] line in the log.
  */
 #include "vulkan/vk_lazarus.h"
 #include "QuickDraw/QDBrush.h"
@@ -207,6 +208,66 @@ static const char *run(char *detail, size_t detail_len) {
     if (vkEndCommandBuffer(cb) != VK_SUCCESS || vkResetFences(dev, 1, &fence) != VK_SUCCESS) return "vkEndCommandBuffer (brush)";
     if (vkQueueSubmit(q, 1, &si, fence) != VK_SUCCESS || vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "submit (brush)";
 
+    /* A compositor layer: B's red block (8..24) shown at half opacity over C's blue at (32,16)-(40,24), source-over. */
+    VkShaderModuleCreateInfo cvci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeVert_size, .pCode = kQDCompositeVert };
+    VkShaderModuleCreateInfo cfci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeFrag_size, .pCode = kQDCompositeFrag };
+    VkShaderModule cvs = VK_NULL_HANDLE, cfs = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(dev, &cvci, NULL, &cvs) != VK_SUCCESS || vkCreateShaderModule(dev, &cfci, NULL, &cfs) != VK_SUCCESS) return "vkCreateShaderModule (composite)";
+    VkSamplerCreateInfo smci = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST, .minFilter = VK_FILTER_NEAREST,
+                                 .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                 .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE };
+    VkSampler smp = VK_NULL_HANDLE;
+    if (vkCreateSampler(dev, &smci, NULL, &smp) != VK_SUCCESS) return "vkCreateSampler";
+    VkDescriptorSetLayoutBinding dsb = { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+                                         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT };
+    VkDescriptorSetLayoutCreateInfo dslci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &dsb };
+    VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
+    if (vkCreateDescriptorSetLayout(dev, &dslci, NULL, &dsl) != VK_SUCCESS) return "vkCreateDescriptorSetLayout";
+    VkDescriptorPoolSize dps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 };
+    VkDescriptorPoolCreateInfo dpci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &dps };
+    VkDescriptorPool dpool = VK_NULL_HANDLE;
+    if (vkCreateDescriptorPool(dev, &dpci, NULL, &dpool) != VK_SUCCESS) return "vkCreateDescriptorPool";
+    VkDescriptorSetAllocateInfo dsai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = dpool, .descriptorSetCount = 1,
+                                         .pSetLayouts = &dsl };
+    VkDescriptorSet dset = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(dev, &dsai, &dset) != VK_SUCCESS) return "vkAllocateDescriptorSets";
+    VkImageViewCreateInfo vciB = vciA;
+    vciB.image = b;
+    VkImageView viewB = VK_NULL_HANDLE;
+    if (vkCreateImageView(dev, &vciB, NULL, &viewB) != VK_SUCCESS) return "vkCreateImageView (B)";
+    VkDescriptorImageInfo dii = { .sampler = smp, .imageView = viewB, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    VkWriteDescriptorSet wds = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = dset, .dstBinding = 0, .descriptorCount = 1,
+                                 .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &dii };
+    vkUpdateDescriptorSets(dev, 1, &wds, 0, NULL);
+    VkPushConstantRange lpcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(QDLayerPush) };
+    VkPipelineLayoutCreateInfo lplci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &dsl,
+                                         .pushConstantRangeCount = 1, .pPushConstantRanges = &lpcr };
+    VkPipelineLayout llayout = VK_NULL_HANDLE;
+    if (vkCreatePipelineLayout(dev, &lplci, NULL, &llayout) != VK_SUCCESS) return "vkCreatePipelineLayout (composite)";
+    stages[0].module = cvs; stages[1].module = cfs;
+    VkPipelineColorBlendAttachmentState over = { .blendEnable = VK_TRUE, .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+                                                 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, .colorBlendOp = VK_BLEND_OP_ADD,
+                                                 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                                                 .alphaBlendOp = VK_BLEND_OP_ADD, .colorWriteMask = 0xF };
+    cbs.logicOpEnable = VK_FALSE;
+    cbs.pAttachments = &over;
+    gp.layout = llayout;
+    gp.renderPass = rp;
+    VkPipeline pover = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, NULL, &pover) != VK_SUCCESS) return "vkCreateGraphicsPipelines (composite)";
+    if (vkBeginCommandBuffer(cb, &bi) != VK_SUCCESS) return "vkBeginCommandBuffer (composite)";
+    vkCmdBeginRenderPass(cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pover);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, llayout, 0, 1, &dset, 0, NULL);
+    QDLayerPush lp = { .rect = { 32, 16, 40, 24 }, .target = { 64, 32 }, .offset = { 16, 0 }, .opacity = 0.5f, .flags = 0 };
+    vkCmdPushConstants(cb, llayout, lpcr.stageFlags, 0, sizeof lp, &lp);
+    vkCmdDraw(cb, 6, 1, 0, 0);
+    vkCmdEndRenderPass(cb);
+    if (vkEndCommandBuffer(cb) != VK_SUCCESS || vkResetFences(dev, 1, &fence) != VK_SUCCESS) return "vkEndCommandBuffer (composite)";
+    if (vkQueueSubmit(q, 1, &si, fence) != VK_SUCCESS || vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "submit (composite)";
+
     VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
     VkSubresourceLayout la, lb, lc;
     vkGetImageSubresourceLayout(dev, a, &sub, &la);
@@ -219,6 +280,7 @@ static const char *run(char *detail, size_t detail_len) {
     static const uint8_t rgba_red[4] = { 255, 0, 0, 255 }, rgba_blue[4] = { 0, 0, 255, 255 }, rgba_green[4] = { 0, 255, 0, 255 };
     const uint8_t *A = (const uint8_t *)pa, *B = (const uint8_t *)pb, *C = (const uint8_t *)pc;
     static const uint8_t red_xor_white[4] = { 0xFF, 0xFF, 0x00, 0xFF }, black0[4] = { 0, 0, 0, 0 }, white0[4] = { 0xFF, 0xFF, 0xFF, 0 };
+    static const uint8_t half_red_over_blue[4] = { 128, 0, 128, 255 };   /* 0.5 red + (1 - 0.5) blue, alpha 0.5 + 0.5 */
     const char *bad = NULL;
     if (!px_is(B, lb.rowPitch, 0, 0, bgra_blue)) bad = "clear";
     else if (!px_is(B, lb.rowPitch, 8, 8, bgra_red) || !px_is(B, lb.rowPitch, 23, 23, bgra_red) || !px_is(B, lb.rowPitch, 24, 24, bgra_blue)) bad = "copy";
@@ -229,12 +291,22 @@ static const char *run(char *detail, size_t detail_len) {
              !px_is(A, la.rowPitch, 1, 3, bgra_red) || !px_is(A, la.rowPitch, 3, 4, red_xor_white)) bad = "XOR brush draw";
     else if (!px_is(A, la.rowPitch, 10, 1, black0) || !px_is(A, la.rowPitch, 11, 1, white0) || !px_is(A, la.rowPitch, 17, 7, white0) ||
              !px_is(A, la.rowPitch, 18, 1, bgra_red)) bad = "patterned brush draw";
+    else if (!px_is(C, lc.rowPitch, 32, 16, half_red_over_blue) || !px_is(C, lc.rowPitch, 39, 23, half_red_over_blue) ||
+             !px_is(C, lc.rowPitch, 40, 20, rgba_blue) || !px_is(C, lc.rowPitch, 31, 20, rgba_blue)) bad = "compositor layer (blend)";
     vkUnmapMemory(dev, am);
     vkUnmapMemory(dev, bm);
     vkUnmapMemory(dev, cm);
 
     if (vkResetFences(dev, 1, &fence) != VK_SUCCESS || vkGetFenceStatus(dev, fence) != VK_NOT_READY) bad = bad ? bad : "vkResetFences";
     if (vkResetCommandBuffer(cb, 0) != VK_SUCCESS) bad = bad ? bad : "vkResetCommandBuffer";
+    vkDestroyPipeline(dev, pover, NULL);
+    vkDestroyPipelineLayout(dev, llayout, NULL);
+    vkDestroyImageView(dev, viewB, NULL);
+    vkDestroyDescriptorPool(dev, dpool, NULL);
+    vkDestroyDescriptorSetLayout(dev, dsl, NULL);
+    vkDestroySampler(dev, smp, NULL);
+    vkDestroyShaderModule(dev, cvs, NULL);
+    vkDestroyShaderModule(dev, cfs, NULL);
     vkDestroyPipeline(dev, pxor, NULL);
     vkDestroyPipeline(dev, pcopy, NULL);
     vkDestroyPipelineLayout(dev, layout, NULL);
@@ -259,9 +331,9 @@ static const char *run(char *detail, size_t detail_len) {
 }
 
 void VK_SelfTest(void) {
-    char detail[96] = "", line[160];
+    char detail[96] = "", line[256];
     const char *failed = run(detail, sizeof detail);
     if (failed) snprintf(line, sizeof line, "[VK] self-test FAILED at: %s\n", failed);
-    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit, render-pass clear, XOR and pattern brush pipelines\n", detail);
+    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit, render-pass clear, XOR and pattern brush pipelines, blended compositor layer\n", detail);
     serial_puts(line);                                                  /* serial_printf drops tags it does not know */
 }

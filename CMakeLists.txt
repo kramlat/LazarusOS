@@ -248,17 +248,23 @@ set_source_files_properties(rom/unifont_blob.S PROPERTIES OBJECT_DEPENDS "${GEN}
 file(GLOB LZ_TTF CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fonts/ttf/*.ttf")
 set_source_files_properties(rom/fonts_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_TTF}")
 
-# QuickDraw's brush shaders: GLSL -> SPIR-V (glslc) -> one header of word arrays (spv2h.pl), included by QDVulkan.c and the
-# Vulkan self-test.
+# QuickDraw's shaders (brushes, compositor layers): GLSL -> SPIR-V (glslc) -> one header of word arrays (spv2h.pl), included by
+# QDVulkan.c and the Vulkan self-test.
 set(QD_SHADER_DIR "${CMAKE_SOURCE_DIR}/src/QuickDraw/shaders")
-foreach(stage vert frag)
-    add_custom_command(OUTPUT "${GEN}/brush.${stage}.spv"
-        COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I "${QD_SHADER_DIR}" "${QD_SHADER_DIR}/brush.${stage}" -o "${GEN}/brush.${stage}.spv"
-        DEPENDS "${QD_SHADER_DIR}/brush.${stage}" "${QD_SHADER_DIR}/brush.glsl" VERBATIM)
+set(QD_SPV_ARGS "")
+set(QD_SPV_FILES "")
+foreach(shader brush composite)
+    foreach(stage vert frag)
+        add_custom_command(OUTPUT "${GEN}/${shader}.${stage}.spv"
+            COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I "${QD_SHADER_DIR}" "${QD_SHADER_DIR}/${shader}.${stage}" -o "${GEN}/${shader}.${stage}.spv"
+            DEPENDS "${QD_SHADER_DIR}/${shader}.${stage}" "${QD_SHADER_DIR}/${shader}.glsl" VERBATIM)
+        list(APPEND QD_SPV_FILES "${GEN}/${shader}.${stage}.spv")
+    endforeach()
 endforeach()
 add_custom_command(OUTPUT "${GEN}/qd_brush_spv.h"
     COMMAND ${PERL} scripts/spv2h.pl "${GEN}/qd_brush_spv.h" "kQDBrushVert=${GEN}/brush.vert.spv" "kQDBrushFrag=${GEN}/brush.frag.spv"
-    DEPENDS "${GEN}/brush.vert.spv" "${GEN}/brush.frag.spv" scripts/spv2h.pl
+            "kQDCompositeVert=${GEN}/composite.vert.spv" "kQDCompositeFrag=${GEN}/composite.frag.spv"
+    DEPENDS ${QD_SPV_FILES} scripts/spv2h.pl
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 set_source_files_properties(src/QuickDraw/QDVulkan.c src/Vulkan/vk_selftest.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h")
 

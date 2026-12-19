@@ -4,17 +4,17 @@
  * Loading decodes the module once: types, constants, decorations, variables (each given a fixed place in a scratch area, or the
  * push-constant bytes), entry points, and the instruction list with the index of every label. Running an entry point is then a walk
  * over that list with one register per result id. Values are up to four 32-bit components; booleans are 0/1; a pointer is a region
- * (scratch or push constants) and a byte offset. One invocation runs at a time (the device is single-threaded).
+ * (scratch or push constants) and a byte offset; an image is its descriptor set and binding. One invocation runs at a time (the device is single-threaded).
  */
 #include "vk_spirv.h"
 #include "MemoryMgr/MemoryManager.h"
 #include <stdio.h>
 #include <string.h>
 
-enum { TK_NONE, TK_VOID, TK_BOOL, TK_INT, TK_FLOAT, TK_VECTOR, TK_ARRAY, TK_STRUCT, TK_POINTER, TK_FUNCTION };
+enum { TK_NONE, TK_VOID, TK_BOOL, TK_INT, TK_FLOAT, TK_VECTOR, TK_ARRAY, TK_STRUCT, TK_POINTER, TK_FUNCTION, TK_IMAGE };
 enum { SC_UNIFORM_CONSTANT = 0, SC_INPUT = 1, SC_OUTPUT = 3, SC_PRIVATE = 6, SC_FUNCTION = 7, SC_PUSH_CONSTANT = 9 };
 enum { BI_POSITION = 0, BI_FRAG_COORD = 15, BI_VERTEX_INDEX = 42, BI_INSTANCE_INDEX = 43 };
-enum { REGION_SCRATCH = 0, REGION_PUSH = 1 };
+enum { REGION_SCRATCH = 0, REGION_PUSH = 1, REGION_DESCRIPTOR = 2 };   /* DESCRIPTOR: c[1] set, c[2] binding */
 
 #define SPV_MAX_STEPS 200000u
 #define SPV_MAX_VARS  64
@@ -35,7 +35,7 @@ struct lzspv_module {
     uint32_t bound;
     spv_type *types;
     spv_val *vals;
-    int32_t *builtin, *location, *stride;
+    int32_t *builtin, *location, *stride, *dset, *dbinding;
     uint32_t *rtype;                /* the result type of every id that has one */
     struct { uint32_t sid, member, offset; int32_t builtin; bool has_offset; } mdec[SPV_MAX_MDEC];
     uint32_t nmdec;
@@ -99,7 +99,8 @@ static bool op_supported(uint16_t op) {
     switch (op) {
         case 0: case 1: case 5: case 6: case 8: case 317: case 330:                         /* Nop Undef Name MemberName Line NoLine ModuleProcessed */
         case 59: case 61: case 62: case 65: case 66:                                        /* Variable Load Store AccessChain InBoundsAccessChain */
-        case 79: case 80: case 81: case 124:                                                /* VectorShuffle CompositeConstruct/Extract Bitcast */
+        case 79: case 80: case 81: case 82: case 124:                                       /* VectorShuffle Composite* Bitcast */
+        case 95: case 100: case 142:                                                        /* ImageFetch Image VectorTimesScalar */
         case 109: case 110: case 111: case 112:                                             /* conversions */
         case 126: case 127: case 128: case 129: case 130: case 131: case 132: case 133:     /* negate, add, sub, mul */
         case 134: case 135: case 136: case 137: case 138: case 139:                         /* div, mod, rem */
@@ -116,7 +117,7 @@ static bool op_supported(uint16_t op) {
 
 void lzspv_free(lzspv_module *m) {
     if (!m) return;
-    spv_free(m->code); spv_free(m->types); spv_free(m->vals); spv_free(m->builtin); spv_free(m->location); spv_free(m->stride); spv_free(m->rtype);
+    spv_free(m->code); spv_free(m->types); spv_free(m->vals); spv_free(m->builtin); spv_free(m->location); spv_free(m->stride); spv_free(m->dset); spv_free(m->dbinding); spv_free(m->rtype);
     spv_free(m->ins); spv_free(m->label_ins); spv_free(m->func_ins); spv_free(m->scratch);
     spv_free(m);
 }
@@ -135,11 +136,13 @@ lzspv_module *lzspv_load(const uint32_t *code, size_t words, char *why, size_t w
     m->builtin = (int32_t *)spv_alloc(sizeof(int32_t) * bound);
     m->location = (int32_t *)spv_alloc(sizeof(int32_t) * bound);
     m->stride = (int32_t *)spv_alloc(sizeof(int32_t) * bound);
+    m->dset = (int32_t *)spv_alloc(sizeof(int32_t) * bound);
+    m->dbinding = (int32_t *)spv_alloc(sizeof(int32_t) * bound);
     m->rtype = (uint32_t *)spv_alloc(sizeof(uint32_t) * bound);
     m->label_ins = (uint32_t *)spv_alloc(sizeof(uint32_t) * bound);
     m->func_ins = (uint32_t *)spv_alloc(sizeof(uint32_t) * bound);
     m->ins = (spv_ins *)spv_alloc(sizeof(spv_ins) * words);
-    if (!m->code || !m->types || !m->vals || !m->builtin || !m->location || !m->stride || !m->rtype || !m->label_ins || !m->func_ins || !m->ins) {
+    if (!m->code || !m->types || !m->vals || !m->builtin || !m->location || !m->stride || !m->dset || !m->dbinding || !m->rtype || !m->label_ins || !m->func_ins || !m->ins) {
         lzspv_free(m);
         return NULL;
     }
@@ -170,6 +173,8 @@ lzspv_module *lzspv_load(const uint32_t *code, size_t words, char *why, size_t w
                 if (w[2] == 11 && len >= 4) m->builtin[ID(1)] = (int32_t)w[3];
                 else if (w[2] == 30 && len >= 4) m->location[ID(1)] = (int32_t)w[3];
                 else if (w[2] == 6 && len >= 4) m->stride[ID(1)] = (int32_t)w[3];
+                else if (w[2] == 34 && len >= 4) m->dset[ID(1)] = (int32_t)w[3];
+                else if (w[2] == 33 && len >= 4) m->dbinding[ID(1)] = (int32_t)w[3];
                 break;
             case 72:                                                         /* MemberDecorate */
                 if ((w[3] == 35 || w[3] == 11) && len >= 5) {
@@ -193,6 +198,7 @@ lzspv_module *lzspv_load(const uint32_t *code, size_t words, char *why, size_t w
             case 30: m->types[ID(1)].kind = TK_STRUCT; m->types[ID(1)].nmembers = (uint32_t)(len - 2); m->types[ID(1)].members = &w[2]; break;
             case 32: m->types[ID(1)].kind = TK_POINTER; m->types[ID(1)].storage = w[2]; m->types[ID(1)].elem = ID(3); break;
             case 33: m->types[ID(1)].kind = TK_FUNCTION; break;
+            case 25: case 26: case 27: m->types[ID(1)].kind = TK_IMAGE; break;   /* Image, Sampler, SampledImage: opaque handles */
             case 41: m->vals[ID(2)].c[0] = 1; break;                         /* ConstantTrue */
             case 42: m->vals[ID(2)].c[0] = 0; break;                         /* ConstantFalse */
             case 43: m->vals[ID(2)].c[0] = w[3]; break;                      /* Constant (32-bit) */
@@ -213,6 +219,10 @@ lzspv_module *lzspv_load(const uint32_t *code, size_t words, char *why, size_t w
                 spv_var *v = &m->vars[m->nvars++];
                 v->id = id; v->storage = sc; v->type = ptype;
                 if (sc == SC_PUSH_CONSTANT) { v->offset = 0; m->vals[id].c[0] = REGION_PUSH; m->vals[id].c[1] = 0; }
+                else if (sc == SC_UNIFORM_CONSTANT) {                         /* an image: named by its descriptor set and binding */
+                    if (ty(m, ty(m, ptype)->elem)->kind != TK_IMAGE) goto unsupported;
+                    m->vals[id].c[0] = REGION_DESCRIPTOR; m->vals[id].c[1] = (uint32_t)m->dset[id]; m->vals[id].c[2] = (uint32_t)m->dbinding[id];
+                }
                 else {
                     v->offset = (m->scratch_size + 15u) & ~15u;
                     m->scratch_size = v->offset + size;
@@ -354,6 +364,7 @@ bool lzspv_run(lzspv_module *m, const char *entry, uint32_t model, lzspv_io *io)
                 pc++; continue;
             }
             case 61: {                                                      /* Load */
+                if (V(3).c[0] == REGION_DESCRIPTOR) { V(2) = V(3); pc++; continue; }   /* an image handle */
                 uint32_t n = ncomp(m, w[1]) * 4u;
                 uint8_t *p = spv_mem(m, io, &V(3), n, false);
                 if (!p) return false;
@@ -394,6 +405,29 @@ bool lzspv_run(lzspv_module *m, const char *entry, uint32_t model, lzspv_io *io)
                 V(2) = r;
                 pc++; continue;
             }
+            case 100: V(2) = V(3); pc++; continue;                          /* Image: the sampled image's image */
+            case 95: {                                                      /* ImageFetch: texel (x, y) of a 2D image, 0 outside it */
+                spv_val img = V(3), at = V(4), r = { { 0, 0, 0, 0 } };
+                const lzspv_image *im = NULL;
+                for (uint32_t i = 0; i < io->image_count; i++)
+                    if (io->images[i].set == img.c[1] && io->images[i].binding == img.c[2]) im = &io->images[i];
+                if (!im || !im->pixels) return false;
+                int32_t x = (int32_t)at.c[0], y = (int32_t)at.c[1];
+                if (x >= 0 && y >= 0 && (uint32_t)x < im->width && (uint32_t)y < im->height) {
+                    const uint8_t *px = im->pixels + (size_t)y * im->row_pitch + (size_t)x * 4u;
+                    uint8_t rgba[4] = { im->bgra ? px[2] : px[0], px[1], im->bgra ? px[0] : px[2], px[3] };
+                    for (int k = 0; k < 4; k++) r.c[k] = u_of((float)rgba[k] / 255.0f);
+                }
+                V(2) = r;
+                pc++; continue;
+            }
+            case 82: {                                                      /* CompositeInsert (vectors) */
+                spv_val r = V(4);
+                uint32_t idx = in->len > 5 ? w[5] : 0;
+                if (idx < 4) r.c[idx] = V(3).c[0];
+                V(2) = r;
+                pc++; continue;
+            }
             case 81: {                                                      /* CompositeExtract (vectors) */
                 spv_val r = { { 0, 0, 0, 0 } };
                 uint32_t idx = in->len > 4 ? w[4] : 0;
@@ -421,6 +455,7 @@ bool lzspv_run(lzspv_module *m, const char *entry, uint32_t model, lzspv_io *io)
             uint32_t x = a.c[k], y = b.c[k];
             switch (op) {
                 case 124: r.c[k] = x; break;                                /* Bitcast */
+                case 142: r.c[k] = u_of(f_of(x) * f_of(b.c[0])); break;     /* VectorTimesScalar */
                 case 109: r.c[k] = (uint32_t)(int64_t)f_of(x); break;      /* ConvertFToU */
                 case 110: r.c[k] = (uint32_t)(int32_t)f_of(x); break;      /* ConvertFToS */
                 case 111: r.c[k] = u_of((float)(int32_t)x); break;
