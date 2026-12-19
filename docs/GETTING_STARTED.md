@@ -8,10 +8,10 @@ Debian or Ubuntu:
 
 ```bash
 sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
-    imagemagick perl python3 qemu-system-x86 ovmf
+    imagemagick perl python3 glslc qemu-system-x86 ovmf
 ```
 
-The kernel is built with the host GCC (C23), the EFI loader with `x86_64-w64-mingw32-gcc`, and the disk image with `mtools`, `dosfstools` and the Perl scripts in `scripts/`. ImageMagick makes the startup picture. On other distributions install the equivalent packages; CMake stops at configure time and names whatever it cannot find.
+The kernel is built with the host GCC (C23), the EFI loader with `x86_64-w64-mingw32-gcc`, and the disk image with `mtools`, `dosfstools` and the Perl scripts in `scripts/`. ImageMagick makes the startup picture. `glslc` (shaderc) compiles QuickDraw's Vulkan shaders (`src/QuickDraw/shaders`) to SPIR-V. On other distributions install the equivalent packages; CMake stops at configure time and names whatever it cannot find.
 
 ## 2. Build and run
 

@@ -232,6 +232,7 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/ioapic.c
     src/Platform/x86_64/aml.c
     src/Vulkan/vk_core.c
+    src/Vulkan/vk_spirv.c
     src/Vulkan/vk_selftest.c
     src/Platform/x86_64/hda.c
     src/Platform/x86_64/diaglog.c

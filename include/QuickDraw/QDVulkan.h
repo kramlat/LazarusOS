@@ -36,4 +36,23 @@ Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt3
  * left + i, top + j): the tile is copied into place and then doubled across and down with vkCmdCopyImage. */
 Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, const UInt32 tile[64]);
 
+/* Brushes (stage 5): QuickDraw's pen and fills as a graphics pipeline running the brush shaders (src/QuickDraw/shaders). The transfer
+ * mode picks the pipeline's logic op; the pattern and colours are push constants. */
+typedef enum { QDVK_COPY, QDVK_XOR, QDVK_OR, QDVK_BIC, QDVK_OP_COUNT } QDVKOp;    /* BIC: destination AND NOT source */
+typedef struct {
+    UInt32 fg, bg;                  /* pixel values */
+    UInt8 pattern[8];               /* used when usePattern: bit set = fg, clear = bg, in phase with QuickDraw coordinates */
+    Boolean usePattern, negate;     /* negate: the not- copy modes */
+} QDVKBrush;
+
+/* Each rectangle drawn with the brush, in order, one draw per rectangle (so overlapping XOR stamps behave as the CPU loop's do).
+ * qdx, qdy: the QuickDraw coordinate of the pixel at `base`, for the pattern's phase. False: not handled. */
+Boolean QDVK_BrushRects32(Ptr base, SInt16 rowBytes, SInt32 qdx, SInt32 qdy, const QDVKRect *rects, UInt32 count,
+                          const QDVKBrush *brush, QDVKOp op);
+
+/* Run once at startup: the same QuickDraw drawing (fills, patterns, inversions, ovals, round rectangles, arcs, thick XOR lines, OR,
+ * BIC and not-copy lines) into two ports over Vulkan images, once on Vulkan and once on the CPU loops, compared pixel for pixel;
+ * logs [VK]. */
+void QDVK_SelfTest(void);
+
 #endif /* QD_VULKAN_H */

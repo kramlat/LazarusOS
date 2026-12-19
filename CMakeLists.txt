@@ -43,6 +43,7 @@ find_program(PYTHON3 python3 REQUIRED)
 find_program(MAGICK NAMES magick convert REQUIRED)
 find_program(RSVG rsvg-convert REQUIRED)
 find_program(MINGW_GCC x86_64-w64-mingw32-gcc REQUIRED)
+find_program(GLSLC glslc REQUIRED)        # shaderc: QuickDraw's Vulkan shaders (src/QuickDraw/shaders) are compiled to SPIR-V at build time
 set(CMAKE_SHARED_LIBRARY_LINK_C_FLAGS "")   # no -rdynamic on the kernel
 # nm and objcopy come with the compiler: the cross binutils under a toolchain file, the host ones without.
 set(NM "${CMAKE_NM}")
@@ -246,6 +247,20 @@ add_custom_command(OUTPUT "${GEN}/unifont.bin"
 set_source_files_properties(rom/unifont_blob.S PROPERTIES OBJECT_DEPENDS "${GEN}/unifont.bin")
 file(GLOB LZ_TTF CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fonts/ttf/*.ttf")
 set_source_files_properties(rom/fonts_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_TTF}")
+
+# QuickDraw's brush shaders: GLSL -> SPIR-V (glslc) -> one header of word arrays (spv2h.pl), included by QDVulkan.c and the
+# Vulkan self-test.
+set(QD_SHADER_DIR "${CMAKE_SOURCE_DIR}/src/QuickDraw/shaders")
+foreach(stage vert frag)
+    add_custom_command(OUTPUT "${GEN}/brush.${stage}.spv"
+        COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I "${QD_SHADER_DIR}" "${QD_SHADER_DIR}/brush.${stage}" -o "${GEN}/brush.${stage}.spv"
+        DEPENDS "${QD_SHADER_DIR}/brush.${stage}" "${QD_SHADER_DIR}/brush.glsl" VERBATIM)
+endforeach()
+add_custom_command(OUTPUT "${GEN}/qd_brush_spv.h"
+    COMMAND ${PERL} scripts/spv2h.pl "${GEN}/qd_brush_spv.h" "kQDBrushVert=${GEN}/brush.vert.spv" "kQDBrushFrag=${GEN}/brush.frag.spv"
+    DEPENDS "${GEN}/brush.vert.spv" "${GEN}/brush.frag.spv" scripts/spv2h.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set_source_files_properties(src/QuickDraw/QDVulkan.c src/Vulkan/vk_selftest.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h")
 
 add_library(rom_exported OBJECT ${LZ_ROM_EXPORTED_SOURCES})
 add_library(rom_rest OBJECT ${LZ_ROM_SOURCES} "${GEN}/patterns_rsrc.c" rom/unifont_blob.S rom/fonts_blob.S)

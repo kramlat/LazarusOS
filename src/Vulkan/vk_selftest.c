@@ -6,6 +6,8 @@
  * pixels are read back through mapped memory. The result is one [VK] line in the log.
  */
 #include "vulkan/vk_lazarus.h"
+#include "QuickDraw/QDBrush.h"
+#include "gen/qd_brush_spv.h"
 #include "System71StdLib.h"
 #include <stdio.h>
 #include <string.h>
@@ -140,26 +142,107 @@ static const char *run(char *detail, size_t detail_len) {
     if (vkEndCommandBuffer(cb) != VK_SUCCESS || vkResetFences(dev, 1, &fence) != VK_SUCCESS) return "vkEndCommandBuffer (render pass)";
     if (vkQueueSubmit(q, 1, &si, fence) != VK_SUCCESS || vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "submit (render pass)";
 
+    /* A pipeline with QuickDraw's brush shaders on A (B8G8R8A8, all red): an XOR rectangle and a patterned (copy) one. */
+    VkShaderModuleCreateInfo vsci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDBrushVert_size, .pCode = kQDBrushVert };
+    VkShaderModuleCreateInfo fsci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDBrushFrag_size, .pCode = kQDBrushFrag };
+    VkShaderModule vsm = VK_NULL_HANDLE, fsm = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(dev, &vsci, NULL, &vsm) != VK_SUCCESS || vkCreateShaderModule(dev, &fsci, NULL, &fsm) != VK_SUCCESS) return "vkCreateShaderModule";
+    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(QDBrushPush) };
+    VkPipelineLayoutCreateInfo plci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    if (vkCreatePipelineLayout(dev, &plci, NULL, &layout) != VK_SUCCESS) return "vkCreatePipelineLayout";
+    VkAttachmentDescription attA = att;
+    attA.format = VK_FORMAT_B8G8R8A8_UNORM;
+    VkRenderPassCreateInfo rpciA = rpci;
+    rpciA.pAttachments = &attA;
+    VkRenderPass rpA = VK_NULL_HANDLE;
+    if (vkCreateRenderPass(dev, &rpciA, NULL, &rpA) != VK_SUCCESS) return "vkCreateRenderPass (B8G8R8A8)";
+    VkImageViewCreateInfo vciA = vci;
+    vciA.image = a; vciA.format = VK_FORMAT_B8G8R8A8_UNORM;
+    VkImageView viewA = VK_NULL_HANDLE;
+    if (vkCreateImageView(dev, &vciA, NULL, &viewA) != VK_SUCCESS) return "vkCreateImageView (A)";
+    VkFramebufferCreateInfo fbciA = fbci;
+    fbciA.renderPass = rpA; fbciA.pAttachments = &viewA;
+    VkFramebuffer fbA = VK_NULL_HANDLE;
+    if (vkCreateFramebuffer(dev, &fbciA, NULL, &fbA) != VK_SUCCESS) return "vkCreateFramebuffer (A)";
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vsm, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fsm, .pName = "main" } };
+    VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+    VkPipelineViewportStateCreateInfo vps = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
+    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
+                                                  .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+    VkPipelineColorBlendAttachmentState cba = { .blendEnable = VK_FALSE, .colorWriteMask = 0xF };
+    VkPipelineColorBlendStateCreateInfo cbs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .logicOpEnable = VK_TRUE,
+                                                .logicOp = VK_LOGIC_OP_XOR, .attachmentCount = 1, .pAttachments = &cba };
+    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+    VkGraphicsPipelineCreateInfo gp = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
+                                        .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vps, .pRasterizationState = &rs,
+                                        .pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = layout, .renderPass = rpA };
+    VkPipeline pxor = VK_NULL_HANDLE, pcopy = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, NULL, &pxor) != VK_SUCCESS) return "vkCreateGraphicsPipelines (XOR)";
+    cbs.logicOp = VK_LOGIC_OP_COPY;
+    if (vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, NULL, &pcopy) != VK_SUCCESS) return "vkCreateGraphicsPipelines (copy)";
+    if (vkBeginCommandBuffer(cb, &bi) != VK_SUCCESS) return "vkBeginCommandBuffer (brush)";
+    VkRenderPassBeginInfo rbiA = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = rpA, .framebuffer = fbA,
+                                   .renderArea = { { 0, 0 }, { 64, 32 } } };
+    vkCmdBeginRenderPass(cb, &rbiA, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp = { 0.0f, 0.0f, 64.0f, 32.0f, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, { 64, 32 } };
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    QDBrushPush bx = { .rect = { 2, 2, 6, 6 }, .target = { 64, 32 }, .fg = 0x00FFFFFFu };
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pxor);
+    vkCmdPushConstants(cb, layout, pcr.stageFlags, 0, sizeof bx, &bx);
+    vkCmdDraw(cb, 6, 1, 0, 0);
+    QDBrushPush bp = { .rect = { 10, 0, 18, 8 }, .target = { 64, 32 }, .pattern = { 0xAAAAAAAAu, 0xAAAAAAAAu }, .fg = 0, .bg = 0x00FFFFFFu,
+                       .flags = QDBRUSH_PATTERN };
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pcopy);
+    vkCmdPushConstants(cb, layout, pcr.stageFlags, 0, sizeof bp, &bp);
+    vkCmdDraw(cb, 6, 1, 0, 0);
+    vkCmdEndRenderPass(cb);
+    if (vkEndCommandBuffer(cb) != VK_SUCCESS || vkResetFences(dev, 1, &fence) != VK_SUCCESS) return "vkEndCommandBuffer (brush)";
+    if (vkQueueSubmit(q, 1, &si, fence) != VK_SUCCESS || vkWaitForFences(dev, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) return "submit (brush)";
+
     VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
-    VkSubresourceLayout lb, lc;
+    VkSubresourceLayout la, lb, lc;
+    vkGetImageSubresourceLayout(dev, a, &sub, &la);
     vkGetImageSubresourceLayout(dev, b, &sub, &lb);
     vkGetImageSubresourceLayout(dev, c, &sub, &lc);
-    void *pb = NULL, *pc = NULL;
-    if (vkMapMemory(dev, bm, 0, VK_WHOLE_SIZE, 0, &pb) != VK_SUCCESS || vkMapMemory(dev, cm, 0, VK_WHOLE_SIZE, 0, &pc) != VK_SUCCESS) return "vkMapMemory";
+    void *pa = NULL, *pb = NULL, *pc = NULL;
+    if (vkMapMemory(dev, am, 0, VK_WHOLE_SIZE, 0, &pa) != VK_SUCCESS || vkMapMemory(dev, bm, 0, VK_WHOLE_SIZE, 0, &pb) != VK_SUCCESS ||
+        vkMapMemory(dev, cm, 0, VK_WHOLE_SIZE, 0, &pc) != VK_SUCCESS) return "vkMapMemory";
     static const uint8_t bgra_red[4] = { 0, 0, 255, 255 }, bgra_blue[4] = { 255, 0, 0, 255 };
     static const uint8_t rgba_red[4] = { 255, 0, 0, 255 }, rgba_blue[4] = { 0, 0, 255, 255 }, rgba_green[4] = { 0, 255, 0, 255 };
-    const uint8_t *B = (const uint8_t *)pb, *C = (const uint8_t *)pc;
+    const uint8_t *A = (const uint8_t *)pa, *B = (const uint8_t *)pb, *C = (const uint8_t *)pc;
+    static const uint8_t red_xor_white[4] = { 0xFF, 0xFF, 0x00, 0xFF }, black0[4] = { 0, 0, 0, 0 }, white0[4] = { 0xFF, 0xFF, 0xFF, 0 };
     const char *bad = NULL;
     if (!px_is(B, lb.rowPitch, 0, 0, bgra_blue)) bad = "clear";
     else if (!px_is(B, lb.rowPitch, 8, 8, bgra_red) || !px_is(B, lb.rowPitch, 23, 23, bgra_red) || !px_is(B, lb.rowPitch, 24, 24, bgra_blue)) bad = "copy";
     else if (!px_is(B, lb.rowPitch, 44, 4, bgra_red) || !px_is(B, lb.rowPitch, 48, 4, bgra_blue)) bad = "blit";
     else if (!px_is(C, lc.rowPitch, 1, 1, rgba_red) || !px_is(C, lc.rowPitch, 5, 5, rgba_blue)) bad = "format-converting blit";
     else if (!px_is(C, lc.rowPitch, 9, 9, rgba_green) || !px_is(C, lc.rowPitch, 12, 12, rgba_blue)) bad = "render pass clear";
+    else if (!px_is(A, la.rowPitch, 2, 2, red_xor_white) || !px_is(A, la.rowPitch, 5, 5, red_xor_white) || !px_is(A, la.rowPitch, 6, 6, bgra_red) ||
+             !px_is(A, la.rowPitch, 1, 3, bgra_red) || !px_is(A, la.rowPitch, 3, 4, red_xor_white)) bad = "XOR brush draw";
+    else if (!px_is(A, la.rowPitch, 10, 1, black0) || !px_is(A, la.rowPitch, 11, 1, white0) || !px_is(A, la.rowPitch, 17, 7, white0) ||
+             !px_is(A, la.rowPitch, 18, 1, bgra_red)) bad = "patterned brush draw";
+    vkUnmapMemory(dev, am);
     vkUnmapMemory(dev, bm);
     vkUnmapMemory(dev, cm);
 
     if (vkResetFences(dev, 1, &fence) != VK_SUCCESS || vkGetFenceStatus(dev, fence) != VK_NOT_READY) bad = bad ? bad : "vkResetFences";
     if (vkResetCommandBuffer(cb, 0) != VK_SUCCESS) bad = bad ? bad : "vkResetCommandBuffer";
+    vkDestroyPipeline(dev, pxor, NULL);
+    vkDestroyPipeline(dev, pcopy, NULL);
+    vkDestroyPipelineLayout(dev, layout, NULL);
+    vkDestroyShaderModule(dev, vsm, NULL);
+    vkDestroyShaderModule(dev, fsm, NULL);
+    vkDestroyFramebuffer(dev, fbA, NULL);
+    vkDestroyImageView(dev, viewA, NULL);
+    vkDestroyRenderPass(dev, rpA, NULL);
     vkDestroyFramebuffer(dev, fb, NULL);
     vkDestroyRenderPass(dev, rp, NULL);
     vkDestroyImageView(dev, view, NULL);
@@ -179,6 +262,6 @@ void VK_SelfTest(void) {
     char detail[96] = "", line[160];
     const char *failed = run(detail, sizeof detail);
     if (failed) snprintf(line, sizeof line, "[VK] self-test FAILED at: %s\n", failed);
-    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit, render-pass clear\n", detail);
+    else snprintf(line, sizeof line, "[VK] self-test passed (%s): clear, copy, scaled blit, format-converting blit, render-pass clear, XOR and pattern brush pipelines\n", detail);
     serial_puts(line);                                                  /* serial_printf drops tags it does not know */
 }

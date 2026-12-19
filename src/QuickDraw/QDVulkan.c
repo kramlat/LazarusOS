@@ -6,6 +6,10 @@
  */
 #include "QuickDraw/QDVulkan.h"
 #include "vulkan/vk_lazarus.h"
+#include "QuickDraw/QDBrush.h"
+#include "QuickDraw/ColorQuickDraw.h"
+#include "QuickDrawConstants.h"
+#include "gen/qd_brush_spv.h"
 #include "System71StdLib.h"
 #include "main.h"
 #include <stdio.h>
@@ -24,6 +28,8 @@ typedef struct {
 } qdvk_image_t;
 
 static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable */
+static bool g_cpu_only;             /* QDVK_SelfTest's CPU half: every entry point declines */
+static uint32_t g_vk_ops;           /* operations done on Vulkan (QDVK_SelfTest checks its Vulkan half really used it) */
 static VkInstance g_inst;
 static VkDevice g_dev;
 static VkQueue g_queue;
@@ -31,6 +37,10 @@ static VkCommandPool g_pool;
 static VkCommandBuffer g_cb;
 static VkFence g_fence;
 static VkRenderPass g_pass;     /* one colour attachment, contents kept (load/store) */
+static VkPipelineLayout g_layout;
+static VkShaderModule g_vs, g_fs;
+static VkPipeline g_brush[QDVK_OP_COUNT];      /* made on first use */
+static bool g_brushes;                          /* the shaders loaded: brushes available */
 static qdvk_image_t g_img[QDVK_MAX_IMAGES];
 static qdvk_image_t g_screen;
 static qdvk_image_t g_tile;          /* the 8x8 pattern tile, written by the host before each patterned fill */
@@ -61,8 +71,13 @@ static bool qdvk_ready(void) {
     const char *ext[] = { VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME };
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = 0, .queueCount = 1, .pQueuePriorities = &prio };
+    VkPhysicalDeviceFeatures want;
+    memset(&want, 0, sizeof want);
+    VkPhysicalDeviceFeatures have;
+    vkGetPhysicalDeviceFeatures(pd, &have);
+    want.logicOp = have.logicOp;                                        /* QuickDraw's XOR/OR/BIC transfer modes */
     VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
-                               .enabledExtensionCount = 2, .ppEnabledExtensionNames = ext };
+                               .enabledExtensionCount = 2, .ppEnabledExtensionNames = ext, .pEnabledFeatures = &want };
     if (vkCreateDevice(pd, &dci, NULL, &g_dev) != VK_SUCCESS) return false;
     vkGetDeviceQueue(g_dev, 0, 0, &g_queue);
     VkCommandPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
@@ -82,6 +97,16 @@ static bool qdvk_ready(void) {
     VkRenderPassCreateInfo rpci = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att,
                                     .subpassCount = 1, .pSubpasses = &subpass };
     if (vkCreateRenderPass(g_dev, &rpci, NULL, &g_pass) != VK_SUCCESS) return false;
+
+    /* The brush shaders. A device that cannot take them (or logic ops) still does everything above; brushes stay on the CPU. */
+    VkPhysicalDeviceFeatures feat;
+    vkGetPhysicalDeviceFeatures(pd, &feat);
+    VkShaderModuleCreateInfo vsci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDBrushVert_size, .pCode = kQDBrushVert };
+    VkShaderModuleCreateInfo fsci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDBrushFrag_size, .pCode = kQDBrushFrag };
+    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(QDBrushPush) };
+    VkPipelineLayoutCreateInfo plci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
+    g_brushes = feat.logicOp && vkCreateShaderModule(g_dev, &vsci, NULL, &g_vs) == VK_SUCCESS &&
+                vkCreateShaderModule(g_dev, &fsci, NULL, &g_fs) == VK_SUCCESS && vkCreatePipelineLayout(g_dev, &plci, NULL, &g_layout) == VK_SUCCESS;
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(pd, &props);
@@ -174,8 +199,24 @@ static const qdvk_image_t *qdvk_screen(void) {
     return &g_screen;
 }
 
-/* The image the pixels at `p` lie in, and the pixel (x0, y0) `p` points at. */
+static qdvk_image_t *qdvk_find_ptr_inner(const uint8_t *p, SInt16 rowBytes, int32_t *x0, int32_t *y0);
+
+/* The image the pixels at `p` lie in, and the pixel (x0, y0) `p` points at. The first time pixels are not in a Vulkan image, the log
+ * says so (with the pitch), once. */
 static qdvk_image_t *qdvk_find_ptr(const uint8_t *p, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
+    qdvk_image_t *im = qdvk_find_ptr_inner(p, rowBytes, x0, y0);
+    static bool told;
+    if (!im && !told) {
+        told = true;
+        char line[128];
+        snprintf(line, sizeof line, "[VK] QuickDraw: pixels at %p (rowBytes %u) are not in a Vulkan image: drawn on the CPU\n",
+                 (const void *)p, (unsigned)(UInt16)rowBytes);
+        qdvk_log(line);
+    }
+    return im;
+}
+
+static qdvk_image_t *qdvk_find_ptr_inner(const uint8_t *p, SInt16 rowBytes, int32_t *x0, int32_t *y0) {
     qdvk_image_t *hit = NULL;
     for (int i = 0; i < QDVK_MAX_IMAGES && !hit; i++)
         if (g_img[i].img && p >= g_img[i].base && p < g_img[i].base + g_img[i].size) hit = &g_img[i];
@@ -217,6 +258,7 @@ static bool qdvk_attachable(qdvk_image_t *im) {
 #define QDVK_MAX_RECTS 256
 
 Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt32 count, UInt32 pixel) {
+    if (g_cpu_only) return false;
     if (g_state <= 0 || !base || !rects || !count) return false;
     int32_t x0, y0;
     qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
@@ -243,6 +285,7 @@ Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt3
         vkCmdClearAttachments(g_cb, 1, &ca, n, cr);
         vkCmdEndRenderPass(g_cb);
         if (!qdvk_submit()) return false;
+    g_vk_ops++;
     }
     static bool announced;
     if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first solid fill done on Vulkan (render pass + vkCmdClearAttachments)\n"); }
@@ -250,6 +293,7 @@ Boolean QDVK_FillRects32(Ptr base, SInt16 rowBytes, const QDVKRect *rects, UInt3
 }
 
 Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, SInt32 right, SInt32 bottom, const UInt32 tile[64]) {
+    if (g_cpu_only) return false;
     if (g_state <= 0 || !base || !tile || right <= left || bottom <= top) return false;
     int32_t x0, y0;
     qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
@@ -285,6 +329,7 @@ Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, S
         ch += n;
     }
     if (!qdvk_submit()) return false;
+    g_vk_ops++;
     static bool announced;
     if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first patterned fill done on Vulkan (tile + doubling vkCmdCopyImage)\n"); }
     return true;
@@ -292,6 +337,7 @@ Boolean QDVK_PatternRect32(Ptr base, SInt16 rowBytes, SInt32 left, SInt32 top, S
 
 Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect *srcRect, const Rect *dstRect,
                         SInt16 srcRowBytes, SInt16 dstRowBytes) {
+    if (g_cpu_only) return false;
     if (g_state <= 0 || !srcBits || !dstBits || !srcRect || !dstRect) return false;
     int32_t sx0, sy0, dx0, dy0;
     const qdvk_image_t *s = qdvk_find(srcBits, srcRowBytes, &sx0, &sy0);
@@ -329,9 +375,159 @@ Boolean QDVK_CopyBits32(const BitMap *srcBits, const BitMap *dstBits, const Rect
         vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_NEAREST);
     }
     if (!qdvk_submit()) return false;
+    g_vk_ops++;
 
     static bool to_screen, offscreen;                                    /* once each: proof in the log that both paths are used */
     if (d == &g_screen && !to_screen) { to_screen = true; qdvk_log("[VK] QuickDraw: first offscreen-to-screen CopyBits done on Vulkan\n"); }
     if (d != &g_screen && !offscreen) { offscreen = true; qdvk_log("[VK] QuickDraw: first offscreen-to-offscreen CopyBits done on Vulkan\n"); }
     return true;
+}
+
+static VkPipeline qdvk_brush_pipeline(QDVKOp op) {
+    static const VkLogicOp ops[QDVK_OP_COUNT] = { VK_LOGIC_OP_COPY, VK_LOGIC_OP_XOR, VK_LOGIC_OP_OR, VK_LOGIC_OP_AND_INVERTED };
+    if (!g_brushes || op >= QDVK_OP_COUNT) return VK_NULL_HANDLE;
+    if (g_brush[op]) return g_brush[op];
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_vs, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_fs, .pName = "main" } };
+    VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+    VkPipelineViewportStateCreateInfo vps = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
+    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
+                                                  .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+    VkPipelineColorBlendAttachmentState cba = { .blendEnable = VK_FALSE, .colorWriteMask = 0xF };
+    VkPipelineColorBlendStateCreateInfo cbs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .logicOpEnable = VK_TRUE,
+                                                .logicOp = ops[op], .attachmentCount = 1, .pAttachments = &cba };
+    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+    VkGraphicsPipelineCreateInfo gp = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
+                                        .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vps, .pRasterizationState = &rs,
+                                        .pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = g_layout, .renderPass = g_pass };
+    if (vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &gp, NULL, &g_brush[op]) != VK_SUCCESS) { g_brush[op] = VK_NULL_HANDLE; return VK_NULL_HANDLE; }
+    return g_brush[op];
+}
+
+Boolean QDVK_BrushRects32(Ptr base, SInt16 rowBytes, SInt32 qdx, SInt32 qdy, const QDVKRect *rects, UInt32 count,
+                          const QDVKBrush *brush, QDVKOp op) {
+    if (g_cpu_only) return false;
+    if (g_state <= 0 || !base || !rects || !count || !brush) return false;
+    VkPipeline pipe = qdvk_brush_pipeline(op);
+    if (!pipe) return false;
+    int32_t x0, y0;
+    qdvk_image_t *im = qdvk_find_ptr((const uint8_t *)base, rowBytes, &x0, &y0);
+    if (!im || !qdvk_attachable(im)) return false;
+    for (UInt32 i = 0; i < count; i++) {                                /* all inside the image, or none is drawn */
+        const QDVKRect *r = &rects[i];
+        if (r->right > r->left && r->bottom > r->top &&
+            (x0 + r->left < 0 || y0 + r->top < 0 || x0 + r->right > (int32_t)im->width || y0 + r->bottom > (int32_t)im->height)) return false;
+    }
+    QDBrushPush pc;
+    memset(&pc, 0, sizeof pc);
+    pc.target[0] = (int32_t)im->width; pc.target[1] = (int32_t)im->height;
+    pc.origin[0] = qdx - x0; pc.origin[1] = qdy - y0;
+    pc.fg = brush->fg; pc.bg = brush->bg;
+    pc.flags = (brush->usePattern ? QDBRUSH_PATTERN : 0u) | (brush->negate ? QDBRUSH_INVERT : 0u);
+    for (int k = 0; k < 4; k++) {
+        pc.pattern[0] |= (uint32_t)brush->pattern[k] << (8 * k);
+        pc.pattern[1] |= (uint32_t)brush->pattern[4 + k] << (8 * k);
+    }
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_pass, .framebuffer = im->fb,
+                                  .renderArea = { { 0, 0 }, { im->width, im->height } } };
+    vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp = { 0.0f, 0.0f, (float)im->width, (float)im->height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, { im->width, im->height } };
+    vkCmdSetViewport(g_cb, 0, 1, &vp);
+    vkCmdSetScissor(g_cb, 0, 1, &sc);
+    vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+    for (UInt32 i = 0; i < count; i++) {
+        const QDVKRect *r = &rects[i];
+        if (r->right <= r->left || r->bottom <= r->top) continue;
+        pc.rect[0] = x0 + r->left; pc.rect[1] = y0 + r->top; pc.rect[2] = x0 + r->right; pc.rect[3] = y0 + r->bottom;
+        vkCmdPushConstants(g_cb, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        vkCmdDraw(g_cb, 6, 1, 0, 0);
+    }
+    vkCmdEndRenderPass(g_cb);
+    if (!qdvk_submit()) return false;
+    g_vk_ops++;
+    static bool announced;
+    if (!announced) { announced = true; qdvk_log("[VK] QuickDraw: first brush drawn by the brush shaders (pipeline, logic op)\n"); }
+    return true;
+}
+
+/* ---- self-test --------------------------------------------------------------------------------------------------------------------- */
+
+static void qdvk_draw_suite(void) {
+    Rect r;
+    PenSize(1, 1); PenMode(patCopy); PenPat(&qd.black);
+    SetRect(&r, 0, 0, 160, 100);   EraseRect(&r);
+    SetRect(&r, 4, 4, 40, 30);     PaintRect(&r);
+    SetRect(&r, 10, 8, 70, 40);    FillRect(&r, &qd.gray);
+    SetRect(&r, 20, 20, 90, 60);   InvertRect(&r);
+    SetRect(&r, 60, 5, 120, 45);   FillOval(&r, &qd.ltGray);
+    SetRect(&r, 70, 10, 110, 40);  InvertOval(&r);
+    SetRect(&r, 5, 50, 60, 95);    PaintRoundRect(&r, 16, 12);
+    SetRect(&r, 10, 55, 55, 90);   InvertRoundRect(&r, 10, 10);
+    SetRect(&r, 100, 50, 155, 98); PaintArc(&r, 30, 120); InvertArc(&r, 200, 100); FillArc(&r, 330, 40, &qd.dkGray);
+    PenSize(3, 2); PenPat(&qd.gray); PenMode(patXor);                  /* thick XOR lines: stamps overlap */
+    MoveTo(2, 2); LineTo(150, 90); MoveTo(150, 5); LineTo(20, 95);
+    PenSize(1, 1); PenMode(patOr);  PenPat(&qd.dkGray); MoveTo(0, 70); LineTo(159, 40);
+    PenMode(patBic); PenPat(&qd.black); MoveTo(0, 30); LineTo(159, 60);
+    PenMode(notPatCopy); PenPat(&qd.ltGray); MoveTo(80, 0); LineTo(80, 99);
+    PenMode(patCopy); PenPat(&qd.black); PenSize(1, 1);
+}
+
+/* Drawn into two plain GrafPorts whose bitmaps are Vulkan images: one with Vulkan, one with every entry point here declining so the
+ * CPU loops draw it. (A GWorld would be the natural target, but on x86-64 CGrafPort does not line up with GrafPort - portRect is at
+ * offset 36 against 32 - so QuickDraw's core, which reads ports as GrafPtr, draws nothing into a GWorld yet; that is its own fix.) */
+void QDVK_SelfTest(void) {
+    static GrafPort ports[2];
+    Ptr px[2] = { NULL, NULL };
+    SInt16 rb[2] = { 0, 0 };
+    GrafPtr save;
+    GetPort(&save);
+    Rect bounds;
+    SetRect(&bounds, 0, 0, 160, 100);
+    char line[160];
+    uint32_t used = 0;
+    for (int side = 0; side < 2; side++) {
+        px[side] = QDVK_NewPixels(160, 100, &rb[side]);
+        if (!px[side]) {
+            qdvk_log("[VK] QuickDraw A/B self-test: no Vulkan images\n");
+            if (side) QDVK_DisposePixels(px[0]);
+            SetPort(save);
+            return;
+        }
+        OpenPort(&ports[side]);
+        SetPort(&ports[side]);
+        BitMap bm;
+        bm.baseAddr = px[side]; bm.rowBytes = rb[side]; bm.bounds = bounds;
+        SetPortBits(&bm);
+        PortSize(160, 100);
+        RectRgn(ports[side].visRgn, &bounds);
+        ClipRect(&bounds);
+        uint32_t before = g_vk_ops;
+        g_cpu_only = side == 1;
+        qdvk_draw_suite();
+        g_cpu_only = false;
+        if (side == 0) used = g_vk_ops - before;
+    }
+    SetPort(save);
+
+    uint32_t diff = 0, fx = 0, fy = 0, va = 0, vb = 0;
+    for (uint32_t y = 0; y < 100; y++)
+        for (uint32_t x = 0; x < 160; x++) {
+            uint32_t pa, pb;
+            memcpy(&pa, (const uint8_t *)px[0] + y * (uint32_t)rb[0] + x * 4u, 4);
+            memcpy(&pb, (const uint8_t *)px[1] + y * (uint32_t)rb[1] + x * 4u, 4);
+            if (pa != pb && diff++ == 0) { fx = x; fy = y; va = pa; vb = pb; }
+        }
+    if (!used) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test: Vulkan was not used (nothing to compare)\n");
+    else if (diff) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: %u pixels differ, first at (%u,%u): Vulkan %08x, CPU %08x\n",
+                            (unsigned)diff, (unsigned)fx, (unsigned)fy, (unsigned)va, (unsigned)vb);
+    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels identical to the CPU drawing\n", (unsigned)used);
+    qdvk_log(line);
+    for (int side = 0; side < 2; side++) { ClosePort(&ports[side]); QDVK_DisposePixels(px[side]); }
 }

@@ -23,7 +23,7 @@ On Debian or Ubuntu:
 
 ```bash
 sudo apt-get install build-essential cmake ninja-build gcc-mingw-w64-x86-64 mtools dosfstools \
-    imagemagick perl python3 qemu-system-x86 ovmf
+    imagemagick perl python3 glslc qemu-system-x86 ovmf
 ```
 
 The kernel is built with the freestanding x86_64-elf cross toolchain: run `scripts/build_cross_toolchains.sh` once (it installs to `/usr/cross`, using the same gcc commit as your system compiler on Arch). Without the toolchains, `--preset host` builds the same thing with the system compiler into `build/host`.

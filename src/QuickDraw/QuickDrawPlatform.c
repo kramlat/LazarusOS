@@ -472,15 +472,26 @@ static Boolean QDPlatform_VulkanTarget(QDVKTarget *t) {
 }
 
 #define QDVK_BATCH 128
-typedef struct { QDVKTarget t; QDVKRect r[QDVK_BATCH]; UInt32 n; UInt32 color; Boolean deskClip, ok; } QDVKBatch;
+/* A batch of rectangles: either cleared to one colour (no pipeline) or drawn with a brush (the brush shaders, a logic op). XOR batches
+ * never merge rectangles: the CPU loops XOR every stamp, so pixels two stamps share are XORed twice there, and must be here. */
+typedef struct { QDVKTarget t; QDVKRect r[QDVK_BATCH]; UInt32 n; UInt32 color; QDVKBrush brush; QDVKOp op; Boolean useBrush, merge, deskClip, ok; } QDVKBatch;
 
 static Boolean QDVKBatch_Begin(QDVKBatch *b, UInt32 color, Boolean deskClip) {
-    b->n = 0; b->color = color; b->deskClip = deskClip; b->ok = QDPlatform_VulkanTarget(&b->t);
+    b->n = 0; b->color = color; b->deskClip = deskClip; b->useBrush = false; b->merge = true; b->ok = QDPlatform_VulkanTarget(&b->t);
+    return b->ok;
+}
+
+static Boolean QDVKBatch_BeginBrush(QDVKBatch *b, const QDVKBrush *brush, QDVKOp op, Boolean deskClip, Boolean merge) {
+    b->n = 0; b->brush = *brush; b->op = op; b->deskClip = deskClip; b->useBrush = true; b->merge = merge; b->ok = QDPlatform_VulkanTarget(&b->t);
     return b->ok;
 }
 
 static void QDVKBatch_Flush(QDVKBatch *b) {
-    if (b->ok && b->n && !QDVK_FillRects32(b->t.base, b->t.rowBytes, b->r, b->n, b->color)) b->ok = false;
+    if (b->ok && b->n) {
+        Boolean done = b->useBrush ? QDVK_BrushRects32(b->t.base, b->t.rowBytes, -b->t.dx, -b->t.dy, b->r, b->n, &b->brush, b->op)
+                                   : QDVK_FillRects32(b->t.base, b->t.rowBytes, b->r, b->n, b->color);
+        if (!done) b->ok = false;
+    }
     b->n = 0;
 }
 
@@ -500,7 +511,7 @@ static void QDVKBatch_Add(QDVKBatch *b, SInt32 l, SInt32 t, SInt32 r, SInt32 bt)
     if (r > b->t.w) r = b->t.w;
     if (bt > b->t.h) bt = b->t.h;
     if (r <= l || bt <= t) return;
-    if (b->n) {
+    if (b->n && b->merge) {
         QDVKRect *p = &b->r[b->n - 1];
         if (p->top == t && p->bottom == bt && l >= p->left && l <= p->right) { if (r > p->right) p->right = r; return; }
         if (p->left == l && p->right == r && t >= p->top && t <= p->bottom) { if (bt > p->bottom) p->bottom = bt; return; }
@@ -527,11 +538,47 @@ static Boolean QDPlatform_PatternRectVulkan(GrafPtr port, const Rect *rect, cons
     return QDVK_PatternRect32(t.base, t.rowBytes, l, tp, r, b, tile);
 }
 
-/* The rows of a convex shape (oval, round rectangle), each one span, from the same inside-test the CPU loop uses. */
-static Boolean QDPlatform_SpansVulkan(const Rect *rect, UInt32 color, SInt16 shapeType, SInt16 radiusH, SInt16 radiusV) {
+/* The brush the CPU loops' QDPlatform_SelectPatternColor amounts to: the fallback colour without a pattern; with one, the port's
+ * foreground for set bits and background for clear ones (a one-colour pattern becomes that colour, no pattern). */
+static void QDPlatform_MakeBrush(GrafPtr port, const Pattern *pat, UInt32 fallback, QDVKBrush *br) {
+    memset(br, 0, sizeof *br);
+    br->fg = fallback;
+    if (!pat) return;
+    br->fg = port ? QDPlatform_MapQDColor(port->fgColor) : fallback;
+    br->bg = port ? QDPlatform_MapQDColor(port->bkColor) : pack_color(255, 255, 255);
+    if (QDPatternIsSolid(pat)) { if (pat->pat[0] == 0x00) br->fg = br->bg; return; }
+    br->usePattern = true;
+    for (int i = 0; i < 8; i++) br->pattern[i] = pat->pat[i];
+}
+
+/* Oval (1), round rectangle (2) and arc (3): the fill verbs and inversion on Vulkan, row by row from the same inside-tests the CPU
+ * loops use (ovals and round rectangles are one span per row; an arc's rows are scanned for runs). */
+static Boolean QDPlatform_ShapeVulkan(GrafPtr port, GrafVerb verb, const Rect *rect, SInt16 shapeType, const Pattern *pat,
+                                      SInt16 radiusH, SInt16 radiusV, SInt16 startAngle, SInt16 arcAngle) {
     QDVKBatch b;
-    if (!QDVKBatch_Begin(&b, color, true)) return false;
+    QDVKBrush br;
+    if (verb == invert) {
+        memset(&br, 0, sizeof br);
+        br.fg = 0x00FFFFFF;
+        if (!QDVKBatch_BeginBrush(&b, &br, QDVK_XOR, true, true)) return false;   /* rows never overlap: merging is safe */
+    } else {
+        UInt32 fallback = (verb == erase) ? pack_color(255, 255, 255) : pack_color(0, 0, 0);
+        SInt16 mode = port ? port->pnMode : patCopy;
+        Boolean xorPaint = shapeType != 1 && mode == patXor && verb == paint;
+        QDPlatform_MakeBrush(port, pat, fallback, &br);
+        if (!br.usePattern && !xorPaint) { if (!QDVKBatch_Begin(&b, br.fg, true)) return false; }
+        else if (!QDVKBatch_BeginBrush(&b, &br, xorPaint ? QDVK_XOR : QDVK_COPY, true, true)) return false;
+    }
     for (SInt32 y = rect->top; y < rect->bottom && b.ok; y++) {
+        if (shapeType == 3) {
+            SInt32 run = -1;
+            for (SInt32 x = rect->left; x <= rect->right; x++) {
+                Boolean in = x < rect->right && QDPointInArc(x, y, rect, startAngle, arcAngle);
+                if (in && run < 0) run = x;
+                if (!in && run >= 0) { QDVKBatch_Add(&b, run, y, x, y + 1); run = -1; }
+            }
+            continue;
+        }
         SInt32 a = rect->left, z = rect->right - 1;
         if (shapeType == 1) { while (a <= z && !QDPointInEllipse(a, y, rect)) a++; while (z >= a && !QDPointInEllipse(z, y, rect)) z--; }
         else { while (a <= z && !QDPointInRoundRect(a, y, rect, radiusH, radiusV)) a++; while (z >= a && !QDPointInRoundRect(z, y, rect, radiusH, radiusV)) z--; }
@@ -559,13 +606,25 @@ void QDPlatform_DrawLine(GrafPtr port, Point startPt, Point endPt,
     UInt32 fallbackColor = port ? QDPlatform_MapQDColor(port->fgColor)
                                 : pack_color(0, 0, 0);
 
-    /* One colour in a copy mode: the pen's rectangle at every step, as one batch of clears (runs merged) on Vulkan. */
-    Boolean copyMode = mode == patCopy || mode == srcCopy || mode == notSrcCopy || mode == notPatCopy;
-    if (copyMode && (!pat || QDPatternIsSolid(pat))) {
-        UInt32 c = QDPlatform_SelectPatternColor(port, pat, x1, y1, fallbackColor);
-        if (mode == notSrcCopy || mode == notPatCopy) c = ~c;
+    /* On Vulkan: the pen's rectangle at every step. One colour in a copy mode is a batch of clears; a pattern, or the XOR/OR/BIC modes,
+     * a brush with that logic op. The not- variants of XOR/OR/BIC behave like the plain ones, as in the loop below. */
+    {
+        QDVKOp op = QDVK_COPY;
+        Boolean negate = false;
+        switch (mode) {
+            case patXor: case srcXor: case notSrcXor: case notPatXor: op = QDVK_XOR; break;
+            case patOr: case srcOr: case notSrcOr: case notPatOr:     op = QDVK_OR; break;
+            case patBic: case srcBic: case notSrcBic: case notPatBic: op = QDVK_BIC; break;
+            case notSrcCopy: case notPatCopy:                         negate = true; break;
+            default: break;
+        }
+        QDVKBrush br;
+        QDPlatform_MakeBrush(port, pat, fallbackColor, &br);
+        br.negate = negate;
         QDVKBatch b;
-        if (QDVKBatch_Begin(&b, c, true)) {
+        Boolean started = (op == QDVK_COPY && !br.usePattern) ? QDVKBatch_Begin(&b, negate ? ~br.fg : br.fg, true)
+                                                               : QDVKBatch_BeginBrush(&b, &br, op, true, op != QDVK_XOR);
+        if (started) {
             SInt32 bx = x1, by = y1, berr = err;
             while (b.ok) {
                 QDVKBatch_Add(&b, bx, by, bx + penWidth, by + penHeight);
@@ -669,6 +728,16 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                 if (QDVKBatch_Begin(&b, color, false)) { QDVKBatch_Add(&b, rect->left, rect->top, rect->right, rect->bottom); if (QDVKBatch_End(&b)) return; }
             } else if (QDPlatform_PatternRectVulkan(port, rect, pat, fallback)) return;
         }
+        if (verb == invert) {
+            QDVKBatch b;
+            QDVKBrush br;
+            memset(&br, 0, sizeof br);
+            br.fg = 0x00FFFFFF;
+            if (QDVKBatch_BeginBrush(&b, &br, QDVK_XOR, false, false)) {
+                QDVKBatch_Add(&b, rect->left, rect->top, rect->right, rect->bottom);
+                if (QDVKBatch_End(&b)) return;
+            }
+        }
         if (verb == paint) {
             /* Fill rectangle with pattern or black */
             if (pat) {
@@ -751,9 +820,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
         if (verb == paint || verb == fill || verb == erase) {
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
-            if ((!pat || QDPatternIsSolid(pat)) &&
-                QDPlatform_SpansVulkan(rect, pat ? QDPlatform_SelectPatternColor(port, pat, rect->left, rect->top, fallbackColor) : fallbackColor, 1, 0, 0))
-                return;
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 1, pat, 0, 0, 0, 0)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
@@ -801,6 +868,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                 }
             }
         } else if (verb == invert) {
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 1, pat, 0, 0, 0, 0)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
@@ -832,10 +900,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
         if (verb == paint || verb == fill || verb == erase) {
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
-            if ((!pat || QDPatternIsSolid(pat)) && !(mode == patXor && verb == paint) &&
-                QDPlatform_SpansVulkan(rect, pat ? QDPlatform_SelectPatternColor(port, pat, rect->left, rect->top, fallbackColor) : fallbackColor,
-                                       2, radiusH, radiusV))
-                return;
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 2, pat, radiusH, radiusV, 0, 0)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
@@ -907,6 +972,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                 }
             }
         } else if (verb == invert) {
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 2, pat, radiusH, radiusV, 0, 0)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
@@ -931,6 +997,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
         if (verb == paint || verb == fill || verb == erase) {
             UInt32 fallbackColor = (verb == erase) ? pack_color(255, 255, 255)
                                                    : pack_color(0, 0, 0);
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 3, pat, 0, 0, startAngle, arcAngle)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {
@@ -989,6 +1056,7 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                 }
             }
         } else if (verb == invert) {
+            if (QDPlatform_ShapeVulkan(port, verb, rect, 3, pat, 0, 0, startAngle, arcAngle)) return;
             for (SInt32 y = rect->top; y < rect->bottom; y++) {
                 if (y < 0 || y >= (SInt32)desk_height) continue;
                 for (SInt32 x = rect->left; x < rect->right; x++) {

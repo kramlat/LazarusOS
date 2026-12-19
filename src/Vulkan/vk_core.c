@@ -9,6 +9,7 @@
  * Images are stored linearly (row after row), whatever tiling is asked for, so vkGetImageSubresourceLayout is meaningful for both.
  */
 #include "vulkan/vk_lazarus.h"
+#include "vk_spirv.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include "Platform/include/boot.h"
@@ -17,7 +18,7 @@
 
 #define LZVK_MAGIC 0x4C5A564Bu      /* 'LZVK': a dispatchable handle the caller did not make up */
 
-typedef enum { LZVK_CLEAR, LZVK_COPY, LZVK_BLIT, LZVK_CLEAR_RECT } lzvk_op_t;   /* CLEAR_RECT: part of an image, from a render pass */
+typedef enum { LZVK_CLEAR, LZVK_COPY, LZVK_BLIT, LZVK_CLEAR_RECT, LZVK_DRAW } lzvk_op_t;   /* CLEAR_RECT: part of an image, from a render pass */
 
 typedef struct {
     lzvk_op_t op;
@@ -26,7 +27,18 @@ typedef struct {
     VkImageCopy copy;
     VkImageBlit blit;
     VkRect2D rect;
+    struct lzvk_draw *draw;         /* LZVK_DRAW: the state the draw was recorded with */
 } lzvk_cmd_t;
+
+#define LZVK_PUSH_MAX 128u
+struct lzvk_draw {
+    VkPipeline pipeline;
+    VkFramebuffer fb;
+    VkViewport viewport;
+    VkRect2D scissor;
+    uint32_t vertex_count, instance_count, first_vertex, first_instance;
+    uint8_t push[LZVK_PUSH_MAX];
+};
 
 struct VkInstance_T       { uint32_t magic; };
 struct VkPhysicalDevice_T { uint32_t magic; };
@@ -39,7 +51,12 @@ struct VkCommandPool_T    { uint32_t family; };
 struct VkImageView_T      { VkImage image; };
 struct VkRenderPass_T     { VkFormat format; VkAttachmentLoadOp load; };
 struct VkFramebuffer_T    { VkRenderPass pass; VkImageView view; uint32_t width, height; };
-struct VkCommandBuffer_T  { uint32_t magic; lzvk_cmd_t *cmds; uint32_t count, cap; VkBool32 recording, failed; VkFramebuffer fb; };
+struct VkShaderModule_T   { uint32_t *code; size_t words; };
+struct VkPipelineLayout_T { uint32_t push_size; };
+struct VkPipeline_T       { lzspv_module *vs, *fs; char vs_entry[32], fs_entry[32]; VkBool32 logic, dyn_viewport, dyn_scissor;
+                            VkLogicOp op; VkColorComponentFlags write_mask; VkViewport viewport; VkRect2D scissor; };
+struct VkCommandBuffer_T  { uint32_t magic; lzvk_cmd_t *cmds; uint32_t count, cap; VkBool32 recording, failed; VkFramebuffer fb;
+                            VkPipeline pipeline; VkViewport viewport; VkRect2D scissor; uint8_t push[LZVK_PUSH_MAX]; };
 
 static struct VkPhysicalDevice_T g_cpu = { LZVK_MAGIC };
 
@@ -107,6 +124,13 @@ void vkGetPhysicalDeviceProperties(VkPhysicalDevice physicalDevice, VkPhysicalDe
     l->optimalBufferCopyRowPitchAlignment = 1;
     l->nonCoherentAtomSize = 1;
     l->minMemoryMapAlignment = 16;
+}
+
+void vkGetPhysicalDeviceFeatures(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures *pFeatures) {
+    (void)physicalDevice;
+    if (!pFeatures) return;
+    memset(pFeatures, 0, sizeof *pFeatures);
+    pFeatures->logicOp = VK_TRUE;                                       /* QuickDraw's XOR/OR/BIC transfer modes are logic ops */
 }
 
 void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice physicalDevice, uint32_t *pCount, VkQueueFamilyProperties *pProps) {
@@ -191,6 +215,13 @@ VkResult vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInf
     if (physicalDevice != &g_cpu || !pCreateInfo || !pDevice) return VK_ERROR_INITIALIZATION_FAILED;
     for (uint32_t i = 0; i < pCreateInfo->enabledExtensionCount; i++)
         if (!lzvk_dev_ext_known(pCreateInfo->ppEnabledExtensionNames[i])) return VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (pCreateInfo->pEnabledFeatures) {                                /* only logicOp is there to ask for */
+        VkPhysicalDeviceFeatures want = *pCreateInfo->pEnabledFeatures;
+        want.logicOp = VK_FALSE;
+        VkPhysicalDeviceFeatures none;
+        memset(&none, 0, sizeof none);
+        if (memcmp(&want, &none, sizeof none)) return VK_ERROR_FEATURE_NOT_PRESENT;
+    }
     for (uint32_t i = 0; i < pCreateInfo->queueCreateInfoCount; i++) {
         const VkDeviceQueueCreateInfo *q = &pCreateInfo->pQueueCreateInfos[i];
         if (q->queueFamilyIndex != 0 || q->queueCount > 1) return VK_ERROR_INITIALIZATION_FAILED;
@@ -351,6 +382,7 @@ void vkFreeCommandBuffers(VkDevice device, VkCommandPool commandPool, uint32_t c
         VkCommandBuffer cb = pCommandBuffers[i];
         if (!cb || cb->magic != LZVK_MAGIC) continue;
         cb->magic = 0;
+        for (uint32_t k = 0; k < cb->count; k++) lzvk_free(cb->cmds[k].draw);
         lzvk_free(cb->cmds);
         lzvk_free(cb);
     }
@@ -359,8 +391,10 @@ void vkFreeCommandBuffers(VkDevice device, VkCommandPool commandPool, uint32_t c
 VkResult vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferResetFlags flags) {
     (void)flags;
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC) return VK_ERROR_INITIALIZATION_FAILED;
+    for (uint32_t i = 0; i < commandBuffer->count; i++) lzvk_free(commandBuffer->cmds[i].draw);
     commandBuffer->count = 0;
     commandBuffer->fb = VK_NULL_HANDLE;
+    commandBuffer->pipeline = VK_NULL_HANDLE;
     commandBuffer->recording = VK_FALSE;
     commandBuffer->failed = VK_FALSE;
     return VK_SUCCESS;
@@ -532,6 +566,153 @@ void vkCmdClearAttachments(VkCommandBuffer commandBuffer, uint32_t attachmentCou
     }
 }
 
+/* ---- shaders and pipelines ---------------------------------------------------------------------------------------------------------
+ * Graphics pipelines for what QuickDraw draws: triangle lists made by the vertex shader (no vertex buffers yet), one colour
+ * attachment, no blending, fixed-function logic ops, dynamic or fixed viewport and scissor. Shaders run on the interpreter in
+ * vk_spirv.c; a module it cannot run is refused here, at creation. */
+
+VkResult vkCreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
+                              VkShaderModule *pShaderModule) {
+    (void)device; (void)pAllocator;
+    if (!pCreateInfo || !pShaderModule || !pCreateInfo->pCode || pCreateInfo->codeSize < 20 || (pCreateInfo->codeSize & 3u))
+        return VK_ERROR_INITIALIZATION_FAILED;
+    char why[64];
+    lzspv_module *probe = lzspv_load(pCreateInfo->pCode, pCreateInfo->codeSize / 4u, why, sizeof why);
+    if (!probe) {
+        char line[112];
+        snprintf(line, sizeof line, "[VK] shader module refused: %s\n", why[0] ? why : "out of memory");
+        serial_puts(line);
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    lzspv_free(probe);
+    struct VkShaderModule_T *sm = lzvk_alloc(sizeof *sm);
+    if (!sm) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    sm->code = lzvk_alloc(pCreateInfo->codeSize);
+    if (!sm->code) { lzvk_free(sm); return VK_ERROR_OUT_OF_HOST_MEMORY; }
+    memcpy(sm->code, pCreateInfo->pCode, pCreateInfo->codeSize);
+    sm->words = pCreateInfo->codeSize / 4u;
+    *pShaderModule = sm;
+    return VK_SUCCESS;
+}
+
+void vkDestroyShaderModule(VkDevice device, VkShaderModule shaderModule, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    if (!shaderModule) return;
+    lzvk_free(shaderModule->code);
+    lzvk_free(shaderModule);
+}
+
+VkResult vkCreatePipelineLayout(VkDevice device, const VkPipelineLayoutCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
+                                VkPipelineLayout *pPipelineLayout) {
+    (void)device; (void)pAllocator;
+    if (!pCreateInfo || !pPipelineLayout || pCreateInfo->setLayoutCount) return VK_ERROR_FEATURE_NOT_PRESENT;   /* no descriptors yet */
+    struct VkPipelineLayout_T *l = lzvk_alloc(sizeof *l);
+    if (!l) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    for (uint32_t i = 0; i < pCreateInfo->pushConstantRangeCount; i++) {
+        uint32_t end = pCreateInfo->pPushConstantRanges[i].offset + pCreateInfo->pPushConstantRanges[i].size;
+        if (end > LZVK_PUSH_MAX) { lzvk_free(l); return VK_ERROR_INITIALIZATION_FAILED; }
+        if (end > l->push_size) l->push_size = end;
+    }
+    *pPipelineLayout = l;
+    return VK_SUCCESS;
+}
+
+void vkDestroyPipelineLayout(VkDevice device, VkPipelineLayout pipelineLayout, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    lzvk_free(pipelineLayout);
+}
+
+void vkDestroyPipeline(VkDevice device, VkPipeline pipeline, const VkAllocationCallbacks *pAllocator) {
+    (void)device; (void)pAllocator;
+    if (!pipeline) return;
+    lzspv_free(pipeline->vs);
+    lzspv_free(pipeline->fs);
+    lzvk_free(pipeline);
+}
+
+static VkResult lzvk_make_pipeline(const VkGraphicsPipelineCreateInfo *ci, VkPipeline *out) {
+    if (!ci->pRasterizationState || !ci->pColorBlendState || !ci->renderPass) return VK_ERROR_INITIALIZATION_FAILED;
+    if (ci->pVertexInputState && (ci->pVertexInputState->vertexBindingDescriptionCount || ci->pVertexInputState->vertexAttributeDescriptionCount))
+        return VK_ERROR_FEATURE_NOT_PRESENT;                            /* vertex buffers: deferred */
+    if (ci->pInputAssemblyState && ci->pInputAssemblyState->topology != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST) return VK_ERROR_FEATURE_NOT_PRESENT;
+    if (ci->pRasterizationState->polygonMode != VK_POLYGON_MODE_FILL || ci->pRasterizationState->rasterizerDiscardEnable ||
+        ci->pRasterizationState->cullMode != VK_CULL_MODE_NONE) return VK_ERROR_FEATURE_NOT_PRESENT;
+    const VkPipelineColorBlendStateCreateInfo *cb = ci->pColorBlendState;
+    if (cb->attachmentCount != 1 || cb->pAttachments[0].blendEnable) return VK_ERROR_FEATURE_NOT_PRESENT;   /* blending: deferred */
+    struct VkPipeline_T *p = lzvk_alloc(sizeof *p);
+    if (!p) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    p->logic = cb->logicOpEnable;
+    p->op = cb->logicOp;
+    p->write_mask = cb->pAttachments[0].colorWriteMask;
+    if (ci->pViewportState && ci->pViewportState->pViewports) p->viewport = ci->pViewportState->pViewports[0];
+    if (ci->pViewportState && ci->pViewportState->pScissors) p->scissor = ci->pViewportState->pScissors[0];
+    for (uint32_t i = 0; ci->pDynamicState && i < ci->pDynamicState->dynamicStateCount; i++) {
+        if (ci->pDynamicState->pDynamicStates[i] == VK_DYNAMIC_STATE_VIEWPORT) p->dyn_viewport = VK_TRUE;
+        else if (ci->pDynamicState->pDynamicStates[i] == VK_DYNAMIC_STATE_SCISSOR) p->dyn_scissor = VK_TRUE;
+    }
+    for (uint32_t i = 0; i < ci->stageCount; i++) {
+        const VkPipelineShaderStageCreateInfo *st = &ci->pStages[i];
+        if (!st->module || !st->pName) continue;
+        lzspv_module *m = lzspv_load(st->module->code, st->module->words, NULL, 0);
+        if (!m) break;
+        if (st->stage == VK_SHADER_STAGE_VERTEX_BIT && !p->vs && lzspv_has_entry(m, st->pName, 0)) {
+            p->vs = m; strncpy(p->vs_entry, st->pName, sizeof p->vs_entry - 1);
+        } else if (st->stage == VK_SHADER_STAGE_FRAGMENT_BIT && !p->fs && lzspv_has_entry(m, st->pName, 4)) {
+            p->fs = m; strncpy(p->fs_entry, st->pName, sizeof p->fs_entry - 1);
+        } else lzspv_free(m);
+    }
+    if (!p->vs || !p->fs) { vkDestroyPipeline(VK_NULL_HANDLE, p, NULL); return VK_ERROR_INITIALIZATION_FAILED; }
+    *out = p;
+    return VK_SUCCESS;
+}
+
+VkResult vkCreateGraphicsPipelines(VkDevice device, VkPipelineCache pipelineCache, uint32_t createInfoCount,
+                                   const VkGraphicsPipelineCreateInfo *pCreateInfos, const VkAllocationCallbacks *pAllocator, VkPipeline *pPipelines) {
+    (void)device; (void)pipelineCache; (void)pAllocator;
+    VkResult res = VK_SUCCESS;
+    for (uint32_t i = 0; i < createInfoCount; i++) {
+        pPipelines[i] = VK_NULL_HANDLE;
+        VkResult r = lzvk_make_pipeline(&pCreateInfos[i], &pPipelines[i]);
+        if (r != VK_SUCCESS) res = r;
+    }
+    return res;
+}
+
+void vkCmdBindPipeline(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipeline pipeline) {
+    if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && pipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) commandBuffer->pipeline = pipeline;
+}
+
+void vkCmdPushConstants(VkCommandBuffer commandBuffer, VkPipelineLayout layout, VkShaderStageFlags stageFlags, uint32_t offset, uint32_t size,
+                        const void *pValues) {
+    (void)layout; (void)stageFlags;
+    if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !pValues || offset + size > LZVK_PUSH_MAX) return;
+    memcpy(commandBuffer->push + offset, pValues, size);
+}
+
+void vkCmdSetViewport(VkCommandBuffer commandBuffer, uint32_t firstViewport, uint32_t viewportCount, const VkViewport *pViewports) {
+    if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && firstViewport == 0 && viewportCount >= 1 && pViewports) commandBuffer->viewport = pViewports[0];
+}
+
+void vkCmdSetScissor(VkCommandBuffer commandBuffer, uint32_t firstScissor, uint32_t scissorCount, const VkRect2D *pScissors) {
+    if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && firstScissor == 0 && scissorCount >= 1 && pScissors) commandBuffer->scissor = pScissors[0];
+}
+
+void vkCmdDraw(VkCommandBuffer commandBuffer, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) {
+    if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !commandBuffer->fb || !commandBuffer->pipeline) return;
+    struct lzvk_draw *d = lzvk_alloc(sizeof *d);
+    if (!d) { commandBuffer->failed = VK_TRUE; return; }
+    lzvk_cmd_t *c = lzvk_record(commandBuffer);
+    if (!c) { lzvk_free(d); return; }
+    c->op = LZVK_DRAW;
+    c->draw = d;
+    d->pipeline = commandBuffer->pipeline;
+    d->fb = commandBuffer->fb;
+    d->viewport = commandBuffer->pipeline->dyn_viewport ? commandBuffer->viewport : commandBuffer->pipeline->viewport;
+    d->scissor = commandBuffer->pipeline->dyn_scissor ? commandBuffer->scissor : commandBuffer->pipeline->scissor;
+    d->vertex_count = vertexCount; d->instance_count = instanceCount; d->first_vertex = firstVertex; d->first_instance = firstInstance;
+    memcpy(d->push, commandBuffer->push, LZVK_PUSH_MAX);
+}
+
 /* ---- execution ----------------------------------------------------------------------------------------------------------------- */
 
 static uint8_t lzvk_unorm8(float v) {
@@ -576,6 +757,109 @@ static void lzvk_exec_clear_rect(const lzvk_cmd_t *c) {
     for (uint32_t y = 0; y < h; y++) {
         uint8_t *row = d->pixels + (y0 + y) * d->row_pitch + (VkDeviceSize)x0 * 4u;
         for (uint32_t x = 0; x < w; x++) memcpy(row + x * 4u, px, 4);
+    }
+}
+
+static uint8_t lzvk_logic(VkLogicOp op, uint8_t s, uint8_t d) {
+    switch (op) {
+        case VK_LOGIC_OP_CLEAR:         return 0;
+        case VK_LOGIC_OP_AND:           return (uint8_t)(s & d);
+        case VK_LOGIC_OP_AND_REVERSE:   return (uint8_t)(s & ~d);
+        case VK_LOGIC_OP_COPY:          return s;
+        case VK_LOGIC_OP_AND_INVERTED:  return (uint8_t)(~s & d);
+        case VK_LOGIC_OP_NO_OP:         return d;
+        case VK_LOGIC_OP_XOR:           return (uint8_t)(s ^ d);
+        case VK_LOGIC_OP_OR:            return (uint8_t)(s | d);
+        case VK_LOGIC_OP_NOR:           return (uint8_t)~(s | d);
+        case VK_LOGIC_OP_EQUIVALENT:    return (uint8_t)~(s ^ d);
+        case VK_LOGIC_OP_INVERT:        return (uint8_t)~d;
+        case VK_LOGIC_OP_OR_REVERSE:    return (uint8_t)(s | ~d);
+        case VK_LOGIC_OP_COPY_INVERTED: return (uint8_t)~s;
+        case VK_LOGIC_OP_OR_INVERTED:   return (uint8_t)(~s | d);
+        case VK_LOGIC_OP_NAND:          return (uint8_t)~(s & d);
+        case VK_LOGIC_OP_SET:           return 0xFF;
+        default:                        return s;
+    }
+}
+
+/* Edge function in 1/256-pixel units: positive on the inside of a counter-clockwise (in this y-down space: positive-area) triangle. */
+static int64_t lzvk_edge(int64_t ax, int64_t ay, int64_t bx, int64_t by, int64_t px, int64_t py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+}
+
+/* The top-left rule, for an edge of a positive-area triangle: a pixel centre exactly on an edge belongs to the triangle only for a
+ * top edge (horizontal, inside below) or a left edge (inside to its right), so an edge two triangles share is drawn once. */
+static bool lzvk_top_left(int64_t ax, int64_t ay, int64_t bx, int64_t by) {
+    int64_t dx = bx - ax, dy = by - ay;
+    return (dy == 0 && dx > 0) || dy < 0;
+}
+
+static void lzvk_exec_draw(const lzvk_cmd_t *c) {
+    const struct lzvk_draw *d = c->draw;
+    VkPipeline p = d ? d->pipeline : VK_NULL_HANDLE;
+    if (!p || !d->fb || !d->fb->view) return;
+    VkImage img = d->fb->view->image;
+    if (!img || !img->pixels) return;
+    int32_t cx0 = d->scissor.offset.x, cy0 = d->scissor.offset.y;
+    int32_t cx1 = cx0 + (int32_t)d->scissor.extent.width, cy1 = cy0 + (int32_t)d->scissor.extent.height;
+    if (cx0 < 0) cx0 = 0;
+    if (cy0 < 0) cy0 = 0;
+    if (cx1 > (int32_t)d->fb->width) cx1 = (int32_t)d->fb->width;
+    if (cy1 > (int32_t)d->fb->height) cy1 = (int32_t)d->fb->height;
+    static const uint8_t chan_bgra[4] = { 4, 2, 1, 8 }, chan_rgba[4] = { 1, 2, 4, 8 };   /* write-mask bit of each byte */
+    const uint8_t *chan = img->format == VK_FORMAT_B8G8R8A8_UNORM ? chan_bgra : chan_rgba;
+    lzspv_io io;
+    memset(&io, 0, sizeof io);
+    io.push = d->push;
+    io.push_size = LZVK_PUSH_MAX;
+    for (uint32_t inst = 0; inst < d->instance_count; inst++) {
+        io.instance_index = (int32_t)(d->first_instance + inst);
+        for (uint32_t v = 0; v + 2 < d->vertex_count; v += 3) {
+            int64_t X[3], Y[3];
+            bool ok = true;
+            for (int k = 0; k < 3 && ok; k++) {
+                io.vertex_index = (int32_t)(d->first_vertex + v + (uint32_t)k);
+                if (!lzspv_run(p->vs, p->vs_entry, 0, &io) || io.position[3] <= 0.0f) { ok = false; break; }
+                float xn = io.position[0] / io.position[3], yn = io.position[1] / io.position[3];
+                float xw = d->viewport.x + (xn + 1.0f) * d->viewport.width * 0.5f, yw = d->viewport.y + (yn + 1.0f) * d->viewport.height * 0.5f;
+                X[k] = (int64_t)(xw * 256.0f + (xw >= 0 ? 0.5f : -0.5f));   /* snapped to 1/256 pixel */
+                Y[k] = (int64_t)(yw * 256.0f + (yw >= 0 ? 0.5f : -0.5f));
+            }
+            if (!ok) continue;
+            int64_t area = lzvk_edge(X[0], Y[0], X[1], Y[1], X[2], Y[2]);
+            if (area == 0) continue;
+            if (area < 0) { int64_t t = X[1]; X[1] = X[2]; X[2] = t; t = Y[1]; Y[1] = Y[2]; Y[2] = t; }
+            int64_t minx = X[0], maxx = X[0], miny = Y[0], maxy = Y[0];
+            for (int k = 1; k < 3; k++) {
+                if (X[k] < minx) minx = X[k];
+                if (X[k] > maxx) maxx = X[k];
+                if (Y[k] < miny) miny = Y[k];
+                if (Y[k] > maxy) maxy = Y[k];
+            }
+            int32_t px0 = (int32_t)(minx >> 8), px1 = (int32_t)((maxx + 255) >> 8), py0 = (int32_t)(miny >> 8), py1 = (int32_t)((maxy + 255) >> 8);
+            if (px0 < cx0) px0 = cx0;
+            if (py0 < cy0) py0 = cy0;
+            if (px1 > cx1) px1 = cx1;
+            if (py1 > cy1) py1 = cy1;
+            bool tl0 = lzvk_top_left(X[1], Y[1], X[2], Y[2]), tl1 = lzvk_top_left(X[2], Y[2], X[0], Y[0]), tl2 = lzvk_top_left(X[0], Y[0], X[1], Y[1]);
+            for (int32_t y = py0; y < py1; y++) {
+                for (int32_t x = px0; x < px1; x++) {
+                    int64_t sx = (int64_t)x * 256 + 128, sy = (int64_t)y * 256 + 128;
+                    int64_t w0 = lzvk_edge(X[1], Y[1], X[2], Y[2], sx, sy), w1 = lzvk_edge(X[2], Y[2], X[0], Y[0], sx, sy), w2 = lzvk_edge(X[0], Y[0], X[1], Y[1], sx, sy);
+                    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                    if ((w0 == 0 && !tl0) || (w1 == 0 && !tl1) || (w2 == 0 && !tl2)) continue;
+                    io.frag_coord[0] = (float)x + 0.5f; io.frag_coord[1] = (float)y + 0.5f; io.frag_coord[2] = 0.0f; io.frag_coord[3] = 1.0f;
+                    if (!lzspv_run(p->fs, p->fs_entry, 4, &io) || io.discarded) continue;
+                    uint8_t rgba[4] = { lzvk_unorm8(io.color[0]), lzvk_unorm8(io.color[1]), lzvk_unorm8(io.color[2]), lzvk_unorm8(io.color[3]) }, src[4];
+                    lzvk_pack(img->format, rgba, src);
+                    uint8_t *dst = img->pixels + (VkDeviceSize)y * img->row_pitch + (VkDeviceSize)x * img->bpp;
+                    for (int k = 0; k < 4; k++) {
+                        if (!(p->write_mask & chan[k])) continue;
+                        dst[k] = p->logic ? lzvk_logic(p->op, src[k], dst[k]) : src[k];
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -631,6 +915,7 @@ VkResult vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo *
                     case LZVK_COPY:  lzvk_exec_copy(c);  break;
                     case LZVK_BLIT:  lzvk_exec_blit(c);  break;
                     case LZVK_CLEAR_RECT: lzvk_exec_clear_rect(c); break;
+                    case LZVK_DRAW: lzvk_exec_draw(c); break;
                     default: break;
                 }
             }
