@@ -19,6 +19,7 @@
 #include <string.h>
 #include "main.h"
 #include "CodeFragmentManager/CFMLibraries.h"
+#include "QuickDraw/QDCompositor.h"
 
 void CFM_RegisterToolkitLibraries(void) {
     static const CFMSymbol appearance[] = {
@@ -89,4 +90,18 @@ void CFM_RegisterToolkitLibraries(void) {
     };
     CFM_RegisterLibrary("InterfaceLib", interface, (SInt32)(sizeof interface / sizeof interface[0]));
     CFM_RegisterLibrary("AppearanceLib (ROM)", appearance, (SInt32)(sizeof appearance / sizeof appearance[0]));
+
+    /* VulkanLib: the Vulkan device's entry points (src/Vulkan), for code that runs in the system - the Compositing Extension. */
+    static const CFMSymbol vulkan[] = {
+#include "gen/vulkanlib_symbols.h"
+    };
+    /* QuickDrawVulkanLib: what QuickDraw lends the Compositing Extension - its Vulkan device, its images - and where it installs itself. */
+    static const CFMSymbol qdvulkan[] = {
+        { "QDVK_GetDeviceInfo", (void*)QDVK_GetDeviceInfo, kCodeCFragSymbol },
+        { "QDVK_GetImage", (void*)QDVK_GetImage, kCodeCFragSymbol },
+        { "QDVK_Log", (void*)QDVK_Log, kCodeCFragSymbol },
+        { "QDVK_InstallCompositor", (void*)QDVK_InstallCompositor, kCodeCFragSymbol },
+    };
+    CFM_RegisterLibrary("VulkanLib", vulkan, (SInt32)(sizeof vulkan / sizeof vulkan[0]));
+    CFM_RegisterLibrary("QuickDrawVulkanLib", qdvulkan, (SInt32)(sizeof qdvulkan / sizeof qdvulkan[0]));
 }

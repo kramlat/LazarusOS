@@ -66,6 +66,7 @@ set(items
     "p:System Folder/Scrapbook File:sbkt/sbkt:-:${BIN}/ScrapbookFile.rsrc"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
+    "p:System Folder/Extensions/Compositing Extension:INIT/CMGR:${GEN}/CompositingExtension.fat.pef:${GEN}/CompositingExtension.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:HD Audio Extension:INIT/HDAU:${GEN}/virtio_audio.rsrc"

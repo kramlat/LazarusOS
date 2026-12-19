@@ -9,6 +9,7 @@
 #include "QuickDraw/QDBrush.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/GWorld.h"
+#include "QuickDraw/QDCompositor.h"
 #include "QuickDraw/QDRegions.h"
 #include "QuickDrawConstants.h"
 #include "gen/qd_brush_spv.h"
@@ -27,7 +28,6 @@ typedef struct {
     VkDeviceMemory mem;
     VkImageView view;           /* made the first time the image is drawn into through a render pass, or read as a layer */
     VkFramebuffer fb;
-    VkDescriptorSet set;        /* made the first time the image is composited as a layer */
 } qdvk_image_t;
 
 static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable */
@@ -44,13 +44,7 @@ static VkPipelineLayout g_layout;
 static VkShaderModule g_vs, g_fs;
 static VkPipeline g_brush[QDVK_OP_COUNT];      /* made on first use */
 static bool g_brushes;                          /* the shaders loaded: brushes available */
-static VkShaderModule g_cvs, g_cfs;             /* the compositor's layer shaders */
-static VkSampler g_sampler;
-static VkDescriptorSetLayout g_dsl;             /* one combined image sampler: the layer */
-static VkDescriptorPool g_dpool;
-static VkPipelineLayout g_clayout;
-static VkPipeline g_over;                       /* source-over, premultiplied; made on first use */
-static bool g_layers;                           /* the compositor's pipeline objects exist: translucent layers available */
+static const QDVKCompositor *g_compositor;    /* the Compositing Extension, once it has installed itself */
 static qdvk_image_t g_img[QDVK_MAX_IMAGES];
 static qdvk_image_t g_screen;
 static qdvk_image_t g_tile;          /* the 8x8 pattern tile, written by the host before each patterned fill */
@@ -118,29 +112,6 @@ static bool qdvk_ready(void) {
     g_brushes = feat.logicOp && vkCreateShaderModule(g_dev, &vsci, NULL, &g_vs) == VK_SUCCESS &&
                 vkCreateShaderModule(g_dev, &fsci, NULL, &g_fs) == VK_SUCCESS && vkCreatePipelineLayout(g_dev, &plci, NULL, &g_layout) == VK_SUCCESS;
 
-    /* The compositor's layer shaders, a sampler, and one descriptor set per image composited as a layer. Without them translucent
-     * layers are blended on the CPU; opaque ones are copies either way. */
-    VkShaderModuleCreateInfo cvci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeVert_size, .pCode = kQDCompositeVert };
-    VkShaderModuleCreateInfo cfci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeFrag_size, .pCode = kQDCompositeFrag };
-    VkSamplerCreateInfo smci = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST, .minFilter = VK_FILTER_NEAREST,
-                                 .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                                 .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE };
-    VkDescriptorSetLayoutBinding dsb = { .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
-                                         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT };
-    VkDescriptorSetLayoutCreateInfo dslci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &dsb };
-    VkDescriptorPoolSize dps = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, QDVK_MAX_IMAGES + 1 };
-    VkDescriptorPoolCreateInfo dpci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-                                        .maxSets = QDVK_MAX_IMAGES + 1, .poolSizeCount = 1, .pPoolSizes = &dps };
-    VkPushConstantRange lpcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(QDLayerPush) };
-    g_layers = vkCreateShaderModule(g_dev, &cvci, NULL, &g_cvs) == VK_SUCCESS && vkCreateShaderModule(g_dev, &cfci, NULL, &g_cfs) == VK_SUCCESS &&
-               vkCreateSampler(g_dev, &smci, NULL, &g_sampler) == VK_SUCCESS && vkCreateDescriptorSetLayout(g_dev, &dslci, NULL, &g_dsl) == VK_SUCCESS &&
-               vkCreateDescriptorPool(g_dev, &dpci, NULL, &g_dpool) == VK_SUCCESS;
-    if (g_layers) {
-        VkPipelineLayoutCreateInfo lplci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_dsl,
-                                             .pushConstantRangeCount = 1, .pPushConstantRanges = &lpcr };
-        g_layers = vkCreatePipelineLayout(g_dev, &lplci, NULL, &g_clayout) == VK_SUCCESS;
-    }
-
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(pd, &props);
     char line[128];
@@ -151,7 +122,6 @@ static bool qdvk_ready(void) {
 }
 
 static void qdvk_release(qdvk_image_t *im) {
-    if (im->set) vkFreeDescriptorSets(g_dev, g_dpool, 1, &im->set);
     if (im->fb) vkDestroyFramebuffer(g_dev, im->fb, NULL);
     if (im->view) vkDestroyImageView(g_dev, im->view, NULL);
     if (im->img) vkDestroyImage(g_dev, im->img, NULL);
@@ -501,44 +471,42 @@ Boolean QDVK_BrushRects32(Ptr base, SInt16 rowBytes, SInt32 qdx, SInt32 qdy, con
 
 /* ---- self-test --------------------------------------------------------------------------------------------------------------------- */
 
-/* ---- compositor (stage 6) ------------------------------------------------------------------------------------------------------ */
+/* ---- the compositor ----------------------------------------------------------------------------------------------------------------
+ * Compositing itself is the Compositing Extension's (QDCompositor.h): QuickDraw lends it the device and its images, cuts the damage, and
+ * hands each layer over. Without it a layer is copied, as a window's pixels always were. */
 
-static VkPipeline qdvk_over_pipeline(void) {
-    if (g_over || !g_layers) return g_over;
-    VkPipelineShaderStageCreateInfo stages[2] = {
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_cvs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_cfs, .pName = "main" } };
-    VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
-    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
-    VkPipelineViewportStateCreateInfo vps = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
-    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
-                                                  .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
-    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
-    VkPipelineColorBlendAttachmentState over = { .blendEnable = VK_TRUE, .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
-                                                 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, .colorBlendOp = VK_BLEND_OP_ADD,
-                                                 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-                                                 .alphaBlendOp = VK_BLEND_OP_ADD, .colorWriteMask = 0xF };
-    VkPipelineColorBlendStateCreateInfo cbs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &over };
-    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
-    VkGraphicsPipelineCreateInfo gp = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
-                                        .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vps, .pRasterizationState = &rs,
-                                        .pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = g_clayout, .renderPass = g_pass };
-    if (vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &gp, NULL, &g_over) != VK_SUCCESS) g_over = VK_NULL_HANDLE;
-    return g_over;
+Boolean QDVK_GetDeviceInfo(QDVKDeviceInfo *out) {
+    if (!out || !qdvk_ready()) return false;
+    out->device = g_dev;
+    out->queue = g_queue;
+    out->queueFamily = 0;
+    out->renderPass = g_pass;
+    return true;
 }
 
-/* The descriptor set that shows an image to the layer shader, made once. */
-static bool qdvk_layer_set(qdvk_image_t *im) {
-    if (im->set) return true;
-    if (!qdvk_viewable(im)) return false;
-    VkDescriptorSetAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_dpool, .descriptorSetCount = 1,
-                                       .pSetLayouts = &g_dsl };
-    if (vkAllocateDescriptorSets(g_dev, &ai, &im->set) != VK_SUCCESS) { im->set = VK_NULL_HANDLE; return false; }
-    VkDescriptorImageInfo ii = { .sampler = g_sampler, .imageView = im->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL };
-    VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = im->set, .dstBinding = 0, .descriptorCount = 1,
-                                .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
-    vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
+Boolean QDVK_GetImage(Ptr base, SInt16 rowBytes, QDVKImageInfo *out) {
+    if (!base || !out || g_state <= 0) return false;
+    int32_t x0, y0;
+    qdvk_image_t *im = qdvk_find_ptr_inner((const uint8_t *)base, rowBytes, &x0, &y0);
+    if (!im || !qdvk_attachable(im)) return false;
+    out->image = im->img;
+    out->view = im->view;
+    out->framebuffer = im->fb;
+    out->width = im->width;
+    out->height = im->height;
+    out->x0 = x0;
+    out->y0 = y0;
+    return true;
+}
+
+void QDVK_Log(const char *line) { if (line) qdvk_log(line); }
+
+Boolean QDVK_InstallCompositor(const QDVKCompositor *compositor) {
+    if (!compositor || compositor->version != kQDVKCompositorVersion || !compositor->composite) return false;
+    g_compositor = compositor;
+    char line[128];
+    snprintf(line, sizeof line, "[VK] QuickDraw: layers are composited by the %s\n", compositor->name ? compositor->name : "compositor");
+    qdvk_log(line);
     return true;
 }
 
@@ -560,28 +528,36 @@ static uint32_t qdvk_cut_damage(const QDVKLayer *layer, int32_t w, int32_t h, co
     return n;
 }
 
-/* The CPU's compositing: the same arithmetic as the layer shader and the source-over blend (composite.frag, vk_core.c), in the same
- * order, so either way gives the same bytes. Opaque layers are copies. */
-static void qdvk_composite_cpu(uint8_t *dst, uint32_t dst_pitch, const QDVKLayer *layer, const QDVKRect *r, uint32_t n) {
-    bool copy = layer->opacity == 255 && !layer->alpha;
-    float op = (float)layer->opacity / 255.0f;
-    for (uint32_t i = 0; i < n; i++) {
-        for (int32_t y = r[i].top; y < r[i].bottom; y++) {
-            const uint8_t *s = (const uint8_t *)layer->pixels + (size_t)(y - layer->v) * (UInt16)layer->rowBytes + (size_t)(r[i].left - layer->h) * 4u;
-            uint8_t *d = dst + (size_t)y * dst_pitch + (size_t)r[i].left * 4u;
-            if (copy) { memmove(d, s, (size_t)(r[i].right - r[i].left) * 4u); continue; }
-            for (int32_t x = r[i].left; x < r[i].right; x++, s += 4, d += 4) {
-                float c[4];
-                for (int k = 0; k < 4; k++) c[k] = (float)s[k] / 255.0f;
-                if (!layer->alpha) c[3] = 1.0f;
-                for (int k = 0; k < 4; k++) c[k] = c[k] * op;
-                for (int k = 0; k < 4; k++) {
-                    float v = c[k] * 1.0f + ((float)d[k] / 255.0f) * (1.0f - c[3]);
-                    d[k] = !(v > 0.0f) ? 0 : (v >= 1.0f ? 255 : (uint8_t)(v * 255.0f + 0.5f));
-                }
-            }
+/* No compositor: the layer's pixels copied into place (vkCmdCopyImage between two Vulkan images, else the CPU). */
+static bool qdvk_copy_layer(Ptr dstBase, SInt16 dstRowBytes, const QDVKLayer *layer, const QDVKRect *cut, uint32_t n) {
+    int32_t dx0, dy0, sx0, sy0;
+    qdvk_image_t *d = (g_cpu_only || g_state <= 0) ? NULL : qdvk_find_ptr_inner((const uint8_t *)dstBase, dstRowBytes, &dx0, &dy0);
+    qdvk_image_t *s = d ? qdvk_find_ptr_inner((const uint8_t *)layer->pixels, layer->rowBytes, &sx0, &sy0) : NULL;
+    bool vk = d && s && s != d;
+    for (uint32_t i = 0; i < n && vk; i++)                              /* all inside both images, or the CPU does it */
+        if (dx0 + cut[i].right > (int32_t)d->width || dy0 + cut[i].bottom > (int32_t)d->height ||
+            sx0 + cut[i].right - layer->h > (int32_t)s->width || sy0 + cut[i].bottom - layer->v > (int32_t)s->height) vk = false;
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vk && vkBeginCommandBuffer(g_cb, &bi) == VK_SUCCESS) {
+        VkImageSubresourceLayers sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        static VkImageCopy cp[QDVK_MAX_RECTS];                         /* static: kept off the stack (one copy runs at a time) */
+        for (uint32_t i = 0; i < n; i++)
+            cp[i] = (VkImageCopy){ .srcSubresource = sub, .srcOffset = { sx0 + cut[i].left - layer->h, sy0 + cut[i].top - layer->v, 0 },
+                                   .dstSubresource = sub, .dstOffset = { dx0 + cut[i].left, dy0 + cut[i].top, 0 },
+                                   .extent = { (uint32_t)(cut[i].right - cut[i].left), (uint32_t)(cut[i].bottom - cut[i].top), 1 } };
+        vkCmdCopyImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, n, cp);
+        if (qdvk_submit()) {
+            static bool told;
+            if (!told) { told = true; qdvk_log("[VK] QuickDraw: first layer copied onto its destination on Vulkan (damage rects, no compositor)\n"); }
+            return true;
         }
     }
+    for (uint32_t i = 0; i < n; i++)
+        for (int32_t y = cut[i].top; y < cut[i].bottom; y++)
+            memcpy((uint8_t *)dstBase + (size_t)y * (UInt16)dstRowBytes + (size_t)cut[i].left * 4u,
+                   (const uint8_t *)layer->pixels + (size_t)(y - layer->v) * (UInt16)layer->rowBytes + (size_t)(cut[i].left - layer->h) * 4u,
+                   (size_t)(cut[i].right - cut[i].left) * 4u);
+    return false;
 }
 
 Boolean QDVK_Composite(Ptr dstBase, SInt16 dstRowBytes, SInt32 dstWidth, SInt32 dstHeight, const QDVKLayer *layer, const QDVKRect *damage,
@@ -591,55 +567,12 @@ Boolean QDVK_Composite(Ptr dstBase, SInt16 dstRowBytes, SInt32 dstWidth, SInt32 
     if (count > QDVK_MAX_RECTS) return false;
     uint32_t n = qdvk_cut_damage(layer, dstWidth, dstHeight, damage, count, cut);
     if (!n || !layer->opacity) return true;                             /* nothing of it is damaged, or it is invisible */
-    bool copy = layer->opacity == 255 && !layer->alpha;
-
-    int32_t dx0, dy0, sx0, sy0;
-    qdvk_image_t *d = (g_cpu_only || g_state <= 0) ? NULL : qdvk_find_ptr_inner((const uint8_t *)dstBase, dstRowBytes, &dx0, &dy0);
-    qdvk_image_t *s = d ? qdvk_find_ptr_inner((const uint8_t *)layer->pixels, layer->rowBytes, &sx0, &sy0) : NULL;
-    VkPipeline over = (s && !copy) ? qdvk_over_pipeline() : VK_NULL_HANDLE;
-    bool vk = d && s && s != d && (copy || (over && qdvk_layer_set(s) && qdvk_attachable(d)));
-    if (vk) {
-        for (uint32_t i = 0; i < n; i++)                                /* all inside both images, or the CPU does it */
-            if (dx0 + cut[i].right > (int32_t)d->width || dy0 + cut[i].bottom > (int32_t)d->height ||
-                sx0 + cut[i].right - layer->h > (int32_t)s->width || sy0 + cut[i].bottom - layer->v > (int32_t)s->height) vk = false;
+    if (g_compositor) {
+        QDVKCompositeResult r = g_compositor->composite(dstBase, dstRowBytes, layer, cut, n, g_cpu_only);
+        if (r == kQDVKCompositeVulkan) g_vk_ops++;
+        if (r != kQDVKCompositeFailed) return true;
     }
-    if (!vk) { qdvk_composite_cpu((uint8_t *)dstBase, (UInt16)dstRowBytes, layer, cut, n); return true; }
-
-    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
-    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) { qdvk_composite_cpu((uint8_t *)dstBase, (UInt16)dstRowBytes, layer, cut, n); return true; }
-    if (copy) {
-        VkImageSubresourceLayers sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-        static VkImageCopy cp[QDVK_MAX_RECTS];                         /* static: kept off the stack (one compositor runs at a time) */
-        for (uint32_t i = 0; i < n; i++)
-            cp[i] = (VkImageCopy){ .srcSubresource = sub, .srcOffset = { sx0 + cut[i].left - layer->h, sy0 + cut[i].top - layer->v, 0 },
-                                   .dstSubresource = sub, .dstOffset = { dx0 + cut[i].left, dy0 + cut[i].top, 0 },
-                                   .extent = { (uint32_t)(cut[i].right - cut[i].left), (uint32_t)(cut[i].bottom - cut[i].top), 1 } };
-        vkCmdCopyImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, n, cp);
-    } else {
-        VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_pass, .framebuffer = d->fb,
-                                      .renderArea = { { 0, 0 }, { d->width, d->height } } };
-        vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-        VkViewport vp = { 0.0f, 0.0f, (float)d->width, (float)d->height, 0.0f, 1.0f };
-        vkCmdSetViewport(g_cb, 0, 1, &vp);
-        vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, over);
-        vkCmdBindDescriptorSets(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_clayout, 0, 1, &s->set, 0, NULL);
-        QDLayerPush pc = { .target = { (int32_t)d->width, (int32_t)d->height }, .offset = { dx0 + layer->h - sx0, dy0 + layer->v - sy0 },
-                           .opacity = (float)layer->opacity / 255.0f, .flags = layer->alpha ? QDLAYER_ALPHA : 0u };
-        for (uint32_t i = 0; i < n; i++) {
-            pc.rect[0] = dx0 + cut[i].left; pc.rect[1] = dy0 + cut[i].top; pc.rect[2] = dx0 + cut[i].right; pc.rect[3] = dy0 + cut[i].bottom;
-            VkRect2D sc = { { pc.rect[0], pc.rect[1] }, { (uint32_t)(pc.rect[2] - pc.rect[0]), (uint32_t)(pc.rect[3] - pc.rect[1]) } };
-            vkCmdSetScissor(g_cb, 0, 1, &sc);                           /* the damage, exactly */
-            vkCmdPushConstants(g_cb, g_clayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-            vkCmdDraw(g_cb, 6, 1, 0, 0);
-        }
-        vkCmdEndRenderPass(g_cb);
-    }
-    if (!qdvk_submit()) { qdvk_composite_cpu((uint8_t *)dstBase, (UInt16)dstRowBytes, layer, cut, n); return true; }
-    g_vk_ops++;
-    static bool told_copy, told_blend, told_screen;
-    if (d == &g_screen && !told_screen) { told_screen = true; qdvk_log("[VK] QuickDraw: first layer composited onto the screen on Vulkan (its damage only)\n"); }
-    if (copy && !told_copy) { told_copy = true; qdvk_log("[VK] QuickDraw: first opaque layer composited on Vulkan (damage rects, vkCmdCopyImage)\n"); }
-    if (!copy && !told_blend) { told_blend = true; qdvk_log("[VK] QuickDraw: first translucent layer composited on Vulkan (layer shader, source-over)\n"); }
+    if (qdvk_copy_layer(dstBase, dstRowBytes, layer, cut, n)) g_vk_ops++;
     return true;
 }
 
@@ -715,7 +648,7 @@ void QDVK_SelfTest(void) {
     GetGWorld(&saveWorld, &saveDev);
     Rect bounds;
     SetRect(&bounds, 0, 0, 160, 100);
-    char line[160];
+    char line[224];
     uint32_t used = 0;
     for (int side = 0; side < 2; side++) {
         if (NewGWorld(&gw[side], 32, &bounds, NULL, NULL, 0) != noErr || !gw[side]) {
@@ -735,7 +668,8 @@ void QDVK_SelfTest(void) {
         if (side == 0) used = g_vk_ops - before;
     }
 
-    /* Over each, two layers: an opaque one (a copy) and one with premultiplied alpha at 60% opacity; the damage runs off the edge. */
+    /* Over each, two layers: an opaque one (a copy) and one with premultiplied alpha at 60% opacity; the damage runs off the edge. With the
+     * Compositing Extension the second is blended; without it, both are copies. */
     GWorldPtr lw = NULL;
     Rect lbounds;
     SetRect(&lbounds, 0, 0, 64, 48);
@@ -779,7 +713,7 @@ void QDVK_SelfTest(void) {
     else if (!used) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test: Vulkan was not used (nothing to compare)\n");
     else if (diff) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: %u pixels differ, first at (%u,%u): Vulkan %08x, CPU %08x\n",
                             (unsigned)diff, (unsigned)fx, (unsigned)fy, (unsigned)va, (unsigned)vb);
-    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing\n", (unsigned)used, (unsigned)inked);
+    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing; layers %s\n", (unsigned)used, (unsigned)inked, g_compositor ? "blended by the extension" : "copied (no compositor)");
     qdvk_log(line);
     Point bad = qdvk_check_inset();
     if (bad.v < 0) snprintf(line, sizeof line, "[VK] regions: InsetRgn of a ring exact both ways\n");

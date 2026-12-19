@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The Compositing Extension: two window layers, the front one translucent (where they overlap, the back one shows through). -->
+  <g stroke="#000000" stroke-width="10" stroke-linejoin="round">
+    <rect x="18" y="30" width="150" height="130" fill="#6A8FD8"/>
+    <rect x="18" y="30" width="150" height="28" fill="#2C4F9E"/>
+    <rect x="88" y="96" width="150" height="130" fill="#F2C14E"/>
+    <rect x="88" y="96" width="150" height="28" fill="#C8891A"/>
+  </g>
+  <!-- the overlap: the back layer through the front one -->
+  <rect x="93" y="129" width="70" height="26" fill="#9FA88F"/>
+  <rect x="93" y="101" width="70" height="23" fill="#7A6E5C"/>
+</svg>

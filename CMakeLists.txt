@@ -143,9 +143,14 @@ endforeach()
 # ---- ring-3 programs -----------------------------------------------------------------------------------------------------
 # Each is a position-independent shared object turned into an LO64 PEF by scripts/elf2pef.pl; its calls into the toolkit are
 # imports from InterfaceLib. lz_pef(<name> <source> [DEPENDS files...]) defines target <name>_pef and ${CMAKE_BINARY_DIR}/lib/<name>.pef.
+# SYSTEM: a fragment the kernel loads and runs in the system itself (a code INIT): built as the kernel is (no red zone - an interrupt
+# lands on the same stack), with the generated headers in reach. IMPORT_LIB: the library its undefined symbols come from (InterfaceLib).
 set(LZ_RING3_C_FLAGS ${LZ_COMMON_C_FLAGS} -fPIC -fno-plt)
 function(lz_pef name source)
-    cmake_parse_arguments(P "" "" "DEPENDS;IMPORT" ${ARGN})
+    cmake_parse_arguments(P "SYSTEM" "IMPORT_LIB" "DEPENDS;IMPORT" ${ARGN})
+    if(NOT P_IMPORT_LIB)
+        set(P_IMPORT_LIB InterfaceLib)
+    endif()
     add_library(${name}_so SHARED "${source}")
     set_target_properties(${name}_so PROPERTIES OUTPUT_NAME ${name} PREFIX "" NO_SONAME ON
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib" POSITION_INDEPENDENT_CODE ON)
@@ -154,6 +159,10 @@ function(lz_pef name source)
     foreach(flag IN LISTS LZ_RING3_C_FLAGS)
         target_compile_options(${name}_so PRIVATE "$<$<COMPILE_LANGUAGE:C>:${flag}>")
     endforeach()
+    if(P_SYSTEM)
+        target_compile_options(${name}_so PRIVATE "$<$<COMPILE_LANGUAGE:C>:-mno-red-zone>")
+        target_include_directories(${name}_so PRIVATE "${CMAKE_BINARY_DIR}")
+    endif()
     # -Wl,-shared: a bare-metal cross gcc ignores -shared itself, so tell the linker directly.
     target_link_options(${name}_so PRIVATE -nostdlib -Wl,-shared -Wl,-z,separate-code -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,-Bsymbolic -Wl,-z,now)
     set(deps)
@@ -166,7 +175,7 @@ function(lz_pef name source)
         list(APPEND import_args --import ${i})
     endforeach()
     add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/lib/${name}.pef"
-        COMMAND ${PERL} scripts/elf2pef.pl --import-lib InterfaceLib ${import_args} --name ${name}
+        COMMAND ${PERL} scripts/elf2pef.pl --import-lib ${P_IMPORT_LIB} ${import_args} --name ${name}
                 "$<TARGET_FILE:${name}_so>" "${CMAKE_BINARY_DIR}/lib/${name}.pef"
         DEPENDS ${name}_so scripts/elf2pef.pl
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -248,25 +257,52 @@ set_source_files_properties(rom/unifont_blob.S PROPERTIES OBJECT_DEPENDS "${GEN}
 file(GLOB LZ_TTF CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/fonts/ttf/*.ttf")
 set_source_files_properties(rom/fonts_blob.S PROPERTIES OBJECT_DEPENDS "${LZ_TTF}")
 
-# QuickDraw's shaders (brushes, compositor layers): GLSL -> SPIR-V (glslc) -> one header of word arrays (spv2h.pl), included by
-# QDVulkan.c and the Vulkan self-test.
+# QuickDraw's shaders: GLSL -> SPIR-V (glslc) -> headers of word arrays (spv2h.pl). The brushes are QuickDraw's own (QDVulkan.c); the
+# compositor's layer shaders belong to the Compositing Extension. The Vulkan self-test runs both.
 set(QD_SHADER_DIR "${CMAKE_SOURCE_DIR}/src/QuickDraw/shaders")
-set(QD_SPV_ARGS "")
-set(QD_SPV_FILES "")
 foreach(shader brush composite)
     foreach(stage vert frag)
         add_custom_command(OUTPUT "${GEN}/${shader}.${stage}.spv"
             COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I "${QD_SHADER_DIR}" "${QD_SHADER_DIR}/${shader}.${stage}" -o "${GEN}/${shader}.${stage}.spv"
             DEPENDS "${QD_SHADER_DIR}/${shader}.${stage}" "${QD_SHADER_DIR}/${shader}.glsl" VERBATIM)
-        list(APPEND QD_SPV_FILES "${GEN}/${shader}.${stage}.spv")
     endforeach()
 endforeach()
 add_custom_command(OUTPUT "${GEN}/qd_brush_spv.h"
     COMMAND ${PERL} scripts/spv2h.pl "${GEN}/qd_brush_spv.h" "kQDBrushVert=${GEN}/brush.vert.spv" "kQDBrushFrag=${GEN}/brush.frag.spv"
-            "kQDCompositeVert=${GEN}/composite.vert.spv" "kQDCompositeFrag=${GEN}/composite.frag.spv"
-    DEPENDS ${QD_SPV_FILES} scripts/spv2h.pl
+    DEPENDS "${GEN}/brush.vert.spv" "${GEN}/brush.frag.spv" scripts/spv2h.pl
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
-set_source_files_properties(src/QuickDraw/QDVulkan.c src/Vulkan/vk_selftest.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h")
+add_custom_command(OUTPUT "${GEN}/qd_composite_spv.h"
+    COMMAND ${PERL} scripts/spv2h.pl "${GEN}/qd_composite_spv.h" "kQDCompositeVert=${GEN}/composite.vert.spv" "kQDCompositeFrag=${GEN}/composite.frag.spv"
+    DEPENDS "${GEN}/composite.vert.spv" "${GEN}/composite.frag.spv" scripts/spv2h.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set_source_files_properties(src/QuickDraw/QDVulkan.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h")
+set_source_files_properties(src/Vulkan/vk_selftest.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h;${GEN}/qd_composite_spv.h")
+
+# VulkanLib: the Vulkan device's entry points as a code fragment library the kernel registers (CFMLibraries.c), listed from vk_core.c.
+add_custom_command(OUTPUT "${GEN}/vulkanlib_symbols.h"
+    COMMAND ${PERL} scripts/mkvulkanlib.pl src/Vulkan/vk_core.c "${GEN}/vulkanlib_symbols.h"
+    DEPENDS src/Vulkan/vk_core.c scripts/mkvulkanlib.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+set_source_files_properties(src/CodeFragmentManager/CFMLibraries.c PROPERTIES OBJECT_DEPENDS "${GEN}/vulkanlib_symbols.h")
+
+# ---- the Compositing Extension ('INIT', creator 'CMGR') ------------------------------------------------------------------
+# A code fragment that runs in the system: its data fork is the fragment (one per CPU, fat - x86-64 only so far: QuickDraw's Vulkan
+# device is the x86-64 Toolbox ROM's), its resource fork the 'cfrg' and its icon (BNDL). The kernel loads it from System Folder:Extensions.
+lz_pef(CompositingExtension src/Extensions/CompositingExtension/CompositingExtension.c SYSTEM IMPORT_LIB VulkanLib
+       IMPORT QDVK_GetDeviceInfo=QuickDrawVulkanLib QDVK_GetImage=QuickDrawVulkanLib QDVK_Log=QuickDrawVulkanLib
+              QDVK_InstallCompositor=QuickDrawVulkanLib memcpy=InterfaceLib memset=InterfaceLib)
+set_source_files_properties(src/Extensions/CompositingExtension/CompositingExtension.c PROPERTIES OBJECT_DEPENDS
+    "${GEN}/qd_composite_spv.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDCompositor.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDBrush.h")
+add_custom_command(OUTPUT "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.cfrg"
+    COMMAND ${PERL} scripts/mkfatpef.pl --name CompositingExtension "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.cfrg"
+            "${CMAKE_BINARY_DIR}/lib/CompositingExtension.pef"
+    DEPENDS CompositingExtension_pef "${CMAKE_BINARY_DIR}/lib/CompositingExtension.pef" scripts/mkfatpef.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+add_custom_command(OUTPUT "${GEN}/CompositingExtension.rsrc"
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/CompositingExtension_icon.rsrc" CMGR INIT resources/icons/init_compositing.svg "Compositing Extension"
+    COMMAND ${PERL} scripts/mkrsrc.pl "${GEN}/CompositingExtension.rsrc" -i "${GEN}/CompositingExtension_icon.rsrc"
+            -r "cfrg:0:CompositingExtension:${GEN}/CompositingExtension.cfrg"
+    DEPENDS "${GEN}/CompositingExtension.cfrg" resources/icons/init_compositing.svg scripts/mkbundle.pl scripts/mkrsrc.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 
 add_library(rom_exported OBJECT ${LZ_ROM_EXPORTED_SOURCES})
 add_library(rom_rest OBJECT ${LZ_ROM_SOURCES} "${GEN}/patterns_rsrc.c" rom/unifont_blob.S rom/fonts_blob.S)
@@ -484,6 +520,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
+    "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.rsrc"
     ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DGEN=${GEN} -DBIN=${CMAKE_BINARY_DIR}
@@ -493,7 +530,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl scripts/mkfmap.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef CompositingExtension_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

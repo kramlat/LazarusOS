@@ -9,6 +9,7 @@
 #include "vulkan/vk_lazarus.h"
 #include "QuickDraw/QDBrush.h"
 #include "gen/qd_brush_spv.h"
+#include "gen/qd_composite_spv.h"
 #include "System71StdLib.h"
 #include <stdio.h>
 #include <string.h>

@@ -15,6 +15,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include "Toolbox/rom_client.h"
+#include "StartupScreen/BootKeys.h"
 #include "stdio.h"
 
 /* boot diagnostics go straight to the serial port: serial_printf is filtered by the log level */
@@ -148,6 +149,8 @@ void CFM_InitImageArena(void) {
         if (g_boot_extensions[i].folder == BOOT_FOLDER_ARENA) Img_ArenaInit((void*)(uintptr_t)g_boot_extensions[i].data_addr, (size_t)g_boot_extensions[i].data_size);
 }
 
+static void LoadCodeINITs(VRefNum v, DirID dir, const CatEntry* ents, int n);
+
 void CFM_LoadExtensions(void) {
     VRefNum v; DirID dir = ExtensionsDir(&v);
     if (!dir) return;
@@ -160,6 +163,27 @@ void CFM_LoadExtensions(void) {
         if (err) { serial_printf("CFM: %s: error %d (%s)\n", ents[i].name, (int)err, msg + 1); continue; }
         SInt32 count = 0; CountSymbols(id, &count);
         serial_printf("CFM: %s connected, %d exports\n", ents[i].name, (int)count);
+    }
+    if (!BootKeys_ExtensionsOff()) LoadCodeINITs(v, dir, ents, n);
+}
+
+/* Extensions ('INIT') that carry code: a fragment in the data fork, its 'cfrg' in the resource fork (the others are files whose presence
+ * switches on a driver the kernel has, see CFM_ExtensionPresent). Each is loaded into the system and started at its export InitMain,
+ * which installs it - the Compositing Extension, say. One that fails to load or start is logged and left out. */
+static void LoadCodeINITs(VRefNum v, DirID dir, const CatEntry* ents, int n) {
+    for (int i = 0; i < n; i++) {
+        if (ents[i].type != 0x494E4954u /* 'INIT' */) continue;
+        uint8_t* rf = NULL; uint32_t rsize = 0, co, cl;
+        if (ReadWhole(v, ents[i].id, true, &rf, &rsize) != 0) continue;
+        Boolean code = FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl);
+        DisposePtr((Ptr)rf);
+        if (!code) continue;
+        CFragConnectionID id = 0; char msg[256] = ""; void* entry = NULL;
+        OSErr err = CFM_LoadFile((SInt16)v, (SInt32)dir, ents[i].name, 0, &id, NULL, msg);
+        if (!err) err = FindSymbol(id, "InitMain", &entry, NULL);
+        if (err || !entry) { serial_printf("CFM: %s: not started, error %d (%s)\n", ents[i].name, (int)err, msg + 1); continue; }
+        err = ((OSErr (*)(void))entry)();
+        serial_printf("CFM: %s started (InitMain returned %d)\n", ents[i].name, (int)err);
     }
 }
 
