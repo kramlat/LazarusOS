@@ -1875,42 +1875,6 @@ vn_encode_VkExtent3D_partial([[maybe_unused]] struct vn_cs_encoder *enc, [[maybe
 }
 
 static inline size_t
-vn_sizeof_VkExtensionProperties(const VkExtensionProperties *val)
-{
-    size_t size = 0;
-    size += vn_sizeof_array_size(VK_MAX_EXTENSION_NAME_SIZE);
-    size += vn_sizeof_char_array(val->extensionName, VK_MAX_EXTENSION_NAME_SIZE);
-    size += vn_sizeof_uint32_t(&val->specVersion);
-    return size;
-}
-
-static inline void
-vn_decode_VkExtensionProperties(struct vn_cs_decoder *dec, VkExtensionProperties *val)
-{
-    {
-        const size_t array_size = vn_decode_array_size(dec, VK_MAX_EXTENSION_NAME_SIZE);
-        vn_decode_char_array(dec, val->extensionName, array_size);
-    }
-    vn_decode_uint32_t(dec, &val->specVersion);
-}
-
-static inline size_t
-vn_sizeof_VkExtensionProperties_partial([[maybe_unused]] const VkExtensionProperties *val)
-{
-    size_t size = 0;
-    /* skip val->extensionName */
-    /* skip val->specVersion */
-    return size;
-}
-
-static inline void
-vn_encode_VkExtensionProperties_partial([[maybe_unused]] struct vn_cs_encoder *enc, [[maybe_unused]] const VkExtensionProperties *val)
-{
-    /* skip val->extensionName */
-    /* skip val->specVersion */
-}
-
-static inline size_t
 vn_sizeof_VkMemoryRequirements(const VkMemoryRequirements *val)
 {
     size_t size = 0;
@@ -4749,110 +4713,6 @@ static inline void vn_decode_vkDestroyDevice_reply(struct vn_cs_decoder *dec, [[
     /* skip pAllocator */
 }
 
-static inline size_t vn_sizeof_vkEnumerateDeviceExtensionProperties(VkPhysicalDevice physicalDevice, const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkEnumerateDeviceExtensionProperties_EXT;
-    const VkFlags cmd_flags = 0;
-    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type) + vn_sizeof_VkFlags(&cmd_flags);
-
-    cmd_size += vn_sizeof_VkPhysicalDevice(&physicalDevice);
-    if (pLayerName) {
-        const size_t string_size = strlen(pLayerName) + 1;
-        cmd_size += vn_sizeof_array_size(string_size);
-        cmd_size += vn_sizeof_char_array(pLayerName, string_size);
-    } else {
-        cmd_size += vn_sizeof_array_size(0);
-    }
-    cmd_size += vn_sizeof_simple_pointer(pPropertyCount);
-    if (pPropertyCount)
-        cmd_size += vn_sizeof_uint32_t(pPropertyCount);
-    if (pProperties) {
-        cmd_size += vn_sizeof_array_size((pPropertyCount ? *pPropertyCount : 0));
-        for (uint32_t i = 0; i < (pPropertyCount ? *pPropertyCount : 0); i++)
-            cmd_size += vn_sizeof_VkExtensionProperties_partial(&pProperties[i]);
-    } else {
-        cmd_size += vn_sizeof_array_size(0);
-    }
-
-    return cmd_size;
-}
-
-static inline void vn_encode_vkEnumerateDeviceExtensionProperties(struct vn_cs_encoder *enc, VkCommandFlagsEXT cmd_flags, VkPhysicalDevice physicalDevice, const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkEnumerateDeviceExtensionProperties_EXT;
-
-    vn_encode_VkCommandTypeEXT(enc, &cmd_type);
-    vn_encode_VkFlags(enc, &cmd_flags);
-
-    vn_encode_VkPhysicalDevice(enc, &physicalDevice);
-    if (pLayerName) {
-        const size_t string_size = strlen(pLayerName) + 1;
-        vn_encode_array_size(enc, string_size);
-        vn_encode_char_array(enc, pLayerName, string_size);
-    } else {
-        vn_encode_array_size(enc, 0);
-    }
-    if (vn_encode_simple_pointer(enc, pPropertyCount))
-        vn_encode_uint32_t(enc, pPropertyCount);
-    if (pProperties) {
-        vn_encode_array_size(enc, (pPropertyCount ? *pPropertyCount : 0));
-        for (uint32_t i = 0; i < (pPropertyCount ? *pPropertyCount : 0); i++)
-            vn_encode_VkExtensionProperties_partial(enc, &pProperties[i]);
-    } else {
-        vn_encode_array_size(enc, 0);
-    }
-}
-
-static inline size_t vn_sizeof_vkEnumerateDeviceExtensionProperties_reply([[maybe_unused]] VkPhysicalDevice physicalDevice, [[maybe_unused]] const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkEnumerateDeviceExtensionProperties_EXT;
-    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type);
-
-    VkResult ret;
-    cmd_size += vn_sizeof_VkResult(&ret);
-    /* skip physicalDevice */
-    /* skip pLayerName */
-    cmd_size += vn_sizeof_simple_pointer(pPropertyCount);
-    if (pPropertyCount)
-        cmd_size += vn_sizeof_uint32_t(pPropertyCount);
-    if (pProperties) {
-        cmd_size += vn_sizeof_array_size((pPropertyCount ? *pPropertyCount : 0));
-        for (uint32_t i = 0; i < (pPropertyCount ? *pPropertyCount : 0); i++)
-            cmd_size += vn_sizeof_VkExtensionProperties(&pProperties[i]);
-    } else {
-        cmd_size += vn_sizeof_array_size(0);
-    }
-
-    return cmd_size;
-}
-
-static inline VkResult vn_decode_vkEnumerateDeviceExtensionProperties_reply(struct vn_cs_decoder *dec, [[maybe_unused]] VkPhysicalDevice physicalDevice, [[maybe_unused]] const char* pLayerName, uint32_t* pPropertyCount, VkExtensionProperties* pProperties)
-{
-    VkCommandTypeEXT command_type;
-    vn_decode_VkCommandTypeEXT(dec, &command_type);
-    assert(command_type == VK_COMMAND_TYPE_vkEnumerateDeviceExtensionProperties_EXT);
-
-    VkResult ret;
-    vn_decode_VkResult(dec, &ret);
-    /* skip physicalDevice */
-    /* skip pLayerName */
-    if (vn_decode_simple_pointer(dec)) {
-        vn_decode_uint32_t(dec, pPropertyCount);
-    } else {
-        pPropertyCount = NULL;
-    }
-    if (vn_peek_array_size(dec)) {
-        const uint32_t iter_count = vn_decode_array_size(dec, (pPropertyCount ? *pPropertyCount : 0));
-        for (uint32_t i = 0; i < iter_count; i++)
-            vn_decode_VkExtensionProperties(dec, &pProperties[i]);
-    } else {
-        vn_decode_array_size_unchecked(dec);
-        pProperties = NULL;
-    }
-
-    return ret;
-}
-
 static inline size_t vn_sizeof_vkDeviceWaitIdle(VkDevice device)
 {
     const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkDeviceWaitIdle_EXT;
@@ -5473,6 +5333,80 @@ static inline VkResult vn_decode_vkGetFenceStatus_reply(struct vn_cs_decoder *de
     vn_decode_VkResult(dec, &ret);
     /* skip device */
     /* skip fence */
+
+    return ret;
+}
+
+static inline size_t vn_sizeof_vkWaitForFences(VkDevice device, uint32_t fenceCount, const VkFence* pFences, VkBool32 waitAll, uint64_t timeout)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkWaitForFences_EXT;
+    const VkFlags cmd_flags = 0;
+    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type) + vn_sizeof_VkFlags(&cmd_flags);
+
+    cmd_size += vn_sizeof_VkDevice(&device);
+    cmd_size += vn_sizeof_uint32_t(&fenceCount);
+    if (pFences) {
+        cmd_size += vn_sizeof_array_size(fenceCount);
+        for (uint32_t i = 0; i < fenceCount; i++)
+            cmd_size += vn_sizeof_VkFence(&pFences[i]);
+    } else {
+        cmd_size += vn_sizeof_array_size(0);
+    }
+    cmd_size += vn_sizeof_VkBool32(&waitAll);
+    cmd_size += vn_sizeof_uint64_t(&timeout);
+
+    return cmd_size;
+}
+
+static inline void vn_encode_vkWaitForFences(struct vn_cs_encoder *enc, VkCommandFlagsEXT cmd_flags, VkDevice device, uint32_t fenceCount, const VkFence* pFences, VkBool32 waitAll, uint64_t timeout)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkWaitForFences_EXT;
+
+    vn_encode_VkCommandTypeEXT(enc, &cmd_type);
+    vn_encode_VkFlags(enc, &cmd_flags);
+
+    vn_encode_VkDevice(enc, &device);
+    vn_encode_uint32_t(enc, &fenceCount);
+    if (pFences) {
+        vn_encode_array_size(enc, fenceCount);
+        for (uint32_t i = 0; i < fenceCount; i++)
+            vn_encode_VkFence(enc, &pFences[i]);
+    } else {
+        vn_encode_array_size(enc, 0);
+    }
+    vn_encode_VkBool32(enc, &waitAll);
+    vn_encode_uint64_t(enc, &timeout);
+}
+
+static inline size_t vn_sizeof_vkWaitForFences_reply([[maybe_unused]] VkDevice device, [[maybe_unused]] uint32_t fenceCount, [[maybe_unused]] const VkFence* pFences, [[maybe_unused]] VkBool32 waitAll, [[maybe_unused]] uint64_t timeout)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkWaitForFences_EXT;
+    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type);
+
+    VkResult ret;
+    cmd_size += vn_sizeof_VkResult(&ret);
+    /* skip device */
+    /* skip fenceCount */
+    /* skip pFences */
+    /* skip waitAll */
+    /* skip timeout */
+
+    return cmd_size;
+}
+
+static inline VkResult vn_decode_vkWaitForFences_reply(struct vn_cs_decoder *dec, [[maybe_unused]] VkDevice device, [[maybe_unused]] uint32_t fenceCount, [[maybe_unused]] const VkFence* pFences, [[maybe_unused]] VkBool32 waitAll, [[maybe_unused]] uint64_t timeout)
+{
+    VkCommandTypeEXT command_type;
+    vn_decode_VkCommandTypeEXT(dec, &command_type);
+    assert(command_type == VK_COMMAND_TYPE_vkWaitForFences_EXT);
+
+    VkResult ret;
+    vn_decode_VkResult(dec, &ret);
+    /* skip device */
+    /* skip fenceCount */
+    /* skip pFences */
+    /* skip waitAll */
+    /* skip timeout */
 
     return ret;
 }
@@ -6993,6 +6927,60 @@ static inline void vn_decode_vkDestroyDescriptorPool_reply(struct vn_cs_decoder 
     /* skip device */
     /* skip descriptorPool */
     /* skip pAllocator */
+}
+
+static inline size_t vn_sizeof_vkResetDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool, VkDescriptorPoolResetFlags flags)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkResetDescriptorPool_EXT;
+    const VkFlags cmd_flags = 0;
+    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type) + vn_sizeof_VkFlags(&cmd_flags);
+
+    cmd_size += vn_sizeof_VkDevice(&device);
+    cmd_size += vn_sizeof_VkDescriptorPool(&descriptorPool);
+    cmd_size += vn_sizeof_VkFlags(&flags);
+
+    return cmd_size;
+}
+
+static inline void vn_encode_vkResetDescriptorPool(struct vn_cs_encoder *enc, VkCommandFlagsEXT cmd_flags, VkDevice device, VkDescriptorPool descriptorPool, VkDescriptorPoolResetFlags flags)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkResetDescriptorPool_EXT;
+
+    vn_encode_VkCommandTypeEXT(enc, &cmd_type);
+    vn_encode_VkFlags(enc, &cmd_flags);
+
+    vn_encode_VkDevice(enc, &device);
+    vn_encode_VkDescriptorPool(enc, &descriptorPool);
+    vn_encode_VkFlags(enc, &flags);
+}
+
+static inline size_t vn_sizeof_vkResetDescriptorPool_reply([[maybe_unused]] VkDevice device, [[maybe_unused]] VkDescriptorPool descriptorPool, [[maybe_unused]] VkDescriptorPoolResetFlags flags)
+{
+    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkResetDescriptorPool_EXT;
+    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type);
+
+    VkResult ret;
+    cmd_size += vn_sizeof_VkResult(&ret);
+    /* skip device */
+    /* skip descriptorPool */
+    /* skip flags */
+
+    return cmd_size;
+}
+
+static inline VkResult vn_decode_vkResetDescriptorPool_reply(struct vn_cs_decoder *dec, [[maybe_unused]] VkDevice device, [[maybe_unused]] VkDescriptorPool descriptorPool, [[maybe_unused]] VkDescriptorPoolResetFlags flags)
+{
+    VkCommandTypeEXT command_type;
+    vn_decode_VkCommandTypeEXT(dec, &command_type);
+    assert(command_type == VK_COMMAND_TYPE_vkResetDescriptorPool_EXT);
+
+    VkResult ret;
+    vn_decode_VkResult(dec, &ret);
+    /* skip device */
+    /* skip descriptorPool */
+    /* skip flags */
+
+    return ret;
 }
 
 static inline size_t
@@ -11072,78 +11060,6 @@ static inline void vn_decode_vkCmdBlitImage_reply(struct vn_cs_decoder *dec, [[m
     /* skip regionCount */
     /* skip pRegions */
     /* skip filter */
-}
-
-static inline size_t vn_sizeof_vkCmdCopyBufferToImage(VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkBufferImageCopy* pRegions)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkCmdCopyBufferToImage_EXT;
-    const VkFlags cmd_flags = 0;
-    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type) + vn_sizeof_VkFlags(&cmd_flags);
-
-    cmd_size += vn_sizeof_VkCommandBuffer(&commandBuffer);
-    cmd_size += vn_sizeof_VkBuffer(&srcBuffer);
-    cmd_size += vn_sizeof_VkImage(&dstImage);
-    cmd_size += vn_sizeof_VkImageLayout(&dstImageLayout);
-    cmd_size += vn_sizeof_uint32_t(&regionCount);
-    if (pRegions) {
-        cmd_size += vn_sizeof_array_size(regionCount);
-        for (uint32_t i = 0; i < regionCount; i++)
-            cmd_size += vn_sizeof_VkBufferImageCopy(&pRegions[i]);
-    } else {
-        cmd_size += vn_sizeof_array_size(0);
-    }
-
-    return cmd_size;
-}
-
-static inline void vn_encode_vkCmdCopyBufferToImage(struct vn_cs_encoder *enc, VkCommandFlagsEXT cmd_flags, VkCommandBuffer commandBuffer, VkBuffer srcBuffer, VkImage dstImage, VkImageLayout dstImageLayout, uint32_t regionCount, const VkBufferImageCopy* pRegions)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkCmdCopyBufferToImage_EXT;
-
-    vn_encode_VkCommandTypeEXT(enc, &cmd_type);
-    vn_encode_VkFlags(enc, &cmd_flags);
-
-    vn_encode_VkCommandBuffer(enc, &commandBuffer);
-    vn_encode_VkBuffer(enc, &srcBuffer);
-    vn_encode_VkImage(enc, &dstImage);
-    vn_encode_VkImageLayout(enc, &dstImageLayout);
-    vn_encode_uint32_t(enc, &regionCount);
-    if (pRegions) {
-        vn_encode_array_size(enc, regionCount);
-        for (uint32_t i = 0; i < regionCount; i++)
-            vn_encode_VkBufferImageCopy(enc, &pRegions[i]);
-    } else {
-        vn_encode_array_size(enc, 0);
-    }
-}
-
-static inline size_t vn_sizeof_vkCmdCopyBufferToImage_reply([[maybe_unused]] VkCommandBuffer commandBuffer, [[maybe_unused]] VkBuffer srcBuffer, [[maybe_unused]] VkImage dstImage, [[maybe_unused]] VkImageLayout dstImageLayout, [[maybe_unused]] uint32_t regionCount, [[maybe_unused]] const VkBufferImageCopy* pRegions)
-{
-    const VkCommandTypeEXT cmd_type = VK_COMMAND_TYPE_vkCmdCopyBufferToImage_EXT;
-    size_t cmd_size = vn_sizeof_VkCommandTypeEXT(&cmd_type);
-
-    /* skip commandBuffer */
-    /* skip srcBuffer */
-    /* skip dstImage */
-    /* skip dstImageLayout */
-    /* skip regionCount */
-    /* skip pRegions */
-
-    return cmd_size;
-}
-
-static inline void vn_decode_vkCmdCopyBufferToImage_reply(struct vn_cs_decoder *dec, [[maybe_unused]] VkCommandBuffer commandBuffer, [[maybe_unused]] VkBuffer srcBuffer, [[maybe_unused]] VkImage dstImage, [[maybe_unused]] VkImageLayout dstImageLayout, [[maybe_unused]] uint32_t regionCount, [[maybe_unused]] const VkBufferImageCopy* pRegions)
-{
-    VkCommandTypeEXT command_type;
-    vn_decode_VkCommandTypeEXT(dec, &command_type);
-    assert(command_type == VK_COMMAND_TYPE_vkCmdCopyBufferToImage_EXT);
-
-    /* skip commandBuffer */
-    /* skip srcBuffer */
-    /* skip dstImage */
-    /* skip dstImageLayout */
-    /* skip regionCount */
-    /* skip pRegions */
 }
 
 static inline size_t vn_sizeof_vkCmdCopyImageToBuffer(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkBuffer dstBuffer, uint32_t regionCount, const VkBufferImageCopy* pRegions)

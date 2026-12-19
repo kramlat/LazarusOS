@@ -10,6 +10,7 @@
  */
 #include "vulkan/vk_lazarus.h"
 #include "vk_spirv.h"
+#include "vk_venus.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "System71StdLib.h"
 #include "Platform/include/boot.h"
@@ -105,14 +106,17 @@ void vkDestroyInstance(VkInstance instance, const VkAllocationCallbacks *pAlloca
 
 VkResult vkEnumeratePhysicalDevices(VkInstance instance, uint32_t *pPhysicalDeviceCount, VkPhysicalDevice *pPhysicalDevices) {
     if (!instance || instance->magic != LZVK_MAGIC || !pPhysicalDeviceCount) return VK_ERROR_INITIALIZATION_FAILED;
-    if (!pPhysicalDevices) { *pPhysicalDeviceCount = 1; return VK_SUCCESS; }
-    if (*pPhysicalDeviceCount < 1) return VK_INCOMPLETE;
-    pPhysicalDevices[0] = &g_cpu;
-    *pPhysicalDeviceCount = 1;
-    return VK_SUCCESS;
+    /* the CPU device, then the host's GPU through Venus when virtio-gpu offers it */
+    VkPhysicalDevice all[2] = { &g_cpu, Venus_PhysicalDevice() };
+    uint32_t have = all[1] ? 2u : 1u, n = 0;
+    if (!pPhysicalDevices) { *pPhysicalDeviceCount = have; return VK_SUCCESS; }
+    for (; n < have && n < *pPhysicalDeviceCount; n++) pPhysicalDevices[n] = all[n];
+    *pPhysicalDeviceCount = n;
+    return n < have ? VK_INCOMPLETE : VK_SUCCESS;
 }
 
 void vkGetPhysicalDeviceProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties *pProperties) {
+    if (Venus_Owns(physicalDevice)) { Venus_vkGetPhysicalDeviceProperties(physicalDevice, pProperties); return; }
     (void)physicalDevice;
     if (!pProperties) return;
     memset(pProperties, 0, sizeof *pProperties);
@@ -137,6 +141,7 @@ void vkGetPhysicalDeviceProperties(VkPhysicalDevice physicalDevice, VkPhysicalDe
 }
 
 void vkGetPhysicalDeviceFeatures(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures *pFeatures) {
+    if (Venus_Owns(physicalDevice)) { Venus_vkGetPhysicalDeviceFeatures(physicalDevice, pFeatures); return; }
     (void)physicalDevice;
     if (!pFeatures) return;
     memset(pFeatures, 0, sizeof *pFeatures);
@@ -144,6 +149,7 @@ void vkGetPhysicalDeviceFeatures(VkPhysicalDevice physicalDevice, VkPhysicalDevi
 }
 
 void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice physicalDevice, uint32_t *pCount, VkQueueFamilyProperties *pProps) {
+    if (Venus_Owns(physicalDevice)) { Venus_vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, pCount, pProps); return; }
     (void)physicalDevice;
     if (!pCount) return;
     if (!pProps) { *pCount = 1; return; }
@@ -156,6 +162,7 @@ void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice physicalDevice, u
 }
 
 void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice physicalDevice, VkPhysicalDeviceMemoryProperties *pMemoryProperties) {
+    if (Venus_Owns(physicalDevice)) { Venus_vkGetPhysicalDeviceMemoryProperties(physicalDevice, pMemoryProperties); return; }
     (void)physicalDevice;
     if (!pMemoryProperties) return;
     memset(pMemoryProperties, 0, sizeof *pMemoryProperties);
@@ -169,6 +176,7 @@ void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice physicalDevice, VkPhys
 }
 
 void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice physicalDevice, VkFormat format, VkFormatProperties *pFormatProperties) {
+    if (Venus_Owns(physicalDevice)) { Venus_vkGetPhysicalDeviceFormatProperties(physicalDevice, format, pFormatProperties); return; }
     (void)physicalDevice;
     if (!pFormatProperties) return;
     memset(pFormatProperties, 0, sizeof *pFormatProperties);
@@ -190,6 +198,7 @@ static const uint32_t g_dev_ext_ver[] = { VK_KHR_EXTERNAL_MEMORY_SPEC_VERSION, V
 
 VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice physicalDevice, const char *pLayerName, uint32_t *pPropertyCount,
                                               VkExtensionProperties *pProperties) {
+    if (Venus_Owns(physicalDevice)) return Venus_vkEnumerateDeviceExtensionProperties(physicalDevice, pLayerName, pPropertyCount, pProperties);
     (void)physicalDevice;
     if (pLayerName) return VK_ERROR_LAYER_NOT_PRESENT;
     if (!pPropertyCount) return VK_ERROR_INITIALIZATION_FAILED;
@@ -211,6 +220,7 @@ static bool lzvk_dev_ext_known(const char *name) {
 
 VkResult vkGetMemoryHostPointerPropertiesEXT(VkDevice device, VkExternalMemoryHandleTypeFlagBits handleType, const void *pHostPointer,
                                              VkMemoryHostPointerPropertiesEXT *pMemoryHostPointerProperties) {
+    if (Venus_Owns(device)) return Venus_vkGetMemoryHostPointerPropertiesEXT(device, handleType, pHostPointer, pMemoryHostPointerProperties);
     (void)device;
     if (handleType != VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT || !pHostPointer || !pMemoryHostPointerProperties)
         return VK_ERROR_INVALID_EXTERNAL_HANDLE;
@@ -222,6 +232,7 @@ VkResult vkGetMemoryHostPointerPropertiesEXT(VkDevice device, VkExternalMemoryHa
 
 VkResult vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                         VkDevice *pDevice) {
+    if (Venus_Owns(physicalDevice)) return Venus_vkCreateDevice(physicalDevice, pCreateInfo, pAllocator, pDevice);
     (void)pAllocator;
     if (physicalDevice != &g_cpu || !pCreateInfo || !pDevice) return VK_ERROR_INITIALIZATION_FAILED;
     for (uint32_t i = 0; i < pCreateInfo->enabledExtensionCount; i++)
@@ -246,22 +257,31 @@ VkResult vkCreateDevice(VkPhysicalDevice physicalDevice, const VkDeviceCreateInf
 }
 
 void vkDestroyDevice(VkDevice device, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyDevice(device, pAllocator); return; }
     (void)pAllocator;
     if (device && device->magic == LZVK_MAGIC) { device->magic = 0; lzvk_free(device); }
 }
 
 void vkGetDeviceQueue(VkDevice device, uint32_t queueFamilyIndex, uint32_t queueIndex, VkQueue *pQueue) {
+    if (Venus_Owns(device)) { Venus_vkGetDeviceQueue(device, queueFamilyIndex, queueIndex, pQueue); return; }
     if (!pQueue) return;
     *pQueue = (device && device->magic == LZVK_MAGIC && queueFamilyIndex == 0 && queueIndex == 0) ? &device->queue : VK_NULL_HANDLE;
 }
 
-VkResult vkDeviceWaitIdle(VkDevice device) { (void)device; return VK_SUCCESS; }        /* work is done when vkQueueSubmit returns */
-VkResult vkQueueWaitIdle(VkQueue queue) { (void)queue; return VK_SUCCESS; }
+VkResult vkDeviceWaitIdle(VkDevice device) {                     /* on the CPU device, work is done when vkQueueSubmit returns */
+    if (Venus_Owns(device)) return Venus_vkDeviceWaitIdle(device);
+    return VK_SUCCESS;
+}
+VkResult vkQueueWaitIdle(VkQueue queue) {
+    if (Venus_Owns(queue)) return Venus_vkQueueWaitIdle(queue);
+    return VK_SUCCESS;
+}
 
 /* ---- memory and images --------------------------------------------------------------------------------------------------------- */
 
 VkResult vkAllocateMemory(VkDevice device, const VkMemoryAllocateInfo *pAllocateInfo, const VkAllocationCallbacks *pAllocator,
                           VkDeviceMemory *pMemory) {
+    if (Venus_Owns(device)) return Venus_vkAllocateMemory(device, pAllocateInfo, pAllocator, pMemory);
     (void)device; (void)pAllocator;
     if (!pAllocateInfo || !pMemory || pAllocateInfo->memoryTypeIndex != 0 || !pAllocateInfo->allocationSize) return VK_ERROR_INITIALIZATION_FAILED;
     const VkImportMemoryHostPointerInfoEXT *import = NULL;
@@ -288,6 +308,7 @@ VkResult vkAllocateMemory(VkDevice device, const VkMemoryAllocateInfo *pAllocate
 }
 
 void vkFreeMemory(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkFreeMemory(device, memory, pAllocator); return; }
     (void)device; (void)pAllocator;
     if (!memory) return;
     if (!memory->imported) lzvk_free(memory->data);
@@ -295,15 +316,20 @@ void vkFreeMemory(VkDevice device, VkDeviceMemory memory, const VkAllocationCall
 }
 
 VkResult vkMapMemory(VkDevice device, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size, VkMemoryMapFlags flags, void **ppData) {
+    if (Venus_Owns(device)) return Venus_vkMapMemory(device, memory, offset, size, flags, ppData);
     (void)device; (void)size; (void)flags;
     if (!memory || !ppData || offset >= memory->size) return VK_ERROR_MEMORY_MAP_FAILED;
     *ppData = memory->data + offset;
     return VK_SUCCESS;
 }
 
-void vkUnmapMemory(VkDevice device, VkDeviceMemory memory) { (void)device; (void)memory; }   /* always mapped: it is RAM */
+void vkUnmapMemory(VkDevice device, VkDeviceMemory memory) {      /* on the CPU device, always mapped: it is RAM */
+    if (Venus_Owns(device)) { Venus_vkUnmapMemory(device, memory); return; }
+    (void)memory;
+}
 
 VkResult vkCreateImage(VkDevice device, const VkImageCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkImage *pImage) {
+    if (Venus_Owns(device)) return Venus_vkCreateImage(device, pCreateInfo, pAllocator, pImage);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pImage) return VK_ERROR_INITIALIZATION_FAILED;
     uint32_t bpp = lzvk_bpp(pCreateInfo->format);
@@ -325,11 +351,13 @@ VkResult vkCreateImage(VkDevice device, const VkImageCreateInfo *pCreateInfo, co
 }
 
 void vkDestroyImage(VkDevice device, VkImage image, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyImage(device, image, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(image);
 }
 
 void vkGetImageMemoryRequirements(VkDevice device, VkImage image, VkMemoryRequirements *pMemoryRequirements) {
+    if (Venus_Owns(device)) { Venus_vkGetImageMemoryRequirements(device, image, pMemoryRequirements); return; }
     (void)device;
     if (!image || !pMemoryRequirements) return;
     pMemoryRequirements->size = image->size;
@@ -338,6 +366,7 @@ void vkGetImageMemoryRequirements(VkDevice device, VkImage image, VkMemoryRequir
 }
 
 VkResult vkBindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize memoryOffset) {
+    if (Venus_Owns(device)) return Venus_vkBindImageMemory(device, image, memory, memoryOffset);
     (void)device;
     if (!image || !memory || memoryOffset + image->size > memory->size) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     image->pixels = memory->data + memoryOffset;
@@ -345,6 +374,7 @@ VkResult vkBindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory
 }
 
 void vkGetImageSubresourceLayout(VkDevice device, VkImage image, const VkImageSubresource *pSubresource, VkSubresourceLayout *pLayout) {
+    if (Venus_Owns(device)) { Venus_vkGetImageSubresourceLayout(device, image, pSubresource, pLayout); return; }
     (void)device; (void)pSubresource;
     if (!image || !pLayout) return;
     pLayout->offset = 0;
@@ -358,6 +388,7 @@ void vkGetImageSubresourceLayout(VkDevice device, VkImage image, const VkImageSu
 
 VkResult vkCreateCommandPool(VkDevice device, const VkCommandPoolCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                              VkCommandPool *pCommandPool) {
+    if (Venus_Owns(device)) return Venus_vkCreateCommandPool(device, pCreateInfo, pAllocator, pCommandPool);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pCommandPool || pCreateInfo->queueFamilyIndex != 0) return VK_ERROR_INITIALIZATION_FAILED;
     struct VkCommandPool_T *pool = lzvk_alloc(sizeof *pool);
@@ -368,11 +399,13 @@ VkResult vkCreateCommandPool(VkDevice device, const VkCommandPoolCreateInfo *pCr
 }
 
 void vkDestroyCommandPool(VkDevice device, VkCommandPool commandPool, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyCommandPool(device, commandPool, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(commandPool);     /* command buffers are freed with vkFreeCommandBuffers before this (the caller's job, as in Vulkan) */
 }
 
 VkResult vkAllocateCommandBuffers(VkDevice device, const VkCommandBufferAllocateInfo *pAllocateInfo, VkCommandBuffer *pCommandBuffers) {
+    if (Venus_Owns(device)) return Venus_vkAllocateCommandBuffers(device, pAllocateInfo, pCommandBuffers);
     (void)device;
     if (!pAllocateInfo || !pCommandBuffers || pAllocateInfo->level != VK_COMMAND_BUFFER_LEVEL_PRIMARY) return VK_ERROR_INITIALIZATION_FAILED;
     for (uint32_t i = 0; i < pAllocateInfo->commandBufferCount; i++) {
@@ -388,6 +421,7 @@ VkResult vkAllocateCommandBuffers(VkDevice device, const VkCommandBufferAllocate
 }
 
 void vkFreeCommandBuffers(VkDevice device, VkCommandPool commandPool, uint32_t commandBufferCount, const VkCommandBuffer *pCommandBuffers) {
+    if (Venus_Owns(device)) { Venus_vkFreeCommandBuffers(device, commandPool, commandBufferCount, pCommandBuffers); return; }
     (void)device; (void)commandPool;
     for (uint32_t i = 0; pCommandBuffers && i < commandBufferCount; i++) {
         VkCommandBuffer cb = pCommandBuffers[i];
@@ -400,6 +434,7 @@ void vkFreeCommandBuffers(VkDevice device, VkCommandPool commandPool, uint32_t c
 }
 
 VkResult vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferResetFlags flags) {
+    if (Venus_Owns(commandBuffer)) return Venus_vkResetCommandBuffer(commandBuffer, flags);
     (void)flags;
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC) return VK_ERROR_INITIALIZATION_FAILED;
     for (uint32_t i = 0; i < commandBuffer->count; i++) lzvk_free(commandBuffer->cmds[i].draw);
@@ -413,6 +448,7 @@ VkResult vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferRese
 }
 
 VkResult vkBeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBufferBeginInfo *pBeginInfo) {
+    if (Venus_Owns(commandBuffer)) return Venus_vkBeginCommandBuffer(commandBuffer, pBeginInfo);
     (void)pBeginInfo;
     VkResult r = vkResetCommandBuffer(commandBuffer, 0);                /* beginning resets implicitly */
     if (r == VK_SUCCESS) commandBuffer->recording = VK_TRUE;
@@ -420,6 +456,7 @@ VkResult vkBeginCommandBuffer(VkCommandBuffer commandBuffer, const VkCommandBuff
 }
 
 VkResult vkEndCommandBuffer(VkCommandBuffer commandBuffer) {
+    if (Venus_Owns(commandBuffer)) return Venus_vkEndCommandBuffer(commandBuffer);
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !commandBuffer->recording) return VK_ERROR_INITIALIZATION_FAILED;
     commandBuffer->recording = VK_FALSE;
     return commandBuffer->failed ? VK_ERROR_OUT_OF_HOST_MEMORY : VK_SUCCESS;   /* a recording that ran out of memory is reported here */
@@ -442,6 +479,7 @@ static lzvk_cmd_t *lzvk_record(VkCommandBuffer cb) {
 
 void vkCmdClearColorImage(VkCommandBuffer commandBuffer, VkImage image, VkImageLayout imageLayout, const VkClearColorValue *pColor,
                           uint32_t rangeCount, const VkImageSubresourceRange *pRanges) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdClearColorImage(commandBuffer, image, imageLayout, pColor, rangeCount, pRanges); return; }
     (void)imageLayout; (void)rangeCount; (void)pRanges;            /* one mip, one layer: every range is the whole image */
     lzvk_cmd_t *c = lzvk_record(commandBuffer);
     if (!c || !pColor) return;
@@ -452,6 +490,7 @@ void vkCmdClearColorImage(VkCommandBuffer commandBuffer, VkImage image, VkImageL
 
 void vkCmdCopyImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage,
                     VkImageLayout dstImageLayout, uint32_t regionCount, const VkImageCopy *pRegions) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdCopyImage(commandBuffer, srcImage, srcImageLayout, dstImage, dstImageLayout, regionCount, pRegions); return; }
     (void)srcImageLayout; (void)dstImageLayout;
     for (uint32_t i = 0; pRegions && i < regionCount; i++) {
         lzvk_cmd_t *c = lzvk_record(commandBuffer);
@@ -462,6 +501,7 @@ void vkCmdCopyImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayo
 
 void vkCmdBlitImage(VkCommandBuffer commandBuffer, VkImage srcImage, VkImageLayout srcImageLayout, VkImage dstImage,
                     VkImageLayout dstImageLayout, uint32_t regionCount, const VkImageBlit *pRegions, VkFilter filter) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdBlitImage(commandBuffer, srcImage, srcImageLayout, dstImage, dstImageLayout, regionCount, pRegions, filter); return; }
     (void)srcImageLayout; (void)dstImageLayout; (void)filter;      /* nearest for now: QuickDraw's own scaling is nearest too */
     for (uint32_t i = 0; pRegions && i < regionCount; i++) {
         lzvk_cmd_t *c = lzvk_record(commandBuffer);
@@ -474,6 +514,7 @@ void vkCmdPipelineBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags sr
                           VkDependencyFlags dependencyFlags, uint32_t memoryBarrierCount, const VkMemoryBarrier *pMemoryBarriers,
                           uint32_t bufferMemoryBarrierCount, const VkBufferMemoryBarrier *pBufferMemoryBarriers,
                           uint32_t imageMemoryBarrierCount, const VkImageMemoryBarrier *pImageMemoryBarriers) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdPipelineBarrier(commandBuffer, srcStageMask, dstStageMask, dependencyFlags, memoryBarrierCount, pMemoryBarriers, bufferMemoryBarrierCount, pBufferMemoryBarriers, imageMemoryBarrierCount, pImageMemoryBarriers); return; }
     /* Commands run one after another on one CPU and images are always linear: there is nothing to wait for or to convert. */
     (void)commandBuffer; (void)srcStageMask; (void)dstStageMask; (void)dependencyFlags; (void)memoryBarrierCount; (void)pMemoryBarriers;
     (void)bufferMemoryBarrierCount; (void)pBufferMemoryBarriers; (void)imageMemoryBarrierCount; (void)pImageMemoryBarriers;
@@ -484,6 +525,7 @@ void vkCmdPipelineBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags sr
  * of an attachment without a pipeline; drawing with pipelines and shaders is a later stage. */
 
 VkResult vkCreateImageView(VkDevice device, const VkImageViewCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkImageView *pView) {
+    if (Venus_Owns(device)) return Venus_vkCreateImageView(device, pCreateInfo, pAllocator, pView);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pView || !pCreateInfo->image || pCreateInfo->viewType != VK_IMAGE_VIEW_TYPE_2D) return VK_ERROR_INITIALIZATION_FAILED;
     if (pCreateInfo->format != pCreateInfo->image->format) return VK_ERROR_FORMAT_NOT_SUPPORTED;
@@ -495,12 +537,14 @@ VkResult vkCreateImageView(VkDevice device, const VkImageViewCreateInfo *pCreate
 }
 
 void vkDestroyImageView(VkDevice device, VkImageView imageView, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyImageView(device, imageView, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(imageView);
 }
 
 VkResult vkCreateRenderPass(VkDevice device, const VkRenderPassCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                             VkRenderPass *pRenderPass) {
+    if (Venus_Owns(device)) return Venus_vkCreateRenderPass(device, pCreateInfo, pAllocator, pRenderPass);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pRenderPass || pCreateInfo->attachmentCount != 1 || pCreateInfo->subpassCount != 1) return VK_ERROR_INITIALIZATION_FAILED;
     const VkSubpassDescription *sp = &pCreateInfo->pSubpasses[0];
@@ -515,12 +559,14 @@ VkResult vkCreateRenderPass(VkDevice device, const VkRenderPassCreateInfo *pCrea
 }
 
 void vkDestroyRenderPass(VkDevice device, VkRenderPass renderPass, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyRenderPass(device, renderPass, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(renderPass);
 }
 
 VkResult vkCreateFramebuffer(VkDevice device, const VkFramebufferCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                              VkFramebuffer *pFramebuffer) {
+    if (Venus_Owns(device)) return Venus_vkCreateFramebuffer(device, pCreateInfo, pAllocator, pFramebuffer);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pFramebuffer || pCreateInfo->attachmentCount != 1 || !pCreateInfo->pAttachments || !pCreateInfo->renderPass)
         return VK_ERROR_INITIALIZATION_FAILED;
@@ -538,6 +584,7 @@ VkResult vkCreateFramebuffer(VkDevice device, const VkFramebufferCreateInfo *pCr
 }
 
 void vkDestroyFramebuffer(VkDevice device, VkFramebuffer framebuffer, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyFramebuffer(device, framebuffer, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(framebuffer);
 }
@@ -558,6 +605,7 @@ static void lzvk_record_clear_rect(VkCommandBuffer cb, const VkRect2D *r, const 
 }
 
 void vkCmdBeginRenderPass(VkCommandBuffer commandBuffer, const VkRenderPassBeginInfo *pRenderPassBegin, VkSubpassContents contents) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdBeginRenderPass(commandBuffer, pRenderPassBegin, contents); return; }
     (void)contents;
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !pRenderPassBegin || !pRenderPassBegin->framebuffer) return;
     commandBuffer->fb = pRenderPassBegin->framebuffer;
@@ -566,11 +614,13 @@ void vkCmdBeginRenderPass(VkCommandBuffer commandBuffer, const VkRenderPassBegin
 }
 
 void vkCmdEndRenderPass(VkCommandBuffer commandBuffer) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdEndRenderPass(commandBuffer); return; }
     if (commandBuffer && commandBuffer->magic == LZVK_MAGIC) commandBuffer->fb = VK_NULL_HANDLE;
 }
 
 void vkCmdClearAttachments(VkCommandBuffer commandBuffer, uint32_t attachmentCount, const VkClearAttachment *pAttachments,
                            uint32_t rectCount, const VkClearRect *pRects) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdClearAttachments(commandBuffer, attachmentCount, pAttachments, rectCount, pRects); return; }
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !commandBuffer->fb) return;
     for (uint32_t a = 0; pAttachments && a < attachmentCount; a++) {
         if (!(pAttachments[a].aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) || pAttachments[a].colorAttachment != 0) continue;
@@ -585,6 +635,7 @@ void vkCmdClearAttachments(VkCommandBuffer commandBuffer, uint32_t attachmentCou
 
 VkResult vkCreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                               VkShaderModule *pShaderModule) {
+    if (Venus_Owns(device)) return Venus_vkCreateShaderModule(device, pCreateInfo, pAllocator, pShaderModule);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pShaderModule || !pCreateInfo->pCode || pCreateInfo->codeSize < 20 || (pCreateInfo->codeSize & 3u))
         return VK_ERROR_INITIALIZATION_FAILED;
@@ -608,6 +659,7 @@ VkResult vkCreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *p
 }
 
 void vkDestroyShaderModule(VkDevice device, VkShaderModule shaderModule, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyShaderModule(device, shaderModule, pAllocator); return; }
     (void)device; (void)pAllocator;
     if (!shaderModule) return;
     lzvk_free(shaderModule->code);
@@ -616,6 +668,7 @@ void vkDestroyShaderModule(VkDevice device, VkShaderModule shaderModule, const V
 
 VkResult vkCreatePipelineLayout(VkDevice device, const VkPipelineLayoutCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                                 VkPipelineLayout *pPipelineLayout) {
+    if (Venus_Owns(device)) return Venus_vkCreatePipelineLayout(device, pCreateInfo, pAllocator, pPipelineLayout);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pPipelineLayout) return VK_ERROR_INITIALIZATION_FAILED;
     if (pCreateInfo->setLayoutCount > LZVK_MAX_SETS) return VK_ERROR_FEATURE_NOT_PRESENT;
@@ -636,6 +689,7 @@ VkResult vkCreatePipelineLayout(VkDevice device, const VkPipelineLayoutCreateInf
  * a draw takes the sets bound when it was recorded and reads their images when it runs, as Vulkan does. */
 
 VkResult vkCreateSampler(VkDevice device, const VkSamplerCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkSampler *pSampler) {
+    if (Venus_Owns(device)) return Venus_vkCreateSampler(device, pCreateInfo, pAllocator, pSampler);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pSampler) return VK_ERROR_INITIALIZATION_FAILED;
     struct VkSampler_T *sm = lzvk_alloc(sizeof *sm);
@@ -646,12 +700,14 @@ VkResult vkCreateSampler(VkDevice device, const VkSamplerCreateInfo *pCreateInfo
 }
 
 void vkDestroySampler(VkDevice device, VkSampler sampler, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroySampler(device, sampler, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(sampler);
 }
 
 VkResult vkCreateDescriptorSetLayout(VkDevice device, const VkDescriptorSetLayoutCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                                      VkDescriptorSetLayout *pSetLayout) {
+    if (Venus_Owns(device)) return Venus_vkCreateDescriptorSetLayout(device, pCreateInfo, pAllocator, pSetLayout);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pSetLayout || pCreateInfo->bindingCount > LZVK_MAX_BINDINGS) return VK_ERROR_INITIALIZATION_FAILED;
     struct VkDescriptorSetLayout_T *l = lzvk_alloc(sizeof *l);
@@ -667,12 +723,14 @@ VkResult vkCreateDescriptorSetLayout(VkDevice device, const VkDescriptorSetLayou
 }
 
 void vkDestroyDescriptorSetLayout(VkDevice device, VkDescriptorSetLayout descriptorSetLayout, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyDescriptorSetLayout(device, descriptorSetLayout, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(descriptorSetLayout);
 }
 
 VkResult vkCreateDescriptorPool(VkDevice device, const VkDescriptorPoolCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator,
                                 VkDescriptorPool *pDescriptorPool) {
+    if (Venus_Owns(device)) return Venus_vkCreateDescriptorPool(device, pCreateInfo, pAllocator, pDescriptorPool);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pDescriptorPool) return VK_ERROR_INITIALIZATION_FAILED;
     struct VkDescriptorPool_T *pool = lzvk_alloc(sizeof *pool);
@@ -684,6 +742,7 @@ VkResult vkCreateDescriptorPool(VkDevice device, const VkDescriptorPoolCreateInf
 }
 
 VkResult vkResetDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool, VkDescriptorPoolResetFlags flags) {
+    if (Venus_Owns(device)) return Venus_vkResetDescriptorPool(device, descriptorPool, flags);
     (void)device; (void)flags;
     if (!descriptorPool) return VK_SUCCESS;
     while (descriptorPool->sets) { struct VkDescriptorSet_T *n = descriptorPool->sets->next; lzvk_free(descriptorPool->sets); descriptorPool->sets = n; }
@@ -692,12 +751,14 @@ VkResult vkResetDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool,
 }
 
 void vkDestroyDescriptorPool(VkDevice device, VkDescriptorPool descriptorPool, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyDescriptorPool(device, descriptorPool, pAllocator); return; }
     (void)pAllocator;
     vkResetDescriptorPool(device, descriptorPool, 0);
     lzvk_free(descriptorPool);
 }
 
 VkResult vkAllocateDescriptorSets(VkDevice device, const VkDescriptorSetAllocateInfo *pAllocateInfo, VkDescriptorSet *pDescriptorSets) {
+    if (Venus_Owns(device)) return Venus_vkAllocateDescriptorSets(device, pAllocateInfo, pDescriptorSets);
     (void)device;
     if (!pAllocateInfo || !pDescriptorSets || !pAllocateInfo->descriptorPool) return VK_ERROR_INITIALIZATION_FAILED;
     VkDescriptorPool pool = pAllocateInfo->descriptorPool;
@@ -719,6 +780,7 @@ VkResult vkAllocateDescriptorSets(VkDevice device, const VkDescriptorSetAllocate
 }
 
 VkResult vkFreeDescriptorSets(VkDevice device, VkDescriptorPool descriptorPool, uint32_t descriptorSetCount, const VkDescriptorSet *pDescriptorSets) {
+    if (Venus_Owns(device)) return Venus_vkFreeDescriptorSets(device, descriptorPool, descriptorSetCount, pDescriptorSets);
     (void)device;
     if (!descriptorPool || !descriptorPool->free_ok) return VK_ERROR_INITIALIZATION_FAILED;   /* only a pool made to free sets can */
     for (uint32_t i = 0; pDescriptorSets && i < descriptorSetCount; i++) {
@@ -741,6 +803,7 @@ static int lzvk_set_slot(VkDescriptorSet set, uint32_t binding) {
 
 void vkUpdateDescriptorSets(VkDevice device, uint32_t descriptorWriteCount, const VkWriteDescriptorSet *pDescriptorWrites,
                             uint32_t descriptorCopyCount, const VkCopyDescriptorSet *pDescriptorCopies) {
+    if (Venus_Owns(device)) { Venus_vkUpdateDescriptorSets(device, descriptorWriteCount, pDescriptorWrites, descriptorCopyCount, pDescriptorCopies); return; }
     (void)device;
     for (uint32_t i = 0; pDescriptorWrites && i < descriptorWriteCount; i++) {
         const VkWriteDescriptorSet *wr = &pDescriptorWrites[i];
@@ -763,17 +826,20 @@ void vkUpdateDescriptorSets(VkDevice device, uint32_t descriptorWriteCount, cons
 void vkCmdBindDescriptorSets(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipelineLayout layout, uint32_t firstSet,
                              uint32_t descriptorSetCount, const VkDescriptorSet *pDescriptorSets, uint32_t dynamicOffsetCount,
                              const uint32_t *pDynamicOffsets) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdBindDescriptorSets(commandBuffer, pipelineBindPoint, layout, firstSet, descriptorSetCount, pDescriptorSets, dynamicOffsetCount, pDynamicOffsets); return; }
     (void)layout; (void)dynamicOffsetCount; (void)pDynamicOffsets;     /* no dynamic buffers: no offsets to apply */
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || pipelineBindPoint != VK_PIPELINE_BIND_POINT_GRAPHICS || !pDescriptorSets) return;
     for (uint32_t i = 0; i < descriptorSetCount && firstSet + i < LZVK_MAX_SETS; i++) commandBuffer->sets[firstSet + i] = pDescriptorSets[i];
 }
 
 void vkDestroyPipelineLayout(VkDevice device, VkPipelineLayout pipelineLayout, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyPipelineLayout(device, pipelineLayout, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(pipelineLayout);
 }
 
 void vkDestroyPipeline(VkDevice device, VkPipeline pipeline, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyPipeline(device, pipeline, pAllocator); return; }
     (void)device; (void)pAllocator;
     if (!pipeline) return;
     lzspv_free(pipeline->vs);
@@ -827,6 +893,7 @@ static VkResult lzvk_make_pipeline(const VkGraphicsPipelineCreateInfo *ci, VkPip
 
 VkResult vkCreateGraphicsPipelines(VkDevice device, VkPipelineCache pipelineCache, uint32_t createInfoCount,
                                    const VkGraphicsPipelineCreateInfo *pCreateInfos, const VkAllocationCallbacks *pAllocator, VkPipeline *pPipelines) {
+    if (Venus_Owns(device)) return Venus_vkCreateGraphicsPipelines(device, pipelineCache, createInfoCount, pCreateInfos, pAllocator, pPipelines);
     (void)device; (void)pipelineCache; (void)pAllocator;
     VkResult res = VK_SUCCESS;
     for (uint32_t i = 0; i < createInfoCount; i++) {
@@ -838,25 +905,30 @@ VkResult vkCreateGraphicsPipelines(VkDevice device, VkPipelineCache pipelineCach
 }
 
 void vkCmdBindPipeline(VkCommandBuffer commandBuffer, VkPipelineBindPoint pipelineBindPoint, VkPipeline pipeline) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdBindPipeline(commandBuffer, pipelineBindPoint, pipeline); return; }
     if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && pipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) commandBuffer->pipeline = pipeline;
 }
 
 void vkCmdPushConstants(VkCommandBuffer commandBuffer, VkPipelineLayout layout, VkShaderStageFlags stageFlags, uint32_t offset, uint32_t size,
                         const void *pValues) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdPushConstants(commandBuffer, layout, stageFlags, offset, size, pValues); return; }
     (void)layout; (void)stageFlags;
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !pValues || offset + size > LZVK_PUSH_MAX) return;
     memcpy(commandBuffer->push + offset, pValues, size);
 }
 
 void vkCmdSetViewport(VkCommandBuffer commandBuffer, uint32_t firstViewport, uint32_t viewportCount, const VkViewport *pViewports) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdSetViewport(commandBuffer, firstViewport, viewportCount, pViewports); return; }
     if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && firstViewport == 0 && viewportCount >= 1 && pViewports) commandBuffer->viewport = pViewports[0];
 }
 
 void vkCmdSetScissor(VkCommandBuffer commandBuffer, uint32_t firstScissor, uint32_t scissorCount, const VkRect2D *pScissors) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdSetScissor(commandBuffer, firstScissor, scissorCount, pScissors); return; }
     if (commandBuffer && commandBuffer->magic == LZVK_MAGIC && firstScissor == 0 && scissorCount >= 1 && pScissors) commandBuffer->scissor = pScissors[0];
 }
 
 void vkCmdDraw(VkCommandBuffer commandBuffer, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) {
+    if (Venus_Owns(commandBuffer)) { Venus_vkCmdDraw(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance); return; }
     if (!commandBuffer || commandBuffer->magic != LZVK_MAGIC || !commandBuffer->fb || !commandBuffer->pipeline) return;
     struct lzvk_draw *d = lzvk_alloc(sizeof *d);
     if (!d) { commandBuffer->failed = VK_TRUE; return; }
@@ -1125,6 +1197,7 @@ static void lzvk_exec_blit(const lzvk_cmd_t *c) {
 }
 
 VkResult vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo *pSubmits, VkFence fence) {
+    if (Venus_Owns(queue)) return Venus_vkQueueSubmit(queue, submitCount, pSubmits, fence);
     if (!queue || queue->magic != LZVK_MAGIC) return VK_ERROR_DEVICE_LOST;
     for (uint32_t s = 0; pSubmits && s < submitCount; s++) {
         for (uint32_t i = 0; i < pSubmits[s].commandBufferCount; i++) {
@@ -1150,6 +1223,7 @@ VkResult vkQueueSubmit(VkQueue queue, uint32_t submitCount, const VkSubmitInfo *
 /* ---- fences -------------------------------------------------------------------------------------------------------------------- */
 
 VkResult vkCreateFence(VkDevice device, const VkFenceCreateInfo *pCreateInfo, const VkAllocationCallbacks *pAllocator, VkFence *pFence) {
+    if (Venus_Owns(device)) return Venus_vkCreateFence(device, pCreateInfo, pAllocator, pFence);
     (void)device; (void)pAllocator;
     if (!pCreateInfo || !pFence) return VK_ERROR_INITIALIZATION_FAILED;
     struct VkFence_T *f = lzvk_alloc(sizeof *f);
@@ -1160,22 +1234,26 @@ VkResult vkCreateFence(VkDevice device, const VkFenceCreateInfo *pCreateInfo, co
 }
 
 void vkDestroyFence(VkDevice device, VkFence fence, const VkAllocationCallbacks *pAllocator) {
+    if (Venus_Owns(device)) { Venus_vkDestroyFence(device, fence, pAllocator); return; }
     (void)device; (void)pAllocator;
     lzvk_free(fence);
 }
 
 VkResult vkGetFenceStatus(VkDevice device, VkFence fence) {
+    if (Venus_Owns(device)) return Venus_vkGetFenceStatus(device, fence);
     (void)device;
     return (fence && fence->signaled) ? VK_SUCCESS : VK_NOT_READY;
 }
 
 VkResult vkResetFences(VkDevice device, uint32_t fenceCount, const VkFence *pFences) {
+    if (Venus_Owns(device)) return Venus_vkResetFences(device, fenceCount, pFences);
     (void)device;
     for (uint32_t i = 0; pFences && i < fenceCount; i++) if (pFences[i]) pFences[i]->signaled = VK_FALSE;
     return VK_SUCCESS;
 }
 
 VkResult vkWaitForFences(VkDevice device, uint32_t fenceCount, const VkFence *pFences, VkBool32 waitAll, uint64_t timeout) {
+    if (Venus_Owns(device)) return Venus_vkWaitForFences(device, fenceCount, pFences, waitAll, timeout);
     (void)device; (void)timeout;                                        /* nothing is ever in flight: waiting cannot change the answer */
     uint32_t done = 0;
     for (uint32_t i = 0; pFences && i < fenceCount; i++) if (pFences[i] && pFences[i]->signaled) done++;

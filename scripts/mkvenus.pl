@@ -28,25 +28,25 @@ my @commands = qw(
     vkCreateInstance vkDestroyInstance vkEnumeratePhysicalDevices
     vkGetPhysicalDeviceProperties vkGetPhysicalDeviceFeatures
     vkGetPhysicalDeviceMemoryProperties vkGetPhysicalDeviceQueueFamilyProperties
-    vkGetPhysicalDeviceFormatProperties vkEnumerateDeviceExtensionProperties
+    vkGetPhysicalDeviceFormatProperties
     vkCreateDevice vkDestroyDevice vkGetDeviceQueue2 vkDeviceWaitIdle
     vkQueueSubmit vkQueueWaitIdle
     vkAllocateMemory vkFreeMemory
     vkCreateImage vkDestroyImage vkBindImageMemory vkGetImageMemoryRequirements
     vkGetImageSubresourceLayout vkCreateImageView vkDestroyImageView
     vkCreateBuffer vkDestroyBuffer vkBindBufferMemory vkGetBufferMemoryRequirements
-    vkCreateFence vkDestroyFence vkResetFences vkGetFenceStatus
+    vkCreateFence vkDestroyFence vkResetFences vkGetFenceStatus vkWaitForFences
     vkCreateCommandPool vkDestroyCommandPool vkAllocateCommandBuffers
     vkFreeCommandBuffers vkBeginCommandBuffer vkEndCommandBuffer vkResetCommandBuffer
     vkCmdBeginRenderPass vkCmdEndRenderPass vkCmdBindPipeline vkCmdBindDescriptorSets
-    vkCmdBlitImage vkCmdCopyImage vkCmdCopyBufferToImage vkCmdCopyImageToBuffer
+    vkCmdBlitImage vkCmdCopyImage vkCmdCopyImageToBuffer
     vkCmdClearAttachments vkCmdClearColorImage vkCmdDraw vkCmdPipelineBarrier
     vkCmdPushConstants vkCmdSetScissor vkCmdSetViewport
     vkCreateRenderPass vkDestroyRenderPass vkCreateFramebuffer vkDestroyFramebuffer
     vkCreateShaderModule vkDestroyShaderModule vkCreatePipelineLayout
     vkDestroyPipelineLayout vkCreateGraphicsPipelines vkDestroyPipeline
     vkCreateDescriptorSetLayout vkDestroyDescriptorSetLayout vkCreateDescriptorPool
-    vkDestroyDescriptorPool vkAllocateDescriptorSets vkFreeDescriptorSets
+    vkDestroyDescriptorPool vkResetDescriptorPool vkAllocateDescriptorSets vkFreeDescriptorSets
     vkUpdateDescriptorSets vkCreateSampler vkDestroySampler
     vkSetReplyCommandStreamMESA vkSeekReplyCommandStreamMESA
 );

@@ -36,6 +36,7 @@ static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable 
 static bool g_cpu_only;             /* QDVK_SelfTest's CPU half: every entry point declines */
 static bool g_cpu_device;           /* the device is the CPU: shaders are interpreted */
 static uint32_t g_vk_ops;           /* operations done on Vulkan (QDVK_SelfTest checks its Vulkan half really used it) */
+static uint32_t g_host_type;        /* the memory type GWorld pixels live in */
 static VkInstance g_inst;
 static VkDevice g_dev;
 static VkQueue g_queue;
@@ -54,6 +55,19 @@ static qdvk_image_t g_screen;
 static qdvk_image_t g_tile;          /* the 8x8 pattern tile, written by the host before each patterned fill */
 
 static void qdvk_log(const char *s) { serial_puts(s); }    /* serial_printf drops [VK] */
+
+/* Two pixels the A/B self-tests call the same: exactly, on the CPU device; on a GPU each channel within one step, since Vulkan lets a GPU's
+ * blending round its last bit differently from QuickDraw's integer arithmetic. `near` counts pixels that needed that allowance. */
+static bool qdvk_same(uint32_t a, uint32_t b, uint32_t *near) {
+    if (a == b) return true;
+    if (g_cpu_device) return false;
+    for (int s = 0; s < 32; s += 8) {
+        int d = (int)((a >> s) & 0xFFu) - (int)((b >> s) & 0xFFu);
+        if (d < -1 || d > 1) return false;
+    }
+    (*near)++;
+    return true;
+}
 
 static bool qdvk_has_ext(VkPhysicalDevice pd, const char *name) {
     VkExtensionProperties e[8];
@@ -76,9 +90,26 @@ static bool qdvk_ready(void) {
     VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "QuickDraw", .apiVersion = VK_API_VERSION_1_0 };
     VkInstanceCreateInfo ici = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app };
     if (vkCreateInstance(&ici, NULL, &g_inst) != VK_SUCCESS) return false;
-    VkPhysicalDevice pd = VK_NULL_HANDLE;
-    uint32_t n = 1;
-    if (vkEnumeratePhysicalDevices(g_inst, &n, &pd) < 0 || n < 1) return false;
+    /* a GPU when there is one (the host's, through Venus, in a VM), else the CPU device */
+    VkPhysicalDevice all[4], pd = VK_NULL_HANDLE;
+    uint32_t n = 4;
+    if (vkEnumeratePhysicalDevices(g_inst, &n, all) < 0 || n < 1) return false;
+    for (uint32_t i = 0; i < n && !pd; i++) {
+        VkPhysicalDeviceProperties p;
+        vkGetPhysicalDeviceProperties(all[i], &p);
+        if (p.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU) pd = all[i];
+    }
+    if (!pd) pd = all[0];
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(pd, &mp);
+    g_host_type = UINT32_MAX;                                          /* GWorld pixels: host-visible and coherent, cached if it can be */
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+        VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags, need = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        if ((f & need) != need) continue;
+        if (g_host_type == UINT32_MAX || (f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) g_host_type = i;
+        if (f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) break;
+    }
+    if (g_host_type == UINT32_MAX) { qdvk_log("[VK] QuickDraw: the device has no host-visible memory; GWorlds stay on the CPU\n"); return false; }
     if (!qdvk_has_ext(pd, VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME) || !qdvk_has_ext(pd, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)) {
         qdvk_log("[VK] QuickDraw: the device cannot import host memory; GWorlds stay on the CPU\n");
         return false;
@@ -155,7 +186,7 @@ static bool qdvk_make(uint32_t w, uint32_t h, void *host, VkDeviceSize host_size
     VkImportMemoryHostPointerInfoEXT imp = { .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
                                              .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, .pHostPointer = host };
     VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = host ? &imp : NULL,
-                                .allocationSize = host ? host_size : req.size, .memoryTypeIndex = 0 };
+                                .allocationSize = host ? host_size : req.size, .memoryTypeIndex = g_host_type };
     if (host && host_size < req.size) { qdvk_release(out); return false; }
     if (vkAllocateMemory(g_dev, &ai, NULL, &out->mem) != VK_SUCCESS || vkBindImageMemory(g_dev, out->img, out->mem, 0) != VK_SUCCESS) {
         qdvk_release(out);
@@ -701,7 +732,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     }
     for (int k = 0; k < 3; k++) g_compositor->toggleOutline(&outlines[k]);
     g_compositor->setScene(NULL, 0, NULL, 0, NULL, 0);                     /* the Window Manager sends the real windows at the next tick */
-    uint32_t diff = 0, changed = 0, onCover = 0;
+    uint32_t diff = 0, changed = 0, onCover = 0, near = 0;
     PixMapPtr a = *dw[0]->portPixMap, c = *dw[1]->portPixMap;
     for (uint32_t y = 0; y < 100; y++)
         for (uint32_t x = 0; x < 160; x++) {
@@ -709,7 +740,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
             memcpy(&pa, (uint8_t *)a->baseAddr + y * (uint32_t)(a->rowBytes & 0x3FFF) + x * 4u, 4);
             memcpy(&pc, (uint8_t *)c->baseAddr + y * (uint32_t)(c->rowBytes & 0x3FFF) + x * 4u, 4);
             memcpy(&ps, (uint8_t *)surface + y * pitch + x * 4u, 4);
-            if (pa != pc) diff++;
+            if (!qdvk_same(pa, pc, &near)) diff++;
             if ((pa & 0x00FFFFFFu) != (ps & 0x00FFFFFFu)) {
                 changed++;
                 if (y >= 50 && y < 70 && x >= 60 && x < 120) onCover++;   /* the shadow must keep off the "menu" */
@@ -722,7 +753,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     else if (onCover) snprintf(line, sizeof line, "[VK] present self-test FAILED: %u pixels of shadow on what covers windows\n", (unsigned)onCover);
     else if (changed < 300) snprintf(line, sizeof line, "[VK] present self-test FAILED: the outlines changed only %u pixels\n", (unsigned)changed);
     else snprintf(line, sizeof line, "[VK] present self-test passed: surface + a window shadow + 3 translucent outlines (%u pixels over the surface) identical on Vulkan "
-                  "and the CPU; %llu vs %llu cycles\n", (unsigned)changed, (unsigned long long)cycles[0], (unsigned long long)cycles[1]);
+                  "and the CPU (%u within one step); %llu vs %llu cycles\n", (unsigned)changed, (unsigned)near, (unsigned long long)cycles[0], (unsigned long long)cycles[1]);
     qdvk_log(line);
     DisposeGWorld(dw[0]);
     DisposeGWorld(dw[1]);
@@ -792,20 +823,20 @@ void QDVK_SelfTest(void) {
     SetGWorld(saveWorld, saveDev);
     SetPort(save);
 
-    uint32_t diff = 0, fx = 0, fy = 0, va = 0, vb = 0, inked = 0;
+    uint32_t diff = 0, fx = 0, fy = 0, va = 0, vb = 0, inked = 0, near = 0;
     for (uint32_t y = 0; y < 100; y++)
         for (uint32_t x = 0; x < 160; x++) {
             uint32_t pa, pb;
             memcpy(&pa, px[0] + y * rb[0] + x * 4u, 4);
             memcpy(&pb, px[1] + y * rb[1] + x * 4u, 4);
-            if (pa != pb && diff++ == 0) { fx = x; fy = y; va = pa; vb = pb; }
+            if (!qdvk_same(pa, pb, &near) && diff++ == 0) { fx = x; fy = y; va = pa; vb = pb; }
             if ((pa & 0x00FFFFFFu) != 0x00FFFFFFu) inked++;
         }
     if (inked < 1000) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: only %u pixels drawn into the GWorld\n", (unsigned)inked);
     else if (!used) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test: Vulkan was not used (nothing to compare)\n");
     else if (diff) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: %u pixels differ, first at (%u,%u): Vulkan %08x, CPU %08x\n",
                             (unsigned)diff, (unsigned)fx, (unsigned)fy, (unsigned)va, (unsigned)vb);
-    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing; layers %s\n", (unsigned)used, (unsigned)inked, g_compositor ? "blended by the extension" : "copied (no compositor)");
+    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing (%u within one step); layers %s\n", (unsigned)used, (unsigned)inked, (unsigned)near, g_compositor ? "blended by the extension" : "copied (no compositor)");
     qdvk_log(line);
     Point bad = qdvk_check_inset();
     if (bad.v < 0) snprintf(line, sizeof line, "[VK] regions: InsetRgn of a ring exact both ways\n");

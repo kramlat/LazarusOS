@@ -44,7 +44,8 @@ static const char *run(char *detail, size_t detail_len) {
     VkPhysicalDevice pd = VK_NULL_HANDLE;
     if (vkEnumeratePhysicalDevices(inst, &n, NULL) != VK_SUCCESS || n < 1) return "vkEnumeratePhysicalDevices (count)";
     n = 1;
-    if (vkEnumeratePhysicalDevices(inst, &n, &pd) != VK_SUCCESS) return "vkEnumeratePhysicalDevices";
+    VkResult er = vkEnumeratePhysicalDevices(inst, &n, &pd);                 /* the first is the CPU device: the one tested here */
+    if (er != VK_SUCCESS && er != VK_INCOMPLETE) return "vkEnumeratePhysicalDevices";
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(pd, &props);
     VkQueueFamilyProperties qf;
