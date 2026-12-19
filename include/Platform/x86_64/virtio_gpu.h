@@ -23,9 +23,10 @@ void VirtioGpu_Present(uint32_t sc);
  * build the next frame in (BackBuffer), and Flip - transfer it, show it, flush; then the two trade places. */
 int       VirtioGpu_EnableFlip(uint32_t sc);
 /* For the Venus driver (venus.c): the features accepted, one command (request and reply at most 2048 bytes each; the reply's type),
- * and the host-visible memory window. */
+ * a context's command stream (SUBMIT_3D), and the host-visible memory window. */
 uint32_t VirtioGpu_Features(void);
 uint32_t VirtioGpu_Command(const void* req, uint32_t len, void* reply, uint32_t rlen);
+uint32_t VirtioGpu_Submit3D(uint32_t ctx, const void* stream, uint32_t len, uint64_t fence);
 volatile uint8_t* VirtioGpu_HostWindow(uint64_t* len);
 uint32_t* VirtioGpu_BackBuffer(uint32_t sc);
 void      VirtioGpu_Flip(uint32_t sc);

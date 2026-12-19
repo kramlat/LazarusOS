@@ -277,6 +277,7 @@ add_custom_command(OUTPUT "${GEN}/qd_composite_spv.h"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 set_source_files_properties(src/QuickDraw/QDVulkan.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h")
 set_source_files_properties(src/Vulkan/vk_selftest.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_brush_spv.h;${GEN}/qd_composite_spv.h")
+set_source_files_properties(src/Platform/x86_64/venus.c PROPERTIES OBJECT_DEPENDS "${GEN}/qd_composite_spv.h")
 
 # VulkanLib: the Vulkan device's entry points as a code fragment library the kernel registers (CFMLibraries.c), listed from vk_core.c.
 add_custom_command(OUTPUT "${GEN}/vulkanlib_symbols.h"

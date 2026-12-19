@@ -38,7 +38,7 @@ int VirtioGpu_Probe(void) {
     g_ok = 1;
     serial_puts("virtio-gpu: up\n");
     Venus_Report();
-    Venus_Stage2();
+    Venus_Start();
     return 1;
 }
 
@@ -236,6 +236,20 @@ uint32_t VirtioGpu_Command(const void* req, uint32_t len, void* reply, uint32_t 
     uint32_t t = vcmd(len, rlen);
     for (uint32_t i = 0; reply && i < rlen; i++) ((uint8_t*)reply)[i] = vBuf[2048 + i];
     return t;
+}
+
+/* SUBMIT_3D: a context's command stream, read by the device where it lies (physically contiguous, identity-mapped), after the
+ * header; the reply's type, 0 on failure. With a fence id (not 0) the command is fenced on the context's ring 0, so the device
+ * answers only once the host has run the stream. */
+uint32_t VirtioGpu_Submit3D(uint32_t ctx, const void* stream, uint32_t len, uint64_t fence) {
+    if (!g_ok || !len) return 0;
+    uint32_t* q = (uint32_t*)vBuf; for (int i = 0; i < 8; i++) q[i] = 0;
+    q[0] = 0x207; q[4] = ctx; q[6] = len;
+    if (fence) { q[1] = 1u | 2u; q[2] = (uint32_t)fence; q[3] = (uint32_t)(fence >> 32); }   /* FLAG_FENCE, FLAG_INFO_RING_IDX: ring 0 */
+    VBuf b[3] = { { (uint64_t)(uintptr_t)vBuf, 32, 0 }, { (uint64_t)(uintptr_t)stream, len, 0 }, { (uint64_t)(uintptr_t)vBuf + 2048, 24, 1 } };
+    *(volatile uint32_t*)(vBuf + 2048) = 0;
+    if (!VQ_Submit(&g_ctl, b, 3)) return 0;
+    return *(volatile uint32_t*)(vBuf + 2048);
 }
 
 /* The host-visible memory window (shared memory region 1), mapped; NULL when there is none or it is too large to map now. */

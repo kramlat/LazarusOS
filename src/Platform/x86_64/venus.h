@@ -2,8 +2,9 @@
 #ifndef VENUS_H
 #define VENUS_H
 
-/* Stage 2: a Venus context and reply stream, then vkCreateInstance, vkEnumeratePhysicalDevices and vkGetPhysicalDeviceProperties on the
- * host; the host's GPU goes to the diagnostic log. Nothing when the virtio-gpu has no 3D. */
-void Venus_Stage2(void);
+/* At virtio-gpu probe: a Venus context and reply stream, an instance and device on the host's GPU (named in the diagnostic log),
+ * then the stage 3 self-test: real drawing on the host read back through host memory mapped into the guest. Nothing when the
+ * virtio-gpu has no 3D. */
+void Venus_Start(void);
 
 #endif
