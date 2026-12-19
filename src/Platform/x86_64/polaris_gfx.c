@@ -12,6 +12,7 @@
  *   4  sdma     the same for SDMA 0: microcode, ring, a linear write, a fill and a copy
  *   5  gart     the GPU's page table for system memory: a table in VRAM, one 64 MiB window; then an engine writes and copies into a
  *               system-memory buffer through it, and the ring test is repeated to show VRAM still works under translation
+ *   6  shader   a SPIR-V compute shader is compiled to GCN (gcn.c), run on the compute units through the ring, and its results checked
  *
  * Nothing here is board-tested: whether the card accepts microcode written directly, without the SMU, is exactly what this ladder
  * finds out. A rung that fails logs what it saw and stops the ladder; the display is not affected. Register offsets and packet layouts
@@ -20,6 +21,8 @@
 #include <string.h>
 #include "Platform/x86_64/polaris.h"
 #include "Platform/x86_64/polaris_fw.h"
+#include "Platform/x86_64/gcn.h"
+#include "Platform/x86_64/polaris_gcn_test.h"
 #include "Platform/x86_64/diaglog.h"
 #include "Platform/include/serial.h"
 #include "MemoryMgr/MemoryManager.h"
@@ -28,6 +31,7 @@
 /* ---- registers (dword indices) ---- */
 #define mmMM_INDEX                 0x0000
 #define mmMM_DATA                  0x0001
+#define mmSRBM_GFX_CNTL            0x0391
 #define mmVM_L2_CNTL               0x0500
 #define mmVM_L2_CNTL2              0x0501
 #define mmVM_L2_CNTL3              0x0502
@@ -44,6 +48,10 @@
 #define mmMC_VM_SYSTEM_APERTURE_HIGH_ADDR 0x080E
 #define mmMC_VM_MX_L1_TLB_CNTL     0x0819
 #define mmHDP_MEM_COHERENCY_FLUSH_CNTL 0x1520
+#define mmSH_MEM_BASES             0x230A
+#define mmSH_MEM_APE1_BASE         0x230B
+#define mmSH_MEM_APE1_LIMIT        0x230C
+#define mmSH_MEM_CONFIG            0x230D
 #define mmGRBM_SOFT_RESET          0x2008
 #define mmCP_ME_CNTL               0x21B6
 #define mmCP_RB0_RPTR              0x21C0
@@ -94,7 +102,8 @@ enum {
     kDummy = 0x11000,                                        /* the page faults land on */
     kBufA = 0x20000, kBufB = 0x40000, kBufBytes = 0x10000,   /* test buffers, 64 KiB each */
     kGartTable = 0x60000,                                    /* 16384 PTEs: a 64 MiB window */
-    kSdmaRing = 0x80000
+    kSdmaRing = 0x80000,
+    kShader = 0x90000                                        /* a compiled shader (256-byte aligned) */
 };
 #define kGartPages 16384u
 #define kGartBytes (kGartPages * 4096ull)
@@ -134,7 +143,8 @@ static void hdp_flush(void) { wr(mmHDP_MEM_COHERENCY_FLUSH_CNTL, 1); }
 
 /* ---- PM4 (the command processor) ---- */
 #define PACKET3(op, n) (0xC0000000u | ((uint32_t)(n) << 16) | ((uint32_t)(op) << 8))
-enum { kOpWriteData = 0x37, kOpDmaData = 0x50, kOpSetUconfigReg = 0x79, kUconfigStart = 0xC000 };
+enum { kOpWriteData = 0x37, kOpDmaData = 0x50, kOpSetUconfigReg = 0x79, kUconfigStart = 0xC000, kOpDispatchDirect = 0x15, kOpEventWrite = 0x46,
+       kOpSetShReg = 0x76, kShStart = 0x2C00, kOpSurfaceSync = 0x43 };
 
 static void cp_put(uint32_t v) { vram_wr(G.arena + kCpRing + ((G.cpWptr++ & (kRingBytes / 4 - 1)) * 4), v); }
 
@@ -382,6 +392,77 @@ static bool rung_gart(const Engine* e, char* why, int whyMax) {
 }
 
 /* ================================================================================================================================
+ * Rung 6: a compiled shader. gcn.c turns a SPIR-V compute shader (tests/gcn/k1.comp: dst[i] = fma(src[i], 3, i) + (src[i] > 2 ? 0.5 : -1),
+ * guarded by i < n) into GCN code; the command processor runs it over 1000 elements and the results are checked, element by element,
+ * against the same sum done in integers. The elements past n must be untouched: that is the guard. */
+
+#define kCsNumThreadX 0x2E07
+#define kCsPgmLo      0x2E0C
+#define kCsPgmRsrc1   0x2E12
+#define kCsResLimits  0x2E15
+#define kCsUserData0  0x2E40
+
+static void sh_regs(uint32_t reg, const uint32_t* v, uint32_t n) {
+    cp_put(PACKET3(kOpSetShReg, n)); cp_put(reg - kShStart);
+    for (uint32_t i = 0; i < n; i++) cp_put(v[i]);
+}
+
+static uint32_t float_bits_of_half(int32_t twice) {            /* the float twice/2 (|twice| < 2^23) as bits */
+    if (twice == 0) return 0;
+    uint32_t sign = twice < 0 ? 0x80000000u : 0, a = (uint32_t)(twice < 0 ? -twice : twice), e = 31;
+    while (!(a & (1u << e))) e--;
+    uint32_t mant = (a << (23 - e)) & 0x7FFFFF;
+    return sign | ((127 + e - 1) << 23) | mant;
+}
+
+static bool rung_compute(char* why, int whyMax) {
+    static uint32_t code[1024];
+    GcnShader sh;
+    char err[160];
+    if (!Gcn_CompileSpirv(kTestSpv, (uint32_t)(sizeof kTestSpv / 4), code, 1024, &sh, err, sizeof err)) { snprintf(why, (size_t)whyMax, "the shader did not compile: %s", err); return false; }
+    { char b[120]; snprintf(b, sizeof b, "shader compiled: %u dwords, %u vgprs, %u sgprs, groups of %u", (unsigned)sh.codeDwords, (unsigned)sh.vgprs, (unsigned)sh.sgprs, (unsigned)sh.localSize[0]); logf("", b); }
+    for (uint32_t i = 0; i < sh.codeDwords; i++) vram_wr(G.arena + kShader + 4u * i, code[i]);
+    /* the data: n, then x = i % 5 as a float; the output buffer starts as a marker */
+    static const uint32_t xf[5] = { 0x00000000, 0x3F800000, 0x40000000, 0x40400000, 0x40800000 };
+    const uint32_t n = 1000, outWords = 1024;
+    vram_wr(G.arena + kBufA, n);
+    for (uint32_t i = 0; i < n; i++) vram_wr(G.arena + kBufA + 4u * (1 + i), xf[i % 5]);
+    for (uint32_t i = 0; i < outWords; i++) vram_wr(G.arena + kBufB + 4u * i, 0xDEADC0DEu);
+    hdp_flush();
+    /* VMID 0's shader memory setup, then the dispatch */
+    wr(mmSRBM_GFX_CNTL, 0);
+    wr(mmSH_MEM_CONFIG, (3u << 3) | (3u << 5) | (3u << 8));        /* unaligned access allowed; uncached default and APE1 types */
+    wr(mmSH_MEM_APE1_BASE, 1); wr(mmSH_MEM_APE1_LIMIT, 0); wr(mmSH_MEM_BASES, 0);
+    uint32_t desc[16];
+    memset(desc, 0, sizeof desc);
+    uint64_t a = G.mc + kBufA, b = G.mc + kBufB;
+    desc[0] = (uint32_t)a; desc[1] = (uint32_t)(a >> 32) & 0xFFFF; desc[2] = kBufBytes; desc[3] = 0x27FAC;
+    desc[4] = (uint32_t)b; desc[5] = (uint32_t)(b >> 32) & 0xFFFF; desc[6] = kBufBytes; desc[7] = 0x27FAC;
+    uint64_t pgm = (G.mc + kShader) >> 8;
+    uint32_t threads[3] = { sh.localSize[0], sh.localSize[1], sh.localSize[2] };
+    uint32_t pgmv[2] = { (uint32_t)pgm, (uint32_t)(pgm >> 32) };
+    uint32_t rsrc[2] = { ((sh.vgprs + 3) / 4 - 1) | (((sh.sgprs + 7) / 8 - 1) << 6) | (0xC0u << 12) | (1u << 21), (16u << 1) | (7u << 7) | (2u << 11) };
+    uint32_t lim[6] = { 0x1000000, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF, 0xFFFFFFFF };      /* limits, SE0, SE1, TMPRING, SE2, SE3 */
+    cp_put(PACKET3(kOpSurfaceSync, 3));                              /* shader caches and L2 invalidated: the code and data are new */
+    cp_put((1u << 22) | (1u << 23) | (1u << 27) | (1u << 29) | (1u << 18)); cp_put(0xFFFFFFFF); cp_put(0); cp_put(10);
+    sh_regs(kCsNumThreadX, threads, 3);
+    sh_regs(kCsPgmLo, pgmv, 2);
+    sh_regs(kCsPgmRsrc1, rsrc, 2);
+    sh_regs(kCsResLimits, lim, 6);
+    sh_regs(kCsUserData0, desc, 16);
+    cp_put(PACKET3(kOpDispatchDirect, 3)); cp_put((n + sh.localSize[0] - 1) / sh.localSize[0]); cp_put(1); cp_put(1); cp_put(1);
+    cp_put(PACKET3(kOpEventWrite, 0)); cp_put(7u | (4u << 8));       /* CS_PARTIAL_FLUSH: wait for the waves */
+    if (!cp_finish()) { snprintf(why, (size_t)whyMax, "the dispatch did not complete (CP_RB0_RPTR 0x%x, GRBM_STATUS 0x%08x)", (unsigned)rd(mmCP_RB0_RPTR), (unsigned)rd(0x2004)); return false; }
+    for (uint32_t i = 0; i < outWords; i++) {
+        uint32_t got = vram_rd(G.arena + kBufB + 4u * i), want;
+        if (i < n) { uint32_t x = i % 5; want = float_bits_of_half((int32_t)(2 * (3 * x + i)) + (x > 2 ? 1 : -2)); }
+        else want = 0xDEADC0DEu;
+        if (got != want) { snprintf(why, (size_t)whyMax, "element %u is 0x%08x, expected 0x%08x%s", (unsigned)i, (unsigned)got, (unsigned)want, i >= n ? " (past n: the guard failed)" : ""); return false; }
+    }
+    return true;
+}
+
+/* ================================================================================================================================
  * The ladder */
 
 bool Polaris_GfxStart(const PolarisCard* card) {
@@ -427,5 +508,13 @@ bool Polaris_GfxStart(const PolarisCard* card) {
         logf("", b);
     } else { snprintf(b, sizeof b, "page table: %s", why); logf("", b); }
     DiagLog_FlushNow();
+
+    /* 6: a compiled shader, on the command processor */
+    if (G.cpOk) {
+        why[0] = 0;
+        if (rung_compute(why, sizeof why)) logf("", "a SPIR-V shader compiled to GCN runs on the compute units: 1000 elements correct, the guard held");
+        else { snprintf(b, sizeof b, "shader: %s", why); logf("", b); }
+        DiagLog_FlushNow();
+    }
     return G.cpOk || G.sdmaOk;
 }
