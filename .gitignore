@@ -66,3 +66,5 @@ tests/image/wp_test
 tests/image/decode_test_host
 tests/polaris/atom_test
 _site/
+tests/gcn/gcn_test
+tests/gcn/*.spv
