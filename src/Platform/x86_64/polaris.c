@@ -17,6 +17,7 @@
 #include "Platform/x86_64/mmio.h"
 #include "Platform/x86_64/acpi.h"
 #include "Platform/x86_64/polaris.h"
+#include "Platform/x86_64/polaris_fw.h"
 #include "Platform/include/serial.h"
 #include "stdio.h"
 
@@ -129,7 +130,8 @@ void Polaris_Probe(void) {
         const uint8_t* rom = vfct_image(d, &rlen);
         if (rom) report_vbios(rom, rlen);
         else gpu_log("[GPU] Polaris: no VBIOS for it in ACPI VFCT\n");
+        PolarisFw_Check(PolarisFw_ChipFor(d->device_id));
         if (r && rom && !started) started = Polaris_DisplayStart(d, r, d->bar_sizes[5], rom, rlen);   /* stage 2: the display, one card */
     }
-    if (!found) gpu_log("[GPU] Polaris: no Polaris card on the bus\n");
+    if (!found) { gpu_log("[GPU] Polaris: no Polaris card on the bus (checking the Polaris 10 firmware images on the disk instead)\n"); PolarisFw_Check(10); }
 }

@@ -57,14 +57,14 @@ for my $x (grep { /^a:/ } @forks) {
     push @typeArgs, "-t 'System Folder/Appearance/$path=$tc'";
 }
 # Programs and documents: "p:PATH:TYPE/CREATOR:DATA:RSRC" (TYPE/CREATOR+stationery makes it a stationery pad) puts a file at PATH on the volume with the given data fork (empty when DATA is "-")
-# and resource fork - an application in Applications, say. The system does not carry them inside the kernel.
+# and resource fork (empty when RSRC is "-") - an application in Applications, say. The system does not carry them inside the kernel.
 for my $x (grep { /^p:/ } @forks) {
     my (undef, $path, $tc, $data, $rsrc) = split /:/, $x, 5;
     my $pad = $tc =~ s/\+stationery$//;
     push @padArgs, "-p '$path'" if $pad;
     my ($dir) = $path =~ m{^(.*)/}; make_path("$t/vol/$dir") if defined $dir;
     if ($data eq '-') { open my $e, '>', "$t/vol/$path" or die; close $e } else { copy($data, "$t/vol/$path") or die "$data: $!" }
-    copy($rsrc, "$t/vol/$path.rsrc") or die "$rsrc: $!";
+    if ($rsrc eq '-') { open my $e, '>', "$t/vol/$path.rsrc" or die; close $e } else { copy($rsrc, "$t/vol/$path.rsrc") or die "$rsrc: $!" }   # "-": no resource fork
     push @typeArgs, "-t '$path=$tc'";
 }
 @forks = grep { !/^[xiap]:/ } @forks;

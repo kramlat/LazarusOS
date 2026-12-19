@@ -223,3 +223,10 @@ int CFM_ExtensionPresent(const char* name, unsigned type) {
     CatEntry e;
     return dir && VFS_Lookup(v, dir, name, &e) && e.type == type;
 }
+
+/* A data file from a folder inside System Folder:Extensions (the Polaris driver's microcode, say), read whole. The caller disposes the Ptr. */
+int CFM_ReadExtensionsFile(const char* folder, const char* name, uint8_t** data, uint32_t* size) {
+    VRefNum v; DirID ext = ExtensionsDir(&v); CatEntry d, e;
+    if (!ext || !VFS_Lookup(v, ext, folder, &d) || d.kind != kNodeDir || !VFS_Lookup(v, d.id, name, &e) || e.kind == kNodeDir) return -43;
+    return ReadWhole(v, e.id, false, data, size);
+}
