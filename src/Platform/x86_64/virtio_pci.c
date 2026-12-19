@@ -34,6 +34,8 @@ int VDev_Find(VDev* d, uint16_t pciDeviceId) {
             bar[b] = v & ~0xFull;
             if (((v >> 1) & 3) == 2 && b < 5) { bar[b] |= (uint64_t)devs[i].bars[b + 1] << 32; b++; }
         }
+        for (int b = 0; b < 6; b++) d->bar[b] = bar[b];
+        d->shmCount = 0;
         Cap common = {0,0,0}, notify = {0,0,0}, device = {0,0,0};
         for (uint8_t p = cfg8(d, 0x34); p; p = cfg8(d, p + 1)) {
             if (cfg8(d, p) != 0x09) continue;
@@ -43,6 +45,13 @@ int VDev_Find(VDev* d, uint16_t pciDeviceId) {
             if (type == 1) common = c;
             else if (type == 2) { notify = c; d->notifyMul = pci_read_config_dword(d->bus, d->slot, d->func, p + 16); }
             else if (type == 4) device = c;
+            else if (type == 8 && d->shmCount < VDEV_MAX_SHM && c.bar <= 5) {          /* a shared memory region: 64-bit offset and length */
+                d->shm[d->shmCount].id = cfg8(d, p + 5);
+                d->shm[d->shmCount].bar = c.bar;
+                d->shm[d->shmCount].off = (uint64_t)c.off | ((uint64_t)pci_read_config_dword(d->bus, d->slot, d->func, p + 16) << 32);
+                d->shm[d->shmCount].len = (uint64_t)c.len | ((uint64_t)pci_read_config_dword(d->bus, d->slot, d->func, p + 20) << 32);
+                d->shmCount++;
+            }
         }
         if (!common.len || !notify.len) return 0;
         d->common = Mmio_Map(bar[common.bar] + common.off, 0x1000);
@@ -90,6 +99,15 @@ int VQ_Setup(VDev* d, VQueue* q, uint16_t index) {
 }
 
 void VDev_Ready(VDev* d) { w8(d->common, 20, 0xF); }       /* DRIVER_OK */
+
+volatile uint8_t* VDev_MapShm(VDev* d, uint8_t id, uint64_t* len) {
+    for (int i = 0; i < d->shmCount; i++) {
+        if (d->shm[i].id != id || !d->bar[d->shm[i].bar] || !d->shm[i].len) continue;
+        if (len) *len = d->shm[i].len;
+        return (volatile uint8_t*)Mmio_Map(d->bar[d->shm[i].bar] + d->shm[i].off, d->shm[i].len);
+    }
+    return 0;
+}
 
 int VQ_Post(VQueue* q, const VBuf* bufs, int n) {
     if (n < 1 || n > 4) return -1;

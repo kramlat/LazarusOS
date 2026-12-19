@@ -6,10 +6,16 @@
 #include "Platform/include/serial.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include <stdint.h>
+#include "stdio.h"
 
 static VDev g_dev; static VQueue g_ctl;
 static uint8_t* vBuf;                     /* request @0, response @2048 of one page */
-static int g_ok; static uint32_t g_feat;       /* bit 1 = VIRTIO_GPU_F_EDID */
+static int g_ok; static uint32_t g_feat;       /* the features accepted (below) */
+#define kFeat3D          1u                /* VIRTIO_GPU_F_VIRGL: 3D contexts */
+#define kFeatEdid        2u                /* VIRTIO_GPU_F_EDID */
+#define kFeatBlob        8u                /* VIRTIO_GPU_F_RESOURCE_BLOB */
+#define kFeatContextInit 16u               /* VIRTIO_GPU_F_CONTEXT_INIT: a context of a chosen capability set (Venus) */
+static void Venus_Report(void);
 #define NSCAN 2                           /* scanout 0 is the main display when the gpu is primary, else the extra monitor; 1 the extra monitor */
 
 /* send `len` bytes at vBuf, wait for the reply; the reply's type, 0 on timeout */
@@ -23,12 +29,14 @@ static uint32_t vcmd(uint32_t len, uint32_t rlen) {
 int VirtioGpu_Probe(void) {
     if (g_ok) return 1;
     if (!VDev_Find(&g_dev, 0x1050)) { serial_puts("virtio-gpu: none\n"); return 0; }
-    if (!VDev_BeginFeat(&g_dev, 2u, &g_feat)) { serial_puts("virtio-gpu: features refused\n"); return 0; }
+    /* EDID; and for Vulkan through the host (Venus): 3D (bit 0), blob resources (3), context init (4) - accepted when offered */
+    if (!VDev_BeginFeat(&g_dev, kFeat3D | kFeatEdid | kFeatBlob | kFeatContextInit, &g_feat)) { serial_puts("virtio-gpu: features refused\n"); return 0; }
     vBuf = (uint8_t*)(uintptr_t)PhysPages_Alloc(1);
     if (!vBuf || !VQ_Setup(&g_dev, &g_ctl, 0)) { serial_puts("virtio-gpu: no control queue\n"); return 0; }
     VDev_Ready(&g_dev);
     g_ok = 1;
     serial_puts("virtio-gpu: up\n");
+    Venus_Report();
     return 1;
 }
 
@@ -37,7 +45,7 @@ int VirtioGpu_Present_Ready(void) { return g_ok; }
 /* The monitor's EDID for a scanout (GET_EDID), straight from the adapter. Returns its length (0 if the adapter has
  * none or does not offer the command); at most `max` bytes are copied. */
 int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max) {
-    if (!g_ok || !(g_feat & 2u)) return 0;
+    if (!g_ok || !(g_feat & kFeatEdid)) return 0;
     uint32_t* q = (uint32_t*)vBuf; for (int i = 0; i < 8; i++) q[i] = 0;
     q[0] = 0x10A; q[6] = sc;                                                   /* GET_EDID: header, scanout, padding */
     if (vcmd(32, 24 + 8 + 1024) != 0x1104) return 0;                           /* RESP_OK_EDID */
@@ -157,4 +165,61 @@ int VirtioGpu_PciPresent(void) {
     int n = pci_scan(devs, PCI_MAX_SCAN);
     for (int i = 0; i < n; i++) if (devs[i].vendor_id == 0x1AF4 && devs[i].device_id == 0x1050) return 1;
     return 0;
+}
+
+/* ---- Venus (Vulkan through the host), stage 1 -------------------------------------------------------------------------------------
+ * What the device offers for it, reported to the diagnostic log: the 3D features accepted, every capability set (GET_CAPSET_INFO) -
+ * Venus is set 4 - and Venus's own versions (GET_CAPSET: wire format, Vulkan XML, command serialization, Venus protocol), and the
+ * host-visible memory window (shared memory region 1) where the host's Vulkan memory will be mapped for the guest. Stage 2 creates a
+ * Venus context and its command ring. */
+#define kCapsetVenus     4u
+#define kShmHostVisible  1u
+#define kShmMapMax       (256ull << 20)     /* the kernel's MMIO window is 1 GiB, shared by every device */
+
+static void Venus_Report(void) {
+    char line[160];
+    snprintf(line, sizeof line, "[GPU] virtio-gpu: features%s%s%s%s\n", (g_feat & kFeat3D) ? " 3D" : "", (g_feat & kFeatBlob) ? " blob" : "",
+             (g_feat & kFeatContextInit) ? " context-init" : "", (g_feat & kFeatEdid) ? " EDID" : "");
+    serial_puts(line);
+    if (!(g_feat & kFeat3D)) { serial_puts("[GPU] Venus: no 3D on this virtio-gpu (QEMU: virtio-gpu-gl-pci,venus=on,blob=on,hostmem=...)\n"); return; }
+    uint32_t ncaps = g_dev.device ? *(volatile uint32_t*)(g_dev.device + 12) : 0;            /* virtio_gpu_config.num_capsets */
+    uint32_t venusMax = 0, venusSize = 0;
+    for (uint32_t i = 0; i < ncaps && i < 16; i++) {
+        uint32_t* q = (uint32_t*)vBuf; for (int k = 0; k < 8; k++) q[k] = 0;
+        q[0] = 0x108; q[6] = i;                                                                    /* GET_CAPSET_INFO */
+        if (vcmd(32, 40) != 0x1102) continue;                                                      /* RESP_OK_CAPSET_INFO */
+        volatile uint32_t* r = (volatile uint32_t*)(vBuf + 2048 + 24);
+        static const char* const kNames[] = { "?", "virgl", "virgl2", "gfxstream", "Venus", "cross-domain", "drm" };
+        snprintf(line, sizeof line, "[GPU] virtio-gpu: capability set %u: %s (id %u), version %u, %u bytes\n", (unsigned)i,
+                 r[0] < 7 ? kNames[r[0]] : "?", (unsigned)r[0], (unsigned)r[1], (unsigned)r[2]);
+        serial_puts(line);
+        if (r[0] == kCapsetVenus) { venusMax = r[1]; venusSize = r[2]; }
+    }
+    if (!venusSize) { serial_puts("[GPU] Venus: the host offers no Venus capability set\n"); return; }
+    {
+        uint32_t* q = (uint32_t*)vBuf; for (int k = 0; k < 8; k++) q[k] = 0;
+        q[0] = 0x109; q[6] = kCapsetVenus; q[7] = venusMax;                                     /* GET_CAPSET */
+        uint32_t want = venusSize > 1024 ? 1024 : venusSize;
+        if (vcmd(32, 24 + want) == 0x1103 && want >= 16) {                                         /* RESP_OK_CAPSET */
+            volatile uint32_t* c = (volatile uint32_t*)(vBuf + 2048 + 24);
+            snprintf(line, sizeof line, "[GPU] Venus: wire format %u, Vulkan XML %u.%u.%u, command serialization %u, Venus protocol %u\n",
+                     (unsigned)c[0], (unsigned)((c[1] >> 22) & 0x7F), (unsigned)((c[1] >> 12) & 0x3FF), (unsigned)(c[1] & 0xFFF),
+                     (unsigned)c[2], (unsigned)c[3]);
+            serial_puts(line);
+        } else serial_puts("[GPU] Venus: GET_CAPSET failed\n");
+    }
+    uint64_t len = 0;
+    int haveShm = 0;
+    for (int i = 0; i < g_dev.shmCount; i++) if (g_dev.shm[i].id == kShmHostVisible) { len = g_dev.shm[i].len; haveShm = 1; }
+    if (!haveShm) { serial_puts("[GPU] Venus: no host-visible memory window (QEMU: hostmem=...)\n"); return; }
+    if (len > kShmMapMax) {
+        snprintf(line, sizeof line, "[GPU] Venus: host-visible window %llu MiB, more than the %llu MiB that can be mapped now\n",
+                 (unsigned long long)(len >> 20), (unsigned long long)(kShmMapMax >> 20));
+        serial_puts(line);
+        return;
+    }
+    volatile uint8_t* w = VDev_MapShm(&g_dev, kShmHostVisible, &len);
+    snprintf(line, sizeof line, "[GPU] Venus: host-visible window %llu MiB %s\n", (unsigned long long)(len >> 20), w ? "mapped" : "could not be mapped");
+    serial_puts(line);
+    if ((g_feat & kFeatContextInit) && (g_feat & kFeatBlob) && w) serial_puts("[GPU] Venus: stage 1 ready (context init, blob resources, host-visible memory)\n");
 }

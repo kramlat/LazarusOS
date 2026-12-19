@@ -5,9 +5,13 @@
 #define VIRTIO_PCI_H
 #include <stdint.h>
 
+#define VDEV_MAX_SHM 4
 typedef struct {
     int present; uint8_t bus, slot, func;
     volatile uint8_t *common, *notify, *device; uint32_t notifyMul;
+    uint64_t bar[6];                               /* the BARs' physical addresses */
+    struct { uint8_t id, bar; uint64_t off, len; } shm[VDEV_MAX_SHM];   /* shared memory regions (capability type 8) */
+    int shmCount;
 } VDev;
 
 #define VQ_MAX_SLOTS 16
@@ -26,6 +30,8 @@ int  VDev_BeginFeat(VDev* d, uint32_t want, uint32_t* got);   /* ... and accept 
 int  VDev_Begin(VDev* d);                          /* reset, acknowledge, negotiate VERSION_1; 1 if the device accepts */
 int  VQ_Setup(VDev* d, VQueue* q, uint16_t index); /* queue `index` of the device; 1 on success */
 void VDev_Ready(VDev* d);                          /* DRIVER_OK: queues may be used */
+/* A shared memory region of the device (virtio 1.2 capability type 8) by its id, mapped (uncached); its length in *len. NULL: none. */
+volatile uint8_t* VDev_MapShm(VDev* d, uint8_t id, uint64_t* len);
 int  VQ_Post(VQueue* q, const VBuf* bufs, int n);  /* queue a chain (up to 4 buffers); the slot, or -1 if all are busy */
 void VQ_Poll(VQueue* q);                           /* collect finished chains */
 int  VQ_Wait(VQueue* q, int slot);                 /* poll until the slot is done; 1, or 0 on timeout */
