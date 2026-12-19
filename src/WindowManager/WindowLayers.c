@@ -27,6 +27,7 @@
 #include "TimeManager/TimeBase.h"
 #include "main.h"
 #include "MenuManager/MenuManagerCore.h"
+#include "QuickDraw/QuickDrawPlatform.h"
 #include "ControlPanels/ControlStrip.h"
 #include <string.h>
 
@@ -203,19 +204,45 @@ static void flush_one(WindowPtr w, PixMapPtr pm) {
     DisposeRgn(d);
 }
 
-/* The windows as the compositor's shadows see them (QDVK_SetScene): every visible window's frame, front to back - not a pop-up
- * window's tab, which is mostly desktop - and what is drawn over windows in the screen itself: open menus, the menu bar, the control
- * strip. */
-static void publish_scene(WindowManagerState* wm) {
-    Rect frames[32], covers[16];
-    UInt32 nf = 0, nc = 0;
+/* The menu bar's backdrop: the desktop under it (wallpaper or colour pattern), which a translucent menu bar shows through. Drawn
+ * afresh every tick into a buffer kept for the bar's size - it is one strip of the screen. */
+static UInt32* bar_backdrop(const Rect* bar) {
+    static UInt32* buf;
+    static UInt32 cap;
+    UInt32 need = (UInt32)(bar->right - bar->left) * (UInt32)(bar->bottom - bar->top);
+    if (need > cap) {
+        if (buf) DisposePtr((Ptr)buf);
+        buf = (UInt32*)NewPtr((Size)need * 4);
+        cap = buf ? need : 0;
+    }
+    if (!buf || !QDPlatform_DesktopBackdrop(bar, buf, (UInt32)(bar->right - bar->left))) return NULL;
+    return buf;
+}
+
+/* The screen as the compositor sees it from above (QDVK_SetScene): every visible window's frame, front to back - not a pop-up window's
+ * tab, which is mostly desktop - for the shadows; the top layer, bottom to top: the menu bar (over the desktop's backdrop) and the
+ * open menus (over their save-unders); and what no window shadow falls on, the menu bar and the control strip. Returns how many menus
+ * are open. */
+static UInt32 publish_scene(WindowManagerState* wm) {
+    Rect frames[32], covers[2];
+    QDVKMenuLayer menus[16];
+    UInt32 nf = 0, nm = 0, nc = 0;
     for (WindowPtr w = wm->windowList; w && nf < 32; w = w->nextWindow) {
         if (!w->visible || !w->strucRgn || !*w->strucRgn || w->refCon == 0x54414254 /* 'TABT' */) continue;
         frames[nf++] = (*w->strucRgn)->rgnBBox;
     }
-    nc = (UInt32)Menu_CoveredRects(covers, 15);                         /* the menu bar and the open menus */
+    Rect bar;
+    if (Menu_BarRect(&bar)) {
+        covers[nc++] = bar;
+        const UInt32* under = bar_backdrop(&bar);
+        if (under) menus[nm++] = (QDVKMenuLayer){ bar, bar, under, (UInt32)(bar.right - bar.left) };
+    }
+    MenuLayer open[15];
+    SInt16 no = Menu_OpenMenus(open, 15);
+    for (SInt16 i = 0; i < no; i++) menus[nm++] = (QDVKMenuLayer){ open[i].bounds, open[i].body, open[i].under, (UInt32)(open[i].bounds.right - open[i].bounds.left) };
     if (ControlStrip_GetRect(&covers[nc])) nc++;
-    QDVK_SetScene(frames, nf, covers, nc);
+    QDVK_SetScene(frames, nf, menus, nm, covers, nc);
+    return (UInt32)no;
 }
 
 /* Once a tick at most (the display asks before it presents): every visible window whose port was current since the last time. */
@@ -228,7 +255,7 @@ void WM_FlushWindows(void) {
     if (now == lastTick) return;
     busy = true;
     lastTick = now;
-    publish_scene(wm);
+    if (publish_scene(wm)) { busy = false; return; }                    /* a menu is open over the windows: they wait until it closes */
     GrafPtr touched[16];
     SInt16 nt = QD_TakeTouchedPorts(touched, 16);
     for (WindowPtr w = wm->windowList; w; w = w->nextWindow) {

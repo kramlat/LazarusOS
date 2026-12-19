@@ -47,7 +47,7 @@ void QDVK_Log(const char *line);
 
 typedef enum { kQDVKCompositeFailed, kQDVKCompositeCPU, kQDVKCompositeVulkan } QDVKCompositeResult;
 
-#define kQDVKCompositorVersion 3
+#define kQDVKCompositorVersion 4
 typedef struct {
     UInt32 version;                 /* kQDVKCompositorVersion */
     const char *name;
@@ -59,8 +59,9 @@ typedef struct {
     QDVKCompositeResult (*present)(const QDVKPresent *present);
     /* Show or take away an outline (QDVK_ToggleOutline). */
     Boolean (*toggleOutline)(const Rect *r);
-    /* The windows' frames and what covers them (QDVK_SetScene), for the shadows drawn at the next present. */
-    void (*setScene)(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount);
+    /* The screen from above (QDVK_SetScene): the windows' frames, the top layer, what covers windows - for the next present. */
+    void (*setScene)(const Rect *frames, UInt32 frameCount, const QDVKMenuLayer *menus, UInt32 menuCount, const Rect *covers,
+                     UInt32 coverCount);
 } QDVKCompositor;
 
 /* Called by the extension once it is ready; the table must outlive the system (it is the extension's own static data). False: a

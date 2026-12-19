@@ -88,10 +88,16 @@ Boolean QDVK_Present(const QDVKPresent *present);
  * the caller draws its XOR frame instead. */
 Boolean QDVK_ToggleOutline(const Rect *r);
 
-/* The windows as seen from above, for the extension's window shadows (screen coordinates): each visible window's frame, front to
- * back, and the rectangles drawn over windows in the screen itself (open menus, the menu bar, the control strip) that no shadow may
- * fall on. The Window Manager sends it every tick; without the extension it goes nowhere. At most 32 frames and 16 covers. */
-void QDVK_SetScene(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount);
+/* A piece of the top layer - the menu bar, or an open menu - as the Menu Manager keeps it: where it is (bounds, with its drop shadow),
+ * its body (the rest of bounds is the shadow, down the right and bottom), and what lies under it (bounds' pixels, underPitch pixels
+ * apart: a menu's save-under, or for the menu bar the desktop's own backdrop). Its own pixels are in the screen. */
+typedef struct { Rect bounds, body; const UInt32 *under; UInt32 underPitch; } QDVKMenuLayer;
+
+/* The screen as seen from above (screen coordinates), for the extension: each visible window's frame, front to back (for the
+ * shadows); the top layer, bottom to top; and what no window shadow may fall on (the menu bar, the control strip). The Window Manager
+ * sends it every tick; without the extension it goes nowhere. At most 32 frames, 16 menus and 16 covers. */
+void QDVK_SetScene(const Rect *frames, UInt32 frameCount, const QDVKMenuLayer *menus, UInt32 menuCount, const Rect *covers,
+                   UInt32 coverCount);
 
 /* Run once at startup: the same QuickDraw drawing (fills, patterns, inversions, ovals, round rectangles, arcs, thick XOR lines, OR,
  * BIC and not-copy lines) into two GWorlds, once on Vulkan and once on the CPU loops, then an opaque and a translucent layer

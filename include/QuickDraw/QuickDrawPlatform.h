@@ -71,6 +71,9 @@ void QDPlatform_DrawShape(GrafPtr port, GrafVerb verb, const Rect* rect,
                          SInt16 shapeType, const Pattern* pat,
                          SInt16 ovalWidth, SInt16 ovalHeight);
 void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat);
+/* The desktop's own backdrop (wallpaper, or colour pattern) for screen rectangle r, into out (r's pixels, outPitch apart): what a
+ * translucent menu bar shows through. False when the desktop has neither. */
+Boolean QDPlatform_DesktopBackdrop(const Rect *r, UInt32 *out, UInt32 outPitch);
 void QDPlatform_FillPoly(GrafPtr port, PolyHandle poly, const Pattern* pat,
                         SInt16 mode, GrafVerb verb);
 

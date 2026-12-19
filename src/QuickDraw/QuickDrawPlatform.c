@@ -1202,29 +1202,47 @@ void QDPlatform_NativeToRGB(UInt32 native, UInt16* red, UInt16* green, UInt16* b
  * and frame (FrameRgn passes the outline as the region) use the pen mode as lines do: XOR, OR, BIC and not-copy, the other not- variants
  * as the plain ones. Fill and erase copy; invert flips the colour bits. The rectangles are disjoint, so no pixel is XORed twice. */
 
-/* The desktop's own erase: a wallpaper, or a colour pattern at its own size, by screen position - only on a port that draws on the
- * screen itself. Rectangles in screen coordinates. False when there is neither, and the port's background pattern applies. */
+/* The desktop's own backdrop: a wallpaper, or a colour pattern at its own size, by screen position. False when there is neither. */
+typedef struct { const uint32_t *wp; int wpW, wpH; uint32_t *cp; uint16_t cw, ch; int maxX, maxY; } DesktopSource;
+
+static Boolean QDPlatform_DesktopSource(DesktopSource *s) {
+    s->wp = NULL; s->wpW = 0; s->wpH = 0; s->cp = NULL; s->cw = 8; s->ch = 8;
+    Boolean wall = PM_GetWallpaper(&s->wp, &s->wpW, &s->wpH) && s->wp;
+    if (!wall) { s->wp = NULL; if (!(PM_GetColorPatternEx(&s->cp, &s->cw, &s->ch) && s->cp && s->cw && s->ch)) return false; }
+    s->maxX = wall ? (s->wpW < (int)desk_width ? s->wpW : (int)desk_width) : (int)desk_width;
+    s->maxY = wall ? (s->wpH < (int)desk_height ? s->wpH : (int)desk_height) : (int)desk_height;
+    return true;
+}
+
+/* Its pixel at (x, y), which lies inside maxX x maxY. */
+static uint32_t QDPlatform_DesktopPixel(const DesktopSource *s, int x, int y) {
+    uint32_t c = s->wp ? s->wp[(size_t)y * (size_t)s->wpW + (size_t)x] : s->cp[(y % s->ch) * s->cw + (x % s->cw)];
+    return pack_color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+}
+
+/* The desktop's own erase, only on a port that draws on the screen itself. Rectangles in screen coordinates. False when there is
+ * no backdrop of its own, and the port's background pattern applies. */
 static Boolean QDPlatform_EraseDesktop(GrafPtr port, const Rect *rects, UInt32 n) {
-    if (!framebuffer || port->portBits.baseAddr != (Ptr)framebuffer) return false;
-    const uint32_t *wp = NULL;
-    int wpW = 0, wpH = 0;
-    uint32_t *cp = NULL;
-    uint16_t cw = 8, ch = 8;
-    Boolean wall = PM_GetWallpaper(&wp, &wpW, &wpH) && wp;
-    if (!wall && !(PM_GetColorPatternEx(&cp, &cw, &ch) && cp && cw && ch)) return false;
-    int maxX = wall ? (wpW < (int)desk_width ? wpW : (int)desk_width) : (int)desk_width;
-    int maxY = wall ? (wpH < (int)desk_height ? wpH : (int)desk_height) : (int)desk_height;
+    DesktopSource s;
+    if (!framebuffer || port->portBits.baseAddr != (Ptr)framebuffer || !QDPlatform_DesktopSource(&s)) return false;
     for (UInt32 i = 0; i < n; i++) {
         int left = rects[i].left < 0 ? 0 : rects[i].left, top = rects[i].top < 0 ? 0 : rects[i].top;
-        int right = rects[i].right > maxX ? maxX : rects[i].right, bottom = rects[i].bottom > maxY ? maxY : rects[i].bottom;
+        int right = rects[i].right > s.maxX ? s.maxX : rects[i].right, bottom = rects[i].bottom > s.maxY ? s.maxY : rects[i].bottom;
         for (int y = top; y < bottom; y++) {
             uint32_t *pixel = (uint32_t *)((uint8_t *)framebuffer + y * fb_pitch + left * 4);
-            for (int x = left; x < right; x++, pixel++) {
-                uint32_t c = wall ? wp[(size_t)y * (size_t)wpW + (size_t)x] : cp[(y % ch) * cw + (x % cw)];
-                *pixel = pack_color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
-            }
+            for (int x = left; x < right; x++, pixel++) *pixel = QDPlatform_DesktopPixel(&s, x, y);
         }
     }
+    return true;
+}
+
+Boolean QDPlatform_DesktopBackdrop(const Rect *r, UInt32 *out, UInt32 outPitch) {
+    DesktopSource s;
+    if (!r || !out || !QDPlatform_DesktopSource(&s)) return false;
+    for (int y = r->top; y < r->bottom; y++)
+        for (int x = r->left; x < r->right; x++)
+            out[(size_t)(y - r->top) * outPitch + (size_t)(x - r->left)] =
+                (x >= 0 && y >= 0 && x < s.maxX && y < s.maxY) ? QDPlatform_DesktopPixel(&s, x, y) : 0;
     return true;
 }
 

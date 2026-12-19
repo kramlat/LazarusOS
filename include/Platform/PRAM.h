@@ -22,7 +22,7 @@ enum {
     kPramHighlight   = 36,   /* u32 LE: the Appearance highlight colour; 0 = never set */
     kPramScrollArrows = 40,  /* u8: 0 one at each end, 1 together at the bottom / right end */
     kPramCompositing = 41,   /* u8: what the Compositing Extension draws - bit 0 set: XOR drag outlines, not translucent; bit 1 set: no
-                                window shadows. 0 (never set): both on */
+                                shadows; bit 2 set: opaque menu bar and menus. 0 (never set): all on */
     kPramThemeName   = 44,   /* 32 bytes: the Appearance theme's name, NUL-terminated; empty = Zinc */
     kPramWallMode    = 80,   /* u8: 0 = no wallpaper, else the Wallpaper mode + 1 */
     kPramWallName    = 81,   /* 32 bytes: the picture's file name in System Folder:Appearance:Desktop Pictures, NUL-terminated */

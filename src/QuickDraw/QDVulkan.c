@@ -537,8 +537,9 @@ Boolean QDVK_Present(const QDVKPresent *present) {
  * surface), an outline it kept would never be seen - the caller's XOR frame is. */
 Boolean QDVK_ToggleOutline(const Rect *r) { return g_compositor && g_presenting && r && g_compositor->toggleOutline(r); }
 
-void QDVK_SetScene(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount) {
-    if (g_compositor) g_compositor->setScene(frames, frameCount, covers, coverCount);
+void QDVK_SetScene(const Rect *frames, UInt32 frameCount, const QDVKMenuLayer *menus, UInt32 menuCount, const Rect *covers,
+                   UInt32 coverCount) {
+    if (g_compositor) g_compositor->setScene(frames, frameCount, menus, menuCount, covers, coverCount);
 }
 
 /* The damage rectangles cut to the layer and to the destination's w x h, in destination pixels; how many are left. */
@@ -684,7 +685,10 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     bool shown = true;
     for (int k = 0; k < 3; k++) shown = g_compositor->toggleOutline(&outlines[k]) && shown;
     static const Rect caster = { 20, 30, 60, 90 }, cover = { 50, 60, 70, 120 };      /* a window, and a menu over part of its shadow */
-    g_compositor->setScene(&caster, 1, &cover, 1);
+    static UInt32 under[30 * 23];                                  /* a menu: what was under it, a ramp; its body 27 x 20, a 3-pixel shadow */
+    for (int k = 0; k < 30 * 23; k++) under[k] = (UInt32)(k * 0x010203u) & 0x00FFFFFFu;
+    static const QDVKMenuLayer menu = { { 70, 100, 93, 130 }, { 70, 100, 90, 127 }, under, 30 };
+    g_compositor->setScene(&caster, 1, &menu, 1, &cover, 1);
     uint64_t cycles[2] = { 0, 0 };
     bool ok[2] = { false, false };
     for (int side = 0; side < 2; side++) {
@@ -696,7 +700,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
         ok[side] = r == (side ? kQDVKCompositeCPU : kQDVKCompositeVulkan);
     }
     for (int k = 0; k < 3; k++) g_compositor->toggleOutline(&outlines[k]);
-    g_compositor->setScene(NULL, 0, NULL, 0);                     /* the Window Manager sends the real windows at the next tick */
+    g_compositor->setScene(NULL, 0, NULL, 0, NULL, 0);                     /* the Window Manager sends the real windows at the next tick */
     uint32_t diff = 0, changed = 0, onCover = 0;
     PixMapPtr a = *dw[0]->portPixMap, c = *dw[1]->portPixMap;
     for (uint32_t y = 0; y < 100; y++)

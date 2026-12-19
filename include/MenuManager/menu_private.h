@@ -102,7 +102,7 @@ short GetMenuItemSubmenu(MenuHandle theMenu, short item);
 Handle SaveBits(const Rect *bounds, SInt16 mode);
 OSErr RestoreBits(Handle bitsHandle);
 OSErr DiscardBits(Handle bitsHandle);
-SInt16 SaveBits_CoveredRects(Rect *out, SInt16 max);   /* every rectangle saved under and not yet restored: out[], how many */
+SInt16 SaveBits_OpenMenus(Rect *bounds, Rect *body, const UInt32 **under, SInt16 max);   /* the open menus, in the order they opened */
 
 /* Low-memory global manipulation */
 void SetMenuBarInvalidBit(Boolean invalid);

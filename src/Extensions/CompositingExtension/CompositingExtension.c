@@ -279,7 +279,12 @@ static Rect g_covers[MAX_COVERS];
 static UInt32 g_ncovers;
 static uint8_t g_shadow[kShadowBlur + 1][4];                    /* ring d pixels out from the moved frame (0: the frame itself) */
 
-static void set_scene(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount) {
+#define MAX_MENUS 16
+static QDVKMenuLayer g_menus[MAX_MENUS];                          /* the top layer: the menu bar and the open menus (see below) */
+static UInt32 g_nmenus;
+static void set_scene(const Rect *frames, UInt32 frameCount, const QDVKMenuLayer *menus, UInt32 menuCount, const Rect *covers, UInt32 coverCount) {
+    g_nmenus = 0;
+    for (UInt32 i = 0; menus && i < menuCount && g_nmenus < MAX_MENUS; i++) g_menus[g_nmenus++] = menus[i];
     g_nframes = 0;
     for (UInt32 i = 0; frames && i < frameCount && g_nframes < MAX_FRAMES; i++) g_frames[g_nframes++] = frames[i];
     g_ncovers = 0;
@@ -393,8 +398,8 @@ static bool display_image(Ptr base, uint32_t pitch, uint32_t height, QDVKImageIn
     return true;
 }
 
-/* The surface copied to the display (vkCmdCopyImage) and, when `overlays`, the outlines drawn over it by the overlay shader. */
-static bool present_vulkan(const QDVKPresent *p, const Paint *paints, uint32_t n, bool overlays) {
+/* The surface copied to the display (vkCmdCopyImage). */
+static bool copy_vulkan(const QDVKPresent *p) {
     QDVKImageInfo s, d;
     if (!g_vulkan || p->surfacePitch > 0x3FFF || !QDVK_GetImage(p->surface, (SInt16)p->surfacePitch, &s) ||
         !display_image(p->display, p->displayPitch, p->height, &d) || s.image == d.image) return false;
@@ -406,59 +411,115 @@ static bool present_vulkan(const QDVKPresent *p, const Paint *paints, uint32_t n
     VkImageCopy cp = { .srcSubresource = sub, .srcOffset = { s.x0, s.y0, 0 }, .dstSubresource = sub, .dstOffset = { d.x0, d.y0, 0 },
                        .extent = { p->width, p->height, 1 } };
     vkCmdCopyImage(g_cb, s.image, VK_IMAGE_LAYOUT_GENERAL, d.image, VK_IMAGE_LAYOUT_GENERAL, 1, &cp);
-    if (overlays && n) {
-        VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-                               .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT };
-        vkCmdPipelineBarrier(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
-        VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_dev.renderPass, .framebuffer = d.framebuffer,
-                                      .renderArea = { { 0, 0 }, { d.width, d.height } } };
-        vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
-        VkViewport vp = { 0.0f, 0.0f, (float)d.width, (float)d.height, 0.0f, 1.0f };
-        vkCmdSetViewport(g_cb, 0, 1, &vp);
-        vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_overlay);
-        OverlayPush pc = { .target = { (int32_t)d.width, (int32_t)d.height } };
-        for (uint32_t i = 0; i < n; i++) {
-            pc.rect[0] = d.x0 + paints[i].r.left; pc.rect[1] = d.y0 + paints[i].r.top;
-            pc.rect[2] = d.x0 + paints[i].r.right; pc.rect[3] = d.y0 + paints[i].r.bottom;
-            const uint8_t *c = paints[i].c;                            /* memory order B, G, R, A; the shader's colour is R, G, B, A */
-            pc.color[0] = (float)c[2] / 255.0f; pc.color[1] = (float)c[1] / 255.0f; pc.color[2] = (float)c[0] / 255.0f; pc.color[3] = (float)c[3] / 255.0f;
-            VkRect2D sc = { { pc.rect[0], pc.rect[1] }, { (uint32_t)(pc.rect[2] - pc.rect[0]), (uint32_t)(pc.rect[3] - pc.rect[1]) } };
-            vkCmdSetScissor(g_cb, 0, 1, &sc);
-            vkCmdPushConstants(g_cb, g_olayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-            vkCmdDraw(g_cb, 6, 1, 0, 0);
-        }
-        vkCmdEndRenderPass(g_cb);
-    }
-    if (!submit()) return false;
-    static bool told;
-    if (!told) {
-        told = true;
-        QDVK_Log(overlays ? "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage, outlines by the overlay shader)\n"
-                          : "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage; outlines blended on the CPU, "
-                            "the device being the CPU)\n");
-    }
-    return true;
+    return submit();
 }
 
-/* The device being the CPU, the outlines are blended by the C above rather than the interpreted overlay shader: the same bytes, at the
- * CPU's own speed (the self-test times both). A GPU draws them. */
+/* Paints over the display by the overlay shader. */
+static bool paints_vulkan(const QDVKPresent *p, const Paint *paints, uint32_t n) {
+    QDVKImageInfo d;
+    if (!n) return true;
+    if (!g_vulkan || !display_image(p->display, p->displayPitch, p->height, &d)) return false;
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+    VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_dev.renderPass, .framebuffer = d.framebuffer,
+                                  .renderArea = { { 0, 0 }, { d.width, d.height } } };
+    vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp = { 0.0f, 0.0f, (float)d.width, (float)d.height, 0.0f, 1.0f };
+    vkCmdSetViewport(g_cb, 0, 1, &vp);
+    vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_overlay);
+    OverlayPush pc = { .target = { (int32_t)d.width, (int32_t)d.height } };
+    for (uint32_t i = 0; i < n; i++) {
+        pc.rect[0] = d.x0 + paints[i].r.left; pc.rect[1] = d.y0 + paints[i].r.top;
+        pc.rect[2] = d.x0 + paints[i].r.right; pc.rect[3] = d.y0 + paints[i].r.bottom;
+        const uint8_t *c = paints[i].c;                                /* memory order B, G, R, A; the shader's colour is R, G, B, A */
+        pc.color[0] = (float)c[2] / 255.0f; pc.color[1] = (float)c[1] / 255.0f; pc.color[2] = (float)c[0] / 255.0f; pc.color[3] = (float)c[3] / 255.0f;
+        VkRect2D sc = { { pc.rect[0], pc.rect[1] }, { (uint32_t)(pc.rect[2] - pc.rect[0]), (uint32_t)(pc.rect[3] - pc.rect[1]) } };
+        vkCmdSetScissor(g_cb, 0, 1, &sc);
+        vkCmdPushConstants(g_cb, g_olayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        vkCmdDraw(g_cb, 6, 1, 0, 0);
+    }
+    vkCmdEndRenderPass(g_cb);
+    return submit();
+}
+
+/* Paints over the display: by the overlay shader when `shader`, else (the device being the CPU) by the C above - the same bytes, at the
+ * CPU's own speed (the self-test times both). */
+static void draw_paints(const QDVKPresent *p, const Paint *paints, uint32_t n, bool shader) {
+    if (!n) return;
+    if (!shader || !paints_vulkan(p, paints, n)) paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
+}
+
+/* ---- the top layer: the menu bar and open menus --------------------------------------------------------------------------------
+ * The Menu Manager draws them in the screen as it always has, and keeps what was under each (a menu's save-under; for the menu bar,
+ * the desktop's own backdrop): that makes each one a layer here. At present, what was under it goes back on the display first, window
+ * shadows fall on that, then the menu itself goes over it - copied, or blended for translucent menus - and a menu's drop shadow (its
+ * saved area less its body) becomes semi-transparent over what was under it. */
+#define kMenuOpacity 214                                       /* translucent menus and menu bar: 84% */
+static const uint8_t kMenuShadow[4] = { 0, 0, 0, 102 };        /* a menu's drop shadow: black, 40% */
+
+/* Display rows of `r` (clipped to the screen), with the matching row of an r-sized source. */
+static bool clip_layer(const QDVKPresent *p, const Rect *r, int32_t *l, int32_t *t, int32_t *rt, int32_t *b) {
+    *l = r->left < 0 ? 0 : r->left; *t = r->top < 0 ? 0 : r->top;
+    *rt = r->right > (int32_t)p->width ? (int32_t)p->width : r->right; *b = r->bottom > (int32_t)p->height ? (int32_t)p->height : r->bottom;
+    return *rt > *l && *b > *t;
+}
+
+static void menus_under(const QDVKPresent *p) {
+    for (UInt32 i = 0; i < g_nmenus; i++) {
+        const QDVKMenuLayer *m = &g_menus[i];
+        int32_t l, t, r, b;
+        if (!m->under || !clip_layer(p, &m->bounds, &l, &t, &r, &b)) continue;
+        for (int32_t y = t; y < b; y++)
+            memcpy((uint8_t *)p->display + (size_t)y * p->displayPitch + (size_t)l * 4u,
+                   m->under + (size_t)(y - m->bounds.top) * m->underPitch + (size_t)(l - m->bounds.left), (size_t)(r - l) * 4u);
+    }
+}
+
+static void menus_over(const QDVKPresent *p, bool translucent, bool withShadows, Paint *shadows, uint32_t *ns) {
+    for (UInt32 i = 0; i < g_nmenus; i++) {
+        const QDVKMenuLayer *m = &g_menus[i];
+        int32_t l, t, r, b;
+        if (!m->under || !clip_layer(p, &m->body, &l, &t, &r, &b)) continue;
+        QDVKRect body = { l, t, r, b };
+        QDVKLayer layer = { p->surface, (SInt16)p->surfacePitch, (SInt32)p->width, (SInt32)p->height, 0, 0,
+                            (UInt8)(translucent ? kMenuOpacity : 255), false };
+        composite_cpu((uint8_t *)p->display, p->displayPitch, &layer, &body, 1);
+        /* the drop shadow: the saved area to the right of and below the body, from the shadow's offset (the MDEF draws it shifted) */
+        int32_t s = m->bounds.right - m->body.right;
+        if (withShadows && s > 0) {
+            add_paint(shadows, ns, m->body.right, m->bounds.top + s, m->bounds.right, m->bounds.bottom, (int32_t)p->width, (int32_t)p->height, kMenuShadow);
+            add_paint(shadows, ns, m->bounds.left + s, m->body.bottom, m->body.right, m->bounds.bottom, (int32_t)p->width, (int32_t)p->height, kMenuShadow);
+        }
+    }
+}
+
 static QDVKCompositeResult present(const QDVKPresent *p) {
     if (!p || !p->surface || !p->display || !p->width || !p->height) return kQDVKCompositeFailed;
     static Paint paints[MAX_PAINTS];                                    /* static: kept off the stack (one present runs at a time) */
     AppearanceCompositing look;
     Appearance_GetCompositing(&look);
-    uint32_t n = look.windowShadows ? shadow_paints((int32_t)p->width, (int32_t)p->height, paints) : 0;   /* shadows under the outlines */
-    n = outline_paints((int32_t)p->width, (int32_t)p->height, paints, n);
-    bool shaderOverlays = p->path == kQDVKPathVulkan || !g_dev.cpuDevice;
-    if (p->path != kQDVKPathCPU && present_vulkan(p, paints, n, shaderOverlays)) {
-        if (!shaderOverlays) paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
-        return kQDVKCompositeVulkan;
+    bool shader = p->path == kQDVKPathVulkan || !g_dev.cpuDevice;
+    bool vk = p->path != kQDVKPathCPU && copy_vulkan(p);
+    if (!vk) {
+        if (p->path == kQDVKPathVulkan) return kQDVKCompositeFailed;
+        for (uint32_t y = 0; y < p->height; y++)
+            memcpy((uint8_t *)p->display + (size_t)y * p->displayPitch, (const uint8_t *)p->surface + (size_t)y * p->surfacePitch, (size_t)p->width * 4u);
     }
-    if (p->path == kQDVKPathVulkan) return kQDVKCompositeFailed;
-    for (uint32_t y = 0; y < p->height; y++)
-        memcpy((uint8_t *)p->display + (size_t)y * p->displayPitch, (const uint8_t *)p->surface + (size_t)y * p->surfacePitch, (size_t)p->width * 4u);
-    paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
-    return kQDVKCompositeCPU;
+    menus_under(p);                                                     /* what is under the top layer, on the display */
+    uint32_t n = look.windowShadows ? shadow_paints((int32_t)p->width, (int32_t)p->height, paints) : 0;
+    draw_paints(p, paints, n, vk && shader);
+    n = 0;
+    menus_over(p, look.translucentMenus, look.windowShadows, paints, &n);                   /* the top layer, and its shadows */
+    n = outline_paints((int32_t)p->width, (int32_t)p->height, paints, n);
+    draw_paints(p, paints, n, vk && shader);
+    static bool told;
+    if (vk && !told) {
+        told = true;
+        QDVK_Log(shader ? "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage, shadows and outlines by the overlay shader)\n"
+                        : "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage; shadows and outlines blended on the CPU, "
+                          "the device being the CPU)\n");
+    }
+    return vk ? kQDVKCompositeVulkan : kQDVKCompositeCPU;
 }
 
 static const QDVKCompositor kCompositor = { kQDVKCompositorVersion, "Compositing Extension", composite, present, toggle_outline, set_scene };

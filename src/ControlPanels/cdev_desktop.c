@@ -79,7 +79,7 @@ static int gTotal;
 /* clickable things; each tab's draw pass fills the table, and a click looks the point up in it */
 enum { kHitNone, kHitTheme, kHitSetPattern, kHitPlacePicture, kHitRemovePicture, kHitPosition, kHitHighlight, kHitVariation,
        kHitSmooth, kHitSoundTrack, kHitSndMenus, kHitSndWindows, kHitSndControls, kHitSndFinder,
-       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitTranslucentOutlines, kHitWindowShadows, kHitSaveTheme, kHitThemeLeft, kHitThemeRight, kHitThemeCell0 };
+       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitTranslucentOutlines, kHitWindowShadows, kHitTranslucentMenus, kHitSaveTheme, kHitThemeLeft, kHitThemeRight, kHitThemeCell0 };
 typedef struct { Rect r; int id; Boolean enabled; } Hit;
 static Hit gHits[16];
 static int gNHits;
@@ -442,7 +442,8 @@ static void draw_tab_options(void) {
     Appearance_GetCompositing(&comp);
     text_at(24, 212, "Compositing:", 1);
     checkbox(40, 226, "Translucent outlines when dragging", comp.translucentOutlines, kHitTranslucentOutlines);
-    checkbox(40, 246, "Shadows under windows", comp.windowShadows, kHitWindowShadows);
+    checkbox(40, 246, "Shadows under windows and menus", comp.windowShadows, kHitWindowShadows);
+    checkbox(40, 266, "Translucent menu bar and menus", comp.translucentMenus, kHitTranslucentMenus);
 }
 
 static void draw_all(void) {
@@ -599,11 +600,12 @@ static void handle_hit(const Hit* h) {
         case kHitSndControls: gOpt.sndControls = !gOpt.sndControls; break;
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;
         case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; Appearance_SetShadeOnDoubleClick(gOpt.windowShade); break;
-        case kHitTranslucentOutlines: case kHitWindowShadows: {
+        case kHitTranslucentOutlines: case kHitWindowShadows: case kHitTranslucentMenus: {
             AppearanceCompositing comp;
             Appearance_GetCompositing(&comp);
             if (id == kHitTranslucentOutlines) comp.translucentOutlines = !comp.translucentOutlines;
-            else comp.windowShadows = !comp.windowShadows;
+            else if (id == kHitWindowShadows) comp.windowShadows = !comp.windowShadows;
+            else comp.translucentMenus = !comp.translucentMenus;
             Appearance_SetCompositing(&comp);
             break;
         }

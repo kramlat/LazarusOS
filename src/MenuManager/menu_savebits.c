@@ -30,6 +30,7 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "MenuManager/menu_savebits.h"
 #include "main.h"
+#include "MenuManager/MenuDefProcs.h"
 #include "stdio.h"
 
 
@@ -219,26 +220,38 @@ static Handle SaveBits_Take(const Rect *bounds, SInt16 mode) {
     return (Handle)bitsHandle;
 }
 
-/* What open menus cover on the screen right now: every rectangle saved under (SaveBits) and not yet restored or discarded. They are
- * drawn in the screen over windows, so the Compositing Extension keeps window shadows off them (Menu_CoveredRects, SaveBits_CoveredRects). */
+/* The menus open on the screen right now, in the order they opened: every rectangle saved under (SaveBits) and not yet restored or
+ * discarded, with the screen as it was under it (the saved pixels, which do not move: a pool buffer or a pointer block). The Compositing
+ * Extension draws each open menu as a layer from these (SaveBits_OpenMenus): what was under it, its own pixels over that (blended, for
+ * translucent menus), and its drop shadow, semi-transparent over what was under it. */
 #define kMaxCovers 16
-static struct { Handle h; Rect r; } gCovers[kMaxCovers];
+static struct { Handle h; Rect bounds, body; const UInt32 *under; } gCovers[kMaxCovers];
 static SInt16 gCoverCount;
 
 static void forget_cover(Handle h) {
     for (SInt16 i = 0; i < gCoverCount; i++)
-        if (gCovers[i].h == h) { gCovers[i] = gCovers[--gCoverCount]; return; }
+        if (gCovers[i].h == h) {
+            for (SInt16 k = (SInt16)(i + 1); k < gCoverCount; k++) gCovers[k - 1] = gCovers[k];
+            gCoverCount--;
+            return;
+        }
 }
 
 Handle SaveBits(const Rect *bounds, SInt16 mode) {
     Handle h = SaveBits_Take(bounds, mode);
-    if (h && gCoverCount < kMaxCovers) { gCovers[gCoverCount].h = h; gCovers[gCoverCount].r = *bounds; gCoverCount++; }
+    if (h && *h && gCoverCount < kMaxCovers) {
+        gCovers[gCoverCount].h = h;
+        gCovers[gCoverCount].bounds = *bounds;
+        gCovers[gCoverCount].body = *bounds;              /* SaveMenuBits takes the drop shadow off */
+        gCovers[gCoverCount].under = (const UInt32 *)((SavedBitsPtr)*h)->bitsData;
+        gCoverCount++;
+    }
     return h;
 }
 
-SInt16 SaveBits_CoveredRects(Rect *out, SInt16 max) {
+SInt16 SaveBits_OpenMenus(Rect *bounds, Rect *body, const UInt32 **under, SInt16 max) {
     SInt16 n = 0;
-    for (SInt16 i = 0; i < gCoverCount && n < max; i++) out[n++] = gCovers[i].r;
+    for (SInt16 i = 0; i < gCoverCount && n < max; i++, n++) { bounds[n] = gCovers[i].bounds; body[n] = gCovers[i].body; under[n] = gCovers[i].under; }
     return n;
 }
 
@@ -458,7 +471,14 @@ Handle SaveMenuBits(const Rect *menuRect) {
     }
 
     /* Save with default mode */
-    return SaveBits(menuRect, 0);
+    Handle h = SaveBits(menuRect, 0);
+    /* A menu's saved area includes its drop shadow, shadowSize down the right and bottom (the MDEF draws it offset under the body). */
+    if (h && gCoverCount > 0 && gCovers[gCoverCount - 1].h == h) {
+        SInt16 s = MDEF_Current()->shadowSize;
+        gCovers[gCoverCount - 1].body.right = (SInt16)(menuRect->right - s);
+        gCovers[gCoverCount - 1].body.bottom = (SInt16)(menuRect->bottom - s);
+    }
+    return h;
 }
 
 /*
