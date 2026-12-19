@@ -10,6 +10,8 @@
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/GWorld.h"
 #include "QuickDraw/QDCompositor.h"
+#include "CodeFragmentManager/CFMDisk.h"
+#include "StartupScreen/BootKeys.h"
 #include "QuickDraw/QDRegions.h"
 #include "QuickDrawConstants.h"
 #include "gen/qd_brush_spv.h"
@@ -64,6 +66,13 @@ static bool qdvk_has_ext(VkPhysicalDevice pd, const char *name) {
 static bool qdvk_ready(void) {
     if (g_state) return g_state > 0;
     g_state = -1;
+    /* Drawing on Vulkan is the QuickDraw Vulkan Extension's switch (System Folder:Extensions, 'INIT' 'QDVK'): without it, or with
+     * extensions off, every QuickDraw routine draws on the CPU as it always could, and the compositor blends on the CPU. This is
+     * settled at QuickDraw's first drawing, which may come before the volume is mounted: the EFI loader noted the file. */
+    if (BootKeys_ExtensionsOff() || !CFM_ExtensionAtBoot("QuickDraw Vulkan Extension", 0x494E4954u /* 'INIT' */)) {
+        qdvk_log("[VK] QuickDraw: drawing on the CPU (the QuickDraw Vulkan Extension is not installed, or extensions are off)\n");
+        return false;
+    }
     VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "QuickDraw", .apiVersion = VK_API_VERSION_1_0 };
     VkInstanceCreateInfo ici = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app };
     if (vkCreateInstance(&ici, NULL, &g_inst) != VK_SUCCESS) return false;
@@ -798,6 +807,6 @@ void QDVK_SelfTest(void) {
     if (bad.v < 0) snprintf(line, sizeof line, "[VK] regions: InsetRgn of a ring exact both ways\n");
     else snprintf(line, sizeof line, "[VK] regions: InsetRgn FAILED at (%d,%d)\n", bad.h, bad.v);
     qdvk_log(line);
-    if (g_compositor) qdvk_check_present((Ptr)px[0], rb[0]);
+    if (g_compositor && g_state > 0) qdvk_check_present((Ptr)px[0], rb[0]);       /* its Vulkan way needs QuickDraw on Vulkan */
     for (int side = 0; side < 2; side++) DisposeGWorld(gw[side]);
 }

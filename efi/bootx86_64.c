@@ -640,15 +640,18 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
     }
     /* 2c. Extensions the kernel must know of before it mounts the volume, noted only (it loads them itself): the Compositing Extension
-     * decides whether the firmware framebuffer gets a surface, which is settled as the screen is first set up. */
+     * decides whether the firmware framebuffer gets a surface, which is settled as the screen is first set up, and the QuickDraw Vulkan
+     * Extension whether QuickDraw draws on its Vulkan device, settled at its first drawing. */
     {
+        static const char *const kNoted[] = { "Compositing Extension", "QuickDraw Vulkan Extension" };
         static HPEntry xf, ce;                                     /* static: kept off the stack (the frame is large already) */
-        if (HP_LookupChild(&g_vol, blessed, "Extensions", &xf) && xf.isFolder && HP_LookupChild(&g_vol, xf.id, "Compositing Extension", &ce) &&
-            !ce.isFolder && ce.type == 0x494E4954u /* 'INIT' */ && g_ext_count < BOOT_EXT_MAX) {
+        bool haveFolder = HP_LookupChild(&g_vol, blessed, "Extensions", &xf) && xf.isFolder;
+        for (unsigned k = 0; haveFolder && k < sizeof kNoted / sizeof kNoted[0]; k++) {
+            if (!HP_LookupChild(&g_vol, xf.id, kNoted[k], &ce) || ce.isFolder || ce.type != 0x494E4954u /* 'INIT' */ || g_ext_count >= BOOT_EXT_MAX) continue;
             BootExtension *x = &g_ext[g_ext_count++];
-            memset(x, 0, sizeof *x); memcpy(x->name, "Compositing Extension", 22); x->type = ce.type; x->creator = ce.creator;
+            memset(x, 0, sizeof *x); for (unsigned c = 0; c < sizeof x->name - 1 && kNoted[k][c]; c++) x->name[c] = kNoted[k][c]; x->type = ce.type; x->creator = ce.creator;
             x->folder = BOOT_FOLDER_PRESENT;
-            say("Compositing Extension present\n");
+            say(kNoted[k]); say(" present\n");
         }
     }
     uint64_t entry = eh->entry;

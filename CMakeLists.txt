@@ -455,6 +455,23 @@ add_custom_command(OUTPUT "${GEN}/about_logo.pict"
 add_custom_command(OUTPUT "${GEN}/virtio_audio.rsrc"
     COMMAND ${PERL} scripts/mkrsrc.pl "${GEN}/virtio_audio.rsrc"
     DEPENDS scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+# The startup screen's icons for the extensions that have one (CFM_ShowBootIcons), from their artwork.
+foreach(pair "compositing|kBootIconCompositing|init_compositing.svg" "quickdraw_vulkan|kBootIconQuickDrawVulkan|init_quickdraw_vulkan.svg")
+    string(REPLACE "|" ";" p "${pair}")
+    list(GET p 0 stem)
+    list(GET p 1 sym)
+    list(GET p 2 svg)
+    add_custom_command(OUTPUT "${GEN}/booticon_${stem}.h"
+        COMMAND ${PERL} scripts/mkbooticon.pl resources/icons/${svg} ${sym} "${GEN}/booticon_${stem}.h"
+        DEPENDS resources/icons/${svg} scripts/mkbooticon.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+endforeach()
+set_source_files_properties(src/CodeFragmentManager/CFMDisk.c PROPERTIES OBJECT_DEPENDS
+    "${GEN}/booticon_compositing.h;${GEN}/booticon_quickdraw_vulkan.h")
+
+# The QuickDraw Vulkan Extension: no code, a switch - QuickDraw draws on its Vulkan device only when this file is in Extensions.
+add_custom_command(OUTPUT "${GEN}/QuickDrawVulkan.rsrc"
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/QuickDrawVulkan.rsrc" QDVK INIT resources/icons/init_quickdraw_vulkan.svg "QuickDraw Vulkan Extension"
+    DEPENDS resources/icons/init_quickdraw_vulkan.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_command(OUTPUT "${GEN}/virtio_monitors.rsrc"
     COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/virtio_monitors.rsrc" QEMU INIT resources/icons/init_qemu.svg "Virtio Monitors Extension"
     DEPENDS resources/icons/init_qemu.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
@@ -531,6 +548,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
+    "${GEN}/QuickDrawVulkan.rsrc"
     "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.rsrc"
     ${LZ_APP_FILES} ${LZ_FAT_INPUTS})
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"

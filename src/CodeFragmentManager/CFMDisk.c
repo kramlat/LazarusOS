@@ -190,14 +190,21 @@ static void LoadCodeINITs(VRefNum v, DirID dir, const CatEntry* ents, int n) {
 /* The boot icon row (ShowInitIcon): each extension file in System Folder:Extensions that has a boot icon
  * puts it on the startup screen as the system loads. Under Extensions Off the caller skips this. */
 #include "BootIcon_VirtioMonitors.h"
-
+#include "gen/booticon_compositing.h"
+#include "gen/booticon_quickdraw_vulkan.h"
 
 void CFM_ShowBootIcons(void) {
+    static const struct { const char* name; const unsigned int* icon; } kIcons[] = {    /* in the order they load, by name */
+        { "Compositing Extension",      kBootIconCompositing },
+        { "QuickDraw Vulkan Extension", kBootIconQuickDrawVulkan },
+        { "Virtio Monitors Extension",  kBootIconVirtioMonitors },
+    };
     VRefNum v; DirID dir = ExtensionsDir(&v);
     if (!dir) return;
     CatEntry e;
-    if (VFS_Lookup(v, dir, "Virtio Monitors Extension", &e) && e.type == 0x494E4954u /* 'INIT' */)
-        BootScreen_ShowInitIcon((const uint32_t*)kBootIconVirtioMonitors, 1);
+    for (unsigned i = 0; i < sizeof kIcons / sizeof kIcons[0]; i++)
+        if (VFS_Lookup(v, dir, kIcons[i].name, &e) && e.type == 0x494E4954u /* 'INIT' */)
+            BootScreen_ShowInitIcon((const uint32_t*)kIcons[i].icon, 1);
 }
 
 /* Is the extension file `name` (of file type `type`) in System Folder:Extensions? The drivers that ship as INITs
