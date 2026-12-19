@@ -46,6 +46,7 @@ static VkShaderModule g_vs, g_fs;
 static VkPipeline g_brush[QDVK_OP_COUNT];      /* made on first use */
 static bool g_brushes;                          /* the shaders loaded: brushes available */
 static const QDVKCompositor *g_compositor;    /* the Compositing Extension, once it has installed itself */
+static bool g_presenting;                      /* the extension has presented the screen: outlines are its */
 static qdvk_image_t g_img[QDVK_MAX_IMAGES];
 static qdvk_image_t g_screen;
 static qdvk_image_t g_tile;          /* the 8x8 pattern tile, written by the host before each patterned fill */
@@ -519,10 +520,13 @@ Boolean QDVK_Present(const QDVKPresent *present) {
     if (!g_compositor || !present || !present->surface || !present->display) return false;
     QDVKCompositeResult r = g_compositor->present(present);
     if (r == kQDVKCompositeVulkan) g_vk_ops++;
+    if (r != kQDVKCompositeFailed) g_presenting = true;
     return r != kQDVKCompositeFailed;
 }
 
-Boolean QDVK_ToggleOutline(const Rect *r) { return g_compositor && r && g_compositor->toggleOutline(r); }
+/* Outlines go to the extension only once it presents the screen: with it installed but the screen not presented through it (no
+ * surface), an outline it kept would never be seen - the caller's XOR frame is. */
+Boolean QDVK_ToggleOutline(const Rect *r) { return g_compositor && g_presenting && r && g_compositor->toggleOutline(r); }
 
 /* The damage rectangles cut to the layer and to the destination's w x h, in destination pixels; how many are left. */
 static uint32_t qdvk_cut_damage(const QDVKLayer *layer, int32_t w, int32_t h, const QDVKRect *damage, uint32_t count, QDVKRect *out) {
@@ -664,7 +668,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     }
     static const Rect outlines[3] = { { 10, 8, 70, 60 }, { 50, 120, 130, 175 }, { 80, 30, 84, 34 } };   /* top, left, bottom, right */
     bool shown = true;
-    for (int k = 0; k < 3; k++) shown = QDVK_ToggleOutline(&outlines[k]) && shown;
+    for (int k = 0; k < 3; k++) shown = g_compositor->toggleOutline(&outlines[k]) && shown;
     uint64_t cycles[2] = { 0, 0 };
     bool ok[2] = { false, false };
     for (int side = 0; side < 2; side++) {
@@ -675,7 +679,7 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
         cycles[side] = __builtin_ia32_rdtsc() - t0;
         ok[side] = r == (side ? kQDVKCompositeCPU : kQDVKCompositeVulkan);
     }
-    for (int k = 0; k < 3; k++) QDVK_ToggleOutline(&outlines[k]);
+    for (int k = 0; k < 3; k++) g_compositor->toggleOutline(&outlines[k]);
     uint32_t diff = 0, changed = 0;
     PixMapPtr a = *dw[0]->portPixMap, c = *dw[1]->portPixMap;
     for (uint32_t y = 0; y < 100; y++)

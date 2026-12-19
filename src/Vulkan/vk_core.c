@@ -55,10 +55,11 @@ struct VkImageView_T      { VkImage image; };
 struct VkRenderPass_T     { VkFormat format; VkAttachmentLoadOp load; };
 struct VkFramebuffer_T    { VkRenderPass pass; VkImageView view; uint32_t width, height; };
 struct VkShaderModule_T   { uint32_t *code; size_t words; };
-struct VkPipelineLayout_T { uint32_t push_size; };
+struct VkPipelineLayout_T { uint32_t push_size, set_count; };
 struct VkPipeline_T       { lzspv_module *vs, *fs; char vs_entry[32], fs_entry[32]; VkBool32 logic, dyn_viewport, dyn_scissor;
                             VkLogicOp op; VkColorComponentFlags write_mask; VkViewport viewport; VkRect2D scissor;
-                            VkPipelineColorBlendAttachmentState blend; float blend_constants[4]; };
+                            VkPipelineColorBlendAttachmentState blend; float blend_constants[4];
+                            uint32_t set_count; };                                    /* the descriptor sets its layout declares */
 struct VkCommandBuffer_T  { uint32_t magic; lzvk_cmd_t *cmds; uint32_t count, cap; VkBool32 recording, failed; VkFramebuffer fb;
                             VkPipeline pipeline; VkViewport viewport; VkRect2D scissor; uint8_t push[LZVK_PUSH_MAX];
                             VkDescriptorSet sets[LZVK_MAX_SETS]; };
@@ -406,6 +407,7 @@ VkResult vkResetCommandBuffer(VkCommandBuffer commandBuffer, VkCommandBufferRese
     commandBuffer->fb = VK_NULL_HANDLE;
     commandBuffer->pipeline = VK_NULL_HANDLE;
     commandBuffer->recording = VK_FALSE;
+    memset(commandBuffer->sets, 0, sizeof commandBuffer->sets);      /* a new recording starts with nothing bound */
     commandBuffer->failed = VK_FALSE;
     return VK_SUCCESS;
 }
@@ -619,6 +621,7 @@ VkResult vkCreatePipelineLayout(VkDevice device, const VkPipelineLayoutCreateInf
     if (pCreateInfo->setLayoutCount > LZVK_MAX_SETS) return VK_ERROR_FEATURE_NOT_PRESENT;
     struct VkPipelineLayout_T *l = lzvk_alloc(sizeof *l);
     if (!l) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    l->set_count = pCreateInfo->setLayoutCount;
     for (uint32_t i = 0; i < pCreateInfo->pushConstantRangeCount; i++) {
         uint32_t end = pCreateInfo->pPushConstantRanges[i].offset + pCreateInfo->pPushConstantRanges[i].size;
         if (end > LZVK_PUSH_MAX) { lzvk_free(l); return VK_ERROR_INITIALIZATION_FAILED; }
@@ -797,6 +800,7 @@ static VkResult lzvk_make_pipeline(const VkGraphicsPipelineCreateInfo *ci, VkPip
     p->logic = cb->logicOpEnable;
     p->op = cb->logicOp;
     p->write_mask = ba->colorWriteMask;
+    p->set_count = ci->layout ? ci->layout->set_count : 0;
     p->blend = *ba;
     memcpy(p->blend_constants, cb->blendConstants, sizeof p->blend_constants);
     if (ci->pViewportState && ci->pViewportState->pViewports) p->viewport = ci->pViewportState->pViewports[0];
@@ -866,7 +870,8 @@ void vkCmdDraw(VkCommandBuffer commandBuffer, uint32_t vertexCount, uint32_t ins
     d->scissor = commandBuffer->pipeline->dyn_scissor ? commandBuffer->scissor : commandBuffer->pipeline->scissor;
     d->vertex_count = vertexCount; d->instance_count = instanceCount; d->first_vertex = firstVertex; d->first_instance = firstInstance;
     memcpy(d->push, commandBuffer->push, LZVK_PUSH_MAX);
-    memcpy(d->sets, commandBuffer->sets, sizeof d->sets);
+    /* only the sets the pipeline's layout declares: one bound for an earlier pipeline (and perhaps freed since) is not this draw's */
+    for (uint32_t s = 0; s < commandBuffer->pipeline->set_count && s < LZVK_MAX_SETS; s++) d->sets[s] = commandBuffer->sets[s];
 }
 
 /* ---- execution ----------------------------------------------------------------------------------------------------------------- */
