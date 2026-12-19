@@ -16,6 +16,8 @@
 #include "QuickDraw/QuickDraw.h"
 #include "QuickDraw/QDVulkan.h"
 #include "CodeFragmentManager/CFMDisk.h"
+#include "WindowManager/WindowManager.h"
+#include "WindowManager/WindowManagerInternal.h"
 
 
 
@@ -207,6 +209,7 @@ static void present_monitor2(void);
 void DM_Tick(void) {
     static uint32_t n;
     g_ticked = 1;
+    WM_FlushWindows();                                              /* what windows drew outside updates, onto the screen first */
     if (g_surface && (n & 1) == 0) DM_PresentMain();               /* the main screen's part of the surface, to the display */
     if (g_n < 2) { n++; return; }
     if (g_mirror) { if ((++n & 0x7) == 0) { for (int i = 1; i < g_n; i++) if (g_d[i].fb) mirror_copy(i); VirtioGpu_Present(g_m2sc); } return; }
@@ -311,6 +314,7 @@ static void present_main_now(void) {
     g_dirty = 0; g_lastPresent = TickCount();
 }
 void DM_PresentMain(void) {
+    WM_FlushWindows();
     if (!g_surface) return;
 
     present_main_now();
@@ -365,6 +369,7 @@ static void pull_windows_to_main(void) {
 
 /* Modal loops (menus, drags) draw straight into the surface and only pump input: this keeps the screen current. */
 void DM_PresentIfDue(void) {
+    WM_FlushWindows();                                              /* modal loops draw into windows too: their buffers, flushed here */
     if (!g_surface) return;
     uint32_t t = TickCount();
     if (t - g_lastPresent >= 2) present_main_now();

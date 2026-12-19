@@ -273,6 +273,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
      * outside the window, pushed labels off-port, blanked the content and
      * eventually hung. */
     if (theWindow->offscreenGWorld) {
+        WM_DetachBacking(theWindow);
         DisposeGWorld(theWindow->offscreenGWorld);
         theWindow->offscreenGWorld = NULL;
 
@@ -293,6 +294,7 @@ void SizeWindow(WindowPtr theWindow, short w, short h, Boolean fUpdate) {
                 serial_puts("[SIZEWND] GWorld realloc failed; double-buffering disabled\n");
             }
         }
+        WM_AttachBacking(theWindow);                 /* the new buffer holds nothing yet: what shows of it becomes an update */
     }
 
     /* With Global Framebuffer approach, update portBits.bounds to content area's new GLOBAL position */

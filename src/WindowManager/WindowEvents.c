@@ -39,26 +39,6 @@
 #include "SystemInternal.h"
 #include "src/Finder/Icon/icon_port.h"
 
-/* External logging function */
-
-static void wm_log_hex_u32(uint32_t value) {
-    static const char hex[] = "0123456789ABCDEF";
-    for (int i = 7; i >= 0; --i) {
-        serial_putchar(hex[(value >> (i * 4)) & 0xF]);
-    }
-}
-
-static void wm_log_memfill(const char* tag, const void* base, size_t length) {
-    serial_puts(tag);
-    serial_puts(" base=0x");
-    wm_log_hex_u32((uint32_t)(uintptr_t)base);
-    serial_puts(" len=0x");
-    wm_log_hex_u32((uint32_t)length);
-    serial_puts(" end=0x");
-    wm_log_hex_u32((uint32_t)((uintptr_t)base + length));
-    serial_putchar('\n');
-}
-
 /* Forward declarations for internal helpers */
 static Boolean WM_IsMouseDown(void);
 static GrafPtr WM_GetCurrentPort(void);
@@ -480,23 +460,8 @@ void BeginUpdate(WindowPtr theWindow) {
         beginupd_log++;
     }
 
-    /* If window has offscreen GWorld, swap portBits to point to GWorld buffer */
-    if (theWindow->offscreenGWorld) {
-        /* Get GWorld PixMap */
-        PixMapHandle gwPixMap = GetGWorldPixMap((GWorldPtr)theWindow->offscreenGWorld);
-        if (gwPixMap && *gwPixMap) {
-            /* Swap window's portBits to point to GWorld buffer */
-            theWindow->port.portBits.baseAddr = (*gwPixMap)->baseAddr;
-            theWindow->port.portBits.rowBytes = (*gwPixMap)->rowBytes & 0x3FFF;
-        }
-
-        /* Set port to window (which now points to GWorld buffer) */
-        Platform_SetCurrentPort(&theWindow->port);
-        WM_DEBUG("BeginUpdate: Swapped portBits to GWorld buffer");
-    } else {
-        /* No offscreen buffer, draw directly to window (legacy path) */
-        Platform_SetCurrentPort(&theWindow->port);
-    }
+    /* A window with an offscreen buffer draws into it all the time (WM_AttachBacking); one without draws on the screen. */
+    Platform_SetCurrentPort(&theWindow->port);
 
     /* Begin platform drawing session */
     Platform_BeginWindowDraw(theWindow);
@@ -543,30 +508,16 @@ void BeginUpdate(WindowPtr theWindow) {
         }
     }
 
-    /* Erase update region to window background */
+    /* Erase what is about to be drawn - the content's update region - to white in the window's buffer. The rest of the buffer keeps
+     * what the window drew before: it is the window's retained layer (WindowLayers.c), put back on the screen without a redraw. */
     if (theWindow->offscreenGWorld) {
-        /* Get GWorld bounds and erase to background */
-        PixMapHandle pmHandle = GetGWorldPixMap((GWorldPtr)theWindow->offscreenGWorld);
-        if (pmHandle && *pmHandle) {
-            Rect gwBounds = (*pmHandle)->bounds;
-
-            /* CRITICAL: Manually fill GWorld buffer with white ARGB pixels
-             * (EraseRect doesn't properly handle 32-bit ARGB) */
-            PixMapPtr pm = *pmHandle;
-            if (pm->pixelSize == 32 && pm->baseAddr) {
-                UInt32* pixels = (UInt32*)pm->baseAddr;
-                SInt16 height = gwBounds.bottom - gwBounds.top;
-                SInt16 rowBytes = pm->rowBytes & 0x3FFF;
-
-                /* Fill with opaque white (0xFFFFFFFF = ARGB white) - use memset for speed */
-                size_t bytesToFill = (size_t)height * (size_t)rowBytes;
-                wm_log_memfill("[GWorld] memset", pixels, bytesToFill);
-                memset(pixels, 0xFF, bytesToFill);
-            } else {
-                /* Fall back to EraseRect for non-32-bit modes */
-                EraseRect(&gwBounds);
-            }
+        RgnHandle area = NULL;
+        if (theWindow->contRgn && theWindow->updateRgn && *theWindow->updateRgn && !EmptyRgn(theWindow->updateRgn)) {
+            area = NewRgn();
+            if (area) SectRgn(theWindow->contRgn, theWindow->updateRgn, area);
         }
+        WM_BackingBeginUpdate(theWindow, area);        /* NULL: no update region known - all of it */
+        if (area) DisposeRgn(area);
     } else {
 
         /* CRITICAL FIX: Manually erase for direct framebuffer
@@ -661,152 +612,16 @@ void EndUpdate(WindowPtr theWindow) {
     WM_DEBUG("EndUpdate: Ending window update");
     MemoryManager_CheckSuspectBlock("post_debug_EndUpdate");
 
-    /* If double-buffering with GWorld, copy offscreen buffer to screen */
+    /* What was drawn - the content's update region, or all of it when none is known - goes on the screen where the window is visible
+     * (its offscreen buffer is a compositor layer at the window's place: QDVK_Composite, only the damage), and the buffer now holds it. */
     if (theWindow->offscreenGWorld) {
-        WM_DEBUG("EndUpdate: Copying offscreen GWorld to screen");
-
-        /* Get the PixMap from the GWorld */
-        PixMapHandle gwPixMap = GetGWorldPixMap(theWindow->offscreenGWorld);
-        if (gwPixMap && *gwPixMap) {
-            /* Lock pixels for access */
-            if (LockPixels(gwPixMap)) {
-                /* Switch to window port for the blit */
-                SetPort((GrafPtr)&theWindow->port);
-
-                /* Copy the entire content area */
-                /* Source: local coordinates from GWorld - use GWorld's bounds, not window portRect! */
-                Rect srcRect = (*gwPixMap)->bounds;
-
-                /* Destination: use portBits bounds directly (already in global screen coordinates) */
-                Rect dstRect = theWindow->port.portBits.bounds;
-
-                /* CRITICAL: Create a proper PixMap for the framebuffer destination
-                 * The window's portBits is a BitMap, but the framebuffer is actually 32-bit ARGB.
-                 * We need to create a temporary PixMap to describe it properly for CopyBits. */
-
-
-
-
-
-                /* Clamp destination rectangle to visible framebuffer region and adjust source accordingly */
-                Rect clippedDst = dstRect;
-                if (clippedDst.left < 0) clippedDst.left = 0;
-                if (clippedDst.top < 0) clippedDst.top = 0;
-                if (clippedDst.right > (SInt16)desk_width) clippedDst.right = (SInt16)desk_width;
-                if (clippedDst.bottom > (SInt16)desk_height) clippedDst.bottom = (SInt16)desk_height;
-
-                /* Calculate adjustments between original and clipped rectangles */
-                SInt16 deltaLeft = clippedDst.left - dstRect.left;
-                SInt16 deltaTop = clippedDst.top - dstRect.top;
-                SInt16 deltaRight = dstRect.right - clippedDst.right;
-                SInt16 deltaBottom = dstRect.bottom - clippedDst.bottom;
-
-                /* Apply adjustments to source rectangle to keep content aligned */
-                srcRect.left += deltaLeft;
-                srcRect.top += deltaTop;
-                srcRect.right -= deltaRight;
-                srcRect.bottom -= deltaBottom;
-
-                Boolean canBlit = true;
-                if (clippedDst.left >= clippedDst.right || clippedDst.top >= clippedDst.bottom ||
-                    srcRect.left >= srcRect.right || srcRect.top >= srcRect.bottom) {
-                    serial_logf(kLogModuleWindow, kLogLevelDebug,
-                                "[COPYBITS] Skipped blit: clipped dst=(%d,%d,%d,%d) src=(%d,%d,%d,%d)\n",
-                                clippedDst.left, clippedDst.top, clippedDst.right, clippedDst.bottom,
-                                srcRect.left, srcRect.top, srcRect.right, srcRect.bottom);
-                    canBlit = false;
-                }
-
-                if (canBlit) {
-                    dstRect = clippedDst;
-
-                    /*
-                     * Blit only what is actually visible.
-                     *
-                     * This used to copy the whole offscreen buffer to the
-                     * window's place on screen with no regard for what was
-                     * stacked on top of it, so a window repainting itself
-                     * painted straight over the windows in front. The Window
-                     * Manager worked around that by refusing to service an
-                     * update at all while anything covered any part of the
-                     * window (WM_DeferUpdateIfObscured), which left partially
-                     * covered windows blank until the cover moved away.
-                     *
-                     * visRgn is the window's content minus the structure
-                     * region of every window in front of it, so copying it
-                     * band by band puts back exactly the pixels this window
-                     * owns and none that it does not.
-                     */
-                    /* Recompute rather than trust: the visible region is
-                     * only as good as the last time something recalculated
-                     * it, and this is the moment it has to be right. */
-
-                    CalcVis(theWindow);
-
-                    /* "No region" and "an empty region" are different
-                     * answers and this used to treat them the same, copying
-                     * the whole window for both. A window completely covered
-                     * by another has an empty visible region, so it repainted
-                     * itself over the window on top - which is exactly what
-                     * happened when the Trash window opened at the same bounds
-                     * as the Macintosh HD window and the one underneath drew
-                     * straight over it. */
-                    RgnHandle visible = theWindow->visRgn;
-                    (void)srcRect;   /* the layer below maps the whole offscreen buffer onto the window's place */
-
-                    /* The window's offscreen buffer is a compositor layer at
-                     * the window's place, and only the damage is put on the
-                     * screen: what is visible of the window AND was updated.
-                     * BeginUpdate cleared the whole buffer but the drawing was
-                     * clipped to the update region, so outside it the buffer
-                     * holds nothing worth showing and the screen keeps what it
-                     * had. With no update region at all, all that is visible. */
-                    RgnHandle damage = NULL;
-                    if (visible && *visible && !EmptyRgn(visible)) {
-                        damage = NewRgn();
-                        if (damage) {
-                            if (theWindow->updateRgn && *theWindow->updateRgn) SectRgn(visible, theWindow->updateRgn, damage);
-                            else CopyRgn(visible, damage);
-                        }
-                    } else if (!visible || !*visible) {
-                        damage = NewRgn();             /* nothing known - the lot */
-                        if (damage) RectRgn(damage, &dstRect);
-                    }                                   /* else wholly covered - nothing */
-
-                    SInt16 bandCount = damage ? WM_RegionRectCount(damage) : 0;
-                    QDVKRect bands[128];
-                    UInt32 nb = 0;
-                    for (SInt16 band = 0; band < bandCount && nb < 128; band++) {
-                        Rect r;
-                        WM_RegionGetRect(damage, band, &r);
-                        Rect cut;
-                        if (!SectRect(&dstRect, &r, &cut)) continue;
-                        bands[nb++] = (QDVKRect){ cut.left, cut.top, cut.right, cut.bottom };
-                    }
-                    if (damage) DisposeRgn(damage);
-
-                    const Rect *at = &theWindow->port.portBits.bounds;   /* the window's place: the layer's pixel (0,0) */
-                    QDVKLayer layer = { (*gwPixMap)->baseAddr, (SInt16)((*gwPixMap)->rowBytes & 0x3FFF),
-                                        (*gwPixMap)->bounds.right - (*gwPixMap)->bounds.left,
-                                        (*gwPixMap)->bounds.bottom - (*gwPixMap)->bounds.top,
-                                        at->left, at->top, 255, false };
-                    if (nb) QDVK_Composite((Ptr)framebuffer, (SInt16)fb_pitch, (SInt32)desk_width, (SInt32)desk_height, &layer, bands, nb);
-
-                    serial_logf(kLogModuleWindow, kLogLevelDebug, "[COPYBITS] Done\n");
-                }
-
-                UnlockPixels(gwPixMap);
-
-                /* Restore original portBits pointers */
-                theWindow->port.portBits.baseAddr = (Ptr)framebuffer;
-                /* CRITICAL: Set PixMap flag (bit 15) to indicate this is a 32-bit PixMap, not 1-bit BitMap */
-                theWindow->port.portBits.rowBytes = fb_pitch | 0x8000;
-
-                if (canBlit) {
-                    WM_DEBUG("EndUpdate: Offscreen buffer copied to screen");
-                }
-            }
+        RgnHandle area = NULL;
+        if (theWindow->contRgn && theWindow->updateRgn && *theWindow->updateRgn && !EmptyRgn(theWindow->updateRgn)) {
+            area = NewRgn();
+            if (area) SectRgn(theWindow->contRgn, theWindow->updateRgn, area);
         }
+        WM_BackingEndUpdate(theWindow, area);
+        if (area) DisposeRgn(area);
     }
 
     /* Clear the update region */

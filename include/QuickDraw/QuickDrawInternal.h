@@ -13,6 +13,9 @@ void QDPlatform_DrawGlyphBitmap(GrafPtr port, Point pen, const uint8_t *bitmap,
                                  const Pattern *pattern, SInt16 mode);
 
 Boolean QD_RectToDevice(const Rect *local, Rect *out);   /* clipped, in the platform layer's coordinates */
+/* The ports made current since the last call, the current one included, into out[]; then forgets them. -1: more than max (or than it
+ * keeps) - treat every port as touched. */
+SInt16 QD_TakeTouchedPorts(GrafPtr *out, SInt16 max);
 
 /* Region functions */
 SInt16 GetRegionSize(RgnHandle rgn);

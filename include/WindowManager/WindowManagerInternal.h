@@ -500,6 +500,15 @@ struct WindowManagerState {
 
 #include "SystemTypes.h"
 
+/* A window's offscreen buffer as its retained layer (WindowLayers.c). Regions are global. */
+void WM_AttachBacking(WindowPtr w);              /* its port draws into its buffer from now on (backingValid and the snapshot cleared first) */
+void WM_DetachBacking(WindowPtr w);              /* before the buffer goes: the port draws on the screen again */
+Boolean WM_HasBacking(WindowPtr w);
+void WM_BackingBeginUpdate(WindowPtr w, RgnHandle area);          /* area (NULL: all) erased in the buffer */
+void WM_BackingEndUpdate(WindowPtr w, RgnHandle area);            /* area (NULL: all) on the screen where visible; the buffer holds it */
+Boolean WM_BackingPaint(WindowPtr w, RgnHandle area, RgnHandle invalid);   /* what the buffer holds put back; the rest in invalid */
+void WM_FlushWindows(void);                      /* what windows drew outside updates, onto the screen (at most once a tick) */
+
 #ifdef __cplusplus
 }
 #endif

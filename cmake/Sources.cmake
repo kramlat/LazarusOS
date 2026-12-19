@@ -305,6 +305,7 @@ set(LZ_ROM_EXPORTED_SOURCES
     src/WindowManager/WindowDefProcs.c
     src/WindowManager/AppearanceRefresh.c
     src/WindowManager/WindowEvents.c
+    src/WindowManager/WindowLayers.c
     src/WindowManager/WindowManagerCore.c
     src/WindowManager/WindowManagerHelpers.c
     src/WindowManager/WindowDragging.c

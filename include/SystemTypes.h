@@ -539,6 +539,8 @@ typedef struct WindowRecord {
     RgnHandle     visRgn;
     GWorldPtr     offscreenGWorld;  /* Offscreen buffer for double-buffering */
     SInt16        windowProcID;     /* procID NewWindow was given - see below */
+    RgnHandle     backingValid;     /* the part of offscreenGWorld that holds the window's drawing (content-local); see WindowLayers.c */
+    Ptr           backingSnapshot;  /* offscreenGWorld as it was last put on the screen: what differs has been drawn since */
 } WindowRecord;
 
 /*

@@ -197,10 +197,11 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
         }
     }
     if (theWindow->updateRgn) {
-        /* Update region should be recalculated, not offset */
-        /* For now, just recalculate it to match content region */
-        if (theWindow->contRgn) {
-
+        /* A window with a retained buffer moves with its pixels: only an update it already had moves with it (and what the buffer
+         * never held is added when it is painted at its new place). Without one, all its content is redrawn. */
+        if (WM_HasBacking(theWindow)) {
+            OffsetRgn(theWindow->updateRgn, deltaH, deltaV);
+        } else if (theWindow->contRgn) {
             CopyRgn(theWindow->contRgn, theWindow->updateRgn);
         }
     }

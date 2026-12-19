@@ -372,6 +372,31 @@ static void FillWindowContent(WindowPtr window, RgnHandle rgn) {
     } else FillRgn(rgn, &qd.white);
 }
 
+/* A window with a retained buffer (WindowLayers.c): its content within the clobbered region (all of it when none is given) is put
+ * back from the buffer where the window is visible. Only what the buffer has never held is erased - where it shows, and not for a
+ * refCon-0 window, as below - and becomes an update; the application is not asked to redraw what it has already drawn. False: no
+ * retained buffer, the caller fills and invalidates as before. */
+static Boolean PaintRetainedContent(WindowPtr window, RgnHandle clobberedRgn) {
+    if (!WM_HasBacking(window) || !window->contRgn || !*window->contRgn) return false;
+    AutoRgnHandle area = WM_NewAutoRgn(), invalid = WM_NewAutoRgn();
+    Boolean done = false;
+    if (area.rgn && invalid.rgn) {
+        if (clobberedRgn && *clobberedRgn) SectRgn(clobberedRgn, window->contRgn, area.rgn);
+        else CopyRgn(window->contRgn, area.rgn);
+        done = WM_BackingPaint(window, area.rgn, invalid.rgn);
+        if (done && !EmptyRgn(invalid.rgn)) {
+            WM_AccumulateUpdateRgn(window, invalid.rgn);
+            if (window->refCon != 0 && window->visRgn && *window->visRgn) {
+                SectRgn(invalid.rgn, window->visRgn, invalid.rgn);
+                if (!EmptyRgn(invalid.rgn)) FillWindowContent(window, invalid.rgn);
+            }
+        }
+    }
+    WM_DisposeAutoRgn(&area);
+    WM_DisposeAutoRgn(&invalid);
+    return done;
+}
+
 void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     WM_LOG_TRACE("PaintOne: ENTRY, window=%p, visible=%d\n", window, window ? window->visible : -1);
 
@@ -431,7 +456,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
         }
 
         /* Don't fill the desktop background window (refCon=0) */
-        if (window->refCon != 0) {
+        if (!PaintRetainedContent(window, clobberedRgn) && window->refCon != 0) {
 
 
 
@@ -591,8 +616,10 @@ paint_windows:
         }
         PaintOne(w, clobberedRgn);
 
-        /* Phase 2: Paint content with proper clipping */
-        if (w->contRgn) {
+        /* Phase 2: Paint content with proper clipping. A window with a retained buffer had its content put back by PaintOne, and
+         * what the buffer did not hold made an update there: nothing more to do, and it is not clipped to what shows - it draws
+         * all its content into its buffer, and the compositor decides what is seen. */
+        if (w->contRgn && !WM_HasBacking(w)) {
             WM_LOG_TRACE("[PaintBehind] Painting content for window %p\n", w);
 
             GrafPtr savePort;

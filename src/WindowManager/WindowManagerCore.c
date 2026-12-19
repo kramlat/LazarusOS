@@ -226,6 +226,9 @@ WindowPtr NewWindow(void* wStorage, const Rect* boundsRect,
     } else {
         window->offscreenGWorld = NULL;
     }
+    window->backingValid = NULL;                     /* the record may be the caller's storage: nothing in it is ours yet */
+    window->backingSnapshot = NULL;
+    WM_AttachBacking(window);                        /* the window draws into its buffer from the start */
 
     serial_puts("[NEWWIN] AddWindowToList\n");
 
@@ -339,6 +342,9 @@ WindowPtr NewCWindow(void* wStorage, const Rect* boundsRect,
     } else {
         ((WindowPtr)window)->offscreenGWorld = NULL;
     }
+    ((WindowPtr)window)->backingValid = NULL;
+    ((WindowPtr)window)->backingSnapshot = NULL;
+    WM_AttachBacking((WindowPtr)window);
 
     /* Add window to the window list */
     AddWindowToList((WindowPtr)window, behind);
@@ -466,6 +472,7 @@ void CloseWindow(WindowPtr theWindow) {
 
     /* Dispose of offscreen GWorld if it exists */
     WM_LOG_DEBUG("CloseWindow: About to check offscreenGWorld\n");
+    WM_DetachBacking(theWindow);
     if (theWindow->offscreenGWorld) {
         WM_LOG_DEBUG("CloseWindow: Calling DisposeGWorld\n");
         DisposeGWorld(theWindow->offscreenGWorld);

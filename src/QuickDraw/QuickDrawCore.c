@@ -337,12 +337,36 @@ void ClosePort(GrafPtr port) {
  * PORT MANAGEMENT
  * ================================================================ */
 
+/* The ports made current since the Window Manager last asked (QD_TakeTouchedPorts): drawing happens only in the current port, so a
+ * window whose port is not among them, and is not current, has drawn nothing since. */
+#define kTouchedPortsMax 16
+static GrafPtr g_touchedPorts[kTouchedPortsMax];
+static SInt16 g_touchedCount;
+static Boolean g_touchedOverflow;
+
+static void NoteTouchedPort(GrafPtr port) {
+    if (!port) return;
+    for (SInt16 i = 0; i < g_touchedCount; i++) if (g_touchedPorts[i] == port) return;
+    if (g_touchedCount < kTouchedPortsMax) g_touchedPorts[g_touchedCount++] = port;
+    else g_touchedOverflow = true;
+}
+
+SInt16 QD_TakeTouchedPorts(GrafPtr *out, SInt16 max) {
+    NoteTouchedPort(g_currentPort);                 /* the current port may be drawn into without being set again */
+    SInt16 n = g_touchedOverflow || g_touchedCount > max ? -1 : g_touchedCount;
+    for (SInt16 i = 0; i < n; i++) out[i] = g_touchedPorts[i];
+    g_touchedCount = 0;
+    g_touchedOverflow = false;
+    return n;
+}
+
 void SetPort(GrafPtr port) {
     assert(g_qdInitialized);
 
     g_currentPort = port;
     qd.thePort = port;  /* Direct access instead of g_currentQD->thePort */
     g_currentCPort = (port && IsCPort(port)) ? (CGrafPtr)port : NULL;  /* a colour port (GWorld) however it became current */
+    NoteTouchedPort(port);
 }
 
 void GetPort(GrafPtr *port) {
