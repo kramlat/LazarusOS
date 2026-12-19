@@ -8,6 +8,7 @@
 #include "vulkan/vk_lazarus.h"
 #include "QuickDraw/QDBrush.h"
 #include "QuickDraw/ColorQuickDraw.h"
+#include "QuickDraw/GWorld.h"
 #include "QuickDrawConstants.h"
 #include "gen/qd_brush_spv.h"
 #include "System71StdLib.h"
@@ -479,55 +480,54 @@ static void qdvk_draw_suite(void) {
     PenMode(patCopy); PenPat(&qd.black); PenSize(1, 1);
 }
 
-/* Drawn into two plain GrafPorts whose bitmaps are Vulkan images: one with Vulkan, one with every entry point here declining so the
- * CPU loops draw it. (A GWorld would be the natural target, but on x86-64 CGrafPort does not line up with GrafPort - portRect is at
- * offset 36 against 32 - so QuickDraw's core, which reads ports as GrafPtr, draws nothing into a GWorld yet; that is its own fix.) */
+/* Drawn into two 32-bit GWorlds: one with Vulkan, one with every entry point here declining so the CPU loops draw it. */
 void QDVK_SelfTest(void) {
-    static GrafPort ports[2];
-    Ptr px[2] = { NULL, NULL };
-    SInt16 rb[2] = { 0, 0 };
+    GWorldPtr gw[2] = { NULL, NULL };
+    const uint8_t *px[2] = { NULL, NULL };
+    uint32_t rb[2] = { 0, 0 };
     GrafPtr save;
     GetPort(&save);
+    CGrafPtr saveWorld;
+    GDHandle saveDev;
+    GetGWorld(&saveWorld, &saveDev);
     Rect bounds;
     SetRect(&bounds, 0, 0, 160, 100);
     char line[160];
     uint32_t used = 0;
     for (int side = 0; side < 2; side++) {
-        px[side] = QDVK_NewPixels(160, 100, &rb[side]);
-        if (!px[side]) {
-            qdvk_log("[VK] QuickDraw A/B self-test: no Vulkan images\n");
-            if (side) QDVK_DisposePixels(px[0]);
+        if (NewGWorld(&gw[side], 32, &bounds, NULL, NULL, 0) != noErr || !gw[side]) {
+            qdvk_log("[VK] QuickDraw A/B self-test: no GWorld\n");
+            if (side) DisposeGWorld(gw[0]);
             SetPort(save);
             return;
         }
-        OpenPort(&ports[side]);
-        SetPort(&ports[side]);
-        BitMap bm;
-        bm.baseAddr = px[side]; bm.rowBytes = rb[side]; bm.bounds = bounds;
-        SetPortBits(&bm);
-        PortSize(160, 100);
-        RectRgn(ports[side].visRgn, &bounds);
-        ClipRect(&bounds);
+        PixMapPtr pm = *gw[side]->portPixMap;
+        px[side] = (const uint8_t *)pm->baseAddr;
+        rb[side] = (uint32_t)(pm->rowBytes & 0x3FFF);
+        SetGWorld(gw[side], NULL);
         uint32_t before = g_vk_ops;
         g_cpu_only = side == 1;
         qdvk_draw_suite();
         g_cpu_only = false;
         if (side == 0) used = g_vk_ops - before;
     }
+    SetGWorld(saveWorld, saveDev);
     SetPort(save);
 
-    uint32_t diff = 0, fx = 0, fy = 0, va = 0, vb = 0;
+    uint32_t diff = 0, fx = 0, fy = 0, va = 0, vb = 0, inked = 0;
     for (uint32_t y = 0; y < 100; y++)
         for (uint32_t x = 0; x < 160; x++) {
             uint32_t pa, pb;
-            memcpy(&pa, (const uint8_t *)px[0] + y * (uint32_t)rb[0] + x * 4u, 4);
-            memcpy(&pb, (const uint8_t *)px[1] + y * (uint32_t)rb[1] + x * 4u, 4);
+            memcpy(&pa, px[0] + y * rb[0] + x * 4u, 4);
+            memcpy(&pb, px[1] + y * rb[1] + x * 4u, 4);
             if (pa != pb && diff++ == 0) { fx = x; fy = y; va = pa; vb = pb; }
+            if ((pa & 0x00FFFFFFu) != 0x00FFFFFFu) inked++;
         }
-    if (!used) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test: Vulkan was not used (nothing to compare)\n");
+    if (inked < 1000) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: only %u pixels drawn into the GWorld\n", (unsigned)inked);
+    else if (!used) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test: Vulkan was not used (nothing to compare)\n");
     else if (diff) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: %u pixels differ, first at (%u,%u): Vulkan %08x, CPU %08x\n",
                             (unsigned)diff, (unsigned)fx, (unsigned)fy, (unsigned)va, (unsigned)vb);
-    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels identical to the CPU drawing\n", (unsigned)used);
+    else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing\n", (unsigned)used, (unsigned)inked);
     qdvk_log(line);
-    for (int side = 0; side < 2; side++) { ClosePort(&ports[side]); QDVK_DisposePixels(px[side]); }
+    for (int side = 0; side < 2; side++) DisposeGWorld(gw[side]);
 }

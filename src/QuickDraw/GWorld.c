@@ -18,6 +18,7 @@
 #include <string.h>
 #include "QuickDraw/GWorld.h"
 #include "QuickDraw/QuickDrawCore.h"
+#include "main.h"
 #include "QuickDraw/QDVulkan.h"
 #include "ResourceManager.h"
 
@@ -219,6 +220,9 @@ OSErr NewGWorld(GWorldPtr *offscreenGWorld, SInt16 pixelDepth,
     gworld->pnSize.v = 1;
     gworld->pnMode = patCopy;
     gworld->pnVis = 0;
+    gworld->bkPat = qd.white;
+    gworld->fillPat = qd.black;
+    gworld->pnPat = qd.black;
 
     /* Initialize text state */
     gworld->txFont = 0;

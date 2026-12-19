@@ -156,6 +156,8 @@ typedef PixMap* PixMapPtr;
 typedef PixMapPtr* PixMapHandle;
 
 // GrafPort
+// GrafPort and CGrafPort have the same size and every field they share sits at the same offset (checked below), as on the
+// Macintosh, so QuickDraw's core can read either through a GrafPtr. The colour-only fields live in the tail a GrafPort reserves.
 struct GrafPort {
     SInt16   device;
     BitMap   portBits;
@@ -182,27 +184,26 @@ struct GrafPort {
     Handle   rgnSave;
     Handle   polySave;
     GrafPtr  grafProcs;
+    void    *colorReserved[6];  /* a CGrafPort's pixel patterns, grafVars and RGB colours */
 };
 
-// CGrafPort
+// CGrafPort: portPixMap overlays portBits.baseAddr and portVersion overlays portBits.rowBytes, so IsCPort() can tell them apart.
 typedef struct CGrafPort {
     SInt16        device;
     PixMapHandle  portPixMap;
     SInt16        portVersion;
-    Handle        grafVars;
     SInt16        chExtra;
     SInt16        pnLocHFrac;
+    SInt16        portReserved[5];  /* the rest of a GrafPort's portBits.bounds */
     Rect          portRect;
     RgnHandle     visRgn;
     RgnHandle     clipRgn;
-    PixPatHandle  bkPixPat;
-    RGBColor      rgbFgColor;
-    RGBColor      rgbBkColor;
+    Pattern       bkPat;            /* 1-bit patterns, kept for QuickDraw's core as in a GrafPort */
+    Pattern       fillPat;
     Point         pnLoc;
     Point         pnSize;
     SInt16        pnMode;
-    PixPatHandle  pnPixPat;
-    PixPatHandle  fillPixPat;
+    Pattern       pnPat;
     SInt16        pnVis;
     SInt16        txFont;
     UInt8         txFace;
@@ -217,7 +218,24 @@ typedef struct CGrafPort {
     Handle        rgnSave;
     Handle        polySave;
     GrafPtr       grafProcs;
+    PixPatHandle  bkPixPat;
+    PixPatHandle  pnPixPat;
+    PixPatHandle  fillPixPat;
+    Handle        grafVars;
+    RGBColor      rgbFgColor;
+    RGBColor      rgbBkColor;
 } CGrafPort;
+
+#define QD_SAME_OFFSET(f) static_assert(offsetof(GrafPort, f) == offsetof(CGrafPort, f), "GrafPort/CGrafPort " #f)
+static_assert(sizeof(GrafPort) == sizeof(CGrafPort), "GrafPort and CGrafPort must be the same size");
+static_assert(offsetof(GrafPort, portBits.baseAddr) == offsetof(CGrafPort, portPixMap), "portPixMap overlays baseAddr");
+static_assert(offsetof(GrafPort, portBits.rowBytes) == offsetof(CGrafPort, portVersion), "portVersion overlays rowBytes");
+QD_SAME_OFFSET(device); QD_SAME_OFFSET(portRect); QD_SAME_OFFSET(visRgn); QD_SAME_OFFSET(clipRgn);
+QD_SAME_OFFSET(bkPat); QD_SAME_OFFSET(fillPat); QD_SAME_OFFSET(pnLoc); QD_SAME_OFFSET(pnSize); QD_SAME_OFFSET(pnMode);
+QD_SAME_OFFSET(pnPat); QD_SAME_OFFSET(pnVis); QD_SAME_OFFSET(txFont); QD_SAME_OFFSET(txFace); QD_SAME_OFFSET(txMode);
+QD_SAME_OFFSET(txSize); QD_SAME_OFFSET(spExtra); QD_SAME_OFFSET(fgColor); QD_SAME_OFFSET(bkColor); QD_SAME_OFFSET(colrBit);
+QD_SAME_OFFSET(patStretch); QD_SAME_OFFSET(picSave); QD_SAME_OFFSET(rgnSave); QD_SAME_OFFSET(polySave); QD_SAME_OFFSET(grafProcs);
+#undef QD_SAME_OFFSET
 
 typedef CGrafPort* CGrafPtr;
 typedef CGrafPtr GWorldPtr;

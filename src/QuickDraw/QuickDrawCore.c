@@ -342,6 +342,7 @@ void SetPort(GrafPtr port) {
 
     g_currentPort = port;
     qd.thePort = port;  /* Direct access instead of g_currentQD->thePort */
+    g_currentCPort = (port && IsCPort(port)) ? (CGrafPtr)port : NULL;  /* a colour port (GWorld) however it became current */
 }
 
 void GetPort(GrafPtr *port) {

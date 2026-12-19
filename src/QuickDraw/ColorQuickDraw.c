@@ -118,6 +118,11 @@ void InitCPort(CGrafPtr port) {
     port->rgbFgColor = kRGBBlack;
     port->rgbBkColor = kRGBWhite;
 
+    /* 1-bit patterns for QuickDraw's core, as InitPort sets them */
+    port->bkPat = qd.white;
+    port->fillPat = qd.black;
+    port->pnPat = qd.black;
+
     /* Create pixel patterns */
     port->bkPixPat = NewPixPat();
     port->pnPixPat = NewPixPat();
