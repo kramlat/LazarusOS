@@ -289,7 +289,8 @@ set_source_files_properties(src/CodeFragmentManager/CFMLibraries.c PROPERTIES OB
 # device is the x86-64 Toolbox ROM's), its resource fork the 'cfrg' and its icon (BNDL). The kernel loads it from System Folder:Extensions.
 lz_pef(CompositingExtension src/Extensions/CompositingExtension/CompositingExtension.c SYSTEM IMPORT_LIB VulkanLib
        IMPORT QDVK_GetDeviceInfo=QuickDrawVulkanLib QDVK_GetImage=QuickDrawVulkanLib QDVK_Log=QuickDrawVulkanLib
-              QDVK_InstallCompositor=QuickDrawVulkanLib memcpy=InterfaceLib memset=InterfaceLib)
+              QDVK_InstallCompositor=QuickDrawVulkanLib memcpy=InterfaceLib memset=InterfaceLib
+              "Appearance_GetCompositing=AppearanceLib (ROM)")
 set(CMGR_SHADER_DIR "${CMAKE_SOURCE_DIR}/src/Extensions/CompositingExtension/shaders")    # its own: the outlines' overlay shaders
 foreach(stage vert frag)
     add_custom_command(OUTPUT "${GEN}/overlay.${stage}.spv"

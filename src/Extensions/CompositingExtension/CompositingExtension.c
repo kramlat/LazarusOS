@@ -17,6 +17,7 @@
 #include "QuickDraw/QDBrush.h"
 #include "gen/qd_composite_spv.h"
 #include "gen/cmgr_overlay_spv.h"
+#include "Appearance/Appearance.h"
 #include <string.h>
 
 #define MAX_RECTS 256
@@ -213,6 +214,9 @@ static Boolean toggle_outline(const Rect *r) {
         g_noutlines--;
         return true;
     }
+    AppearanceCompositing look;                                         /* the Appearance Manager's choice: translucent, or the classic XOR */
+    Appearance_GetCompositing(&look);
+    if (!look.translucentOutlines) return false;                       /* an outline shown already still goes away above */
     if (g_noutlines >= MAX_OUTLINES) return false;
     g_outlines[g_noutlines++] = *r;
     return true;
@@ -225,7 +229,7 @@ static const uint8_t kBand[4] = { 210, 210, 210, 210 };        /* white, 82% */
 static const uint8_t kFill[4] = { 40, 40, 40, 40 };            /* white, 16% */
 
 typedef struct { QDVKRect r; const uint8_t *c; } Paint;          /* one rectangle of one colour, in display pixels */
-#define MAX_PAINTS (MAX_OUTLINES * 9)
+#define MAX_PAINTS 4096                                        /* the outlines' and the shadows' together */
 
 static void add_paint(Paint *out, uint32_t *n, int32_t l, int32_t t, int32_t r, int32_t b, int32_t w, int32_t h, const uint8_t *c) {
     if (l < 0) l = 0;
@@ -247,13 +251,81 @@ static void add_ring(Paint *out, uint32_t *n, const Rect *o, int32_t a, int32_t 
     add_paint(out, n, r, t, R, bt, w, h, c);                    /* right */
 }
 
-static uint32_t outline_paints(int32_t w, int32_t h, Paint *out) {
-    uint32_t n = 0;
+static uint32_t outline_paints(int32_t w, int32_t h, Paint *out, uint32_t n) {
     for (int i = 0; i < g_noutlines; i++) {
         const Rect *o = &g_outlines[i];
         add_ring(out, &n, o, 0, 1, w, h, kEdge);
         add_ring(out, &n, o, 1, 3, w, h, kBand);
         add_paint(out, &n, o->left + 3, o->top + 3, o->right - 3, o->bottom - 3, w, h, kFill);
+    }
+    return n;
+}
+
+/* ---- window shadows ----------------------------------------------------------------------------------------------------------------
+ * The windows as the Window Manager last described them (QDVK_SetScene): their frames, front to back, and what is drawn over windows
+ * in the screen itself. A window's shadow is its frame moved kShadowDX right and kShadowDY down, darkest there and fading out over
+ * kShadowBlur pixels - premultiplied black in rings, the alpha falling with the square of the distance. It is drawn only where it
+ * falls on what is behind the window: never on the window itself, a window in front of it, or what covers windows (open menus, the
+ * menu bar, the control strip). Drawn at present, over the display copy, so it follows whatever is under it and never builds up. */
+#define MAX_FRAMES 32
+#define MAX_COVERS 16
+#define kShadowDX 2
+#define kShadowDY 3
+#define kShadowBlur 6
+#define kShadowAlpha 84                                         /* the darkest: 33% */
+static Rect g_frames[MAX_FRAMES];
+static UInt32 g_nframes;
+static Rect g_covers[MAX_COVERS];
+static UInt32 g_ncovers;
+static uint8_t g_shadow[kShadowBlur + 1][4];                    /* ring d pixels out from the moved frame (0: the frame itself) */
+
+static void set_scene(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount) {
+    g_nframes = 0;
+    for (UInt32 i = 0; frames && i < frameCount && g_nframes < MAX_FRAMES; i++) g_frames[g_nframes++] = frames[i];
+    g_ncovers = 0;
+    for (UInt32 i = 0; covers && i < coverCount && g_ncovers < MAX_COVERS; i++) g_covers[g_ncovers++] = covers[i];
+}
+
+static void make_shadow_rings(void) {
+    for (int d = 0; d <= kShadowBlur; d++) {
+        int f = kShadowBlur + 1 - d;                            /* (blur + 1 - d) / (blur + 1), squared */
+        g_shadow[d][3] = (uint8_t)(kShadowAlpha * f * f / ((kShadowBlur + 1) * (kShadowBlur + 1)));
+    }
+}
+
+/* `r` less every rectangle of `cuts` from index k on, as paints of colour c: the first cut that meets it splits it into up to four
+ * pieces around the cut, each taken on to the next cut. */
+static void add_uncovered(Paint *out, uint32_t *n, QDVKRect r, const Rect *cuts, UInt32 ncuts, UInt32 k, int32_t w, int32_t h,
+                          const uint8_t *c) {
+    for (; k < ncuts; k++) {
+        const Rect *x = &cuts[k];
+        if (x->left >= r.right || x->right <= r.left || x->top >= r.bottom || x->bottom <= r.top) continue;
+        int32_t t = x->top > r.top ? x->top : r.top, b = x->bottom < r.bottom ? x->bottom : r.bottom;
+        if (r.top < t) add_uncovered(out, n, (QDVKRect){ r.left, r.top, r.right, t }, cuts, ncuts, k + 1, w, h, c);
+        if (b < r.bottom) add_uncovered(out, n, (QDVKRect){ r.left, b, r.right, r.bottom }, cuts, ncuts, k + 1, w, h, c);
+        if (r.left < x->left) add_uncovered(out, n, (QDVKRect){ r.left, t, x->left, b }, cuts, ncuts, k + 1, w, h, c);
+        if (x->right < r.right) add_uncovered(out, n, (QDVKRect){ x->right, t, r.right, b }, cuts, ncuts, k + 1, w, h, c);
+        return;
+    }
+    add_paint(out, n, r.left, r.top, r.right, r.bottom, w, h, c);
+}
+
+static uint32_t shadow_paints(int32_t w, int32_t h, Paint *out) {
+    uint32_t n = 0;
+    static Rect cuts[MAX_FRAMES + MAX_COVERS];
+    for (UInt32 i = 0; i < g_nframes; i++) {
+        UInt32 nc = 0;
+        for (UInt32 j = 0; j <= i; j++) cuts[nc++] = g_frames[j];      /* the window itself and those in front of it */
+        for (UInt32 j = 0; j < g_ncovers; j++) cuts[nc++] = g_covers[j];
+        const Rect *f = &g_frames[i];
+        int32_t L = f->left + kShadowDX, T = f->top + kShadowDY, R = f->right + kShadowDX, B = f->bottom + kShadowDY;
+        add_uncovered(out, &n, (QDVKRect){ L, T, R, B }, cuts, nc, 0, w, h, g_shadow[0]);
+        for (int32_t d = 1; d <= kShadowBlur; d++) {                    /* the ring d pixels out: four bands */
+            add_uncovered(out, &n, (QDVKRect){ L - d, T - d, R + d, T - d + 1 }, cuts, nc, 0, w, h, g_shadow[d]);
+            add_uncovered(out, &n, (QDVKRect){ L - d, B + d - 1, R + d, B + d }, cuts, nc, 0, w, h, g_shadow[d]);
+            add_uncovered(out, &n, (QDVKRect){ L - d, T - d + 1, L - d + 1, B + d - 1 }, cuts, nc, 0, w, h, g_shadow[d]);
+            add_uncovered(out, &n, (QDVKRect){ R + d - 1, T - d + 1, R + d, B + d - 1 }, cuts, nc, 0, w, h, g_shadow[d]);
+        }
     }
     return n;
 }
@@ -373,7 +445,10 @@ static bool present_vulkan(const QDVKPresent *p, const Paint *paints, uint32_t n
 static QDVKCompositeResult present(const QDVKPresent *p) {
     if (!p || !p->surface || !p->display || !p->width || !p->height) return kQDVKCompositeFailed;
     static Paint paints[MAX_PAINTS];                                    /* static: kept off the stack (one present runs at a time) */
-    uint32_t n = outline_paints((int32_t)p->width, (int32_t)p->height, paints);
+    AppearanceCompositing look;
+    Appearance_GetCompositing(&look);
+    uint32_t n = look.windowShadows ? shadow_paints((int32_t)p->width, (int32_t)p->height, paints) : 0;   /* shadows under the outlines */
+    n = outline_paints((int32_t)p->width, (int32_t)p->height, paints, n);
     bool shaderOverlays = p->path == kQDVKPathVulkan || !g_dev.cpuDevice;
     if (p->path != kQDVKPathCPU && present_vulkan(p, paints, n, shaderOverlays)) {
         if (!shaderOverlays) paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
@@ -386,11 +461,12 @@ static QDVKCompositeResult present(const QDVKPresent *p) {
     return kQDVKCompositeCPU;
 }
 
-static const QDVKCompositor kCompositor = { kQDVKCompositorVersion, "Compositing Extension", composite, present, toggle_outline };
+static const QDVKCompositor kCompositor = { kQDVKCompositorVersion, "Compositing Extension", composite, present, toggle_outline, set_scene };
 
 /* The entry the kernel calls once the fragment is loaded. Without Vulkan the extension still composites, on the CPU. */
 OSErr InitMain(void);
 OSErr InitMain(void) {
+    make_shadow_rings();
     g_vulkan = QDVK_GetDeviceInfo(&g_dev) && make_pipelines();
     QDVK_Log(g_vulkan ? "[VK] Compositing Extension: layer and overlay pipelines ready on QuickDraw's Vulkan device\n"
                       : "[VK] Compositing Extension: no Vulkan pipeline; layers are blended on the CPU\n");

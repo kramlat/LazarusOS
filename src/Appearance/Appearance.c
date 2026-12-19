@@ -313,6 +313,18 @@ static Boolean gShadeOnDoubleClick = true;
 Boolean Appearance_GetShadeOnDoubleClick(void) { return gShadeOnDoubleClick; }
 void Appearance_SetShadeOnDoubleClick(Boolean on) { gShadeOnDoubleClick = on; }
 
+/* Compositing: what the Compositing Extension draws, when it is installed - translucent drag outlines (else the classic XOR frames)
+ * and soft shadows under windows. Kept in PRAM; both on until turned off. */
+void Appearance_GetCompositing(AppearanceCompositing* out) {
+    if (!out) return;
+    uint8_t b = PRAM_GetByte(kPramCompositing);
+    out->translucentOutlines = (b & 1) == 0;
+    out->windowShadows = (b & 2) == 0;
+}
+void Appearance_SetCompositing(const AppearanceCompositing* in) {
+    if (in) PRAM_SetByte(kPramCompositing, (uint8_t)((in->translucentOutlines ? 0 : 1) | (in->windowShadows ? 0 : 2)));
+}
+
 OSStatus GetThemeMetric(ThemeMetric m, SInt32* out) {
     if (!out) return -50;
     switch (m) {

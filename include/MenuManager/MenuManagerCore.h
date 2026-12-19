@@ -30,4 +30,8 @@ extern Handle MenuMgr_SwapMenuBar(Handle newList);
 /* Shared with other source files (formerly extern copies) */
 extern void MenuBar_UpdateClock(void);
 
+/* What the Menu Manager draws over windows in the screen right now: the menu bar, then every open menu (saved under and not yet
+ * restored). out[], how many. */
+SInt16 Menu_CoveredRects(Rect *out, SInt16 max);
+
 #endif /* INCLUDE_MENUMANAGER_MENUMANAGERCORE_H */

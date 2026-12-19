@@ -76,6 +76,7 @@ void ControlStrip_Show(void);
 void ControlStrip_Hide(void);
 void ControlStrip_Toggle(void);
 Boolean ControlStrip_IsVisible(void);
+Boolean ControlStrip_GetRect(Rect* r);                 /* where it is on the screen, when it shows */
 Boolean ControlStrip_HandleEvent(EventRecord *event);   /* mouse clicks in the strip; the hot key */
 void ControlStrip_ModuleDropped(const char* fileName);  /* a module file was put in the folder: load it now (sdevInitModule) */
 

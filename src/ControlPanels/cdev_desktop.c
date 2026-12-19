@@ -79,7 +79,7 @@ static int gTotal;
 /* clickable things; each tab's draw pass fills the table, and a click looks the point up in it */
 enum { kHitNone, kHitTheme, kHitSetPattern, kHitPlacePicture, kHitRemovePicture, kHitPosition, kHitHighlight, kHitVariation,
        kHitSmooth, kHitSoundTrack, kHitSndMenus, kHitSndWindows, kHitSndControls, kHitSndFinder,
-       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitSaveTheme, kHitThemeLeft, kHitThemeRight, kHitThemeCell0 };
+       kHitWindowShade, kHitScrollProportional, kHitArrowsTogether, kHitArrowsApart, kHitTranslucentOutlines, kHitWindowShadows, kHitSaveTheme, kHitThemeLeft, kHitThemeRight, kHitThemeCell0 };
 typedef struct { Rect r; int id; Boolean enabled; } Hit;
 static Hit gHits[16];
 static int gNHits;
@@ -438,6 +438,11 @@ static void draw_tab_options(void) {
     text_at(24, 142, "Scroll arrows:", 1);
     radio(40, 156, "At the top and bottom", !gOpt.arrowsTogether, kHitArrowsApart);
     radio(40, 176, "Together, at the bottom or right end", gOpt.arrowsTogether, kHitArrowsTogether);
+    AppearanceCompositing comp;                                 /* the Compositing Extension's; without it, the classic look */
+    Appearance_GetCompositing(&comp);
+    text_at(24, 212, "Compositing:", 1);
+    checkbox(40, 226, "Translucent outlines when dragging", comp.translucentOutlines, kHitTranslucentOutlines);
+    checkbox(40, 246, "Shadows under windows", comp.windowShadows, kHitWindowShadows);
 }
 
 static void draw_all(void) {
@@ -594,6 +599,14 @@ static void handle_hit(const Hit* h) {
         case kHitSndControls: gOpt.sndControls = !gOpt.sndControls; break;
         case kHitSndFinder:  gOpt.sndFinder = !gOpt.sndFinder; break;
         case kHitWindowShade: gOpt.windowShade = !gOpt.windowShade; Appearance_SetShadeOnDoubleClick(gOpt.windowShade); break;
+        case kHitTranslucentOutlines: case kHitWindowShadows: {
+            AppearanceCompositing comp;
+            Appearance_GetCompositing(&comp);
+            if (id == kHitTranslucentOutlines) comp.translucentOutlines = !comp.translucentOutlines;
+            else comp.windowShadows = !comp.windowShadows;
+            Appearance_SetCompositing(&comp);
+            break;
+        }
         case kHitScrollProportional: gOpt.scrollProportional = !gOpt.scrollProportional; break;
         case kHitArrowsApart:    gOpt.arrowsTogether = false; Appearance_SetScrollArrows(kScrollArrowsSplit); Appearance_Refresh(); break;
         case kHitArrowsTogether: gOpt.arrowsTogether = true; Appearance_SetScrollArrows(kScrollArrowsTogether); Appearance_Refresh(); break;

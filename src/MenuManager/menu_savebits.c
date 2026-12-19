@@ -52,7 +52,7 @@ typedef struct {
  * Tries to allocate from pool first to prevent heap fragmentation.
  * Falls back to dynamic allocation if pool unavailable.
  */
-Handle SaveBits(const Rect *bounds, SInt16 mode) {
+static Handle SaveBits_Take(const Rect *bounds, SInt16 mode) {
 
     char buf[256];
 
@@ -219,10 +219,34 @@ Handle SaveBits(const Rect *bounds, SInt16 mode) {
     return (Handle)bitsHandle;
 }
 
+/* What open menus cover on the screen right now: every rectangle saved under (SaveBits) and not yet restored or discarded. They are
+ * drawn in the screen over windows, so the Compositing Extension keeps window shadows off them (Menu_CoveredRects, SaveBits_CoveredRects). */
+#define kMaxCovers 16
+static struct { Handle h; Rect r; } gCovers[kMaxCovers];
+static SInt16 gCoverCount;
+
+static void forget_cover(Handle h) {
+    for (SInt16 i = 0; i < gCoverCount; i++)
+        if (gCovers[i].h == h) { gCovers[i] = gCovers[--gCoverCount]; return; }
+}
+
+Handle SaveBits(const Rect *bounds, SInt16 mode) {
+    Handle h = SaveBits_Take(bounds, mode);
+    if (h && gCoverCount < kMaxCovers) { gCovers[gCoverCount].h = h; gCovers[gCoverCount].r = *bounds; gCoverCount++; }
+    return h;
+}
+
+SInt16 SaveBits_CoveredRects(Rect *out, SInt16 max) {
+    SInt16 n = 0;
+    for (SInt16 i = 0; i < gCoverCount && n < max; i++) out[n++] = gCovers[i].r;
+    return n;
+}
+
 /*
  * RestoreBits - Restore saved screen bits
  */
 OSErr RestoreBits(Handle bitsHandle) {
+    forget_cover(bitsHandle);
 
 
     serial_logf((SystemLogModule)3, (SystemLogLevel)2, "[SAVEBITS] RestoreBits: ENTRY bitsHandle=%p\n", bitsHandle);
@@ -293,6 +317,7 @@ OSErr RestoreBits(Handle bitsHandle) {
  * Otherwise uses normal disposal for dynamically allocated buffers.
  */
 OSErr DiscardBits(Handle bitsHandle) {
+    forget_cover(bitsHandle);
 
     char buf[256];
 

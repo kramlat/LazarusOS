@@ -1555,3 +1555,12 @@ void DeleteMCEntries(short menuID, short menuItem)
 }
 
 short Menu_IDOf(MenuHandle m) { return (m && *m) ? (*m)->menuID : 0; }   /* for the Contextual Menu Manager: struct Menu is private to this file */
+
+/* What the Menu Manager draws over windows in the screen right now: the menu bar, then every open menu (its save-under). The
+ * Compositing Extension keeps window shadows off them. */
+SInt16 Menu_CoveredRects(Rect *out, SInt16 max) {
+    if (!out || max <= 0) return 0;
+    short bar = (gMenuMgrState && gMenuMgrState->menuBarVisible) ? gMenuMgrState->menuBarHeight : 0;
+    SetRect(&out[0], 0, 0, (short)qd.screenBits.bounds.right, bar);
+    return (SInt16)(1 + SaveBits_CoveredRects(out + 1, (SInt16)(max - 1)));
+}

@@ -40,6 +40,7 @@ void CFM_RegisterToolkitLibraries(void) {
         { "GetTheme",                   (void*)GetTheme,                   kCodeCFragSymbol },
         { "SetTheme",                   (void*)SetTheme,                   kCodeCFragSymbol },
         { "IterateThemes",              (void*)IterateThemes,              kCodeCFragSymbol },
+        { "Appearance_GetCompositing",  (void*)Appearance_GetCompositing,  kCodeCFragSymbol },
     };
     /* InterfaceLib: the toolkit entry points that fragments import (QuickDraw, the VFS, and the few C library
      * functions they use until POSIX LibC is a shared library of its own). */

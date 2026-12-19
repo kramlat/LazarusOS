@@ -26,6 +26,8 @@
 #include "MemoryMgr/MemoryManager.h"
 #include "TimeManager/TimeBase.h"
 #include "main.h"
+#include "MenuManager/MenuManagerCore.h"
+#include "ControlPanels/ControlStrip.h"
 #include <string.h>
 
 static PixMapPtr backing_pixels(WindowPtr w) {
@@ -201,6 +203,21 @@ static void flush_one(WindowPtr w, PixMapPtr pm) {
     DisposeRgn(d);
 }
 
+/* The windows as the compositor's shadows see them (QDVK_SetScene): every visible window's frame, front to back - not a pop-up
+ * window's tab, which is mostly desktop - and what is drawn over windows in the screen itself: open menus, the menu bar, the control
+ * strip. */
+static void publish_scene(WindowManagerState* wm) {
+    Rect frames[32], covers[16];
+    UInt32 nf = 0, nc = 0;
+    for (WindowPtr w = wm->windowList; w && nf < 32; w = w->nextWindow) {
+        if (!w->visible || !w->strucRgn || !*w->strucRgn || w->refCon == 0x54414254 /* 'TABT' */) continue;
+        frames[nf++] = (*w->strucRgn)->rgnBBox;
+    }
+    nc = (UInt32)Menu_CoveredRects(covers, 15);                         /* the menu bar and the open menus */
+    if (ControlStrip_GetRect(&covers[nc])) nc++;
+    QDVK_SetScene(frames, nf, covers, nc);
+}
+
 /* Once a tick at most (the display asks before it presents): every visible window whose port was current since the last time. */
 void WM_FlushWindows(void) {
     static Boolean busy;
@@ -211,6 +228,7 @@ void WM_FlushWindows(void) {
     if (now == lastTick) return;
     busy = true;
     lastTick = now;
+    publish_scene(wm);
     GrafPtr touched[16];
     SInt16 nt = QD_TakeTouchedPorts(touched, 16);
     for (WindowPtr w = wm->windowList; w; w = w->nextWindow) {

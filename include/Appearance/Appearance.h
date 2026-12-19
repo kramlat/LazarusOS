@@ -153,6 +153,11 @@ OSStatus DrawThemeButton(const Rect* bounds, ThemeButtonKind kind, const ThemeBu
                          const ThemeButtonDrawInfo* prevInfo, void* eraseProc, ThemeButtonDrawProcPtr labelProc, UInt32 userData);
 Boolean  Appearance_GetShadeOnDoubleClick(void);               /* Options > collapse windows when double-clicking the title bar */
 void     Appearance_SetShadeOnDoubleClick(Boolean on);
+/* Compositing (drawn by the Compositing Extension when it is installed): translucent drag outlines rather than XOR frames, and soft
+ * shadows under windows. Both on unless turned off; kept in PRAM. */
+typedef struct { Boolean translucentOutlines; Boolean windowShadows; } AppearanceCompositing;
+void     Appearance_GetCompositing(AppearanceCompositing* out);
+void     Appearance_SetCompositing(const AppearanceCompositing* in);
 OSStatus GetThemeMetric(ThemeMetric metric, SInt32* outMetric);
 
 /* Themes: Zinc is built in; every other theme is a 'thme' file in System Folder:Appearance:Theme Files. */

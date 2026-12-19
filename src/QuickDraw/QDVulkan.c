@@ -507,7 +507,7 @@ void QDVK_Log(const char *line) { if (line) qdvk_log(line); }
 
 Boolean QDVK_InstallCompositor(const QDVKCompositor *compositor) {
     if (!compositor || compositor->version != kQDVKCompositorVersion || !compositor->composite || !compositor->present ||
-        !compositor->toggleOutline) return false;
+        !compositor->toggleOutline || !compositor->setScene) return false;
     g_compositor = compositor;
     char line[128];
     snprintf(line, sizeof line, "[VK] QuickDraw: layers are composited, and the screen presented, by the %s\n",
@@ -527,6 +527,10 @@ Boolean QDVK_Present(const QDVKPresent *present) {
 /* Outlines go to the extension only once it presents the screen: with it installed but the screen not presented through it (no
  * surface), an outline it kept would never be seen - the caller's XOR frame is. */
 Boolean QDVK_ToggleOutline(const Rect *r) { return g_compositor && g_presenting && r && g_compositor->toggleOutline(r); }
+
+void QDVK_SetScene(const Rect *frames, UInt32 frameCount, const Rect *covers, UInt32 coverCount) {
+    if (g_compositor) g_compositor->setScene(frames, frameCount, covers, coverCount);
+}
 
 /* The damage rectangles cut to the layer and to the destination's w x h, in destination pixels; how many are left. */
 static uint32_t qdvk_cut_damage(const QDVKLayer *layer, int32_t w, int32_t h, const QDVKRect *damage, uint32_t count, QDVKRect *out) {
@@ -657,6 +661,7 @@ static Point qdvk_check_inset(void) {
 /* The extension's present: the 160 x 100 `surface` onto two displays with three outlines over it (one running off the edge, one too
  * small for a fill), once through its Vulkan pipeline and once on the CPU; the two displays compared pixel for pixel, each way timed in
  * CPU cycles. The outlines are taken away again before anything is on the real screen. */
+/* (and a window's shadow, with a menu over part of it) */
 static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     GWorldPtr dw[2] = { NULL, NULL };
     Rect b;
@@ -669,6 +674,8 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
     static const Rect outlines[3] = { { 10, 8, 70, 60 }, { 50, 120, 130, 175 }, { 80, 30, 84, 34 } };   /* top, left, bottom, right */
     bool shown = true;
     for (int k = 0; k < 3; k++) shown = g_compositor->toggleOutline(&outlines[k]) && shown;
+    static const Rect caster = { 20, 30, 60, 90 }, cover = { 50, 60, 70, 120 };      /* a window, and a menu over part of its shadow */
+    g_compositor->setScene(&caster, 1, &cover, 1);
     uint64_t cycles[2] = { 0, 0 };
     bool ok[2] = { false, false };
     for (int side = 0; side < 2; side++) {
@@ -680,7 +687,8 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
         ok[side] = r == (side ? kQDVKCompositeCPU : kQDVKCompositeVulkan);
     }
     for (int k = 0; k < 3; k++) g_compositor->toggleOutline(&outlines[k]);
-    uint32_t diff = 0, changed = 0;
+    g_compositor->setScene(NULL, 0, NULL, 0);                     /* the Window Manager sends the real windows at the next tick */
+    uint32_t diff = 0, changed = 0, onCover = 0;
     PixMapPtr a = *dw[0]->portPixMap, c = *dw[1]->portPixMap;
     for (uint32_t y = 0; y < 100; y++)
         for (uint32_t x = 0; x < 160; x++) {
@@ -689,14 +697,18 @@ static void qdvk_check_present(Ptr surface, uint32_t pitch) {
             memcpy(&pc, (uint8_t *)c->baseAddr + y * (uint32_t)(c->rowBytes & 0x3FFF) + x * 4u, 4);
             memcpy(&ps, (uint8_t *)surface + y * pitch + x * 4u, 4);
             if (pa != pc) diff++;
-            if ((pa & 0x00FFFFFFu) != (ps & 0x00FFFFFFu)) changed++;
+            if ((pa & 0x00FFFFFFu) != (ps & 0x00FFFFFFu)) {
+                changed++;
+                if (y >= 50 && y < 70 && x >= 60 && x < 120) onCover++;   /* the shadow must keep off the "menu" */
+            }
         }
     char line[224];
     if (!shown || !ok[0] || !ok[1]) snprintf(line, sizeof line, "[VK] present self-test FAILED: outlines %s, Vulkan %s, CPU %s\n",
                                               shown ? "shown" : "refused", ok[0] ? "ok" : "failed", ok[1] ? "ok" : "failed");
     else if (diff) snprintf(line, sizeof line, "[VK] present self-test FAILED: %u pixels differ between Vulkan and the CPU\n", (unsigned)diff);
+    else if (onCover) snprintf(line, sizeof line, "[VK] present self-test FAILED: %u pixels of shadow on what covers windows\n", (unsigned)onCover);
     else if (changed < 300) snprintf(line, sizeof line, "[VK] present self-test FAILED: the outlines changed only %u pixels\n", (unsigned)changed);
-    else snprintf(line, sizeof line, "[VK] present self-test passed: surface + 3 translucent outlines (%u pixels over the surface) identical on Vulkan "
+    else snprintf(line, sizeof line, "[VK] present self-test passed: surface + a window shadow + 3 translucent outlines (%u pixels over the surface) identical on Vulkan "
                   "and the CPU; %llu vs %llu cycles\n", (unsigned)changed, (unsigned long long)cycles[0], (unsigned long long)cycles[1]);
     qdvk_log(line);
     DisposeGWorld(dw[0]);

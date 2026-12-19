@@ -438,6 +438,8 @@ void ControlStrip_Hide(void) {
 }
 void ControlStrip_Toggle(void) { if (g_visible) ControlStrip_Hide(); else ControlStrip_Show(); }
 Boolean ControlStrip_IsVisible(void) { return g_visible; }
+/* Where the strip is on the screen, when it shows: it is drawn over windows, so window shadows keep off it. */
+Boolean ControlStrip_GetRect(Rect* r) { if (!g_visible || !r) return false; strip_rect(r); return true; }
 
 static void relayout(const Rect* old) { repaint_under(old); draw_strip(); }
 
