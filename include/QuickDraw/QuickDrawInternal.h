@@ -12,6 +12,8 @@ void QDPlatform_DrawGlyphBitmap(GrafPtr port, Point pen, const uint8_t *bitmap,
                                  SInt16 width, SInt16 height,
                                  const Pattern *pattern, SInt16 mode);
 
+Boolean QD_RectToDevice(const Rect *local, Rect *out);   /* clipped, in the platform layer's coordinates */
+
 /* Region functions */
 SInt16 GetRegionSize(RgnHandle rgn);
 void GetRegionBounds(RgnHandle rgn, Rect* bounds);

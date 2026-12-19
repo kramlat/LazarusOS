@@ -1030,53 +1030,8 @@ static void DrawPrimitive(GrafVerb verb, const Rect *shape, int shapeType,
         ApplyPenToRect(g_currentPort, &drawRect);
     }
 
-    /* Clip to port and visible region */
-    ClipToPort(g_currentPort, &drawRect);
-    QD_LOG_TRACE("DrawPrimitive clipped rect=(%d,%d,%d,%d)\n",
-                drawRect.left, drawRect.top, drawRect.right, drawRect.bottom);
-
-    /* CRITICAL: Convert LOCAL coordinates to GLOBAL
-     * For basic GrafPort: use portBits.bounds
-     * For CGrafPort/GWorld: use portPixMap bounds (which is already local 0,0)
-     * Platform layer needs correct coords based on port type */
-    /* Use explicit field copy to avoid struct assignment on ARM64 */
     Rect globalRect;
-    globalRect.top = drawRect.top;
-    globalRect.left = drawRect.left;
-    globalRect.bottom = drawRect.bottom;
-    globalRect.right = drawRect.right;
-
-    /* Check if this is a color port (CGrafPtr/GWorld) */
-      /* from ColorQuickDraw.c */
-    Boolean isColorPort = (g_currentCPort != NULL && (GrafPtr)g_currentCPort == g_currentPort);
-
-    if (isColorPort) {
-        /* Color port (GWorld) - portPixMap bounds are already local (0,0,w,h)
-         * Don't add offset - coords stay local for offscreen drawing */
-        CGrafPtr cport = (CGrafPtr)g_currentPort;
-        if (cport->portPixMap && *cport->portPixMap) {
-            PixMapPtr pm = *cport->portPixMap;
-            (void)pm;  /* Reserved for future use */
-            /* For GWorld, bounds are local - no offset needed */
-            QD_LOG_TRACE("DrawPrimitive COLOR PORT: rect stays local (%d,%d,%d,%d)\n",
-                        globalRect.left, globalRect.top, globalRect.right, globalRect.bottom);
-        }
-    } else {
-        /* Basic GrafPort - convert local to global screen coords
-         * Using Global Framebuffer approach:
-         *   - baseAddr = framebuffer (global start)
-         *   - portBits.bounds = window's GLOBAL position
-         *   - Add bounds offset to convert LOCAL rectangle to GLOBAL */
-
-        globalRect.left += g_currentPort->portBits.bounds.left;
-        globalRect.top += g_currentPort->portBits.bounds.top;
-        globalRect.right += g_currentPort->portBits.bounds.left;
-        globalRect.bottom += g_currentPort->portBits.bounds.top;
-
-        QD_LOG_TRACE("DrawPrimitive BASIC PORT: global rect=(%d,%d,%d,%d) offset by portBits(%d,%d)\n",
-                    globalRect.left, globalRect.top, globalRect.right, globalRect.bottom,
-                    g_currentPort->portBits.bounds.left, g_currentPort->portBits.bounds.top);
-    }
+    QD_RectToDevice(&drawRect, &globalRect);
 
     /* Call platform layer to do actual drawing */
     QD_LOG_TRACE("DrawPrimitive call QDPlatform_DrawShape\n");
@@ -1091,6 +1046,19 @@ static void DrawPrimitive(GrafVerb verb, const Rect *shape, int shapeType,
     QDPlatform_DrawShape(g_currentPort, verb, &globalRect, shapeType, pat,
                          ovalWidth, ovalHeight);
     QD_LOG_TRACE("DrawPrimitive QDPlatform_DrawShape returned\n");
+}
+
+/* A rectangle in the current port's local coordinates, clipped to the port rectangle and the clip region's box, in the coordinates the
+ * platform layer draws in: a colour port's (GWorld's) stay local, a basic port's become global by adding portBits.bounds' corner (the
+ * platform layer maps them back onto the port's pixels). False when nothing is left; *out is then empty. Every shape goes through
+ * this, and so does each rectangle of a region, so a region draws exactly the pixels its rectangles would. */
+Boolean QD_RectToDevice(const Rect *local, Rect *out) {
+    out->top = local->top; out->left = local->left; out->bottom = local->bottom; out->right = local->right;
+    if (!g_currentPort) { SetRect(out, 0, 0, 0, 0); return false; }
+    ClipToPort(g_currentPort, out);
+    Boolean isColorPort = (g_currentCPort != NULL && (GrafPtr)g_currentCPort == g_currentPort);
+    if (!isColorPort) OffsetRect(out, g_currentPort->portBits.bounds.left, g_currentPort->portBits.bounds.top);
+    return !EmptyRect(out);
 }
 
 static void ClipToPort(GrafPtr port, Rect *rect) {

@@ -21,6 +21,7 @@
 #include "src/Finder/Icon/icon_port.h"
 #include "stdio.h"
 #include "QuickDraw/QuickDrawInternal.h"
+#include "QuickDraw/Regions.h"
 
 /* Define M_PI if not defined */
 #ifndef M_PI
@@ -1195,200 +1196,97 @@ void QDPlatform_NativeToRGB(UInt32 native, UInt16* red, UInt16* green, UInt16* b
     if (green) *green = ((native >> 8) & 0xFF) * 257;
     if (blue) *blue = (native & 0xFF) * 257;
 }
-/* QuickDraw Platform region drawing implementation */
-/* Renders region outline/fill based on mode */
-void QDPlatform_DrawRegion(RgnHandle rgn, short mode, const Pattern* pat) {
-    if (!rgn || !*rgn) return;
+/* ---- Regions -------------------------------------------------------------------------------------------------------------------------
+ * A region is drawn as its rectangles (disjoint), each clipped and placed as a rectangle of that shape is (QD_RectToDevice): on Vulkan
+ * as one batch - a clear for one colour, otherwise a brush (pattern, logic op) - or by the CPU loop, which writes the same pixels. Paint
+ * and frame (FrameRgn passes the outline as the region) use the pen mode as lines do: XOR, OR, BIC and not-copy, the other not- variants
+ * as the plain ones. Fill and erase copy; invert flips the colour bits. The rectangles are disjoint, so no pixel is XORed twice. */
 
-    Region* region = (Region*)*rgn;
-    /* Explicit field copy to avoid ARM64 struct assignment hang */
-    Rect r;
-    r.top = region->rgnBBox.top;
-    r.left = region->rgnBBox.left;
-    r.bottom = region->rgnBBox.bottom;
-    r.right = region->rgnBBox.right;
-
-    if (!framebuffer) return;
-
-    /* CRITICAL: Handle Direct Framebuffer coordinate conversion
-     *
-     * When using Direct Framebuffer (baseAddr = framebuffer + offset),
-     * the region coordinates are GLOBAL (screen coordinates), but we need
-     * to convert them to LOCAL coordinates (relative to window content area).
-     *
-     * The window's baseAddr already points to the window's content area,
-     * so we need to use LOCAL coordinates (0,0,width,height) for pixel calcs.
-     */
-
-    GrafPtr port = qd.thePort;
-    int isDirectFB = 0;
-    if (port && port->portBits.baseAddr != (Ptr)framebuffer) {
-        /* This port has a baseAddr offset from framebuffer (Direct Framebuffer approach)
-         * Convert GLOBAL region coordinates to LOCAL coordinates */
-        isDirectFB = 1;
-
-        /* Get the window's content offset from portBits.bounds */
-        int localWidth = port->portBits.bounds.right - port->portBits.bounds.left;
-        int localHeight = port->portBits.bounds.bottom - port->portBits.bounds.top;
-
-        /* The offset in the framebuffer tells us the window's global position */
-        uint8_t* fbPtr = (uint8_t*)port->portBits.baseAddr;
-        uint8_t* fbStart = (uint8_t*)framebuffer;
-        int byteOffset = fbPtr - fbStart;
-
-        /* Calculate global position from byte offset */
-
-        int globalY = byteOffset / fb_pitch;
-        int globalX = (byteOffset % fb_pitch) / 4;  /* 4 bytes per pixel */
-
-
-
-        char dbgbuf[256];
-        snprintf(dbgbuf, sizeof(dbgbuf), "[QDRAW-COORD] BEFORE: global_region=(%d,%d,%d,%d) window_at=(%d,%d) local_size=%dx%d\n",
-                r.left, r.top, r.right, r.bottom, globalX, globalY, localWidth, localHeight);
-        serial_puts(dbgbuf);
-
-        /* Convert region bounds from global to local */
-        r.left = r.left - globalX;
-        r.top = r.top - globalY;
-        r.right = r.right - globalX;
-        r.bottom = r.bottom - globalY;
-
-        snprintf(dbgbuf, sizeof(dbgbuf), "[QDRAW-COORD] AFTER:  local_region=(%d,%d,%d,%d)\n",
-                r.left, r.top, r.right, r.bottom);
-        serial_puts(dbgbuf);
-
-        /* Clamp to window bounds (LOCAL coordinates 0,0,width,height) */
-        if (r.left < 0) r.left = 0;
-        if (r.top < 0) r.top = 0;
-        if (r.right > localWidth) r.right = localWidth;
-        if (r.bottom > localHeight) r.bottom = localHeight;
-
-        if (r.left >= r.right || r.top >= r.bottom) return;  /* Nothing to draw */
-    }
-
-    /* Log fill operations for debugging ghost window issue */
-    if (mode == fill && pat) {
-        /* Check if this looks like a window content fill (white pattern) */
-        bool allWhite = true;
-        for (int i = 0; i < 8; i++) {
-            if (pat->pat[i] != 0xFF) {
-                allWhite = false;
-                break;
-            }
-        }
-        if (allWhite) {
-
-
-            char dbgbuf[256];
-            snprintf(dbgbuf, sizeof(dbgbuf), "[QDRAW-FILL] Filling region at bbox=(%d,%d,%d,%d) white pattern\n",
-                    r.left, r.top, r.right, r.bottom);
-            serial_puts(dbgbuf);
-        }
-    }
-
-    /* Handle erase mode with Pattern Manager color patterns */
-    if (mode == erase) {                                  /* a wallpaper, if one is set, is painted by screen position */
-
-        const uint32_t* wp = NULL; int wpW = 0, wpH = 0;
-        if (PM_GetWallpaper(&wp, &wpW, &wpH)) {
-            int left = (r.left < 0) ? 0 : r.left, top = (r.top < 0) ? 0 : r.top;
-            int right = (r.right > wpW) ? wpW : r.right, bottom = (r.bottom > wpH) ? wpH : r.bottom;
-            for (int y = top; y < bottom; y++) {
-                uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + left * 4);
-                for (int x = left; x < right; x++, pixel++) {
-                    uint32_t c = wp[(size_t)y * wpW + x];
-                    *pixel = pack_color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
-                }
-            }
-            return;
-        }
-    }
-    if (mode == erase) {
-
-        uint32_t* colorPattern = NULL;
-        uint16_t patW = 8, patH = 8;
-
-        if (PM_GetColorPatternEx(&colorPattern, &patW, &patH)) {
-            /* Use color pattern - tile it at its own size across region bounds */
-            int left = (r.left < 0) ? 0 : r.left;
-            int top = (r.top < 0) ? 0 : r.top;
-            int right = (r.right > (int)desk_width) ? (int)desk_width : r.right;
-            int bottom = (r.bottom > (int)desk_height) ? (int)desk_height : r.bottom;
-
-            for (int y = top; y < bottom; y++) {
-                for (int x = left; x < right; x++) {
-                    /* Get pattern pixel (8x8 tile) using absolute screen position */
-                    int patRow = y % patH;                        /* any tile size */
-                    int patCol = x % patW;
-                    uint32_t patColor = colorPattern[patRow * patW + patCol];
-
-                    /* Extract RGB from ARGB */
-                    uint8_t red = (patColor >> 16) & 0xFF;
-                    uint8_t green = (patColor >> 8) & 0xFF;
-                    uint8_t blue = patColor & 0xFF;
-
-                    uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
-                    *pixel = pack_color(red, green, blue);
-                }
-            }
-            return;
-        }
-    }
-
-    /* For other modes or if pattern not available, use simple rect operations */
-    if (mode == erase) {
-
-        EraseRect(&r);
-    } else if (mode == paint && pat) {
-        /* Simple paint with pattern using port colors */
-        for (int y = r.top; y < r.bottom; y++) {
-            for (int x = r.left; x < r.right; x++) {
-                uint32_t color = QDPlatform_SelectPatternColor(port, pat, x, y,
-                                                                pack_color(0, 0, 0));
-                QDPlatform_SetPixel(x, y, color);
-            }
-        }
-    } else if (mode == fill && pat) {
-        /* Fill region with pattern */
-        /* Clamp to local bounds */
-        int left = (r.left < 0) ? 0 : r.left;
-        int top = (r.top < 0) ? 0 : r.top;
-
-        /* Check if using Direct Framebuffer (baseAddr offset from framebuffer) */
-        int right, bottom;
-        if (port && port->portBits.baseAddr != (Ptr)framebuffer) {
-            /* LOCAL coordinates - clamp to window size */
-            int localWidth = port->portBits.bounds.right - port->portBits.bounds.left;
-            int localHeight = port->portBits.bounds.bottom - port->portBits.bounds.top;
-            right = (r.right > localWidth) ? localWidth : r.right;
-            bottom = (r.bottom > localHeight) ? localHeight : r.bottom;
-        } else {
-            /* GLOBAL coordinates - clamp to screen */
-            right = (r.right > (int)desk_width) ? (int)desk_width : r.right;
-            bottom = (r.bottom > (int)desk_height) ? (int)desk_height : r.bottom;
-        }
-
+/* The desktop's own erase: a wallpaper, or a colour pattern at its own size, by screen position - only on a port that draws on the
+ * screen itself. Rectangles in screen coordinates. False when there is neither, and the port's background pattern applies. */
+static Boolean QDPlatform_EraseDesktop(GrafPtr port, const Rect *rects, UInt32 n) {
+    if (!framebuffer || port->portBits.baseAddr != (Ptr)framebuffer) return false;
+    const uint32_t *wp = NULL;
+    int wpW = 0, wpH = 0;
+    uint32_t *cp = NULL;
+    uint16_t cw = 8, ch = 8;
+    Boolean wall = PM_GetWallpaper(&wp, &wpW, &wpH) && wp;
+    if (!wall && !(PM_GetColorPatternEx(&cp, &cw, &ch) && cp && cw && ch)) return false;
+    int maxX = wall ? (wpW < (int)desk_width ? wpW : (int)desk_width) : (int)desk_width;
+    int maxY = wall ? (wpH < (int)desk_height ? wpH : (int)desk_height) : (int)desk_height;
+    for (UInt32 i = 0; i < n; i++) {
+        int left = rects[i].left < 0 ? 0 : rects[i].left, top = rects[i].top < 0 ? 0 : rects[i].top;
+        int right = rects[i].right > maxX ? maxX : rects[i].right, bottom = rects[i].bottom > maxY ? maxY : rects[i].bottom;
         for (int y = top; y < bottom; y++) {
-            for (int x = left; x < right; x++) {
-                /* Use position for pattern tiling (8x8 repeat) */
-                uint32_t color = QDPlatform_SelectPatternColor(port, pat, x, y,
-                                                              pack_color(0, 0, 0));
-
-                /* Write to appropriate location */
-                if (isDirectFB) {
-                    /* Direct Framebuffer: use window's baseAddr + local offset */
-                    uint32_t* pixel = (uint32_t*)((uint8_t*)port->portBits.baseAddr + y * fb_pitch + x * 4);
-                    *pixel = color;
-                } else {
-                    /* Regular framebuffer: calculate global position */
-                    uint32_t* pixel = (uint32_t*)((uint8_t*)framebuffer + y * fb_pitch + x * 4);
-                    *pixel = color;
-                }
+            uint32_t *pixel = (uint32_t *)((uint8_t *)framebuffer + y * fb_pitch + left * 4);
+            for (int x = left; x < right; x++, pixel++) {
+                uint32_t c = wall ? wp[(size_t)y * (size_t)wpW + (size_t)x] : cp[(y % ch) * cw + (x % cw)];
+                *pixel = pack_color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
             }
         }
     }
-    /* frame, invert modes not yet implemented */
+    return true;
+}
+
+void QDPlatform_DrawRegion(RgnHandle rgn, short verb, const Pattern *pat) {
+    GrafPtr port = g_currentPort;
+    if (!port || !rgn || !*rgn) return;
+
+    Rect rects[QDVK_BATCH];
+    UInt32 n = 0;
+    SInt16 count = WM_RegionRectCount(rgn);
+    for (SInt16 i = 0; i < count && n < QDVK_BATCH; i++) {
+        Rect local;
+        WM_RegionGetRect(rgn, i, &local);
+        if (QD_RectToDevice(&local, &rects[n])) n++;
+    }
+    if (!n) return;
+
+    if (verb == erase && QDPlatform_EraseDesktop(port, rects, n)) return;
+
+    UInt32 fallback = (verb == erase) ? pack_color(255, 255, 255) : pack_color(0, 0, 0);
+    QDVKOp op = QDVK_COPY;
+    Boolean negate = false;
+    QDVKBrush br;
+    if (verb == invert) {
+        memset(&br, 0, sizeof br);
+        br.fg = 0x00FFFFFF;
+        op = QDVK_XOR;
+    } else {
+        if (verb == paint || verb == frame) {
+            switch (port->pnMode) {
+                case patXor: case srcXor: case notSrcXor: case notPatXor: op = QDVK_XOR; break;
+                case patOr: case srcOr: case notSrcOr: case notPatOr:     op = QDVK_OR; break;
+                case patBic: case srcBic: case notSrcBic: case notPatBic: op = QDVK_BIC; break;
+                case notSrcCopy: case notPatCopy:                         negate = true; break;
+                default: break;
+            }
+        }
+        QDPlatform_MakeBrush(port, pat, fallback, &br);
+        br.negate = negate;
+    }
+
+    QDVKBatch b;
+    Boolean started = (op == QDVK_COPY && !br.usePattern) ? QDVKBatch_Begin(&b, negate ? ~br.fg : br.fg, false)
+                                                           : QDVKBatch_BeginBrush(&b, &br, op, false, true);
+    if (started) {
+        for (UInt32 i = 0; i < n; i++) QDVKBatch_Add(&b, rects[i].left, rects[i].top, rects[i].right, rects[i].bottom);
+        if (QDVKBatch_End(&b)) return;
+    }
+
+    for (UInt32 i = 0; i < n; i++)
+        for (SInt32 y = rects[i].top; y < rects[i].bottom; y++)
+            for (SInt32 x = rects[i].left; x < rects[i].right; x++) {
+                UInt32 c = (verb == invert) ? 0x00FFFFFF : QDPlatform_SelectPatternColor(port, pat, x, y, fallback);
+                UInt32 out;
+                switch (op) {
+                    case QDVK_XOR: out = QDPlatform_GetPixel(x, y) ^ c; break;
+                    case QDVK_OR:  out = QDPlatform_GetPixel(x, y) | c; break;
+                    case QDVK_BIC: out = QDPlatform_GetPixel(x, y) & ~c; break;
+                    default:       out = negate ? ~c : c; break;
+                }
+                QDPlatform_SetPixel(x, y, out);
+            }
 }
 
 /* ============================================================================

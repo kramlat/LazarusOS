@@ -350,7 +350,7 @@ void InsetRgn(RgnHandle rgn, SInt16 dh, SInt16 dv) {
     Region *region = *rgn;
 
     /* For rectangular regions, just inset the bounds */
-    if (region->rgnSize == kMinRegionSize) {
+    if (region->rgnSize <= kMinRegionSize) {
         InsetRect(&region->rgnBBox, dh, dv);
         if (EmptyRect(&region->rgnBBox)) {
             HUnlock((Handle)rgn);
@@ -361,15 +361,32 @@ void InsetRgn(RgnHandle rgn, SInt16 dh, SInt16 dv) {
         return;
     }
 
-    /* For complex regions, this is more involved */
-    /* For now, we'll implement a simplified version */
-    InsetRect(&region->rgnBBox, dh, dv);
-    if (EmptyRect(&region->rgnBBox)) {
-        HUnlock((Handle)rgn);
-        SetEmptyRgn(rgn);
+    HUnlock((Handle)rgn);
+
+    /* A rectangle list: shrink (or grow) the shape itself, not just its box - moving only the box used to leave rectangles outside it.
+     * Insetting by d is, pixel for pixel, keeping a point only if every point within d of it along that axis is in the region (growing:
+     * adding every such point). One step looks at the points either side: the region and its copies moved one pixel each way,
+     * intersected (or united). d steps reach d pixels, and the two axes are independent, which is exactly what InsetRect does to a
+     * rectangle. A region too fragmented to describe keeps its bounding box, as every set operation here does. */
+    RgnHandle lo = NewRgn(), hi = NewRgn();
+    if (!lo || !hi) {
+        if (lo) DisposeRgn(lo);
+        if (hi) DisposeRgn(hi);
+        g_lastRegionError = rgnOverflowErr;
         return;
     }
-    HUnlock((Handle)rgn);
+    for (int axis = 0; axis < 2; axis++) {
+        SInt16 d = axis == 0 ? dh : dv;
+        SInt16 steps = (SInt16)(d < 0 ? -d : d);
+        for (SInt16 s = 0; s < steps && !EmptyRgn(rgn); s++) {
+            CopyRgn(rgn, lo); OffsetRgn(lo, (SInt16)(axis == 0 ? -1 : 0), (SInt16)(axis == 1 ? -1 : 0));
+            CopyRgn(rgn, hi); OffsetRgn(hi, (SInt16)(axis == 0 ? 1 : 0), (SInt16)(axis == 1 ? 1 : 0));
+            if (d > 0) { SectRgn(rgn, lo, rgn); SectRgn(rgn, hi, rgn); }
+            else { UnionRgn(rgn, lo, rgn); UnionRgn(rgn, hi, rgn); }
+        }
+    }
+    DisposeRgn(lo);
+    DisposeRgn(hi);
 }
 
 /* ================================================================
@@ -437,10 +454,41 @@ static SInt16 RgnCopyRects(RgnHandle rgn, Rect *out, SInt16 max) {
     return n;
 }
 
+/* Join rectangles that continue each other - the same rows and touching side by side, or the same columns and touching top to
+ * bottom - emptying the one absorbed. The area is unchanged and the list stays disjoint; fewer pieces keep repeated operations (an
+ * inset is several) from fragmenting a region past kMaxRegionRects. */
+static void CoalesceRects(Rect *rects, SInt16 count) {
+    Boolean joined = true;
+    while (joined) {
+        joined = false;
+        for (SInt16 i = 0; i < count; i++) {
+            Rect *a = &rects[i];
+            if (EmptyRect(a)) continue;
+            for (SInt16 j = (SInt16)(i + 1); j < count; j++) {
+                Rect *b = &rects[j];
+                if (EmptyRect(b)) continue;
+                if (a->top == b->top && a->bottom == b->bottom && (a->right == b->left || b->right == a->left)) {
+                    if (b->left < a->left) a->left = b->left;
+                    if (b->right > a->right) a->right = b->right;
+                } else if (a->left == b->left && a->right == b->right && (a->bottom == b->top || b->bottom == a->top)) {
+                    if (b->top < a->top) a->top = b->top;
+                    if (b->bottom > a->bottom) a->bottom = b->bottom;
+                } else {
+                    continue;
+                }
+                SetRect(b, 0, 0, 0, 0);
+                joined = true;
+            }
+        }
+    }
+}
+
 /* Replace a region's contents with a list of disjoint rectangles. */
 static void SetRgnRects(RgnHandle rgn, Rect *rects, SInt16 count) {
     Rect bbox;
     SInt16 kept = 0;
+
+    CoalesceRects(rects, count);
 
     /* Drop empties and compute the bounding box in one pass. */
     SetRect(&bbox, 0, 0, 0, 0);
@@ -785,19 +833,38 @@ Boolean PtInRgn(Point pt, RgnHandle rgn) {
  * REGION DRAWING
  * ================================================================ */
 
+/* A region is drawn rectangle by rectangle (QDPlatform_DrawRegion), each clipped as a rectangle of that shape would be. Paint and
+ * frame use the pen's pattern and mode, erase the background pattern, fill the pattern given. */
+
+/* The outline: just inside the region, as wide and tall as the pen - the region less itself inset by the pen size. */
 void FrameRgn(RgnHandle rgn) {
     if (!rgn || !*rgn) return;
-    QDPlatform_DrawRegion(rgn, frame, NULL);
+    GrafPtr port;
+    GetPort(&port);
+    if (!port || port->pnSize.h <= 0 || port->pnSize.v <= 0) return;
+    RgnHandle edge = NewRgn();
+    if (!edge) return;
+    CopyRgn(rgn, edge);
+    InsetRgn(edge, port->pnSize.h, port->pnSize.v);
+    DiffRgn(rgn, edge, edge);
+    QDPlatform_DrawRegion(edge, frame, &port->pnPat);
+    DisposeRgn(edge);
 }
 
 void PaintRgn(RgnHandle rgn) {
     if (!rgn || !*rgn) return;
-    QDPlatform_DrawRegion(rgn, paint, NULL);
+    GrafPtr port;
+    GetPort(&port);
+    if (!port) return;
+    QDPlatform_DrawRegion(rgn, paint, &port->pnPat);
 }
 
 void EraseRgn(RgnHandle rgn) {
     if (!rgn || !*rgn) return;
-    QDPlatform_DrawRegion(rgn, erase, NULL);
+    GrafPtr port;
+    GetPort(&port);
+    if (!port) return;
+    QDPlatform_DrawRegion(rgn, erase, &port->bkPat);
 }
 
 void InvertRgn(RgnHandle rgn) {

@@ -9,6 +9,7 @@
 #include "QuickDraw/QDBrush.h"
 #include "QuickDraw/ColorQuickDraw.h"
 #include "QuickDraw/GWorld.h"
+#include "QuickDraw/QDRegions.h"
 #include "QuickDrawConstants.h"
 #include "gen/qd_brush_spv.h"
 #include "System71StdLib.h"
@@ -659,7 +660,47 @@ static void qdvk_draw_suite(void) {
     PenSize(1, 1); PenMode(patOr);  PenPat(&qd.dkGray); MoveTo(0, 70); LineTo(159, 40);
     PenMode(patBic); PenPat(&qd.black); MoveTo(0, 30); LineTo(159, 60);
     PenMode(notPatCopy); PenPat(&qd.ltGray); MoveTo(80, 0); LineTo(80, 99);
+    /* Regions that are not rectangles: a ring (a hole cut out) and an L - filled, inverted, painted in OR, framed thick in XOR and
+     * framed in not-copy (a frame is the region less its inset by the pen). */
+    RgnHandle ring = NewRgn(), part = NewRgn();
+    if (ring && part) {
+        SetRectRgn(ring, 30, 30, 130, 85); SetRectRgn(part, 50, 45, 100, 70); DiffRgn(ring, part, ring);
+        FillRgn(ring, &qd.ltGray);
+        InvertRgn(ring);
+        SetRectRgn(part, 5, 40, 45, 95);
+        RgnHandle foot = NewRgn();
+        if (foot) { SetRectRgn(foot, 5, 75, 90, 95); UnionRgn(part, foot, part); DisposeRgn(foot); }
+        PenMode(patOr); PenPat(&qd.dkGray); PaintRgn(part);
+        PenSize(3, 2); PenMode(patXor); PenPat(&qd.gray); FrameRgn(part);
+        PenSize(1, 1); PenMode(notPatCopy); PenPat(&qd.black); FrameRgn(ring);
+    }
+    if (ring) DisposeRgn(ring);
+    if (part) DisposeRgn(part);
     PenMode(patCopy); PenPat(&qd.black); PenSize(1, 1);
+}
+
+/* InsetRgn on a ring (a rectangle with a hole): shrinking by (2,3) and growing by (2,3) must give exactly the ring with both rectangles
+ * moved that far, point for point. Returns the first point that is wrong, or v = -1. */
+static Point qdvk_check_inset(void) {
+    Point bad = { -1, -1 };
+    RgnHandle ring = NewRgn(), hole = NewRgn();
+    if (!ring || !hole) { if (ring) DisposeRgn(ring); if (hole) DisposeRgn(hole); bad.v = 0; bad.h = 0; return bad; }
+    for (int grow = 0; grow < 2 && bad.v < 0; grow++) {
+        SInt16 d = grow ? -1 : 1;
+        SetRectRgn(ring, 30, 30, 130, 85); SetRectRgn(hole, 50, 45, 100, 70); DiffRgn(ring, hole, ring);
+        InsetRgn(ring, (SInt16)(2 * d), (SInt16)(3 * d));
+        Rect outer, inner;
+        SetRect(&outer, 30, 30, 130, 85); InsetRect(&outer, (SInt16)(2 * d), (SInt16)(3 * d));
+        SetRect(&inner, 50, 45, 100, 70); InsetRect(&inner, (SInt16)(-2 * d), (SInt16)(-3 * d));
+        for (SInt16 y = 20; y < 95 && bad.v < 0; y++)
+            for (SInt16 x = 20; x < 140; x++) {
+                Point p = { y, x };
+                if (PtInRgn(p, ring) != (PtInRect(p, &outer) && !PtInRect(p, &inner))) { bad = p; break; }
+            }
+    }
+    DisposeRgn(ring);
+    DisposeRgn(hole);
+    return bad;
 }
 
 /* Drawn into two 32-bit GWorlds: one with Vulkan, one with every entry point here declining so the CPU loops draw it. */
@@ -739,6 +780,10 @@ void QDVK_SelfTest(void) {
     else if (diff) snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test FAILED: %u pixels differ, first at (%u,%u): Vulkan %08x, CPU %08x\n",
                             (unsigned)diff, (unsigned)fx, (unsigned)fy, (unsigned)va, (unsigned)vb);
     else snprintf(line, sizeof line, "[VK] QuickDraw A/B self-test passed: %u Vulkan operations, all 16000 pixels (%u inked) identical to the CPU drawing\n", (unsigned)used, (unsigned)inked);
+    qdvk_log(line);
+    Point bad = qdvk_check_inset();
+    if (bad.v < 0) snprintf(line, sizeof line, "[VK] regions: InsetRgn of a ring exact both ways\n");
+    else snprintf(line, sizeof line, "[VK] regions: InsetRgn FAILED at (%d,%d)\n", bad.h, bad.v);
     qdvk_log(line);
     for (int side = 0; side < 2; side++) DisposeGWorld(gw[side]);
 }
