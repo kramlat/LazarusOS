@@ -7,6 +7,7 @@
 #include "Platform/x86_64/usermode.h"
 #include "StartupScreen/BootKeys.h"
 #include "Platform/x86_64/virtio_gpu.h"
+#include "rom/rom_main.h"
 #include <string.h>
 #include "Display/DisplayManager.h"
 #include "QuickDraw/ColorQuickDraw.h"
@@ -223,7 +224,8 @@ void DM_Tick(void) {
  * (windows keep the base address): the surface exists when a virtio-gpu is on the bus. Without one, QuickDraw
  * draws straight into the firmware framebuffer as before. */
 
-static uint8_t* g_hw; static uint32_t g_hwPitch;
+static uint8_t* g_hw; static uint32_t g_hwPitch;              /* what the monitor shows (the firmware framebuffer, or virtio scanout 0) */
+static uint8_t* g_back; static uint32_t g_backPitch;          /* firmware framebuffer: the frame is finished here, then copied up whole */
 uint32_t g_surface_pitch;
 static int g_dirty; static uint32_t g_lastPresent;
 
@@ -244,6 +246,8 @@ static void surface_on_firmware(void) {
         memcpy((uint8_t*)(uintptr_t)mem + (uint64_t)y * pitch, (const uint8_t*)framebuffer + (uint64_t)y * fb_pitch, pitch);
     g_hw = (uint8_t*)framebuffer; g_hwPitch = fb_pitch;
     framebuffer = (void*)(uintptr_t)mem; fb_pitch = pitch; g_surface_pitch = pitch;
+    uint64_t back = PhysPages_Alloc(pages);                                    /* the frame being built: the firmware cannot flip */
+    if (back) { g_back = (uint8_t*)(uintptr_t)back; g_backPitch = pitch; }
     g_surface = 1; g_fwSurface = 1;
     rom_client_sync_display();
     char b[112]; snprintf(b, sizeof b, "DM: firmware framebuffer %ux%u behind a surface: the Compositing Extension presents it\n",
@@ -288,6 +292,7 @@ void DM_SurfaceSetup(void) {
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("DM: no memory for the desktop surface\n"); return; }
     g_hw = (uint8_t*)gfb; g_hwPitch = mw * 4;
+    VirtioGpu_EnableFlip(0);                                                      /* frames are built in a second resource, then flipped to */
     framebuffer = (void*)(uintptr_t)mem; fb_pitch = w * 4; g_surface_pitch = w * 4;
     fb_width = mw; fb_height = mh; fb_bpp = 32;
     fb_red_pos = 16; fb_red_size = 8; fb_green_pos = 8; fb_green_size = 8; fb_blue_pos = 0; fb_blue_size = 8;
@@ -300,17 +305,36 @@ void DM_SurfaceSetup(void) {
  * copy-and-flush is rate-limited to once a tick; DM_Tick flushes whatever was skipped. */
 int DM_SurfaceInUse(void) { return g_surface; }
 
+/* Vertical retrace, read from the VGA input status register (0x3DA, bit 3) where the card still decodes it: the start of the next one.
+ * A card that does not decode it reads 0xFF there, and the copy goes at once; either way never more than about two frames' wait. */
+static void wait_retrace(void) {
+    if (hal_inb(0x3DA) == 0xFF) return;
+    for (int i = 0; i < 40000 && (hal_inb(0x3DA) & 8); i++) { }                   /* out of the current retrace, if in one */
+    for (int i = 0; i < 40000 && !(hal_inb(0x3DA) & 8); i++) { }                  /* into the next */
+}
+
+/* Page flipping: the whole frame - the surface, then everything the compositor puts over it, then the pointer - is built where the
+ * monitor is not looking, and only then shown. On a virtio-gpu that is the second resource of scanout 0, flipped to (VirtioGpu_Flip);
+ * on the firmware framebuffer, which cannot flip, a RAM buffer copied up in one pass at vertical retrace. The monitor never shows a
+ * frame half-built (the surface without its shadows, a menu without what is under it). */
 static void present_main_now(void) {
-    QDVKPresent pr = { (Ptr)framebuffer, fb_pitch, (Ptr)g_hw, g_hwPitch, fb_width, fb_height, kQDVKPathAuto };
+    uint8_t* target = g_fwSurface ? (g_back ? g_back : g_hw) : (uint8_t*)VirtioGpu_BackBuffer(0);
+    uint32_t pitch = g_fwSurface && g_back ? g_backPitch : g_hwPitch;
+    if (!target) return;
+    QDVKPresent pr = { (Ptr)framebuffer, fb_pitch, (Ptr)target, pitch, fb_width, fb_height, kQDVKPathAuto };
     if (!QDVK_Present(&pr)) {                                                       /* no Compositing Extension: copied here */
         for (uint32_t y = 0; y < fb_height; y++) {
             const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
-            uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
+            uint32_t* dst = (uint32_t*)(target + (uint64_t)y * pitch);
             for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x] | 0xFF000000u;
         }
     }
-    Pointer_Composite((uint32_t*)g_hw, g_hwPitch / 4, fb_width, fb_height);        /* the pointer goes on the display copy only, never into the surface */
-    if (!g_fwSurface) VirtioGpu_Present(0);
+    Pointer_Composite((uint32_t*)target, pitch / 4, fb_width, fb_height);        /* the pointer goes on the display copy only, never into the surface */
+    if (!g_fwSurface) { VirtioGpu_Flip(0); }
+    else if (g_back) {
+        wait_retrace();
+        for (uint32_t y = 0; y < fb_height; y++) memcpy(g_hw + (uint64_t)y * g_hwPitch, g_back + (uint64_t)y * g_backPitch, (size_t)fb_width * 4u);
+    }
     g_dirty = 0; g_lastPresent = TickCount();
 }
 void DM_PresentMain(void) {
@@ -403,6 +427,7 @@ static int set_main_mode(int w, int h) {
     uint32_t* gfb = VirtioGpu_SetMode(0, (uint32_t)w, (uint32_t)h);
     if (!gfb) return -1;
     g_hw = (uint8_t*)gfb; g_hwPitch = (uint32_t)w * 4;
+    VirtioGpu_EnableFlip(0);
     fb_width = (uint32_t)w; fb_height = (uint32_t)h;
     SetRect(&g_d[0].info.rect, 0, 0, (short)w, (short)h); g_d[0].info.width = w; g_d[0].info.height = h;
     if (g_ticked) { qd.screenBits.bounds = g_d[0].info.rect; }

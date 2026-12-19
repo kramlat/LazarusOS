@@ -19,6 +19,11 @@ int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max);
 int VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h);
 uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h);
 void VirtioGpu_Present(uint32_t sc);
+/* Page flipping for a scanout recomposed whole every frame: a second resource (EnableFlip, again after each SetMode), the buffer to
+ * build the next frame in (BackBuffer), and Flip - transfer it, show it, flush; then the two trade places. */
+int       VirtioGpu_EnableFlip(uint32_t sc);
+uint32_t* VirtioGpu_BackBuffer(uint32_t sc);
+void      VirtioGpu_Flip(uint32_t sc);
 int VirtioGpu_PciPresent(void);
 
 #ifdef __cplusplus

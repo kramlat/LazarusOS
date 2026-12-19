@@ -48,6 +48,7 @@ int VirtioGpu_GetEdid(uint32_t sc, uint8_t* out, int max) {
 }
 
 static uint32_t* gFb[NSCAN]; static uint32_t gW[NSCAN], gH[NSCAN], gRes[NSCAN]; static uint32_t gNextRes;
+static uint32_t* gBackFb[NSCAN]; static uint32_t gBackRes[NSCAN];                             /* page flipping: see VirtioGpu_Flip */
 
 /* Display info: the first enabled scanout's size (or 0 x 0). */
 int VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h) {
@@ -59,8 +60,10 @@ int VirtioGpu_DisplayInfo(uint32_t sc, uint32_t* w, uint32_t* h) {
 }
 
 /* Give scanout 0 a w x h XRGB framebuffer (a fresh resource each time); returns the framebuffer or 0. */
+static void drop_back(uint32_t sc);
 uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h) {
     if (!g_ok || sc >= NSCAN) return 0;
+    drop_back(sc);                                                                                /* a new mode: no back buffer until asked again */
     uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
     uint64_t mem = PhysPages_Alloc(pages);
     if (!mem) { serial_puts("virtio-gpu: no memory for the framebuffer\n"); return 0; }
@@ -82,6 +85,58 @@ uint32_t* VirtioGpu_SetMode(uint32_t sc, uint32_t w, uint32_t h) {
     }
     gRes[sc] = id; gFb[sc] = (uint32_t*)(uintptr_t)mem; gW[sc] = w; gH[sc] = h;
     return gFb[sc];
+}
+
+/* ---- page flipping ------------------------------------------------------------------------------------------------------------------
+ * A scanout that is recomposed whole every frame (the main display) gets a second resource of the same size: the frame is built in
+ * the one not shown (VirtioGpu_BackBuffer), and VirtioGpu_Flip transfers it, points the scanout at it and flushes - the display
+ * switches from one finished frame to the next, never showing one half-built. The two then trade places. A new mode
+ * (VirtioGpu_SetMode) drops the second resource; the caller asks for it again. */
+
+static void drop_back(uint32_t sc) {
+    if (!gBackRes[sc]) return;
+    uint32_t* q = (uint32_t*)vBuf; for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x102; q[6] = gBackRes[sc]; vcmd(32, 24);                                              /* RESOURCE_UNREF */
+    PhysPages_Free((uint64_t)(uintptr_t)gBackFb[sc], ((uint64_t)gW[sc] * gH[sc] * 4 + 4095) / 4096);
+    gBackRes[sc] = 0; gBackFb[sc] = 0;
+}
+
+int VirtioGpu_EnableFlip(uint32_t sc) {
+    if (!g_ok || sc >= NSCAN || !gRes[sc]) return 0;
+    if (gBackRes[sc]) return 1;
+    uint32_t w = gW[sc], h = gH[sc];
+    uint64_t bytes = (uint64_t)w * h * 4, pages = (bytes + 4095) / 4096;
+    uint64_t mem = PhysPages_Alloc(pages);
+    if (!mem) { serial_puts("virtio-gpu: no memory for a back buffer\n"); return 0; }
+    uint32_t id = ++gNextRes;
+    uint32_t* q = (uint32_t*)vBuf;
+    for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x101; q[6] = id; q[7] = 2 /* B8G8R8X8 */; q[8] = w; q[9] = h;                      /* RESOURCE_CREATE_2D */
+    if (vcmd(40, 24) != 0x1100) { PhysPages_Free(mem, pages); serial_puts("virtio-gpu: back buffer create failed\n"); return 0; }
+    for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x106; q[6] = id; q[7] = 1; { uint64_t* e = (uint64_t*)(q + 8); e[0] = mem; ((uint32_t*)e)[2] = (uint32_t)bytes; }   /* ATTACH_BACKING */
+    if (vcmd(24 + 8 + 16, 24) != 0x1100) { PhysPages_Free(mem, pages); serial_puts("virtio-gpu: back buffer attach failed\n"); return 0; }
+    gBackRes[sc] = id; gBackFb[sc] = (uint32_t*)(uintptr_t)mem;
+    serial_puts("virtio-gpu: page flipping on the main scanout\n");
+    return 1;
+}
+
+uint32_t* VirtioGpu_BackBuffer(uint32_t sc) { return sc < NSCAN && gBackRes[sc] ? gBackFb[sc] : (sc < NSCAN ? gFb[sc] : 0); }
+
+void VirtioGpu_Flip(uint32_t sc) {
+    if (sc >= NSCAN || !gRes[sc]) return;
+    if (!gBackRes[sc]) { VirtioGpu_Present(sc); return; }
+    uint32_t* q = (uint32_t*)vBuf; for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x105; q[8] = gW[sc]; q[9] = gH[sc]; q[12] = gBackRes[sc];                         /* TRANSFER_TO_HOST_2D */
+    vcmd(56, 24);
+    for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x103; q[8] = gW[sc]; q[9] = gH[sc]; q[10] = sc; q[11] = gBackRes[sc];             /* SET_SCANOUT: the finished frame */
+    vcmd(48, 24);
+    for (int i = 0; i < 40; i++) q[i] = 0;
+    q[0] = 0x104; q[8] = gW[sc]; q[9] = gH[sc]; q[10] = gBackRes[sc];                         /* RESOURCE_FLUSH */
+    vcmd(48, 24);
+    uint32_t r = gRes[sc]; gRes[sc] = gBackRes[sc]; gBackRes[sc] = r;                          /* the shown one is now the back one */
+    uint32_t* f = gFb[sc]; gFb[sc] = gBackFb[sc]; gBackFb[sc] = f;
 }
 
 /* Push the framebuffer to the display (transfer + flush the whole thing). */

@@ -354,47 +354,53 @@ static void paint_cpu(uint8_t *dst, uint32_t pitch, const Paint *p, uint32_t n) 
 /* ---- presenting ---------------------------------------------------------------------------------------------------------------------
  * The display as a Vulkan image: QuickDraw's own when it is one of its images, else imported here over its memory (a scanout or the
  * firmware framebuffer), kept while the display stays where it is. */
-static struct { uint8_t *base; uint32_t pitch, height; VkImage img; VkDeviceMemory mem; VkImageView view; VkFramebuffer fb; } g_disp;
+typedef struct { uint8_t *base; uint32_t pitch, height; VkImage img; VkDeviceMemory mem; VkImageView view; VkFramebuffer fb; } Display;
+static Display g_disps[2];                                       /* two: the display flips between a front and a back buffer */
+static unsigned g_dispNext;
 
-static void release_display(void) {
-    if (g_disp.fb) vkDestroyFramebuffer(g_dev.device, g_disp.fb, NULL);
-    if (g_disp.view) vkDestroyImageView(g_dev.device, g_disp.view, NULL);
-    if (g_disp.img) vkDestroyImage(g_dev.device, g_disp.img, NULL);
-    if (g_disp.mem) vkFreeMemory(g_dev.device, g_disp.mem, NULL);
-    memset(&g_disp, 0, sizeof g_disp);
+static void release_display(Display *d) {
+    if (d->fb) vkDestroyFramebuffer(g_dev.device, d->fb, NULL);
+    if (d->view) vkDestroyImageView(g_dev.device, d->view, NULL);
+    if (d->img) vkDestroyImage(g_dev.device, d->img, NULL);
+    if (d->mem) vkFreeMemory(g_dev.device, d->mem, NULL);
+    memset(d, 0, sizeof *d);
 }
 
 static bool display_image(Ptr base, uint32_t pitch, uint32_t height, QDVKImageInfo *out) {
     if (pitch <= 0x3FFF && QDVK_GetImage(base, (SInt16)pitch, out)) return true;
-    if (!g_disp.img || g_disp.base != (uint8_t *)base || g_disp.pitch != pitch || g_disp.height != height) {
-        release_display();
+    Display *d = NULL;
+    for (unsigned i = 0; i < 2 && !d; i++)
+        if (g_disps[i].img && g_disps[i].base == (uint8_t *)base && g_disps[i].pitch == pitch && g_disps[i].height == height) d = &g_disps[i];
+    if (!d) {
+        d = &g_disps[g_dispNext++ % 2];
+        release_display(d);
         if (!pitch || (pitch & 3u)) return false;
         VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_B8G8R8A8_UNORM,
                                  .extent = { pitch / 4u, height, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
                                  .tiling = VK_IMAGE_TILING_LINEAR, .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                                  .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED };
-        if (vkCreateImage(g_dev.device, &ci, NULL, &g_disp.img) != VK_SUCCESS) { g_disp.img = VK_NULL_HANDLE; return false; }
+        if (vkCreateImage(g_dev.device, &ci, NULL, &d->img) != VK_SUCCESS) { d->img = VK_NULL_HANDLE; return false; }
         VkMemoryRequirements req;
-        vkGetImageMemoryRequirements(g_dev.device, g_disp.img, &req);
+        vkGetImageMemoryRequirements(g_dev.device, d->img, &req);
         VkImportMemoryHostPointerInfoEXT imp = { .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
                                                  .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, .pHostPointer = base };
         VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &imp,
                                     .allocationSize = (VkDeviceSize)pitch * height, .memoryTypeIndex = 0 };
         VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
         VkSubresourceLayout lay;
-        bool ok = req.size <= (VkDeviceSize)pitch * height && vkAllocateMemory(g_dev.device, &ai, NULL, &g_disp.mem) == VK_SUCCESS &&
-                  vkBindImageMemory(g_dev.device, g_disp.img, g_disp.mem, 0) == VK_SUCCESS;
-        if (ok) { vkGetImageSubresourceLayout(g_dev.device, g_disp.img, &sub, &lay); ok = lay.offset == 0 && lay.rowPitch == pitch; }
-        VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = g_disp.img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        bool ok = req.size <= (VkDeviceSize)pitch * height && vkAllocateMemory(g_dev.device, &ai, NULL, &d->mem) == VK_SUCCESS &&
+                  vkBindImageMemory(g_dev.device, d->img, d->mem, 0) == VK_SUCCESS;
+        if (ok) { vkGetImageSubresourceLayout(g_dev.device, d->img, &sub, &lay); ok = lay.offset == 0 && lay.rowPitch == pitch; }
+        VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = d->img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
                                       .format = VK_FORMAT_B8G8R8A8_UNORM, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
-        ok = ok && vkCreateImageView(g_dev.device, &vci, NULL, &g_disp.view) == VK_SUCCESS;
+        ok = ok && vkCreateImageView(g_dev.device, &vci, NULL, &d->view) == VK_SUCCESS;
         VkFramebufferCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_dev.renderPass, .attachmentCount = 1,
-                                        .pAttachments = &g_disp.view, .width = pitch / 4u, .height = height, .layers = 1 };
-        ok = ok && vkCreateFramebuffer(g_dev.device, &fci, NULL, &g_disp.fb) == VK_SUCCESS;
-        if (!ok) { release_display(); return false; }
-        g_disp.base = (uint8_t *)base; g_disp.pitch = pitch; g_disp.height = height;
+                                        .pAttachments = &d->view, .width = pitch / 4u, .height = height, .layers = 1 };
+        ok = ok && vkCreateFramebuffer(g_dev.device, &fci, NULL, &d->fb) == VK_SUCCESS;
+        if (!ok) { release_display(d); return false; }
+        d->base = (uint8_t *)base; d->pitch = pitch; d->height = height;
     }
-    *out = (QDVKImageInfo){ g_disp.img, g_disp.view, g_disp.fb, pitch / 4u, height, 0, 0 };
+    *out = (QDVKImageInfo){ d->img, d->view, d->fb, pitch / 4u, height, 0, 0 };
     return true;
 }
 
