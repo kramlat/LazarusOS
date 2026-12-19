@@ -32,6 +32,7 @@ typedef struct {
 
 static int g_state;                 /* 0 not tried yet, 1 ready, -1 unavailable */
 static bool g_cpu_only;             /* QDVK_SelfTest's CPU half: every entry point declines */
+static bool g_cpu_device;           /* the device is the CPU: shaders are interpreted */
 static uint32_t g_vk_ops;           /* operations done on Vulkan (QDVK_SelfTest checks its Vulkan half really used it) */
 static VkInstance g_inst;
 static VkDevice g_dev;
@@ -114,6 +115,7 @@ static bool qdvk_ready(void) {
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(pd, &props);
+    g_cpu_device = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
     char line[128];
     snprintf(line, sizeof line, "[VK] QuickDraw: 32-bit GWorlds and the screen are Vulkan images on the %s\n", props.deviceName);
     qdvk_log(line);
@@ -481,6 +483,7 @@ Boolean QDVK_GetDeviceInfo(QDVKDeviceInfo *out) {
     out->queue = g_queue;
     out->queueFamily = 0;
     out->renderPass = g_pass;
+    out->cpuDevice = g_cpu_device;
     return true;
 }
 
@@ -502,13 +505,24 @@ Boolean QDVK_GetImage(Ptr base, SInt16 rowBytes, QDVKImageInfo *out) {
 void QDVK_Log(const char *line) { if (line) qdvk_log(line); }
 
 Boolean QDVK_InstallCompositor(const QDVKCompositor *compositor) {
-    if (!compositor || compositor->version != kQDVKCompositorVersion || !compositor->composite) return false;
+    if (!compositor || compositor->version != kQDVKCompositorVersion || !compositor->composite || !compositor->present ||
+        !compositor->toggleOutline) return false;
     g_compositor = compositor;
     char line[128];
-    snprintf(line, sizeof line, "[VK] QuickDraw: layers are composited by the %s\n", compositor->name ? compositor->name : "compositor");
+    snprintf(line, sizeof line, "[VK] QuickDraw: layers are composited, and the screen presented, by the %s\n",
+             compositor->name ? compositor->name : "compositor");
     qdvk_log(line);
     return true;
 }
+
+Boolean QDVK_Present(const QDVKPresent *present) {
+    if (!g_compositor || !present || !present->surface || !present->display) return false;
+    QDVKCompositeResult r = g_compositor->present(present);
+    if (r == kQDVKCompositeVulkan) g_vk_ops++;
+    return r != kQDVKCompositeFailed;
+}
+
+Boolean QDVK_ToggleOutline(const Rect *r) { return g_compositor && r && g_compositor->toggleOutline(r); }
 
 /* The damage rectangles cut to the layer and to the destination's w x h, in destination pixels; how many are left. */
 static uint32_t qdvk_cut_damage(const QDVKLayer *layer, int32_t w, int32_t h, const QDVKRect *damage, uint32_t count, QDVKRect *out) {
@@ -636,6 +650,55 @@ static Point qdvk_check_inset(void) {
     return bad;
 }
 
+/* The extension's present: the 160 x 100 `surface` onto two displays with three outlines over it (one running off the edge, one too
+ * small for a fill), once through its Vulkan pipeline and once on the CPU; the two displays compared pixel for pixel, each way timed in
+ * CPU cycles. The outlines are taken away again before anything is on the real screen. */
+static void qdvk_check_present(Ptr surface, uint32_t pitch) {
+    GWorldPtr dw[2] = { NULL, NULL };
+    Rect b;
+    SetRect(&b, 0, 0, 160, 100);
+    if (NewGWorld(&dw[0], 32, &b, NULL, NULL, 0) != noErr || NewGWorld(&dw[1], 32, &b, NULL, NULL, 0) != noErr) {
+        if (dw[0]) DisposeGWorld(dw[0]);
+        qdvk_log("[VK] present self-test: no GWorld\n");
+        return;
+    }
+    static const Rect outlines[3] = { { 10, 8, 70, 60 }, { 50, 120, 130, 175 }, { 80, 30, 84, 34 } };   /* top, left, bottom, right */
+    bool shown = true;
+    for (int k = 0; k < 3; k++) shown = QDVK_ToggleOutline(&outlines[k]) && shown;
+    uint64_t cycles[2] = { 0, 0 };
+    bool ok[2] = { false, false };
+    for (int side = 0; side < 2; side++) {
+        PixMapPtr pm = *dw[side]->portPixMap;
+        QDVKPresent p = { surface, pitch, pm->baseAddr, (UInt32)(pm->rowBytes & 0x3FFF), 160, 100, side ? kQDVKPathCPU : kQDVKPathVulkan };
+        uint64_t t0 = __builtin_ia32_rdtsc();
+        QDVKCompositeResult r = g_compositor->present(&p);
+        cycles[side] = __builtin_ia32_rdtsc() - t0;
+        ok[side] = r == (side ? kQDVKCompositeCPU : kQDVKCompositeVulkan);
+    }
+    for (int k = 0; k < 3; k++) QDVK_ToggleOutline(&outlines[k]);
+    uint32_t diff = 0, changed = 0;
+    PixMapPtr a = *dw[0]->portPixMap, c = *dw[1]->portPixMap;
+    for (uint32_t y = 0; y < 100; y++)
+        for (uint32_t x = 0; x < 160; x++) {
+            uint32_t pa, pc, ps;
+            memcpy(&pa, (uint8_t *)a->baseAddr + y * (uint32_t)(a->rowBytes & 0x3FFF) + x * 4u, 4);
+            memcpy(&pc, (uint8_t *)c->baseAddr + y * (uint32_t)(c->rowBytes & 0x3FFF) + x * 4u, 4);
+            memcpy(&ps, (uint8_t *)surface + y * pitch + x * 4u, 4);
+            if (pa != pc) diff++;
+            if ((pa & 0x00FFFFFFu) != (ps & 0x00FFFFFFu)) changed++;
+        }
+    char line[224];
+    if (!shown || !ok[0] || !ok[1]) snprintf(line, sizeof line, "[VK] present self-test FAILED: outlines %s, Vulkan %s, CPU %s\n",
+                                              shown ? "shown" : "refused", ok[0] ? "ok" : "failed", ok[1] ? "ok" : "failed");
+    else if (diff) snprintf(line, sizeof line, "[VK] present self-test FAILED: %u pixels differ between Vulkan and the CPU\n", (unsigned)diff);
+    else if (changed < 300) snprintf(line, sizeof line, "[VK] present self-test FAILED: the outlines changed only %u pixels\n", (unsigned)changed);
+    else snprintf(line, sizeof line, "[VK] present self-test passed: surface + 3 translucent outlines (%u pixels over the surface) identical on Vulkan "
+                  "and the CPU; %llu vs %llu cycles\n", (unsigned)changed, (unsigned long long)cycles[0], (unsigned long long)cycles[1]);
+    qdvk_log(line);
+    DisposeGWorld(dw[0]);
+    DisposeGWorld(dw[1]);
+}
+
 /* Drawn into two 32-bit GWorlds: one with Vulkan, one with every entry point here declining so the CPU loops draw it. */
 void QDVK_SelfTest(void) {
     GWorldPtr gw[2] = { NULL, NULL };
@@ -719,5 +782,6 @@ void QDVK_SelfTest(void) {
     if (bad.v < 0) snprintf(line, sizeof line, "[VK] regions: InsetRgn of a ring exact both ways\n");
     else snprintf(line, sizeof line, "[VK] regions: InsetRgn FAILED at (%d,%d)\n", bad.h, bad.v);
     qdvk_log(line);
+    if (g_compositor) qdvk_check_present((Ptr)px[0], rb[0]);
     for (int side = 0; side < 2; side++) DisposeGWorld(gw[side]);
 }

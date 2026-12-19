@@ -6,29 +6,65 @@
  * at full opacity is a copy; anything else is blended source-over (premultiplied alpha, times the layer's opacity) by the layer shader
  * on QuickDraw's own Vulkan device, or on the CPU with the same arithmetic in the same order, so the bytes are the same either way.
  *
+ * It also presents the screen: the desktop surface QuickDraw draws into is copied to the display, and the outlines (the Finder's drag
+ * ghosts and selection band, the launch zoom) are drawn over the display copy as translucent overlays - never into the surface, so an
+ * outline taken away leaves nothing behind, whatever was drawn under it meanwhile.
+ *
  * Imports: the Vulkan entry points (VulkanLib), the device and images QuickDraw lends it (QuickDrawVulkanLib), memcpy/memset
  * (InterfaceLib). Everything it makes it keeps for the life of the system.
  */
 #include "QuickDraw/QDCompositor.h"
 #include "QuickDraw/QDBrush.h"
 #include "gen/qd_composite_spv.h"
+#include "gen/cmgr_overlay_spv.h"
 #include <string.h>
 
 #define MAX_RECTS 256
 
 static QDVKDeviceInfo g_dev;
-static bool g_vulkan;                           /* the pipeline below exists: layers are blended on Vulkan */
+static bool g_vulkan;                           /* the pipelines below exist: layers and overlays are drawn on Vulkan */
 static VkCommandPool g_pool;
 static VkCommandBuffer g_cb;
 static VkFence g_fence;
-static VkShaderModule g_vs, g_fs;
+static VkShaderModule g_vs, g_fs, g_ovs, g_ofs;
 static VkSampler g_sampler;
 static VkDescriptorSetLayout g_dsl;             /* one combined image sampler: the layer */
 static VkDescriptorPool g_dpool;
-static VkPipelineLayout g_layout;
-static VkPipeline g_over;                       /* source-over, premultiplied */
+static VkPipelineLayout g_layout, g_olayout;
+static VkPipeline g_over;                       /* layers: source-over, premultiplied */
+static VkPipeline g_overlay;                    /* overlays: a solid premultiplied colour, source-over */
 
-static bool make_pipeline(void) {
+/* The overlays' push constants (overlay.glsl). */
+typedef struct { int32_t rect[4]; int32_t target[2]; int32_t reserved[2]; float color[4]; } OverlayPush;
+static_assert(sizeof(OverlayPush) == 48, "OverlayPush must match overlay.glsl's push block");
+
+/* A pipeline that draws a rectangle (two triangles from the vertex index) blended source-over with premultiplied alpha into an image of
+ * QuickDraw's render pass, viewport and scissor set per draw. */
+static bool blend_pipeline(VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout, VkPipeline *out) {
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fs, .pName = "main" } };
+    VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+    VkPipelineViewportStateCreateInfo vps = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
+    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
+                                                  .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+    VkPipelineColorBlendAttachmentState over = { .blendEnable = VK_TRUE, .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+                                                 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, .colorBlendOp = VK_BLEND_OP_ADD,
+                                                 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                                                 .alphaBlendOp = VK_BLEND_OP_ADD, .colorWriteMask = 0xF };
+    VkPipelineColorBlendStateCreateInfo cbs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &over };
+    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+    VkGraphicsPipelineCreateInfo gp = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
+                                        .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vps, .pRasterizationState = &rs,
+                                        .pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = layout,
+                                        .renderPass = g_dev.renderPass };
+    return vkCreateGraphicsPipelines(g_dev.device, VK_NULL_HANDLE, 1, &gp, NULL, out) == VK_SUCCESS;
+}
+
+static bool make_pipelines(void) {
     VkCommandPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                     .queueFamilyIndex = g_dev.queueFamily };
     if (vkCreateCommandPool(g_dev.device, &pci, NULL, &g_pool) != VK_SUCCESS) return false;
@@ -38,6 +74,7 @@ static bool make_pipeline(void) {
     if (vkAllocateCommandBuffers(g_dev.device, &cai, &g_cb) != VK_SUCCESS || vkCreateFence(g_dev.device, &fci, NULL, &g_fence) != VK_SUCCESS)
         return false;
 
+    /* layers: the composite shaders, the layer through a sampler */
     VkShaderModuleCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeVert_size, .pCode = kQDCompositeVert };
     VkShaderModuleCreateInfo fsi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kQDCompositeFrag_size, .pCode = kQDCompositeFrag };
     VkSamplerCreateInfo smci = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST, .minFilter = VK_FILTER_NEAREST,
@@ -56,29 +93,15 @@ static bool make_pipeline(void) {
     VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(QDLayerPush) };
     VkPipelineLayoutCreateInfo plci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_dsl,
                                         .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
-    if (vkCreatePipelineLayout(g_dev.device, &plci, NULL, &g_layout) != VK_SUCCESS) return false;
+    if (vkCreatePipelineLayout(g_dev.device, &plci, NULL, &g_layout) != VK_SUCCESS || !blend_pipeline(g_vs, g_fs, g_layout, &g_over)) return false;
 
-    VkPipelineShaderStageCreateInfo stages[2] = {
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_fs, .pName = "main" } };
-    VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
-    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
-    VkPipelineViewportStateCreateInfo vps = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
-    VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
-                                                  .cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f };
-    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
-    VkPipelineColorBlendAttachmentState over = { .blendEnable = VK_TRUE, .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
-                                                 .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, .colorBlendOp = VK_BLEND_OP_ADD,
-                                                 .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-                                                 .alphaBlendOp = VK_BLEND_OP_ADD, .colorWriteMask = 0xF };
-    VkPipelineColorBlendStateCreateInfo cbs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &over };
-    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    VkPipelineDynamicStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
-    VkGraphicsPipelineCreateInfo gp = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
-                                        .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vps, .pRasterizationState = &rs,
-                                        .pMultisampleState = &ms, .pColorBlendState = &cbs, .pDynamicState = &ds, .layout = g_layout,
-                                        .renderPass = g_dev.renderPass };
-    return vkCreateGraphicsPipelines(g_dev.device, VK_NULL_HANDLE, 1, &gp, NULL, &g_over) == VK_SUCCESS;
+    /* overlays: the overlay shaders, a colour in push constants */
+    VkShaderModuleCreateInfo ovci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kCMGROverlayVert_size, .pCode = kCMGROverlayVert };
+    VkShaderModuleCreateInfo ofci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = kCMGROverlayFrag_size, .pCode = kCMGROverlayFrag };
+    VkPushConstantRange opcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(OverlayPush) };
+    VkPipelineLayoutCreateInfo oplci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &opcr };
+    return vkCreateShaderModule(g_dev.device, &ovci, NULL, &g_ovs) == VK_SUCCESS && vkCreateShaderModule(g_dev.device, &ofci, NULL, &g_ofs) == VK_SUCCESS &&
+           vkCreatePipelineLayout(g_dev.device, &oplci, NULL, &g_olayout) == VK_SUCCESS && blend_pipeline(g_ovs, g_ofs, g_olayout, &g_overlay);
 }
 
 /* The CPU's compositing: the same arithmetic as the layer shader and the source-over blend (composite.frag, vk_core.c), in the same
@@ -175,13 +198,201 @@ static QDVKCompositeResult composite(Ptr dstBase, SInt16 dstRowBytes, const QDVK
     return kQDVKCompositeCPU;
 }
 
-static const QDVKCompositor kCompositor = { kQDVKCompositorVersion, "Compositing Extension", composite };
+/* ---- outlines ----------------------------------------------------------------------------------------------------------------------
+ * The outlines over the screen, in the order they were shown. Callers toggle them, as they drew and redrew XOR frames. */
+#define MAX_OUTLINES 128
+static Rect g_outlines[MAX_OUTLINES];
+static int g_noutlines;
+
+static Boolean toggle_outline(const Rect *r) {
+    if (!r) return false;
+    for (int i = 0; i < g_noutlines; i++) {
+        const Rect *o = &g_outlines[i];
+        if (o->top != r->top || o->left != r->left || o->bottom != r->bottom || o->right != r->right) continue;
+        for (int k = i + 1; k < g_noutlines; k++) g_outlines[k - 1] = g_outlines[k];
+        g_noutlines--;
+        return true;
+    }
+    if (g_noutlines >= MAX_OUTLINES) return false;
+    g_outlines[g_noutlines++] = *r;
+    return true;
+}
+
+/* An outline's look: a 1-pixel dark edge outside a 2-pixel light band, both translucent, over a faint light fill - light on dark and dark
+ * on light, so it reads over the desktop and over a white window alike. Premultiplied, in memory order (B, G, R, A). */
+static const uint8_t kEdge[4] = { 0, 0, 0, 140 };              /* black, 55% */
+static const uint8_t kBand[4] = { 210, 210, 210, 210 };        /* white, 82% */
+static const uint8_t kFill[4] = { 40, 40, 40, 40 };            /* white, 16% */
+
+typedef struct { QDVKRect r; const uint8_t *c; } Paint;          /* one rectangle of one colour, in display pixels */
+#define MAX_PAINTS (MAX_OUTLINES * 9)
+
+static void add_paint(Paint *out, uint32_t *n, int32_t l, int32_t t, int32_t r, int32_t b, int32_t w, int32_t h, const uint8_t *c) {
+    if (l < 0) l = 0;
+    if (t < 0) t = 0;
+    if (r > w) r = w;
+    if (b > h) b = h;
+    if (r > l && b > t && *n < MAX_PAINTS) out[(*n)++] = (Paint){ { l, t, r, b }, c };
+}
+
+/* The part of `o` between `a` and `b` pixels in from its edge (all of it, inset by a, when nothing is left inside): disjoint pieces. */
+static void add_ring(Paint *out, uint32_t *n, const Rect *o, int32_t a, int32_t b, int32_t w, int32_t h, const uint8_t *c) {
+    int32_t L = o->left + a, T = o->top + a, R = o->right - a, B = o->bottom - a;
+    if (R <= L || B <= T) return;
+    int32_t l = o->left + b, t = o->top + b, r = o->right - b, bt = o->bottom - b;
+    if (r <= l || bt <= t) { add_paint(out, n, L, T, R, B, w, h, c); return; }
+    add_paint(out, n, L, T, R, t, w, h, c);                     /* top */
+    add_paint(out, n, L, bt, R, B, w, h, c);                    /* bottom */
+    add_paint(out, n, L, t, l, bt, w, h, c);                    /* left */
+    add_paint(out, n, r, t, R, bt, w, h, c);                    /* right */
+}
+
+static uint32_t outline_paints(int32_t w, int32_t h, Paint *out) {
+    uint32_t n = 0;
+    for (int i = 0; i < g_noutlines; i++) {
+        const Rect *o = &g_outlines[i];
+        add_ring(out, &n, o, 0, 1, w, h, kEdge);
+        add_ring(out, &n, o, 1, 3, w, h, kBand);
+        add_paint(out, &n, o->left + 3, o->top + 3, o->right - 3, o->bottom - 3, w, h, kFill);
+    }
+    return n;
+}
+
+/* A colour over the display on the CPU: the overlay shader and the source-over blend's arithmetic (overlay.frag, vk_core.c). */
+static void paint_cpu(uint8_t *dst, uint32_t pitch, const Paint *p, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        float c[4];
+        for (int k = 0; k < 4; k++) c[k] = (float)p[i].c[k] / 255.0f;
+        for (int32_t y = p[i].r.top; y < p[i].r.bottom; y++) {
+            uint8_t *d = dst + (size_t)y * pitch + (size_t)p[i].r.left * 4u;
+            for (int32_t x = p[i].r.left; x < p[i].r.right; x++, d += 4)
+                for (int k = 0; k < 4; k++) {
+                    float v = c[k] * 1.0f + ((float)d[k] / 255.0f) * (1.0f - c[3]);
+                    d[k] = !(v > 0.0f) ? 0 : (v >= 1.0f ? 255 : (uint8_t)(v * 255.0f + 0.5f));
+                }
+        }
+    }
+}
+
+/* ---- presenting ---------------------------------------------------------------------------------------------------------------------
+ * The display as a Vulkan image: QuickDraw's own when it is one of its images, else imported here over its memory (a scanout or the
+ * firmware framebuffer), kept while the display stays where it is. */
+static struct { uint8_t *base; uint32_t pitch, height; VkImage img; VkDeviceMemory mem; VkImageView view; VkFramebuffer fb; } g_disp;
+
+static void release_display(void) {
+    if (g_disp.fb) vkDestroyFramebuffer(g_dev.device, g_disp.fb, NULL);
+    if (g_disp.view) vkDestroyImageView(g_dev.device, g_disp.view, NULL);
+    if (g_disp.img) vkDestroyImage(g_dev.device, g_disp.img, NULL);
+    if (g_disp.mem) vkFreeMemory(g_dev.device, g_disp.mem, NULL);
+    memset(&g_disp, 0, sizeof g_disp);
+}
+
+static bool display_image(Ptr base, uint32_t pitch, uint32_t height, QDVKImageInfo *out) {
+    if (pitch <= 0x3FFF && QDVK_GetImage(base, (SInt16)pitch, out)) return true;
+    if (!g_disp.img || g_disp.base != (uint8_t *)base || g_disp.pitch != pitch || g_disp.height != height) {
+        release_display();
+        if (!pitch || (pitch & 3u)) return false;
+        VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_B8G8R8A8_UNORM,
+                                 .extent = { pitch / 4u, height, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
+                                 .tiling = VK_IMAGE_TILING_LINEAR, .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                                 .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED };
+        if (vkCreateImage(g_dev.device, &ci, NULL, &g_disp.img) != VK_SUCCESS) { g_disp.img = VK_NULL_HANDLE; return false; }
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(g_dev.device, g_disp.img, &req);
+        VkImportMemoryHostPointerInfoEXT imp = { .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_HOST_POINTER_INFO_EXT,
+                                                 .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, .pHostPointer = base };
+        VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &imp,
+                                    .allocationSize = (VkDeviceSize)pitch * height, .memoryTypeIndex = 0 };
+        VkImageSubresource sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
+        VkSubresourceLayout lay;
+        bool ok = req.size <= (VkDeviceSize)pitch * height && vkAllocateMemory(g_dev.device, &ai, NULL, &g_disp.mem) == VK_SUCCESS &&
+                  vkBindImageMemory(g_dev.device, g_disp.img, g_disp.mem, 0) == VK_SUCCESS;
+        if (ok) { vkGetImageSubresourceLayout(g_dev.device, g_disp.img, &sub, &lay); ok = lay.offset == 0 && lay.rowPitch == pitch; }
+        VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = g_disp.img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                                      .format = VK_FORMAT_B8G8R8A8_UNORM, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+        ok = ok && vkCreateImageView(g_dev.device, &vci, NULL, &g_disp.view) == VK_SUCCESS;
+        VkFramebufferCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_dev.renderPass, .attachmentCount = 1,
+                                        .pAttachments = &g_disp.view, .width = pitch / 4u, .height = height, .layers = 1 };
+        ok = ok && vkCreateFramebuffer(g_dev.device, &fci, NULL, &g_disp.fb) == VK_SUCCESS;
+        if (!ok) { release_display(); return false; }
+        g_disp.base = (uint8_t *)base; g_disp.pitch = pitch; g_disp.height = height;
+    }
+    *out = (QDVKImageInfo){ g_disp.img, g_disp.view, g_disp.fb, pitch / 4u, height, 0, 0 };
+    return true;
+}
+
+/* The surface copied to the display (vkCmdCopyImage) and, when `overlays`, the outlines drawn over it by the overlay shader. */
+static bool present_vulkan(const QDVKPresent *p, const Paint *paints, uint32_t n, bool overlays) {
+    QDVKImageInfo s, d;
+    if (!g_vulkan || p->surfacePitch > 0x3FFF || !QDVK_GetImage(p->surface, (SInt16)p->surfacePitch, &s) ||
+        !display_image(p->display, p->displayPitch, p->height, &d) || s.image == d.image) return false;
+    if (s.x0 + (int32_t)p->width > (int32_t)s.width || s.y0 + (int32_t)p->height > (int32_t)s.height ||
+        d.x0 + (int32_t)p->width > (int32_t)d.width || d.y0 + (int32_t)p->height > (int32_t)d.height) return false;
+    VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+    if (vkBeginCommandBuffer(g_cb, &bi) != VK_SUCCESS) return false;
+    VkImageSubresourceLayers sub = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    VkImageCopy cp = { .srcSubresource = sub, .srcOffset = { s.x0, s.y0, 0 }, .dstSubresource = sub, .dstOffset = { d.x0, d.y0, 0 },
+                       .extent = { p->width, p->height, 1 } };
+    vkCmdCopyImage(g_cb, s.image, VK_IMAGE_LAYOUT_GENERAL, d.image, VK_IMAGE_LAYOUT_GENERAL, 1, &cp);
+    if (overlays && n) {
+        VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                               .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT };
+        vkCmdPipelineBarrier(g_cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+        VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_dev.renderPass, .framebuffer = d.framebuffer,
+                                      .renderArea = { { 0, 0 }, { d.width, d.height } } };
+        vkCmdBeginRenderPass(g_cb, &rbi, VK_SUBPASS_CONTENTS_INLINE);
+        VkViewport vp = { 0.0f, 0.0f, (float)d.width, (float)d.height, 0.0f, 1.0f };
+        vkCmdSetViewport(g_cb, 0, 1, &vp);
+        vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_overlay);
+        OverlayPush pc = { .target = { (int32_t)d.width, (int32_t)d.height } };
+        for (uint32_t i = 0; i < n; i++) {
+            pc.rect[0] = d.x0 + paints[i].r.left; pc.rect[1] = d.y0 + paints[i].r.top;
+            pc.rect[2] = d.x0 + paints[i].r.right; pc.rect[3] = d.y0 + paints[i].r.bottom;
+            const uint8_t *c = paints[i].c;                            /* memory order B, G, R, A; the shader's colour is R, G, B, A */
+            pc.color[0] = (float)c[2] / 255.0f; pc.color[1] = (float)c[1] / 255.0f; pc.color[2] = (float)c[0] / 255.0f; pc.color[3] = (float)c[3] / 255.0f;
+            VkRect2D sc = { { pc.rect[0], pc.rect[1] }, { (uint32_t)(pc.rect[2] - pc.rect[0]), (uint32_t)(pc.rect[3] - pc.rect[1]) } };
+            vkCmdSetScissor(g_cb, 0, 1, &sc);
+            vkCmdPushConstants(g_cb, g_olayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+            vkCmdDraw(g_cb, 6, 1, 0, 0);
+        }
+        vkCmdEndRenderPass(g_cb);
+    }
+    if (!submit()) return false;
+    static bool told;
+    if (!told) {
+        told = true;
+        QDVK_Log(overlays ? "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage, outlines by the overlay shader)\n"
+                          : "[VK] Compositing Extension: first present on Vulkan (surface to display by vkCmdCopyImage; outlines blended on the CPU, "
+                            "the device being the CPU)\n");
+    }
+    return true;
+}
+
+/* The device being the CPU, the outlines are blended by the C above rather than the interpreted overlay shader: the same bytes, at the
+ * CPU's own speed (the self-test times both). A GPU draws them. */
+static QDVKCompositeResult present(const QDVKPresent *p) {
+    if (!p || !p->surface || !p->display || !p->width || !p->height) return kQDVKCompositeFailed;
+    static Paint paints[MAX_PAINTS];                                    /* static: kept off the stack (one present runs at a time) */
+    uint32_t n = outline_paints((int32_t)p->width, (int32_t)p->height, paints);
+    bool shaderOverlays = p->path == kQDVKPathVulkan || !g_dev.cpuDevice;
+    if (p->path != kQDVKPathCPU && present_vulkan(p, paints, n, shaderOverlays)) {
+        if (!shaderOverlays) paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
+        return kQDVKCompositeVulkan;
+    }
+    if (p->path == kQDVKPathVulkan) return kQDVKCompositeFailed;
+    for (uint32_t y = 0; y < p->height; y++)
+        memcpy((uint8_t *)p->display + (size_t)y * p->displayPitch, (const uint8_t *)p->surface + (size_t)y * p->surfacePitch, (size_t)p->width * 4u);
+    paint_cpu((uint8_t *)p->display, p->displayPitch, paints, n);
+    return kQDVKCompositeCPU;
+}
+
+static const QDVKCompositor kCompositor = { kQDVKCompositorVersion, "Compositing Extension", composite, present, toggle_outline };
 
 /* The entry the kernel calls once the fragment is loaded. Without Vulkan the extension still composites, on the CPU. */
 OSErr InitMain(void);
 OSErr InitMain(void) {
-    g_vulkan = QDVK_GetDeviceInfo(&g_dev) && make_pipeline();
-    QDVK_Log(g_vulkan ? "[VK] Compositing Extension: layer pipeline ready on QuickDraw's Vulkan device\n"
+    g_vulkan = QDVK_GetDeviceInfo(&g_dev) && make_pipelines();
+    QDVK_Log(g_vulkan ? "[VK] Compositing Extension: layer and overlay pipelines ready on QuickDraw's Vulkan device\n"
                       : "[VK] Compositing Extension: no Vulkan pipeline; layers are blended on the CPU\n");
     return QDVK_InstallCompositor(&kCompositor) ? noErr : paramErr;
 }

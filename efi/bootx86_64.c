@@ -639,6 +639,18 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st_)
         if (HP_ReadFork(&g_vol, &re, false, 0, (void *)rh->base, want) != (int64_t)want) die("cannot read the Toolbox ROM", 0);
         say("Toolbox ROM: "); say_hex(rh->base); say(" +"); say_hex(rh->mem_end - rh->base); say("\n");
     }
+    /* 2c. Extensions the kernel must know of before it mounts the volume, noted only (it loads them itself): the Compositing Extension
+     * decides whether the firmware framebuffer gets a surface, which is settled as the screen is first set up. */
+    {
+        static HPEntry xf, ce;                                     /* static: kept off the stack (the frame is large already) */
+        if (HP_LookupChild(&g_vol, blessed, "Extensions", &xf) && xf.isFolder && HP_LookupChild(&g_vol, xf.id, "Compositing Extension", &ce) &&
+            !ce.isFolder && ce.type == 0x494E4954u /* 'INIT' */ && g_ext_count < BOOT_EXT_MAX) {
+            BootExtension *x = &g_ext[g_ext_count++];
+            memset(x, 0, sizeof *x); memcpy(x->name, "Compositing Extension", 22); x->type = ce.type; x->creator = ce.creator;
+            x->folder = BOOT_FOLDER_PRESENT;
+            say("Compositing Extension present\n");
+        }
+    }
     uint64_t entry = eh->entry;
     say("entry "); say_hex(entry); say("\n");
 

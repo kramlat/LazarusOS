@@ -14,6 +14,8 @@
 #include "bootfont8x16.h"
 #include "Platform/PRAM.h"
 #include "QuickDraw/QuickDraw.h"
+#include "QuickDraw/QDVulkan.h"
+#include "CodeFragmentManager/CFMDisk.h"
 
 
 
@@ -134,6 +136,7 @@ static void mirror_copy(int i) {
 
 static void update_extent(void); static int g_ticked;
 static int g_primary; static uint32_t g_m2sc; static int g_surface;
+static int g_fwSurface;                                 /* the surface is in front of the firmware framebuffer (no virtio-gpu) */
 int DM_GetMirror(void) { return g_mirror; }
 static void pull_windows_to_main(void);
 void DM_SetMirror(int on) {
@@ -146,7 +149,7 @@ void DM_Init(void) {
     g_n = 0;
     if (!g_nmodes) build_modes();
     /* display 0: the firmware framebuffer */
-    strcpy(g_d[0].info.name, g_surface ? "Main Display" : "Main Display (at restart)");
+    strcpy(g_d[0].info.name, g_surface && !g_fwSurface ? "Main Display" : "Main Display (at restart)");
     SetRect(&g_d[0].info.rect, 0, 0, (short)fb_width, (short)fb_height);
     g_d[0].info.width = (int)fb_width; g_d[0].info.height = (int)fb_height; g_d[0].info.depth = 32;
     g_d[0].info.isMain = 1; g_d[0].info.canSwitch = 1;      /* a change is saved in PRAM and applied by the EFI loader at the next start */ g_d[0].backend = BE_FIRMWARE; g_d[0].present = 1; g_n = 1;
@@ -222,6 +225,29 @@ uint32_t g_surface_pitch;
 static int g_dirty; static uint32_t g_lastPresent;
 
 
+/* No virtio-gpu, but the Compositing Extension: the firmware framebuffer gets a surface too, the size of the screen, so the extension can
+ * present it with the outlines over it (they never go into what QuickDraw draws). The mode stays the firmware's. Without the extension,
+ * or with extensions off, QuickDraw draws straight into the framebuffer as before. */
+static void surface_on_firmware(void) {
+    if (!framebuffer || fb_bpp != 32 || !fb_width || !fb_height || fb_width * 4u > 0x3FFFu) return;   /* QuickDraw's 14-bit rowBytes */
+    if (!CFM_ExtensionAtBoot("Compositing Extension", 0x494E4954u /* INIT */)) return;     /* the volume is not mounted yet: the loader saw it */
+    MemoryPool_Ensure();
+    if (!PhysPages_IsReady()) return;
+    uint32_t pitch = fb_width * 4u;
+    uint64_t pages = ((uint64_t)pitch * fb_height + 4095) / 4096;
+    uint64_t mem = PhysPages_Alloc(pages);
+    if (!mem) { serial_puts("DM: no memory for a surface in front of the firmware framebuffer\n"); return; }
+    for (uint32_t y = 0; y < fb_height; y++)                                    /* what is on the screen now (the startup card) */
+        memcpy((uint8_t*)(uintptr_t)mem + (uint64_t)y * pitch, (const uint8_t*)framebuffer + (uint64_t)y * fb_pitch, pitch);
+    g_hw = (uint8_t*)framebuffer; g_hwPitch = fb_pitch;
+    framebuffer = (void*)(uintptr_t)mem; fb_pitch = pitch; g_surface_pitch = pitch;
+    g_surface = 1; g_fwSurface = 1;
+    rom_client_sync_display();
+    char b[112]; snprintf(b, sizeof b, "DM: firmware framebuffer %ux%u behind a surface: the Compositing Extension presents it\n",
+                          (unsigned)fb_width, (unsigned)fb_height);
+    serial_puts(b);
+}
+
 /* A virtio-gpu is the display whenever the machine has one; the firmware's VGA/GOP framebuffer is the fallback for
  * machines without (it works on almost anything). The main screen is scanout 0 at the size PRAM remembers (1024x768
  * the first time), and QuickDraw draws into the RAM surface that DM_PresentMain copies to it. */
@@ -230,7 +256,7 @@ void DM_SurfaceSetup(void) {
     { /* Shift held: Extensions Off, so no virtio display - the firmware framebuffer (VGA) */
       BootKeys_LatchExtensions();
       if (BootKeys_ExtensionsOff() && framebuffer && fb_bpp == 32) { serial_puts("DM: Shift held, virtio display off - firmware framebuffer\n"); return; } }   /* with no firmware framebuffer the virtio driver is the only way to boot, Shift or not */
-    if (!VirtioGpu_PciPresent()) return;
+    if (!VirtioGpu_PciPresent()) { surface_on_firmware(); return; }
     MemoryPool_Ensure();
     if (!PhysPages_IsReady()) return;
     if (!VirtioGpu_Probe()) return;
@@ -272,13 +298,16 @@ void DM_SurfaceSetup(void) {
 int DM_SurfaceInUse(void) { return g_surface; }
 
 static void present_main_now(void) {
-    for (uint32_t y = 0; y < fb_height; y++) {
-        const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
-        uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
-        for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x] | 0xFF000000u;
+    QDVKPresent pr = { (Ptr)framebuffer, fb_pitch, (Ptr)g_hw, g_hwPitch, fb_width, fb_height, kQDVKPathAuto };
+    if (!QDVK_Present(&pr)) {                                                       /* no Compositing Extension: copied here */
+        for (uint32_t y = 0; y < fb_height; y++) {
+            const uint32_t* src = (const uint32_t*)((const uint8_t*)framebuffer + (uint64_t)y * fb_pitch);
+            uint32_t* dst = (uint32_t*)(g_hw + (uint64_t)y * g_hwPitch);
+            for (uint32_t x = 0; x < fb_width; x++) dst[x] = src[x] | 0xFF000000u;
+        }
     }
     Pointer_Composite((uint32_t*)g_hw, g_hwPitch / 4, fb_width, fb_height);        /* the pointer goes on the display copy only, never into the surface */
-    VirtioGpu_Present(0);
+    if (!g_fwSurface) VirtioGpu_Present(0);
     g_dirty = 0; g_lastPresent = TickCount();
 }
 void DM_PresentMain(void) {
@@ -397,5 +426,5 @@ static int main_choice(int w, int h) {
     int ok = 0; for (int m = 0; m < NVMODES; m++) if (g_modes[m].w == w && g_modes[m].h == h) ok = 1;
     if (!ok) return -1;
     PRAM_SetWord(kPramMainW, (uint16_t)w); PRAM_SetWord(kPramMainH, (uint16_t)h);
-    return g_surface ? set_main_mode(w, h) : 0;                      /* without a virtio display the loader applies it next start */
+    return g_surface && !g_fwSurface ? set_main_mode(w, h) : 0;      /* without a virtio display the loader applies it next start */
 }

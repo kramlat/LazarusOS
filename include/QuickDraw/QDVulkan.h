@@ -68,6 +68,26 @@ typedef struct {
 Boolean QDVK_Composite(Ptr dstBase, SInt16 dstRowBytes, SInt32 dstWidth, SInt32 dstHeight, const QDVKLayer *layer, const QDVKRect *damage,
                        UInt32 count);
 
+/* Presenting (with the Compositing Extension): what QuickDraw drew on the screen - the main screen's part of the desktop surface - goes
+ * to the display, and the outlines go over it there, never into the surface, so taking one away leaves nothing behind. */
+typedef enum { kQDVKPathAuto, kQDVKPathCPU, kQDVKPathVulkan } QDVKPath;
+typedef struct {
+    Ptr surface;                    /* the screen QuickDraw draws into: the main screen's top-left pixel */
+    UInt32 surfacePitch;
+    Ptr display;                    /* what the monitor shows (a scanout, or the firmware framebuffer) */
+    UInt32 displayPitch;
+    UInt32 width, height;           /* the main screen */
+    QDVKPath path;                  /* Auto, except to compare the two ways */
+} QDVKPresent;
+
+/* True when the extension put the surface and the outlines on the display; false without it (the caller copies the surface itself). */
+Boolean QDVK_Present(const QDVKPresent *present);
+
+/* An outline over the screen (screen coordinates): shown if it is not, taken away if it is - the way an XOR frame behaves when drawn
+ * twice, which is what callers drew before. The extension draws it translucent, at the next present. False: no extension (or no room):
+ * the caller draws its XOR frame instead. */
+Boolean QDVK_ToggleOutline(const Rect *r);
+
 /* Run once at startup: the same QuickDraw drawing (fills, patterns, inversions, ovals, round rectangles, arcs, thick XOR lines, OR,
  * BIC and not-copy lines) into two GWorlds, once on Vulkan and once on the CPU loops, then an opaque and a translucent layer
  * composited over each the same two ways; compared pixel for pixel; logs [VK]. */

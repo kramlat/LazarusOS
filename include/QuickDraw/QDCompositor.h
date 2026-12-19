@@ -4,8 +4,9 @@
  * The compositor is not part of the system: it is the Compositing Extension (System Folder:Extensions, type 'INIT', creator 'CMGR'), a
  * code fragment the kernel loads at startup unless extensions are off. It imports the Vulkan device QuickDraw already uses (one device,
  * so QuickDraw's images are its images) from QuickDrawVulkanLib, and the Vulkan entry points from VulkanLib, then installs itself here.
- * Without it QuickDraw puts a layer on the screen as a plain copy, which is how a window's pixels always reached the screen: no
- * translucency, nothing more.
+ * It also presents: the desktop surface to the display, with the outlines (drag ghosts, the selection band, the launch zoom) over it.
+ * Without it QuickDraw puts a layer on the screen as a plain copy, which is how a window's pixels always reached the screen, the surface
+ * is copied to the display as before, and outlines are XOR frames in the screen: no translucency, nothing more.
  */
 #ifndef QD_COMPOSITOR_H
 #define QD_COMPOSITOR_H
@@ -23,6 +24,7 @@ typedef struct {
     VkQueue queue;
     UInt32 queueFamily;
     VkRenderPass renderPass;
+    Boolean cpuDevice;              /* the device is the CPU (VK_PHYSICAL_DEVICE_TYPE_CPU): its shaders are interpreted */
 } QDVKDeviceInfo;
 Boolean QDVK_GetDeviceInfo(QDVKDeviceInfo *out);
 
@@ -45,7 +47,7 @@ void QDVK_Log(const char *line);
 
 typedef enum { kQDVKCompositeFailed, kQDVKCompositeCPU, kQDVKCompositeVulkan } QDVKCompositeResult;
 
-#define kQDVKCompositorVersion 1
+#define kQDVKCompositorVersion 2
 typedef struct {
     UInt32 version;                 /* kQDVKCompositorVersion */
     const char *name;
@@ -53,6 +55,10 @@ typedef struct {
      * destination (destination pixels). cpuOnly: on the CPU (QuickDraw's self-test compares the two ways). */
     QDVKCompositeResult (*composite)(Ptr dstBase, SInt16 dstRowBytes, const QDVKLayer *layer, const QDVKRect *rects, UInt32 n,
                                      Boolean cpuOnly);
+    /* The surface to the display, then the outlines over it (QDVK_Present). */
+    QDVKCompositeResult (*present)(const QDVKPresent *present);
+    /* Show or take away an outline (QDVK_ToggleOutline). */
+    Boolean (*toggleOutline)(const Rect *r);
 } QDVKCompositor;
 
 /* Called by the extension once it is ready; the table must outlive the system (it is the extension's own static data). False: a

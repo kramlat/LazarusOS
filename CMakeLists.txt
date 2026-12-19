@@ -290,8 +290,18 @@ set_source_files_properties(src/CodeFragmentManager/CFMLibraries.c PROPERTIES OB
 lz_pef(CompositingExtension src/Extensions/CompositingExtension/CompositingExtension.c SYSTEM IMPORT_LIB VulkanLib
        IMPORT QDVK_GetDeviceInfo=QuickDrawVulkanLib QDVK_GetImage=QuickDrawVulkanLib QDVK_Log=QuickDrawVulkanLib
               QDVK_InstallCompositor=QuickDrawVulkanLib memcpy=InterfaceLib memset=InterfaceLib)
+set(CMGR_SHADER_DIR "${CMAKE_SOURCE_DIR}/src/Extensions/CompositingExtension/shaders")    # its own: the outlines' overlay shaders
+foreach(stage vert frag)
+    add_custom_command(OUTPUT "${GEN}/overlay.${stage}.spv"
+        COMMAND ${GLSLC} -O --target-env=vulkan1.0 -I "${CMGR_SHADER_DIR}" "${CMGR_SHADER_DIR}/overlay.${stage}" -o "${GEN}/overlay.${stage}.spv"
+        DEPENDS "${CMGR_SHADER_DIR}/overlay.${stage}" "${CMGR_SHADER_DIR}/overlay.glsl" VERBATIM)
+endforeach()
+add_custom_command(OUTPUT "${GEN}/cmgr_overlay_spv.h"
+    COMMAND ${PERL} scripts/spv2h.pl "${GEN}/cmgr_overlay_spv.h" "kCMGROverlayVert=${GEN}/overlay.vert.spv" "kCMGROverlayFrag=${GEN}/overlay.frag.spv"
+    DEPENDS "${GEN}/overlay.vert.spv" "${GEN}/overlay.frag.spv" scripts/spv2h.pl
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 set_source_files_properties(src/Extensions/CompositingExtension/CompositingExtension.c PROPERTIES OBJECT_DEPENDS
-    "${GEN}/qd_composite_spv.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDCompositor.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDBrush.h")
+    "${GEN}/qd_composite_spv.h;${GEN}/cmgr_overlay_spv.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDCompositor.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDBrush.h;${CMAKE_SOURCE_DIR}/include/QuickDraw/QDVulkan.h")
 add_custom_command(OUTPUT "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.cfrg"
     COMMAND ${PERL} scripts/mkfatpef.pl --name CompositingExtension "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.cfrg"
             "${CMAKE_BINARY_DIR}/lib/CompositingExtension.pef"

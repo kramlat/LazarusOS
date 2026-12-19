@@ -18,6 +18,7 @@
 #include "DeskManager/DeskManager.h"
 #include "MenuManager/MenuManager.h"
 #include "SystemInternal.h"
+#include "QuickDraw/QDVulkan.h"
 
 
 #ifndef LAUNCH_ZOOM_TICKS_PER_FRAME
@@ -28,8 +29,10 @@ static Rect g_lastIcon; static Boolean g_haveIcon;
 void LaunchAnim_NoteIconRect(const Rect* r) { if (r) { g_lastIcon = *r; g_haveIcon = true; } }
 const Rect* LaunchAnim_LastIconRect(void) { return g_haveIcon ? &g_lastIcon : NULL; }
 
-/* A rectangle outline, inverted into the screen (drawing it twice erases it). */
+/* A rectangle outline, inverted into the screen (drawing it twice erases it) - or, with the Compositing Extension, a translucent overlay
+ * over the screen, toggled the same way. */
 static void xor_frame(const Rect* r) {
+    if (QDVK_ToggleOutline(r)) return;
     if (!framebuffer) return;
     for (int t = 0; t < 2; t++) {
         int l = r->left + t, tp = r->top + t, rt = r->right - 1 - t, b = r->bottom - 1 - t;

@@ -202,6 +202,15 @@ void CFM_ShowBootIcons(void) {
 
 /* Is the extension file `name` (of file type `type`) in System Folder:Extensions? The drivers that ship as INITs
  * (the Virtio Monitors Extension) run only when their file is there, as with any extension. */
+/* Did the loader see the extension file `name` (of file type `type`) in System Folder:Extensions? For the few the kernel must know of
+ * before it has mounted the volume (BOOT_FOLDER_PRESENT). */
+int CFM_ExtensionAtBoot(const char* name, unsigned type) {
+    for (uint32_t i = 0; i < g_boot_extension_count; i++)
+        if (g_boot_extensions[i].folder == BOOT_FOLDER_PRESENT && g_boot_extensions[i].type == type &&
+            strncmp(g_boot_extensions[i].name, name, sizeof g_boot_extensions[i].name) == 0) return 1;
+    return 0;
+}
+
 int CFM_ExtensionPresent(const char* name, unsigned type) {
     VRefNum v; DirID dir = ExtensionsDir(&v);
     CatEntry e;

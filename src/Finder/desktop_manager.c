@@ -61,6 +61,7 @@
 #include "TimeManager/TimeBase.h"
 #include "stdio.h"
 #include "FileManager.h"
+#include "QuickDraw/QDVulkan.h"
 
 /* HD Icon data - still needed by icon_system.c */
 
@@ -1238,6 +1239,10 @@ static Rect    sGhostRect   = {0,0,0,0};
  */
 static void GhostXOR(const Rect* r)
 {
+    /* With the Compositing Extension the outline is a translucent overlay over the screen, shown at the next present; drawing it
+     * again takes it away, as with the XOR frame below - which is what draws it without the extension. */
+    if (r && QDVK_ToggleOutline(r)) return;
+
     /* Direct XOR rectangle drawing to framebuffer for immediate visibility */
 
 

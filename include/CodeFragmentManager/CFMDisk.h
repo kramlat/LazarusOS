@@ -16,6 +16,7 @@ extern "C" {
 
 void CFM_ShowBootIcons(void);
 int CFM_ExtensionPresent(const char* name, unsigned type);
+int CFM_ExtensionAtBoot(const char* name, unsigned type);     /* noted by the loader, for use before the volume is mounted */
 OSErr CFM_LoadUserLibrary(const CFMLoadTarget* target, const char* libName, CFragConnectionID* connID);   /* a shared library from Extensions, loaded into a ring-3 process (its load target) */
 
 #ifdef __cplusplus
