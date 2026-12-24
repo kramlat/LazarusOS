@@ -615,6 +615,7 @@ OSErr CFM_GetCfrgMember(const void* cfrg, UInt32 size, SInt32 index, CFragMember
     if (!m || !out) return cfragFragmentCorruptErr;
     out->arch = be32(m); out->updateLevel = m[7]; out->currentVersion = be32(m + 8); out->oldDefVersion = be32(m + 12);
     out->usage = m[22]; out->where = m[23]; out->offset = be32(m + 24); out->length = be32(m + 28);
+    out->segType = be32(m + 32); out->segID = (SInt16)be16(m + 36);
     uint32_t n = m[CFRG_MEMBER];
     if (CFRG_MEMBER + 1 + n > msize) return cfragFragmentCorruptErr;
     if (n > 63) n = 63;

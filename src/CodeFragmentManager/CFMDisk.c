@@ -110,6 +110,41 @@ OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoad
     return LoadAt(vRefNum, dirID, fileName, 0, 0, fileName, options, connID, mainAddr, errMessage);
 }
 
+/* An application's code for the Process Manager: its 'cfrg' (ID 0) names the LO64 container, in a resource of the resource fork (the data fork is
+ * empty) or in the data fork; a file with no 'cfrg' is a bare container in the data fork. The buffer is a Ptr the caller keeps or disposes. */
+OSErr CFM_ReadApplication(VRefNum v, FileID id, uint8_t** out, uint32_t* size) {
+    uint8_t* rf = NULL; uint32_t rsize = 0, co, cl; CFragMember m = {0}; Boolean haveMember = false;
+    if (ReadWhole(v, id, true, &rf, &rsize) == 0) {
+        if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
+            OSErr err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
+            if (err) { DisposePtr((Ptr)rf); return err; }
+            haveMember = true;
+        }
+    }
+    if (haveMember && m.where == kOnDiskSegmented) {                          /* the container is a resource: offset and length are inside it */
+        uint32_t ro, rl; OSErr err = cfragFragmentUsageErr;
+        if (FindRes(rf, rsize, m.segType, m.segID, &ro, &rl) && m.offset <= rl) {
+            uint32_t n = (m.length == 0 || m.offset + m.length > rl) ? rl - m.offset : m.length;
+            uint8_t* b = (uint8_t*)NewPtr(n ? n : 1);
+            if (b) { memcpy(b, rf + ro + m.offset, n); *out = b; *size = n; err = 0; } else err = cfragNoClientMemErr;
+        }
+        DisposePtr((Ptr)rf);
+        return err;
+    }
+    if (rf) DisposePtr((Ptr)rf);
+    if (haveMember && m.where != kOnDiskFlat) return cfragFragmentUsageErr;
+    uint8_t* data = NULL; uint32_t dsize = 0; OSErr err = ReadWhole(v, id, false, &data, &dsize);
+    if (err) return err;
+    uint32_t off = haveMember ? m.offset : 0, len = haveMember ? m.length : dsize;
+    if (off > dsize) { DisposePtr((Ptr)data); return cfragFileSizeErr; }
+    if (len == 0 || off + len > dsize) len = dsize - off;
+    if (off == 0 && len == dsize) { *out = data; *size = dsize; return 0; }
+    uint8_t* b = (uint8_t*)NewPtr(len ? len : 1);
+    if (!b) { DisposePtr((Ptr)data); return cfragNoClientMemErr; }
+    memcpy(b, data + off, len); DisposePtr((Ptr)data); *out = b; *size = len;
+    return 0;
+}
+
 /* ---- System Folder:Extensions ----------------------------------------------------------- */
 
 static DirID ExtensionsDir(VRefNum* v);

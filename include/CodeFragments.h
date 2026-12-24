@@ -118,12 +118,13 @@ OSErr CountSymbols(CFragConnectionID connID, SInt32* symCount);
 OSErr GetIndSymbol(CFragConnectionID connID, SInt32 symIndex, char* symName, void** symAddr, CFragSymbolClass* symClass);
 
 /* The 'cfrg' resource: the list of fragments a file holds, each with its architecture ('LO64' for ours),
- * versions, usage, and where the container is (data fork or resource) with its offset and length. */
+ * versions, usage, and where the container is (data fork, or a resource of the resource fork) with its offset and length. */
 enum { kIsLib = 0, kIsApp = 1, kIsDropIn = 2, kIsStub = 3 };          /* usage */
 enum { kOnDiskFlat = 1, kOnDiskSegmented = 2, kInMem = 3 };           /* where */
 typedef struct {
     CFragArchitecture arch; UInt32 updateLevel, currentVersion, oldDefVersion;
     UInt8 usage, where; UInt32 offset, length;                          /* length 0: to the end of the fork */
+    UInt32 segType; SInt16 segID;                                       /* where kOnDiskSegmented: the resource (type, ID) in the resource fork that holds the container */
     char name[64];                                                      /* NUL-terminated */
 } CFragMember;
 SInt32 CFM_CountCfrgMembers(const void* cfrg, UInt32 size);               /* -1 if the resource is malformed */
