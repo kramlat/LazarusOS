@@ -4,14 +4,15 @@
 # member per architecture, each with the offset and length of its container); the Code Fragment Manager picks the member of the
 # CPU it runs on. Architectures: 'LO64' x86-64, 'LA64' aarch64, 'LR64' riscv64 (scripts/elf2pef.pl makes the fragments).
 #
-#   mkfatpef.pl [--name FRAG] OUT.pef OUT.cfrg IN.pef ...
+#   mkfatpef.pl [--name FRAG] [--app] OUT.pef OUT.cfrg IN.pef ...
 #
 # OUT.pef is the data fork: the inputs back to back, each on a 16-byte boundary. OUT.cfrg is the resource body: one library member
 # per input, named FRAG (default: OUT's base name), its architecture read from the input's PEF header.
 use strict; use warnings;
 
 my ($name, @args);
-while (@ARGV) { my $a = shift; if ($a eq '--name') { $name = shift } else { push @args, $a } }
+my $usage = 0;                                                               # 0 a library, 1 an application
+while (@ARGV) { my $a = shift; if ($a eq q(--name)) { $name = shift } elsif ($a eq q(--app)) { $usage = 1 } else { push @args, $a } }
 my ($out, $cfrgOut, @in) = @args;
 die "usage: mkfatpef.pl [--name FRAG] OUT.pef OUT.cfrg IN.pef ...\n" unless defined $cfrgOut && @in;
 unless (defined $name) { ($name = $out) =~ s{.*/}{}; $name =~ s/\.[^.]*$// }
@@ -26,7 +27,7 @@ for my $f (@in) {
     die "$f: a second fragment for architecture '$arch'\n" if $archSeen{$arch}++;
     $fork .= "\0" x ((16 - length($fork) % 16) % 16);
     my $member = pack('N', unpack('N', $arch)) . pack('nCC', 0, 0, 1) . pack('NN', 0, 0)    # architecture, reserved, update level, versions
-               . pack('Nn', 0, 0) . pack('CC', 0, 1)                                          # usage union, usage (library), where (data fork)
+               . pack('Nn', 0, 0) . pack(q(CC), $usage, 1)                                          # usage union, usage (library or application), where (data fork)
                . pack('NN', length $fork, length $pef) . pack('Nn', 0, 0) . pack('nn', 0, $msize)   # offset, length, where union, extension count, member size
                . pack('C', $nl) . $name;
     $members .= $member . "\0" x ($msize - length $member);

@@ -11,8 +11,7 @@ sub file { my ($n, $d) = @_; open my $h, '>:raw', "$tmp/$n" or die; print $h $d;
 my @res = ('--res', 'BNDL:0::' . file('bndl', pack('a4 n n', 'movr', 0, 1) . 'FREF' . pack('n', 2) . pack('nn' x 3, 0, 128, 1, 129, 2, 130)
                                               . 'ICN#' . pack('n', 2) . pack('nn' x 3, 0, 128, 1, 129, 2, 129)),
            '--res', 'FREF:128::' . file('f128', pack('a4 n C', 'APPL', 0, 0)),
-           '--res', 'FREF:129::' . file('f129', pack('a4 n C', 'sfil', 1, 0)),
-           '--res', 'movr:0:Scrapbook 1.0:' . file('own', "\x0cScrapbook 1.0"));
+           '--res', 'FREF:129::' . file('f129', pack('a4 n C', 'sfil', 1, 0)));
 system('perl', 'scripts/mkicons.pl', "$tmp/new.rsrc", '--icon', "129:$dir/document.svg:2:3", @res) == 0 or die "mkicons failed\n";
 system('perl', 'scripts/mkrsrc.pl', "$tmp/out.rsrc", '-i', $fork, '-i', "$tmp/new.rsrc") == 0 or die "mkrsrc failed\n";
 move("$tmp/out.rsrc", $fork) or die "$fork: $!";

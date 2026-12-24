@@ -207,31 +207,40 @@ lz_pef(ResourceLib src/UserLib/ResourceLib.c IMPORT ${LZ_RESOURCELIB_IMPORTS})
 lz_pef(LibTest tests/user/libtest.c IMPORT ${LZ_USERLIB_IMPORTS})
 
 # An application's resource fork (icons and bundle): copied from src/Apps/<dir>/resources/<file>, or empty when it is absent.
-function(lz_app_rsrc out dir file)
+# Its resource fork also carries the program's 'cfrg' (scripts/addcfrg.pl), as a classic PEF application has: the code itself is the data fork, lib/<pef>.pef.
+function(lz_app_cfrg out base pef creator title)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
+        COMMAND ${PERL} scripts/addcfrg.pl "${CMAKE_BINARY_DIR}/${out}" "${CMAKE_BINARY_DIR}/${base}" "${CMAKE_BINARY_DIR}/lib/${pef}.pef" ${pef} ${creator} "${title}"
+        DEPENDS "${CMAKE_BINARY_DIR}/${base}" "${CMAKE_BINARY_DIR}/lib/${pef}.pef" scripts/addcfrg.pl scripts/mkfatpef.pl scripts/mkrsrc.pl
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+endfunction()
+function(lz_app_rsrc out dir file pef creator title)
     set(src "${CMAKE_SOURCE_DIR}/src/Apps/${dir}/resources/${file}")
     if(EXISTS "${src}")
-        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${src}" "${CMAKE_BINARY_DIR}/${out}"
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}.base"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${src}" "${CMAKE_BINARY_DIR}/${out}.base"
             DEPENDS "${src}" VERBATIM)
     else()
-        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}"
-            COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_BINARY_DIR}/${out}" VERBATIM)
+        add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/${out}.base"
+            COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_BINARY_DIR}/${out}.base" VERBATIM)
     endif()
+    lz_app_cfrg(${out} ${out}.base ${pef} ${creator} "${title}")
 endfunction()
-lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc)
-lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc)
-lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc)
-add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Jigsaw.rsrc"
-    COMMAND ${PERL} scripts/mkjigsaw.pl "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
+lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc SimpleText ttxt "SimpleText")
+lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc MacPaint MPNT "MacPaint")
+lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc Scrapbook movr "Scrapbook")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Jigsaw.rsrc.base"
+    COMMAND ${PERL} scripts/mkjigsaw.pl "${CMAKE_BINARY_DIR}/Jigsaw.rsrc.base" src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
     DEPENDS scripts/mkjigsaw.pl scripts/mkrsrc.pl src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
-lz_app_rsrc(GeneralControls.rsrc GeneralControls GeneralControls.icons.rsrc)
-lz_app_rsrc(MousePanel.rsrc Mouse Mouse.icons.rsrc)
-lz_app_rsrc(KeyboardPanel.rsrc Keyboard Keyboard.icons.rsrc)
-lz_app_rsrc(DateTimePanel.rsrc DateTime DateTime.icons.rsrc)
-lz_app_rsrc(DiskFirstAid.rsrc DiskFirstAid DiskFirstAid.icons.rsrc)
-lz_app_rsrc(LabelsPanel.rsrc Labels Labels.icons.rsrc)
-lz_app_rsrc(AppleMenuOptionsPanel.rsrc AppleMenuOptions AppleMenuOptions.icons.rsrc)
+lz_app_cfrg(Jigsaw.rsrc Jigsaw.rsrc.base Jigsaw jigz "Jigsaw Puzzle")
+lz_app_rsrc(GeneralControls.rsrc GeneralControls GeneralControls.icons.rsrc GeneralControls misc "General Controls")
+lz_app_rsrc(MousePanel.rsrc Mouse Mouse.icons.rsrc MousePanel mous "Mouse")
+lz_app_rsrc(KeyboardPanel.rsrc Keyboard Keyboard.icons.rsrc KeyboardPanel kycp "Keyboard")
+lz_app_rsrc(DateTimePanel.rsrc DateTime DateTime.icons.rsrc DateTimePanel dtcp "Date & Time")
+lz_app_rsrc(DiskFirstAid.rsrc DiskFirstAid DiskFirstAid.icons.rsrc DiskFirstAid dfas "Disk First Aid")
+lz_app_rsrc(LabelsPanel.rsrc Labels Labels.icons.rsrc LabelsPanel labl "Labels")
+lz_app_rsrc(AppleMenuOptionsPanel.rsrc AppleMenuOptions AppleMenuOptions.icons.rsrc AppleMenuOptionsPanel amop "Apple Menu Options")
 file(GLOB LZ_SCRAPBOOK_PNG CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/scrapbook/*.png")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     COMMAND ${PERL} scripts/mkscrapbook.pl "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
