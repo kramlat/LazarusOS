@@ -77,10 +77,13 @@ run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
 my @hidden = ('Desktop DB', 'Desktop DF');
 for my $u (grep { -d } glob("$t/vol/Users/*")) {
     my ($n) = $u =~ m{([^/]+)$};
-    make_path("$u/$_") for ('Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Preferences', 'Desktop Folder', 'Trash');
+    # root is the administrator: its Desktop Folder, Trash and Preferences are aliases (made at start-up) to the disk root's and the System Folder's
+    my @own = ('Documents', 'Downloads', 'Pictures', 'Videos', 'Music');
+    push @own, ('Preferences', 'Desktop Folder', 'Trash') unless $n eq 'root';
+    make_path("$u/$_") for @own;
     copy("$t/vol/$_", "$u/$_") or die "$_: $!" for @hidden;
     push @typeArgs, "-t 'Users/$n/Desktop DB=BTFL/DMGR'", "-t 'Users/$n/Desktop DF=DTFL/DMGR'";
-    push @userHidden, map { "-i 'Users/$n/$_'" } @hidden, 'Desktop Folder', 'Trash';
+    push @userHidden, map { "-i 'Users/$n/$_'" } @hidden, ($n eq 'root' ? () : ('Desktop Folder', 'Trash'));
 }
 # The System file's resource fork is the System resource file (merged from the given forks); its data fork is the kernel (above).
 if (@forks) {

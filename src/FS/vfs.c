@@ -1105,6 +1105,31 @@ bool VFS_PopulateSystemFolder(void) {
         }
     }
 
+    /* The administrator's folders are the disk's own: Users:root's Desktop Folder and Trash are aliases to the ones at the disk's
+     * root (both invisible, like every user's), its Preferences an alias to the System Folder's. Made once; an image that still
+     * has a real folder of that name keeps it. */
+    {
+        CatEntry users, root, sysPrefs;
+        if (VFS_Lookup(vref, 2, "Users", &users) && VFS_Lookup(vref, users.id, "root", &root) && root.kind == kNodeDir) {
+            DirID deskID = 0, trashID = 0;
+            VFS_EnsureDesktopFolder(vref, &deskID);
+            VFS_EnsureHiddenFolder(vref, "Trash", &trashID);
+            bool havePrefs = VFS_Lookup(vref, systemID, "Preferences", &sysPrefs);
+            const struct { const char* name; FileID target; bool hide; } kRootAliases[] = {
+                { "Desktop Folder", deskID, true }, { "Trash", trashID, true }, { "Preferences", havePrefs ? sysPrefs.id : 0, false },
+            };
+            for (unsigned i = 0; i < sizeof kRootAliases / sizeof kRootAliases[0]; i++) {
+                CatEntry existing, target; FileID aliasID = 0;
+                if (!kRootAliases[i].target || VFS_Lookup(vref, root.id, kRootAliases[i].name, &existing)) continue;
+                if (!VFS_GetByID(vref, kRootAliases[i].target, &target)) continue;
+                if (!Finder_CreateAliasFileTo(vref, root.id, kRootAliases[i].name, vref, &target, &aliasID)) continue;
+                CatEntry made;
+                if (kRootAliases[i].hide && VFS_GetByID(vref, aliasID, &made))
+                    VFS_SetCatEntryInfo(vref, aliasID, made.type, made.creator, (uint16_t)(made.flags | kFinderFlagHidden));
+            }
+        }
+    }
+
     FS_LOG_DEBUG("VFS: System Folder populated\n");
     return true;
 }
