@@ -31,6 +31,33 @@ void exit(int status);
 int abs(int x);
 long labs(long x);
 
+/* Conversion */
+double atof(const char *str);
+unsigned long strtoul(const char *str, char **endptr, int base);
+
+/* Environment */
+int atexit(void (*func)(void));
+char *getenv(const char *name);
+int setenv(const char *name, const char *value, int overwrite);
+int unsetenv(const char *name);
+
+/* Searching and random numbers */
+void *bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));
+void srand(unsigned int seed);
+int rand(void);
+
+/* Division */
+#ifndef _DIV_T
+#define _DIV_T
+typedef struct { int quot; int rem; } div_t;
+#endif
+#ifndef _LDIV_T
+#define _LDIV_T
+typedef struct { long quot; long rem; } ldiv_t;
+#endif
+div_t div(int numer, int denom);
+ldiv_t ldiv(long numer, long denom);
+
 #ifdef __cplusplus
 }
 #endif

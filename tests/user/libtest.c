@@ -6,6 +6,7 @@
 #include "UserLib/MemoryLib.h"
 #include "UserLib/ResourceLib.h"
 #include "UserLib/CarbonLib.h"
+#include "TextUtils.h"
 #include "UserMain.h"
 
 extern void InvalRect(const Rect* r);                /* a classic call, imported from CarbonLib: it falls back to InterfaceLib */
@@ -92,6 +93,10 @@ int user_main(long mode) {
         if (GetWindowPort(w) == (GrafPtr)0x1230 && GetWindowFromPort((GrafPtr)w) == w) ok |= 4096;
         void* volatile fns[3] = { (void*)InvalRect, (void*)GetPortBounds, (void*)InvalWindowRect };
         if (fns[0] && fns[1] && fns[2]) ok |= 8192;
+        unsigned char p[256], q[256]; char c[32];
+        CopyCStringToPascal("Lazarus", p); CopyCStringToPascal("OS", q); PLstrcat(p, q);
+        CopyPascalStringToC(p, c);
+        if (PLstrlen(p) == 9 && strcmp(c, "LazarusOS") == 0 && PLstrcmp(q, p) > 0 && PLstrcmp(p, p) == 0) ok |= 16384;
     }
     LZExit(ok);
 }

@@ -34,6 +34,15 @@ int vfprintf(FILE *stream, const char *format, va_list ap);
 int vsprintf(char *str, const char *format, va_list ap);
 int vsnprintf(char *str, size_t size, const char *format, va_list ap);
 
+/* Allocating output (not in C, common in POSIX) */
+int asprintf(char **strp, const char *format, ...)
+    __attribute__((format(printf, 2, 3)));
+int vasprintf(char **strp, const char *format, va_list ap)
+    __attribute__((format(printf, 2, 0)));
+
+/* Line input (removed from C11; kept for the code that still reads a line this way) */
+char *gets(char *s);
+
 /* Input functions */
 int scanf(const char *format, ...);
 int fscanf(FILE *stream, const char *format, ...);

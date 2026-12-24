@@ -205,7 +205,7 @@ include(UserLibs)
 lz_pef(MemoryLib src/UserLib/MemoryLib.c)
 lz_pef(ResourceLib src/UserLib/ResourceLib.c IMPORT ${LZ_RESOURCELIB_IMPORTS})
 lz_pef(POSIXLib src/UserLib/POSIXLib.c IMPORT ${LZ_POSIXLIB_IMPORTS})
-lz_pef(CarbonLib src/UserLib/CarbonLib.c DEPENDS include/UserLib/CarbonLib.h include/Platform/UserAPI.h)
+lz_pef(CarbonLib src/UserLib/CarbonLib.c IMPORT strlen=POSIXLib memcpy=POSIXLib DEPENDS include/UserLib/CarbonLib.h include/Platform/UserAPI.h)
 # a loop the compiler would turn into a call to memcpy or memset is the library's own memcpy or memset
 set_source_files_properties(src/UserLib/POSIXLib.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns;-fno-builtin")
 lz_pef(LibTest tests/user/libtest.c IMPORT ${LZ_USERLIB_IMPORTS} ${LZ_POSIXLIB_USES} ${LZ_CARBONLIB_USES})

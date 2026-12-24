@@ -36,6 +36,24 @@ char *strstr(const char *haystack, const char *needle);
 char *strdup(const char *s);
 char *strerror(int errnum);
 
+/* More memory and string functions (BSD and GNU) */
+void explicit_bzero(void *s, size_t n);
+int memset_s(void *s, size_t smax, int c, size_t n);
+size_t strspn(const char *s, const char *accept);
+size_t strcspn(const char *s, const char *reject);
+char *strpbrk(const char *s, const char *accept);
+char *strtok(char *s, const char *delim);
+char *strtok_r(char *s, const char *delim, char **saveptr);
+char *strsep(char **stringp, const char *delim);
+size_t strlcpy(char *dst, const char *src, size_t siz);
+size_t strlcat(char *dst, const char *src, size_t siz);
+char *strcasestr(const char *haystack, const char *needle);
+char *strndup(const char *s, size_t n);
+char *strupr(char *s);
+char *strlwr(char *s);
+char *strrev(char *s);
+const char *sys71_strerror(int errnum);
+
 #ifdef __cplusplus
 }
 #endif
