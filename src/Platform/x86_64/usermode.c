@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "gdt.h"
+#include "crash.h"
 #include "CodeFragments.h"
 #include "MemoryMgr/PhysicalPages.h"
 #include "Platform/UserToolbox.h"
@@ -183,8 +184,10 @@ long syscall_dispatch(long* f) {
  * self-test processes (named test, spin-*) fault on purpose and are not reported. */
 static struct { char name[16]; const char* what; int id; } g_quits[4];
 static volatile int g_quitN;
+/* The self-test processes are named "test" or "spin-...": what they do is meant to fail. */
+static bool is_self_test(const char* name) { return name && (name[0] == 't' || (name[0] == 's' && name[1] == 'p')); }
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {
-    if (!name || name[0] == 't' || (name[0] == 's' && name[1] == 'p')) return;
+    if (!name || is_self_test(name)) return;
     if (g_quitN >= 4) return;
     int i = g_quitN;
     for (int k = 0; k < 15 && name[k]; k++) { g_quits[i].name[k] = name[k]; g_quits[i].name[k + 1] = 0; }
@@ -212,10 +215,59 @@ void UserMode_ReportQuits(void) {
     }
 }
 
-/* a fault in ring 3 ends that process, not the system (idt.c calls this for a CS with RPL 3) */
+/* ---- a fault that says the system itself is no longer sound -------------------------------------------------- */
+#define PTE_ADDR 0x000FFFFFFFFFF000ull
+static int as_owns(const UserSpace* as, uint64_t pa) {
+    for (int i = 0; i < as->nruns; i++) if (pa >= as->runs[i].pa && pa < as->runs[i].pa + (uint64_t)as->runs[i].pages * PAGE) return 1;
+    return 0;
+}
+/* What protected and long mode are meant to guarantee about a process, checked when it faults: its page tables hold only what
+ * as_new / as_map put there. Ring 3 cannot write them, so a difference means the kernel's own memory was tainted (a stray write,
+ * a mapping that exposes kernel pages), and the machine cannot be trusted to go on. NULL when all is as it should be. */
+static const char* as_taint(const UserSpace* as) {
+    const uint64_t* k = (const uint64_t*)(uintptr_t)kernel_pml4_phys;
+    if (!(k[0] & F_P) || (k[0] & F_U) || !(k[511] & F_P) || (k[511] & F_U)) return "the kernel's halves of the page table are user-accessible";
+    if (as->pml4[0] != k[0] || as->pml4[511] != k[511]) return "the process's kernel halves differ from the kernel's";
+    for (unsigned i = 2; i < 511; i++) if (as->pml4[i] & F_P) return "a page table entry outside the user region";
+    if (!(as->pml4[1] & F_P)) return NULL;
+    if ((as->pml4[1] & 0x80) || !as_owns(as, as->pml4[1] & PTE_ADDR)) return "a user page table that is not the process's own";
+    const uint64_t* l3 = (const uint64_t*)(uintptr_t)(as->pml4[1] & PTE_ADDR);
+    for (unsigned i3 = 0; i3 < 512; i3++) {
+        if (!(l3[i3] & F_P)) continue;
+        if ((l3[i3] & 0x80) || !as_owns(as, l3[i3] & PTE_ADDR)) return "a user page table that is not the process's own";
+        const uint64_t* l2 = (const uint64_t*)(uintptr_t)(l3[i3] & PTE_ADDR);
+        for (unsigned i2 = 0; i2 < 512; i2++) {
+            if (!(l2[i2] & F_P)) continue;
+            if ((l2[i2] & 0x80) || !as_owns(as, l2[i2] & PTE_ADDR)) return "a user page table that is not the process's own";
+            const uint64_t* l1 = (const uint64_t*)(uintptr_t)(l2[i2] & PTE_ADDR);
+            for (unsigned i1 = 0; i1 < 512; i1++) {
+                uint64_t e = l1[i1];
+                if (!(e & F_P)) continue;
+                if (!(e & F_U) || !as_owns(as, e & PTE_ADDR)) return "a user page that is not the process's own, or not user-level";
+                if (g_nx && (e & F_W) && !(e & F_NX)) return "a page that is both writable and executable";
+            }
+        }
+    }
+    return NULL;
+}
+/* Faults a program cannot cause by itself - a double fault, a bad task segment, a machine check - or that leave its address space
+ * unsound. */
+static const char* user_fault_taint(uint64_t vector) {
+    if (vector == 8) return "double fault: the CPU could not deliver an exception";
+    if (vector == 10) return "invalid TSS";
+    if (vector == 18) return "machine check";
+    return g_cur ? as_taint(g_cur) : NULL;
+}
+
+/* a fault in ring 3 ends that process, not the system (idt.c calls this for a CS with RPL 3) - unless it taints the system */
 void user_fault(uint64_t vector, uint64_t err, uint64_t rip) {
     uint64_t cr2 = 0; __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-    serial_puts("USER: fault, vector "); serial_hex(vector); serial_puts(" err "); serial_hex(err);
+    const char* taint = user_fault_taint(vector);
+    if (taint) {                                                       /* the same panic as a fault in the kernel */
+        serial_puts("USER: tainted - "); serial_puts(taint); serial_puts("; vector "); serial_hex(vector); serial_puts(" rip "); serial_hex(rip); serial_puts("\n");
+        SystemFault((uint32_t)vector, (uint32_t)rip);
+    }
+    serial_puts(is_self_test(cur_proc_name()) ? "USER: expected fail, vector " : "USER: fault, vector "); serial_hex(vector); serial_puts(" err "); serial_hex(err);
     serial_puts(" rip "); serial_hex(rip); if (vector == 14) { serial_puts(" cr2 "); serial_hex(cr2); }
     serial_puts(" - process killed\n");
     UserMode_NoteUnexpectedQuit(cur_proc_name(), vector);

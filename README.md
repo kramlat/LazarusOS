@@ -44,7 +44,7 @@ cmake --build --preset default               # the bootable UEFI disk image: bui
 cmake --build --preset default --target qemu # build it and boot it in QEMU with OVMF
 ```
 
-The serial console of the kernel goes to the terminal that ran the `qemu` target. Six `USER: fault` lines during boot are intentional self-tests. See [Getting Started](docs/GETTING_STARTED.md) for details, other distributions, and extra QEMU flags.
+The serial console of the kernel goes to the terminal that ran the `qemu` target. Six `USER: expected fail` lines during boot are the ring-3 self-tests, meant to fail (a real fault logs `USER: fault`). See [Getting Started](docs/GETTING_STARTED.md) for details, other distributions, and extra QEMU flags.
 
 A fresh clone builds as it is. Each bundled application keeps its icons and bundle resources next to its source, in `src/Apps/<Name>/resources/`.
 

@@ -13,7 +13,7 @@ cmake --preset default -DLAZARUS_LOCALES="fr;de"   # extra languages; every opti
 # Deleting build/<preset> also deletes OVMF_VARS.fd, i.e. the saved PRAM (resolution, volume); the clean target does not.
 ```
 
-A good boot reaches the desktop and logs six intentional `USER: fault` lines (ring-3 self-tests). Verify every change by booting it in QEMU.
+A good boot reaches the desktop and logs six `USER: expected fail` lines (ring-3 self-tests, meant to fail; a `USER: fault` line is a real crash). Verify every change by booting it in QEMU.
 
 ## Layout
 

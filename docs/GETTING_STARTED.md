@@ -33,7 +33,7 @@ Everything a build needs is in the repository. Each bundled application keeps it
 
 ### What a good boot looks like
 
-The kernel logs to the serial console, which the `qemu` target sends to your terminal. Six `USER: fault` lines are intentional ring-3 self-tests. The boot ends at the desktop with a menu bar, the volume and Trash icons, and the root folder window.
+The kernel logs to the serial console, which the `qemu` target sends to your terminal. Six `USER: expected fail` lines are the ring-3 self-tests, which are meant to fail (a real fault logs `USER: fault`). The boot ends at the desktop with a menu bar, the volume and Trash icons, and the root folder window.
 
 ## 3. Look around
 
