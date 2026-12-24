@@ -88,6 +88,26 @@ void SystemFault(uint32_t vector, uint32_t address) {
     SadSun_Crash(vector, address);
 }
 
+/* The System Error dialog for a failure the Process Manager finds, not a CPU exception: the fault that ended the program (vector;
+ * 0xFFFFFFFF when there was none) and a message under its name, lines split with '\n' (at most three of about 46 characters: the
+ * dialog's own room). The loader puts them where it otherwise suggests turning off extensions. Never returns. */
+void SystemFaultMessage(uint32_t vector, const char* message) {
+    const char* name = "system error"; int id = 0;
+    if (vector != 0xFFFFFFFFu) id = sys_error_for_vector(vector, &name);
+    char text[200]; unsigned n = 0;
+    for (const char* s = name; *s && n < sizeof text - 2; s++) text[n++] = *s;
+    text[n++] = '\n';
+    for (const char* s = message; s && *s && n < sizeof text - 1; s++) text[n++] = *s;
+    text[n] = 0;
+    if (g_systemUp && !g_inSystemError && g_loader_services && g_loader_services->size >= sizeof(LoaderServices) &&
+        g_loader_services->system_error) {
+        g_inSystemError = 1;
+        __asm__ volatile("cli");
+        g_loader_services->system_error((uint32_t)id, text, g_dsatSize ? g_dsat : 0, g_dsatSize);
+    }
+    SadSun_Crash((uint32_t)id, 0);
+}
+
 /* SysError(id): the Toolbox entry for fatal errors the system detects itself. */
 void SysError(int16_t id) {
     static const struct { int16_t id; const char* name; } names[] = {

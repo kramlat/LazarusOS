@@ -133,6 +133,7 @@ static int user_range_ok(uint64_t va, uint64_t len) {
 /* ---- the system calls ------------------------------------------------------------------------------ */
 static const char* cur_proc_name(void);
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector);
+static void note_fault(uint64_t rip);
 static long UserMode_NewThread(uint64_t entry, uint64_t arg, uint64_t stackBytes, int coop);
 static long thread_current_id(void);
 static long thread_ctl(long op, long id, long arg);
@@ -184,8 +185,12 @@ long syscall_dispatch(long* f) {
  * self-test processes (named test, spin-*) fault on purpose and are not reported. */
 static struct { char name[16]; const char* what; int id; } g_quits[4];
 static volatile int g_quitN;
-/* The self-test processes are named "test" or "spin-...": what they do is meant to fail. */
-static bool is_self_test(const char* name) { return name && (name[0] == 't' || (name[0] == 's' && name[1] == 'p')); }
+/* The self-test processes are named "test", "test-..." or "spin-...": what they do is meant to fail. */
+static bool is_self_test(const char* name) {
+    if (!name) return false;
+    if (name[0] == 't' && name[1] == 'e' && name[2] == 's' && name[3] == 't' && (name[4] == 0 || name[4] == '-')) return true;
+    return name[0] == 's' && name[1] == 'p' && name[2] == 'i' && name[3] == 'n' && name[4] == '-';
+}
 static void UserMode_NoteUnexpectedQuit(const char* name, uint64_t vector) {
     if (!name || is_self_test(name)) return;
     if (g_quitN >= 4) return;
@@ -271,6 +276,7 @@ void user_fault(uint64_t vector, uint64_t err, uint64_t rip) {
     serial_puts(" rip "); serial_hex(rip); if (vector == 14) { serial_puts(" cr2 "); serial_hex(cr2); }
     serial_puts(" - process killed\n");
     UserMode_NoteUnexpectedQuit(cur_proc_name(), vector);
+    note_fault(rip);
     proc_exit(-1000 - (int)vector);
 }
 
@@ -375,6 +381,7 @@ typedef struct Proc {
     CFragConnectionID conn;
     uint64_t entry, user_rsp, arg;
     char     name[16];
+    int      faulted; uint64_t faultRip;   /* it ended by a fault (the status carries the vector), at this address */
     int      inToolbox;             /* inside a Toolbox call: the Toolbox is not reentrant, so the timer must not switch away from here */
     UserToolbox tb;                 /* its windows and events: the Toolbox as a ring-3 process uses it */
 } Proc;
@@ -388,11 +395,17 @@ static int g_slice;
  * Process Manager keeps one running: when it exits or faults it is started again, unless it dies too fast too often. */
 #define SHELL_DEATHS 5                 /* this many deaths ... */
 #define SHELL_WINDOW 600               /* ... within this many ticks (10 s) is a crash loop: stop restarting */
+#define SHELL_SAME_FAULTS 5            /* the same fault (vector and address) this many times in a row ends the restarting too */
+#define SHELL_START_FAILS 5            /* so do this many starts in a row that do not get as far as running */
 static struct {
     const void* pef; uint32_t len; long arg; char name[16];
     uint32_t pid; int restarts; int dead, gaveUp;
     uint32_t deathTick[SHELL_DEATHS]; int nd;
+    int lastFaulted; int lastStatus; uint64_t lastRip;     /* how the shell that just ended ended */
+    int sameN; int sigStatus; uint64_t sigRip;             /* the fault it keeps ending with, and how many times in a row */
+    int startFails, retry;                                 /* starts that failed in a row; the next try is one of those, not a death */
 } g_shell;
+static void note_fault(uint64_t rip) { Proc* o = OWN(g_curp); o->faulted = 1; o->faultRip = rip; }
 
 static void reap(void) {
     for (int i = 1; i <= MAX_PROCS; i++) {                          /* threads first: they only own a kernel stack */
@@ -411,7 +424,10 @@ static void reap(void) {
         const char* h = "USER: process "; while (*h) b[n++] = *h++;
         b[n++] = (char)('0' + p->pid % 10); b[n++] = ' '; b[n++] = '('; for (const char* q = p->name; *q && n < 60; q++) b[n++] = *q; b[n++] = ')'; b[n] = 0;
         serial_puts(b); serial_puts(" ended, status "); serial_hex((uint64_t)(int64_t)p->status); serial_puts("\n");
-        if (g_shell.pid && p->pid == g_shell.pid) { g_shell.dead = 1; g_shell.pid = 0; }     /* the shell went: the supervisor will start it again */
+        if (g_shell.pid && p->pid == g_shell.pid) {                                          /* the shell went: the supervisor will start it again */
+            g_shell.dead = 1; g_shell.pid = 0;
+            g_shell.lastFaulted = p->faulted; g_shell.lastStatus = p->status; g_shell.lastRip = p->faultRip;
+        }
         UserToolbox_ProcessExit(&p->tb);                                      /* its windows go with it */
         CloseConnection(&p->conn); CFM_CloseTarget(&p->as);
         as_free(&p->as);
@@ -631,10 +647,26 @@ bool UserMode_Poll(uint32_t pid, int* status) {
 
 /* Name the shell and start it. The shell is started with arg + 1000 * (times it has been restarted), so it can tell. */
 uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name) {
-    g_shell.pef = pef; g_shell.len = len; g_shell.arg = arg; g_shell.restarts = 0; g_shell.nd = 0; g_shell.dead = 0; g_shell.gaveUp = 0;
+    g_shell.pef = pef; g_shell.len = len; g_shell.arg = arg; g_shell.restarts = 0; g_shell.nd = 0; g_shell.dead = 0; g_shell.gaveUp = 0; g_shell.sameN = 0;
     size_t n = 0; while (name && name[n] && n < 15) { g_shell.name[n] = name[n]; n++; } g_shell.name[n] = 0;
+    g_shell.startFails = 0; g_shell.retry = 0;
     g_shell.pid = UserMode_Spawn(pef, len, arg, g_shell.name);
+    if (!g_shell.pid) { g_shell.startFails = 1; g_shell.retry = 1; g_shell.dead = 1; }      /* the supervisor tries again, up to SHELL_START_FAILS in all */
     return g_shell.pid;
+}
+
+/* Stop supervising the shell (a Log Off ends it on purpose: it is not to come back by itself). */
+void ProcessMgr_StopShell(void) { g_shell.pef = NULL; g_shell.pid = 0; g_shell.dead = 0; }
+
+/* The shell keeps ending the same way, too fast, or will not start: starting it again would only repeat that. The System Error
+ * dialog says so, with the fault that ended it (none, for a start that failed). */
+static void shell_give_up(int failedToStart) {
+    g_shell.gaveUp = 1;
+    serial_puts(failedToStart ? "PROCMGR: the shell will not start; giving up\n" : "PROCMGR: the shell keeps dying; not restarting it\n");
+    uint32_t vec = 0xFFFFFFFFu;
+    if (!failedToStart && g_shell.lastFaulted && g_shell.lastStatus <= -1000 && g_shell.lastStatus > -1000 - 0x10000) vec = (uint32_t)(-1000 - g_shell.lastStatus);
+    SystemFaultMessage(vec, failedToStart ? "A critical shell component\nfailed to start too many times.\nPlease check your installation."
+                                          : "A critical shell component\nunexpectedly quit too many times.\nPlease check your installation.");
 }
 
 /* Called from the kernel's own loop: if the shell is gone, bring it back (with a guard against a crash loop). */
@@ -643,16 +675,21 @@ void ProcessMgr_Supervise(void) {
     __asm__ volatile("cli"); reap(); __asm__ volatile("sti");          /* collect anything that has ended, including the shell */
     if (!g_shell.dead) return;
     g_shell.dead = 0;
-    uint32_t now = TickCount();
-    if (g_shell.nd == SHELL_DEATHS) { for (int i = 1; i < SHELL_DEATHS; i++) g_shell.deathTick[i - 1] = g_shell.deathTick[i]; g_shell.nd--; }
-    g_shell.deathTick[g_shell.nd++] = now;
-    if (g_shell.nd == SHELL_DEATHS && now - g_shell.deathTick[0] < SHELL_WINDOW) {
-        g_shell.gaveUp = 1;
-        serial_puts("PROCMGR: the shell keeps dying; not restarting it\n");
-        return;
+    if (!g_shell.retry) {                                               /* it ended (a retry after a start that failed is not another death) */
+        uint32_t now = TickCount();
+        if (g_shell.lastFaulted) {                                      /* the same fault again, or a different one that starts the count over */
+            if (g_shell.sameN && g_shell.sigStatus == g_shell.lastStatus && g_shell.sigRip == g_shell.lastRip) g_shell.sameN++;
+            else { g_shell.sigStatus = g_shell.lastStatus; g_shell.sigRip = g_shell.lastRip; g_shell.sameN = 1; }
+        } else g_shell.sameN = 0;
+        if (g_shell.sameN >= SHELL_SAME_FAULTS) shell_give_up(0);
+        if (g_shell.nd == SHELL_DEATHS) { for (int i = 1; i < SHELL_DEATHS; i++) g_shell.deathTick[i - 1] = g_shell.deathTick[i]; g_shell.nd--; }
+        g_shell.deathTick[g_shell.nd++] = now;
+        if (g_shell.nd == SHELL_DEATHS && now - g_shell.deathTick[0] < SHELL_WINDOW) shell_give_up(0);
+        g_shell.restarts++;
+        serial_puts("PROCMGR: the shell ended; starting it again\n");
     }
-    g_shell.restarts++;
-    serial_puts("PROCMGR: the shell ended; starting it again\n");
     g_shell.pid = UserMode_Spawn(g_shell.pef, g_shell.len, g_shell.arg + 1000L * g_shell.restarts, g_shell.name);
-    if (!g_shell.pid) { g_shell.dead = 1; }                            /* out of slots or memory: try again next time */
+    if (g_shell.pid) { g_shell.startFails = 0; g_shell.retry = 0; return; }
+    g_shell.retry = 1; g_shell.dead = 1;                                /* out of slots or memory, or the program will not load: try again */
+    if (++g_shell.startFails >= SHELL_START_FAILS) shell_give_up(1);
 }

@@ -1741,7 +1741,7 @@ int user_main(long mode) {
     if (mode == 9) return window_app();
     if (mode == 11) LZExit(files_test());
     if (mode == 13) return browser_app();
-    if (mode == 14) return finder_app();
+    if (mode % 1000 == 14) return finder_app();                                  /* 1000 x restarts is added by the Process Manager */
     if (mode == 17) LZExit(threads_test());
     if (mode == 18) LZExit(forks_test());
     if (mode == 19) LZExit(resources_test());

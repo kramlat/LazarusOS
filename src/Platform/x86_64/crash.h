@@ -9,6 +9,8 @@ void SadSun_Crash(uint32_t code1, uint32_t code2) __attribute__((noreturn));
 
 /* A fatal CPU exception: the System Error dialog once the system is up, else the Sad Sun. */
 void SystemFault(uint32_t vector, uint32_t address) __attribute__((noreturn));
+/* The System Error dialog with a message of its own under the fault type (see crash.c). */
+void SystemFaultMessage(uint32_t vector, const char* message) __attribute__((noreturn));
 /* Called when the desktop is up: from here on faults show the System Error dialog. */
 void SysError_SystemUp(void);
 void Watchdog_Pet(void);                    /* the main loop is alive */

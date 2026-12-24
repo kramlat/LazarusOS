@@ -114,8 +114,20 @@ static void se_icon(const BootCardFB *f, int x, int y, uint32_t ink) {
 
 static void se_bold(const BootCardFB *f, int x, int y, const char *s, uint32_t ink) { bc_text(f, x, y, s, ink); bc_text(f, x + 1, y, s, ink); }
 
+/* A name may carry up to three more lines after its first, split with '\n' (the kernel's System Error with a message of its own): they
+ * stand where the dialog otherwise suggests turning off extensions. */
+typedef struct { char first[48]; char more[3][48]; int n; } SeText;
+static void se_text_split(const char *name, SeText *t) {
+    t->n = 0; t->first[0] = 0; int c = 0; char *dst = t->first;
+    for (const char *s = name ? name : ""; *s; s++) {
+        if (*s == '\n') { if (t->n >= 3) break; dst = t->more[t->n++]; dst[0] = 0; c = 0; continue; }
+        if (c < 47) { dst[c++] = *s; dst[c] = 0; }
+    }
+}
+
 static void se_draw_builtin(uint32_t id, const char *name, const char *idline) {
     (void)id;
+    SeText t; se_text_split(name, &t);
     if (g_fb.ok) {
         BootCardFB f = { (uint8_t *)g_fb.addr, g_fb.pitch, g_fb.w, g_fb.h, fb_pack, 0, 0 };
         uint32_t black = fb_pack(0, 0, 0), white = fb_pack(255, 255, 255);
@@ -128,10 +140,14 @@ static void se_draw_builtin(uint32_t id, const char *name, const char *idline) {
         se_icon(&f, x0 + 22, y0 + 22, black);
         int tx = x0 + 106;
         se_bold(&f, tx, y0 + 22, "Sorry, a system error occurred.", black);
-        bc_text(&f, tx, y0 + 46, name ? name : "", black);
+        bc_text(&f, tx, y0 + 46, t.first, black);
         bc_text(&f, tx, y0 + 64, idline, black);
-        bc_text(&f, tx, y0 + 90, "To temporarily turn off extensions,", black);
-        bc_text(&f, tx, y0 + 106, "restart and hold down the shift key.", black);
+        if (t.n) {
+            for (int i = 0; i < t.n; i++) bc_text(&f, tx, y0 + 80 + 16 * i, t.more[i], black);
+        } else {
+            bc_text(&f, tx, y0 + 90, "To temporarily turn off extensions,", black);
+            bc_text(&f, tx, y0 + 106, "restart and hold down the shift key.", black);
+        }
         /* the Restart button, the default: ringed */
         int bx = x0 + dw - 124, by = y0 + dh - 50;
         bc_rect(&f, bx - 4, by - 4, 100, 36, black); bc_rect(&f, bx - 2, by - 2, 96, 32, white);
@@ -172,7 +188,8 @@ static int dsat_parse(const uint8_t *d, uint32_t n, DsatEntry *e) {
 static const DsatEntry *dsat_find(const DsatEntry *e, int n, int id) { for (int i = 0; i < n; i++) if (e[i].id == id) return &e[i]; return 0; }
 
 /* Draws the alert for error `id` from the table. Returns 0 if the table has nothing for it. */
-static int se_draw_dsat(uint32_t id, const uint8_t *d, uint32_t n, const char *idline) {
+static int se_draw_dsat(uint32_t id, const char *name, const uint8_t *d, uint32_t n, const char *idline) {
+    SeText t; se_text_split(name, &t);
     DsatEntry e[DSAT_MAX]; int count = dsat_parse(d, n, e);
     if (!count || !g_fb.ok) return 0;
     const DsatEntry *frame = dsat_find(e, count, 0);
@@ -198,7 +215,7 @@ static int se_draw_dsat(uint32_t id, const uint8_t *d, uint32_t n, const char *i
             const uint8_t *bits = p + 8; int rb = (w + 7) / 8;
             for (int r = 0; r < h; r++) for (int c = 0; c < w; c++)
                 if (bits[r * rb + c / 8] & (0x80 >> (c & 7))) bc_rect(&f, x0 + left + c, y0 + top + r, 1, 1, black);
-        } else if ((e[i].type == 3 || e[i].type == 6) && ((e[i].id >= 10 && e[i].id <= 19) || e[i].id == textID)) {
+        } else if ((e[i].type == 3 || e[i].type == 6) && ((e[i].id >= 10 && e[i].id <= 19 && !(t.n && (e[i].id == 11 || e[i].id == 12))) || e[i].id == textID)) {
             int v = se_be16(p), h = se_be16(p + 2); char s[96]; int len = p[4]; if (len > 90) len = 90;
             for (int k = 0; k < len; k++) s[k] = (char)p[5 + k];
             s[len] = 0;
@@ -219,6 +236,7 @@ static int se_draw_dsat(uint32_t id, const uint8_t *d, uint32_t n, const char *i
             g_seBtnX = bx; g_seBtnY = by; g_seBtnW = bw; g_seBtnH = bh;
         }
     }
+    for (int i = 0; i < t.n; i++) bc_text(&f, x0 + 106, y0 + 80 + 16 * i, t.more[i], black);   /* the message of a failure the system reports itself */
     return 1;
 }
 
@@ -229,7 +247,7 @@ __attribute__((ms_abi, noreturn)) static void system_error(uint32_t id, const ch
     char idline[16] = "ID = 00";
     idline[5] = (char)('0' + (id / 10) % 10); idline[6] = (char)('0' + id % 10);
     say("\nSYSTEM ERROR: "); say(name ? name : "?"); say(" ("); say(idline); say(")\n");
-    if (!se_draw_dsat(id, dsat, dsatSize, idline)) se_draw_builtin(id, name, idline);
+    if (!se_draw_dsat(id, name, dsat, dsatSize, idline)) se_draw_builtin(id, name, idline);
     se_wait_and_restart();
     for (;;) __asm__ volatile("hlt");
 }

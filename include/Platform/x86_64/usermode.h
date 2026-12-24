@@ -33,6 +33,7 @@ uint32_t UserMode_Spawn(const void* pef, uint32_t len, long arg, const char* nam
 int UserMode_RunFragment(const void* pef, uint32_t len, long arg);
 uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name);
 void ProcessMgr_Supervise(void);
+void ProcessMgr_StopShell(void);                  /* stop supervising the shell: it ends on purpose (Log Off) and is not to come back */
 bool UserMode_Poll(uint32_t pid, int* status);   /* has that process ended? (its status is then set, and it is collected) */
 
 #ifdef __cplusplus

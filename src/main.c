@@ -1652,12 +1652,13 @@ static void begin_login(void) {
 
 /* Special > Log Off: every program of the session goes, and Login asks again. */
 static void log_off(void) {
+    ProcessMgr_StopShell();                                  /* the Finder ends on purpose: the Process Manager must not start it again */
     char names[24][16]; int pids[24];
     int n = UserMode_ListProcs(names, pids, 24);
     for (int i = 0; i < n; i++) UserMode_Kill(pids[i]);
     Accounts_EndSession();
     if (Accounts_StartLogin()) begin_login();
-    else UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+    else ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
 }
 
 void kernel_main(uint32_t magic, uint32_t* mb2_info) {
@@ -1933,13 +1934,13 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     {  SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
         if (!Accounts_LoginRequired() || !Accounts_StartLogin())    /* a root password or a second user: Login comes before the Finder */
-            UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+            ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
         else begin_login();
     }
     while (1) {
         Watchdog_Pet();
         if (!g_waitLogin && Accounts_TakeLogOff()) log_off();
-        if (g_waitLogin && Accounts_LoginDone()) { g_waitLogin = 0; Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }
+        if (g_waitLogin && Accounts_LoginDone()) { g_waitLogin = 0; Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }
 #if defined(__x86_64__)
         acpi_poll_events();                                   /* AML handlers for ACPI events, outside interrupt context */
         if (acpi_power_button_pressed()) Finder_PowerKey();   /* the power key, as on a Mac: "Are you sure you want to shut down?" */
