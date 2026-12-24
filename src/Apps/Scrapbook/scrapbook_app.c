@@ -1,5 +1,5 @@
 /*
- * Scrapbook as a ring-3 application: an LO64 PEF fragment that is the data fork of Applications/Scrapbook ('APPL' 'sbkt').
+ * Scrapbook as a ring-3 application: an LO64 PEF fragment that is the data fork of Applications/Scrapbook ('APPL' 'movr').
  * Original code written against the Toolbox as the kernel exports it to user processes (include/Platform/UserAPI.h).
  * It shows the pictures (PICT), texts (TEXT) and sounds ('snd ') held in the resource fork of the System Folder's "Scrapbook File", one at a
  * time. The window follows the layout of the original's dialog items: a framed area for the item, a horizontal bar
@@ -17,7 +17,8 @@
 #define kPICT     FOURCC('P','I','C','T')
 #define kTEXT     FOURCC('T','E','X','T')
 #define kSND      FOURCC('s','n','d',' ')
-#define kSBKT     FOURCC('s','b','k','t')       /* the type and creator of a Scrapbook file */
+#define kSFIL     FOURCC('s','f','i','l')       /* the type of a Scrapbook file (as on the Mac) */
+#define kMOVR     FOURCC('m','o','v','r')       /* the Scrapbook's creator */
 enum { mFile = 300, mEdit };
 enum { fOpen = 1, fClose = 3, fQuit };
 enum { eUndo = 1, eCut = 3, eCopy, ePaste, eClear };
@@ -88,7 +89,7 @@ static int open_system_file(void) {                  /* the Scrapbook File in th
     short vref; long dir;
     if (LZGetSystemFolder(&vref, &dir) != 0) return 0;
     if (open_document(vref, dir, kName)) return 1;
-    if (HCreate(vref, dir, kName, kSBKT, kSBKT) != 0) return 0;
+    if (HCreate(vref, dir, kName, kSFIL, kMOVR) != 0) return 0;
     return open_document(vref, dir, kName);
 }
 static void save_file(void) { if (g_ref) UpdateResFile(g_ref); }
@@ -360,7 +361,7 @@ static void do_menu(long r) {
     if (!m || !i) return;
     if (m == 128) { if (i == 2) show_about(); }
     else if (m == mFile) {
-        if (i == fOpen) { unsigned long types[1] = { kSBKT }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood && !open_document(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name)) SysBeep(1); else if (sf.sfGood) show_item(0); }
+        if (i == fOpen) { unsigned long types[1] = { kSFIL }; StandardFileReply sf; LZStandardGetFile(types, 1, &sf); if (sf.sfGood && !open_document(sf.sfFile.vRefNum, sf.sfFile.parID, sf.sfFile.name)) SysBeep(1); else if (sf.sfGood) show_item(0); }
         else if (i == fClose || i == fQuit) g_quit = 1;
     }
     else if (m == mEdit) {

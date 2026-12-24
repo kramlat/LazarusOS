@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <!-- Scrapbook File: a page with a folded corner, a photograph held by corner mounts, a line of text. Original art. -->
+  <path d="M60 30 H262 L340 108 V372 H60 Z" fill="#F7F4EC" stroke="#1E1E1E" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M262 30 V108 H340" fill="#D9D4C4" stroke="#1E1E1E" stroke-width="14" stroke-linejoin="round"/>
+  <rect x="96" y="140" width="208" height="130" fill="#7FB3E6" stroke="#1E1E1E" stroke-width="12"/>
+  <circle cx="246" cy="180" r="22" fill="#F2C230" stroke="#1E1E1E" stroke-width="8"/>
+  <path d="M96 270 L150 202 L190 244 L226 214 L304 270 Z" fill="#4E9A4B" stroke="#1E1E1E" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M96 140 h34 l-34 34 Z M304 140 h-34 l34 34 Z M96 270 h34 l-34 -34 Z M304 270 h-34 l34 -34 Z" fill="#C0392B" stroke="#1E1E1E" stroke-width="6"/>
+  <path d="M100 312 H280 M100 342 H220" stroke="#1E1E1E" stroke-width="14" stroke-linecap="round"/>
+</svg>

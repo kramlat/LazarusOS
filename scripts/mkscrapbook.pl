@@ -14,7 +14,7 @@ my @items = (
     [ TEXT => 'Welcome',
       "Welcome to LazarusOS.\r\rThis is your Scrapbook: a place for pictures and text you want close at hand. "
     . "Flip through it with the scroll bar or the Up and Down arrow keys. Copy puts the item on the Clipboard; "
-    . "Paste adds what is on the Clipboard as a new item.\r\rThe file is called Scrapbook File and lives in your System Folder." ],
+    . "Paste adds what is on the Clipboard as a new item.\r\rThe file is called Scrapbook File (type sfil, creator movr, as on the Mac) and lives in your System Folder." ],
     [ PICT => 'The desktop',                     'resources/scrapbook/desktop.png', 96 ],
     [ PICT => 'Finder windows',                  'resources/scrapbook/finder.png', 96 ],
     [ PICT => 'Open and Save dialogs',           'resources/scrapbook/open_dialog.png', 96 ],
@@ -26,8 +26,11 @@ my @items = (
     . "$bullet The Finder: windows, icons, the Trash, aliases\r"
     . "$bullet The Apple menu, Control Panels and Appearance themes\r"
     . "$bullet Standard Open and Save dialogs\r"
-    . "$bullet Applications that run as their own programs: SimpleText, MacPaint and this Scrapbook\r"
-    . "$bullet The Clipboard, shared between programs" ],
+    . "$bullet Applications that run as their own programs: SimpleText, MacPaint, Jigsaw Puzzle and this Scrapbook\r"
+    . "$bullet The Clipboard, shared between programs\r"
+    . "$bullet Clippings: drag a picture, text or sound out to make a file\r"
+    . "$bullet Fat programs for x86-64, ARM and RISC-V\r"
+    . "$bullet A compositor, USB input, and Vulkan graphics in progress" ],
     [ TEXT => 'Keys worth knowing',
       "Keys worth knowing\r\r"
     . "Command-O   Open\r"

@@ -54,7 +54,7 @@ set(items
     "r:ppat:16:Marble Purple:${GEN}/marble_purple.ppat"      # the desktop pattern: in the System file, overwritten when one is chosen
     "p:Applications/SimpleText:APPL/ttxt:${BIN}/lib/SimpleText.pef:${BIN}/SimpleText.rsrc"
     "p:Applications/MacPaint:APPL/MPNT:${BIN}/lib/MacPaint.pef:${BIN}/MacPaint.rsrc"
-    "p:System Folder/Apple Menu Items/Scrapbook:APPL/sbkt:${BIN}/lib/Scrapbook.pef:${BIN}/Scrapbook.rsrc"
+    "p:System Folder/Apple Menu Items/Scrapbook:APPL/movr:${BIN}/lib/Scrapbook.pef:${BIN}/Scrapbook.rsrc"
     "p:System Folder/Apple Menu Items/Jigsaw Puzzle:APPL/jigz:${BIN}/lib/Jigsaw.pef:${BIN}/Jigsaw.rsrc"
     "p:System Folder/Control Panels/General Controls:APPC/misc:${BIN}/lib/GeneralControls.pef:${BIN}/GeneralControls.rsrc"
     "p:System Folder/Control Panels/Mouse:APPC/mous:${BIN}/lib/MousePanel.pef:${BIN}/MousePanel.rsrc"
@@ -63,7 +63,7 @@ set(items
     "p:Applications/Disk Tools/Disk First Aid:APPL/dfas:${BIN}/lib/DiskFirstAid.pef:${BIN}/DiskFirstAid.rsrc"
     "p:System Folder/Control Panels/Apple Menu Options:APPC/amop:${BIN}/lib/AppleMenuOptionsPanel.pef:${BIN}/AppleMenuOptionsPanel.rsrc"
     "p:System Folder/Control Panels/Labels:APPC/labl:${BIN}/lib/LabelsPanel.pef:${BIN}/LabelsPanel.rsrc"
-    "p:System Folder/Scrapbook File:sbkt/sbkt:-:${BIN}/ScrapbookFile.rsrc"
+    "p:System Folder/Scrapbook File:sfil/movr:-:${BIN}/ScrapbookFile.rsrc"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"
     "p:System Folder/Extensions/Compositing Extension:INIT/CMGR:${GEN}/CompositingExtension.fat.pef:${GEN}/CompositingExtension.rsrc"
