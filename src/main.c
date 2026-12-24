@@ -1,5 +1,7 @@
 /* System 7.1 Kernel Main Entry Point */
 #include "Finder/shutdown_check.h"
+#include "Posix/Accounts.h"
+#include "ControlPanels/ControlStrip.h"
 #include "TimeManager/TimeBase.h"
 #include "ControlPanels/SystemSettings.h"
 #include "ResourceMgr/SystemFileWriter.h"
@@ -1910,14 +1912,16 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("KERNEL: Interrupts ENABLED (IRQ-driven mode)\n");
 #endif
 
+    int g_waitLogin = 0, g_stripWas = 0;   /* the Finder waits for Login */
     {  SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
-
-
-        UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+        if (!Accounts_LoginRequired() || !Accounts_StartLogin())    /* a root password or a second user: Login comes before the Finder */
+            UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+        else { g_waitLogin = 1; Desktop_HideIcons(true); g_stripWas = ControlStrip_IsVisible(); if (g_stripWas) ControlStrip_Hide(); }   /* no desktop icons and no control strip until someone has logged in */
     }
     while (1) {
         Watchdog_Pet();
+        if (g_waitLogin && Accounts_LoginDone()) { g_waitLogin = 0; Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }
 #if defined(__x86_64__)
         acpi_poll_events();                                   /* AML handlers for ACPI events, outside interrupt context */
         if (acpi_power_button_pressed()) Finder_PowerKey();   /* the power key, as on a Mac: "Are you sure you want to shut down?" */
@@ -1926,7 +1930,7 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 #ifdef CTRL_SMOKE_TEST
         {  ControlGallery_Tick(); }   /* the control gallery (ControlSmoke.c) */
 #endif
-        {  ControlStrip_Tick();  AppList_Tick(); AppPalette_Tick();  DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
+        if (!g_waitLogin) {  ControlStrip_Tick();  AppList_Tick(); AppPalette_Tick();  DM_Tick(); }   /* module tickles; keeps the strip drawn on top */
         { ProcessMgr_Supervise();  UserToolbox_SyncMenuBar(); if (TickCount() > 900) ShutdownCheck_Offer(); }   /* keep the ring-3 shell running */
         /* Timer ISR is now called via hardware interrupt (IRQ0), not manual polling */
         TimeManager_DrainDeferred(16, 1000);  /* Process up to 16 tasks, max 1ms */

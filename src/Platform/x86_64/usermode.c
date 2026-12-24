@@ -568,6 +568,15 @@ int UserMode_RunFragment(const void* pef, uint32_t len, long arg) {
     return status;
 }
 
+bool UserMode_Poll(uint32_t pid, int* status) {
+    int slot = -1; for (int i = 1; i <= MAX_PROCS; i++) if (g_procs[i].pid == pid) slot = i;
+    if (slot < 0) { *status = -1; return true; }
+    if (g_procs[slot].state != P_FREE && g_procs[slot].state != P_ZOMBIE) return false;
+    *status = g_procs[slot].status;
+    if (g_procs[slot].state == P_ZOMBIE) { __asm__ volatile("cli"); reap(); __asm__ volatile("sti"); }
+    return true;
+}
+
 /* Name the shell and start it. The shell is started with arg + 1000 * (times it has been restarted), so it can tell. */
 uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name) {
     g_shell.pef = pef; g_shell.len = len; g_shell.arg = arg; g_shell.restarts = 0; g_shell.nd = 0; g_shell.dead = 0; g_shell.gaveUp = 0;

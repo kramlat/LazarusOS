@@ -67,9 +67,21 @@ for my $x (grep { /^p:/ } @forks) {
     if ($rsrc eq '-') { open my $e, '>', "$t/vol/$path.rsrc" or die; close $e } else { copy($rsrc, "$t/vol/$path.rsrc") or die "$rsrc: $!" }   # "-": no resource fork
     push @typeArgs, "-t '$path=$tc'";
 }
-@forks = grep { !/^[xiap]:/ } @forks;
+my @userHidden;
+# Folders: "d:PATH" makes an empty folder at PATH on the volume.
+make_path("$t/vol/$_") for map { (split /:/, $_, 2)[1] } grep { /^d:/ } @forks;
+@forks = grep { !/^[xiapd]:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
+# Each user folder (Users:NAME, made by a "d:" entry) has the standard folders, a Desktop Folder and a Trash (both invisible) and its own Desktop DB and Desktop DF.
+my @hidden = ('Desktop DB', 'Desktop DF');
+for my $u (grep { -d } glob("$t/vol/Users/*")) {
+    my ($n) = $u =~ m{([^/]+)$};
+    make_path("$u/$_") for ('Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Desktop Folder', 'Trash');
+    copy("$t/vol/$_", "$u/$_") or die "$_: $!" for @hidden;
+    push @typeArgs, "-t 'Users/$n/Desktop DB=BTFL/DMGR'", "-t 'Users/$n/Desktop DF=DTFL/DMGR'";
+    push @userHidden, map { "-i 'Users/$n/$_'" } @hidden, 'Desktop Folder', 'Trash';
+}
 # The System file's resource fork is the System resource file (merged from the given forks); its data fork is the kernel (above).
 if (@forks) {
     # sysv 0: u16 version (0x0760), Pascal build string, 'LZFT' (a fat LazarusOS System: its kernel file has a slice per CPU);
@@ -83,7 +95,7 @@ if (@forks) {
 push @typeArgs, "-t '$_=TEXT/ttxt'" for ('Read Me', 'About This Mac', 'Documents/Sample Document', 'Documents/Notes');
 if (-d 'resources/volume') { run("cp -a resources/volume/. $t/vol/"); }
 run("perl scripts/mkhfsplus.pl -s $VOL_MB -n 'LazarusOS Root' -b 'System Folder' "
-  . "-t 'System Folder/Toolbox ROM=tbxi/chrp' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . ' ' . join(' ', @padArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' $t/vol $t/vol.img >/dev/null");
+  . "-t 'System Folder/Toolbox ROM=tbxi/chrp' -t 'System Folder/System=zsys/MACS' " . join(' ', @typeArgs) . ' ' . join(' ', @padArgs) . " -t 'Desktop DB=BTFL/DMGR' -t 'Desktop DF=DTFL/DMGR' -i 'Desktop DB' -i 'Desktop DF' " . join(' ', @userHidden) . " $t/vol $t/vol.img >/dev/null");
 
 # the EFI System Partition
 run("truncate -s 16M $t/esp.img");

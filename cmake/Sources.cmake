@@ -121,6 +121,8 @@ set(LZ_KERNEL_SOURCES
     src/FS/ostype_utils.c
     src/FS/hfs_file.c
     src/FS/vfs.c
+    src/Posix/pwdb.c
+    src/Posix/Accounts.c
     src/FS/hfsplus/hfsplus.c
     src/FS/trash.c
     src/FS/vfs_ops.c

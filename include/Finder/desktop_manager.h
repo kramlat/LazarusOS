@@ -23,6 +23,7 @@ OSErr Desktop_AcceptDroppedItem(VRefNum vref, DirID fromDir, FileID id, const ch
 OSErr Desktop_PlaceNewItem(VRefNum vref, FileID id, const char* name, Point where, UInt32 fileType, UInt32 creator, Boolean isFolder);
 Boolean Desktop_FinderOwns(void);
 void Desktop_FinderTakes(void);
+void Desktop_HideIcons(Boolean hide);   /* no icons are drawn while hidden (before login) */
 int Desktop_RingBegin(Rect* out, int max, const Rect* only, int noWindows);
 void Desktop_RingClip(const Rect* r);
 void Desktop_RingInval(const Rect* r);

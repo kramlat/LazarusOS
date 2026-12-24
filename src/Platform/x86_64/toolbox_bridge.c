@@ -23,6 +23,7 @@
 #include "ControlPanels/SystemSettings.h"
 #include "FS/vfs_ops.h"
 #include "Platform/UserToolbox.h"
+#include "Posix/Accounts.h"
 #include "QuickDraw/QuickDraw.h"
 #include "MenuManager/MenuManager.h"
 #include "ControlManager/ControlManager.h"
@@ -93,7 +94,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag", "LZGetDrop"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag", "LZGetDrop", "LZLogin"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1514,6 +1515,14 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             else { const OutlineFamilyInfo* fam = a0 - 1 < OF_FamilyCount() ? OF_FamilyAt((short)(a0 - 1)) : NULL; if (!fam) return -1; id = fam->id; nm = fam->name; }
             if (out && a2 > 0) { size_t n = strlen(nm); if (n >= (size_t)a2) n = (size_t)a2 - 1; if (!CopyOut((uint64_t)out, nm, n) || !CopyOut((uint64_t)out + n, "", 1)) return -1; }
             return id;
+        }
+        case UT_LOGIN: {     /* (name, password: Pascal strings): the kernel checks them against Posix Files:etc (passwd, shadow); 0 and that user is the session's, or -1 */
+            unsigned char nm[256], pw[256]; char cn[256], cp[256];
+            if (!CopyInPString(nm, (uint64_t)a0) || !CopyInPString(pw, (uint64_t)a1)) return -1;
+            memcpy(cn, nm + 1, nm[0]); cn[nm[0]] = 0; memcpy(cp, pw + 1, pw[0]); cp[pw[0]] = 0;
+            long r = Accounts_Login(cn, cp);
+            memset(cp, 0, sizeof cp); memset(pw, 0, sizeof pw);
+            return r;
         }
         case UT_GETDROP: {   /* (flavor*, buffer, max): the item dropped on this program's window, once; its length, or 0 */
             if (g_dropLen <= 0 || g_dropLen > (long)a2) return 0;

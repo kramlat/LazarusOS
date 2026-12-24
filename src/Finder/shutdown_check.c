@@ -44,6 +44,13 @@ static void paint_bare_desktop(void) {
     SetPort(keep);
 }
 
+/* The splash gives way to the bare desktop with the pointer, for a program that must be answered before the desktop loads (Login). */
+void ShutdownCheck_BareDesktop(void) {
+    BootScreen_Dismiss();
+    paint_bare_desktop();
+    InitCursor(); ShowCursor();
+}
+
 /* Before the desktop loads: the alert sounds and the dialog waits for an answer. */
 void ShutdownCheck_Ask(void) {
     if (!g_improper || g_asked) return;

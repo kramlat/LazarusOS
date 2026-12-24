@@ -550,6 +550,8 @@ static Boolean g_dupdPending;
 static Rect g_clipSave; static Boolean g_ringHidden;
 
 Boolean Desktop_FinderOwns(void) { return g_deskOwned; }
+static Boolean g_iconsHidden;
+void Desktop_HideIcons(Boolean hide) { g_iconsHidden = hide; }
 
 static void Desk_AddDirty(const Rect* r) {
 
@@ -674,6 +676,7 @@ void Desktop_FinderSelects(int kind, VRefNum vref, long id) { g_deskSel.kind = k
  */
 static void Finder_DeskHook(RgnHandle invalidRgn)
 {
+    if (g_iconsHidden) return;                       /* before login: no icons */
     GrafPtr savePort;
     GetPort(&savePort);
     QD_SetScreenPort();  /* the desktop is drawn in global coordinates */
@@ -2473,6 +2476,7 @@ Boolean Desktop_IsOverTrash(Point where) {
  */
 void DrawVolumeIcon(void)
 {
+    if (g_iconsHidden) return;
 
 
     static Boolean gInVolumeIconPaint = false;
