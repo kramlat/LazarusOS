@@ -234,7 +234,10 @@ endfunction()
 lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc SimpleText ttxt "SimpleText")
 lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc MacPaint MPNT "MacPaint")
 lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc Scrapbook movr "Scrapbook")
-lz_app_rsrc(Login.rsrc Login Login.icons.rsrc Login FNDR "Login")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Login.rsrc.base"
+    COMMAND ${PERL} scripts/mklogin_rsrc.pl "${CMAKE_BINARY_DIR}/Login.rsrc.base"
+    DEPENDS scripts/mklogin_rsrc.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+lz_app_cfrg(Login.rsrc Login.rsrc.base Login FNDR "Login")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Jigsaw.rsrc.base"
     COMMAND ${PERL} scripts/mkjigsaw.pl "${CMAKE_BINARY_DIR}/Jigsaw.rsrc.base" src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc
     DEPENDS scripts/mkjigsaw.pl scripts/mkrsrc.pl src/Apps/JigsawPuzzle/resources/JigsawPuzzle.icons.rsrc

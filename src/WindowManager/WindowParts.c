@@ -627,6 +627,7 @@ void WM_CalculateStandardWindowRegions(WindowPtr window, [[maybe_unused]] short 
     serial_puts("[CALCSTD] SetRectRgn cont\n");
     uart_flush();
     Platform_SetRectRgn(window->contRgn, &contentRect);
+    if (window->refCon == kWindowRefConFrameless) Platform_SetRectRgn(window->strucRgn, &contentRect);   /* no frame: the structure is the content */
     serial_puts("[CALCSTD] SetRectRgn cont done\n");
     uart_flush();
 

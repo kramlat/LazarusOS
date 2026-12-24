@@ -9,6 +9,7 @@
 #include "CodeFragmentManager/CFMDisk.h"
 #include "Platform/x86_64/usermode.h"
 #include "Finder/shutdown_check.h"
+#include "Image/Wallpaper.h"
 #include "SystemLog.h"
 #include "Platform/Serial.h"
 #include <string.h>
@@ -89,6 +90,7 @@ static uint32_t SpawnLogin(void) {
 }
 
 bool Accounts_StartLogin(void) {
+    Wallpaper_Override("OOBE.jpg");                         /* the login screen has its own picture (if the file is there) */
     ShutdownCheck_BareDesktop();
     g_loginPid = SpawnLogin();
     return g_loginPid != 0;
@@ -98,8 +100,10 @@ bool Accounts_LoginDone(void) {
     if (!g_loginPid) return true;
     int status;
     if (!UserMode_Poll(g_loginPid, &status)) return false;
+    if (status >= 2) { g_loginPid = 0; Wallpaper_EndOverride(); serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
     if (status != 0) { g_loginPid = SpawnLogin(); return g_loginPid == 0; }      /* it ended without a login: again */
     g_loginPid = 0;
+    Wallpaper_EndOverride();
     serial_puts("LOGIN: "); serial_puts(g_user); serial_puts(" logged in\n");
     return true;
 }

@@ -192,6 +192,7 @@ void MoveWindow(WindowPtr theWindow, short hGlobal, short vGlobal, Boolean front
             newContBounds.top = newStrucBounds.top + 21;       /* 1px border + 20px title */
             newContBounds.right = newStrucBounds.right - 2;    /* 2px right border (1px border + 1px 3D highlight) */
             newContBounds.bottom = newStrucBounds.bottom - 2;  /* 2px bottom border (1px bottom + 1px padding) */
+            if (theWindow->refCon == kWindowRefConFrameless) newContBounds = newStrucBounds;   /* no frame: the content is the structure */
 
             RectRgn(theWindow->contRgn, &newContBounds);
         }

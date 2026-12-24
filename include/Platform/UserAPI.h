@@ -30,6 +30,7 @@ extern Boolean TrackBox(void* w, Point start, short part);
 extern void  ZoomWindow(void* w, short part, Boolean front);
 extern void  LZShadeWindow(void* w);
 extern long  GrowWindow(void* w, Point start, const Rect* limits);
+extern void  MoveWindow(void* w, short h, short v, Boolean front);
 extern void  SizeWindow(void* w, short width, short height, Boolean update);
 extern void  DrawGrowIcon(void* w);
 extern void  SetWTitle(void* w, ConstStr255Param t);

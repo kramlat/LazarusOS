@@ -66,6 +66,7 @@ set(items
     "d:System Folder/Posix Files/usr/local/share"
     "d:System Folder/Posix Files/usr/share"
     "d:Users/root"
+    "d:Users/lazarus"
     "p:System Folder/Login:LOGN/FNDR:-:${BIN}/Login.rsrc"
     "p:System Folder/Posix Files/etc/passwd:TEXT/ttxt:${SRC}/resources/posix/etc/passwd:-"
     "p:System Folder/Posix Files/etc/group:TEXT/ttxt:${SRC}/resources/posix/etc/group:-"

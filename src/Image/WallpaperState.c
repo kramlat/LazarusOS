@@ -71,6 +71,7 @@ static uint32_t* Build(VRefNum fv, DirID fd, const char* fileName, int mode, int
         if (!f) return 0;
         uint32_t got = 0; size = VFS_GetFileSize(f);
         data = size ? (uint8_t*)Img_Malloc(size) : 0; owned = true;
+        if (!data) serial_printf("Wallpaper: no memory (%u bytes) to read %s\n", (unsigned)size, fileName);
         if (!data || !VFS_ReadFile(f, data, size, &got) || got != size) { VFS_CloseFile(f); Img_Free(data); return 0; }
         VFS_CloseFile(f);
     }
@@ -159,6 +160,20 @@ bool Wallpaper_Restore(void) {
     PM_SetWallpaper(buf, w, h);
     strcpy(gName, name); gMode = m - 1;
     return true;
+}
+
+/* A picture shown for a while (the login screen) without becoming the user's choice: nothing is saved and the choice is untouched. */
+bool Wallpaper_Override(const char* fileName) {
+    int w = 0, h = 0;
+    Wallpaper_PreviewRelease();
+    uint32_t* buf = Build(0, 0, fileName, WP_FILL, &w, &h, 0, 0, 0);
+    if (!buf) { serial_puts("Wallpaper: cannot show "); serial_puts(fileName); serial_puts("\n"); return false; }
+    PM_SetWallpaper(buf, w, h);
+    return true;
+}
+
+void Wallpaper_EndOverride(void) {
+    if (!Wallpaper_Refresh()) PM_SetWallpaper(0, 0, 0);       /* the user's own choice again, or the pattern if there is none */
 }
 
 bool Wallpaper_Refresh(void) {

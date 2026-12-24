@@ -33,6 +33,8 @@ uint32_t* Wallpaper_LayoutOver(const uint32_t* tile, int tw, int th, int* w, int
 void Wallpaper_LayoutDone(uint32_t* buf);
 void Wallpaper_PreviewRelease(void);                  /* drop the decoded copy kept for previews (the Desktop tab closing) */
 bool Wallpaper_CoversPattern(void);                   /* the picture hides the desktop pattern completely */
+bool Wallpaper_Override(const char* fileName);        /* show a file of Desktop Pictures for a while, filling the screen, without making it the choice; false if it cannot be shown */
+void Wallpaper_EndOverride(void);                      /* the user's own wallpaper (or the pattern) again */
 bool Wallpaper_Restore(void);                         /* from parameter RAM, at boot; true if a wallpaper is now set */
 bool Wallpaper_Current(char* name, int cap, int* mode);   /* the file and mode in use; false if none */
 int  Wallpaper_Count(void);                           /* files in Desktop Pictures */

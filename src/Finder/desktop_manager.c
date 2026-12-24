@@ -676,7 +676,6 @@ void Desktop_FinderSelects(int kind, VRefNum vref, long id) { g_deskSel.kind = k
  */
 static void Finder_DeskHook(RgnHandle invalidRgn)
 {
-    if (g_iconsHidden) return;                       /* before login: no icons */
     GrafPtr savePort;
     GetPort(&savePort);
     QD_SetScreenPort();  /* the desktop is drawn in global coordinates */
@@ -747,7 +746,9 @@ static void Finder_DeskHook(RgnHandle invalidRgn)
     /* Draw desktop icons in invalid region */
     RgnHandle paintClip = invalidRgn ? invalidRgn : desktopClip;
 
-    if (g_deskOwned) {
+    if (g_iconsHidden) {
+        /* before login: the backdrop only */
+    } else if (g_deskOwned) {
         /* The icons are the Finder's: the backdrop is repainted here, and the Finder is told which part to draw them on again. */
         Rect b; if (paintClip && *paintClip) b = (*paintClip)->rgnBBox; else SetRect(&b, 0, 20, (short)desk_width, (short)desk_height);
         Desk_AddDirty(&b);

@@ -509,6 +509,9 @@ void WM_BackingEndUpdate(WindowPtr w, RgnHandle area);            /* area (NULL:
 Boolean WM_BackingPaint(WindowPtr w, RgnHandle area, RgnHandle invalid);   /* what the buffer holds put back; the rest in invalid */
 void WM_FlushWindows(void);                      /* what windows drew outside updates, onto the screen (at most once a tick) */
 
+/* A window whose refCon is this has no frame, no fill and no shadow: what its program draws sits straight on the desktop (Login). */
+#define kWindowRefConFrameless 0x4E4F4652u   /* 'NOFR' */
+
 #ifdef __cplusplus
 }
 #endif

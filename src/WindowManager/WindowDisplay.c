@@ -456,7 +456,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
         }
 
         /* Don't fill the desktop background window (refCon=0) */
-        if (!PaintRetainedContent(window, clobberedRgn) && window->refCon != 0) {
+        if (!PaintRetainedContent(window, clobberedRgn) && window->refCon != 0 && window->refCon != kWindowRefConFrameless) {
 
 
 
@@ -541,7 +541,7 @@ void PaintOne(WindowPtr window, RgnHandle clobberedRgn) {
     /* NOW draw chrome on top of backfill */
     WM_LOG_TRACE("PaintOne: Drawing window chrome\n");
     WM_LOG_TRACE("PaintOne: About to call DrawWindowFrame, window=%p\n", window);
-    DrawWindowFrame(window);
+    if (window->refCon != kWindowRefConFrameless) DrawWindowFrame(window);
     WM_LOG_TRACE("PaintOne: DrawWindowFrame returned\n");
     DrawWindowControls(window);
     WM_LOG_TRACE("PaintOne: DrawWindowControls returned\n");
@@ -800,6 +800,7 @@ static void DrawWindowFrame(WindowPtr window) {
     AutoRgnHandle chromeClip;
 
     if (!window || !window->visible) return;
+    if (window->refCon == kWindowRefConFrameless) return;       /* no frame, whoever asks */
 
     WM_BeginChromeClip(window, &chromeClip);
     DrawWindowFrame_Unclipped(window);
@@ -1063,7 +1064,7 @@ void ShowWindow(WindowPtr window) {
     uart_flush();
 
     /* CRITICAL: Redraw desktop icons BEFORE painting window to ensure icons appear behind window */
-    if (g_deskHook && window->strucRgn) {
+    if (g_deskHook && window->strucRgn && window->refCon != kWindowRefConFrameless) {   /* a frameless window leaves the desktop under it as it is */
 
         serial_puts("[SHOWWIN] Redrawing desktop icons before window\n");
 

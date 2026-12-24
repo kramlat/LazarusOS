@@ -95,6 +95,13 @@ static void for_rows(PixMapPtr pm, RgnHandle local, void (*fn)(PixMapPtr, Ptr, u
 }
 
 static void row_white(PixMapPtr pm, [[maybe_unused]] Ptr arg, uint32_t off, uint32_t len) { memset((uint8_t*)pm->baseAddr + off, 0xFF, len); }
+/* A frameless window (kWindowRefConFrameless) has no background of its own: what its program does not draw is this colour, and the
+ * pixels of it are left out when the buffer goes on the screen, so the desktop shows through. */
+static uint32_t frameless_key(void) { return pack_color(255, 0, 255) & 0x00FFFFFFu; }
+static void row_key(PixMapPtr pm, [[maybe_unused]] Ptr arg, uint32_t off, uint32_t len) {
+    uint32_t key = frameless_key(); uint32_t* p = (uint32_t*)((uint8_t*)pm->baseAddr + off);
+    for (uint32_t i = 0; i < len / 4u; i++) p[i] = key;
+}
 static void row_sync(PixMapPtr pm, Ptr snapshot, uint32_t off, uint32_t len) { memcpy((uint8_t*)snapshot + off, (uint8_t*)pm->baseAddr + off, len); }
 
 /* The global `damage` (already limited to what is visible) of the window's buffer onto the screen. */
@@ -110,6 +117,29 @@ static void put_on_screen(WindowPtr w, PixMapPtr pm, RgnHandle damage) {
     }
     QDVKLayer layer = { pm->baseAddr, (SInt16)(pm->rowBytes & 0x3FFF), pm->bounds.right - pm->bounds.left, pm->bounds.bottom - pm->bounds.top,
                         at->left, at->top, 255, false };
+    if (w->refCon == kWindowRefConFrameless) {                         /* the desktop under each band, then the pixels that are not the key colour over it */
+        uint32_t key = frameless_key(), rb = (uint32_t)(pm->rowBytes & 0x3FFF);
+        for (UInt32 i = 0; i < nb; i++) {
+            SInt32 bw = bands[i].right - bands[i].left, bh = bands[i].bottom - bands[i].top;
+            if (bw <= 0 || bh <= 0) continue;
+            UInt32* under = (UInt32*)NewPtr((Size)bw * (Size)bh * 4);
+            Rect rr = { (SInt16)bands[i].top, (SInt16)bands[i].left, (SInt16)bands[i].bottom, (SInt16)bands[i].right };
+            Boolean have = under && QDPlatform_DesktopBackdrop(&rr, under, (UInt32)bw);
+            for (SInt32 y = bands[i].top; y < bands[i].bottom; y++) {
+                if (y < 0 || y >= (SInt32)desk_height) continue;
+                const uint32_t* src = (const uint32_t*)((const uint8_t*)pm->baseAddr + (uint32_t)(y - at->top) * rb);
+                uint32_t* dst = (uint32_t*)((uint8_t*)framebuffer + (uint32_t)y * fb_pitch);
+                for (SInt32 x = bands[i].left; x < bands[i].right && x < (SInt32)desk_width; x++) {
+                    if (x < 0) continue;
+                    uint32_t px = src[x - at->left];
+                    if ((px & 0x00FFFFFFu) != key) dst[x] = px;
+                    else if (have) dst[x] = under[(size_t)(y - bands[i].top) * (size_t)bw + (size_t)(x - bands[i].left)];
+                }
+            }
+            if (under) DisposePtr((Ptr)under);
+        }
+        return;
+    }
     if (nb) QDVK_Composite((Ptr)framebuffer, (SInt16)fb_pitch, (SInt32)desk_width, (SInt32)desk_height, &layer, bands, nb);
 }
 
@@ -121,7 +151,7 @@ void WM_BackingBeginUpdate(WindowPtr w, RgnHandle area) {
     if (!local) return;
     if (area) to_local(w, area, local);
     else RectRgn(local, &pm->bounds);
-    for_rows(pm, local, row_white, NULL);
+    for_rows(pm, local, w->refCon == kWindowRefConFrameless ? row_key : row_white, NULL);
     DisposeRgn(local);
 }
 
@@ -228,7 +258,7 @@ static UInt32 publish_scene(WindowManagerState* wm) {
     QDVKMenuLayer menus[16];
     UInt32 nf = 0, nm = 0, nc = 0;
     for (WindowPtr w = wm->windowList; w && nf < 32; w = w->nextWindow) {
-        if (!w->visible || !w->strucRgn || !*w->strucRgn || w->refCon == 0x54414254 /* 'TABT' */) continue;
+        if (!w->visible || !w->strucRgn || !*w->strucRgn || w->refCon == 0x54414254 /* 'TABT' */ || w->refCon == kWindowRefConFrameless) continue;
         frames[nf++] = (*w->strucRgn)->rgnBBox;
     }
     Rect bar;

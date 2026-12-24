@@ -518,7 +518,7 @@ void BeginUpdate(WindowPtr theWindow) {
         }
         WM_BackingBeginUpdate(theWindow, area);        /* NULL: no update region known - all of it */
         if (area) DisposeRgn(area);
-    } else {
+    } else if (theWindow->refCon != kWindowRefConFrameless) {     /* a frameless window is drawn straight over the desktop: nothing to erase */
 
         /* CRITICAL FIX: Manually erase for direct framebuffer
          *
