@@ -175,9 +175,10 @@ static const uint16_t kCommandGlyph[kCmdGlyphHeight] = {
 #define kLabelSwatchGap  6
 
 /* Items 3..9 of the Label menu (ID 132) are labels 1..7, each with a colour swatch before its name. */
+static Boolean IsLabelItem(MenuHandle m, short item) { return m && m == GetMenuHandle(132) && item >= 3 && item <= 9; }
 static short LabelMenuIndent(MenuHandle m, short item) {
     { short ic = 0; GetItemIcon(m, item, &ic); if (ic & 0x4000) return 20; }      /* an Apple menu item: its small icon and a gap */
-    return (m && m == GetMenuHandle(132) && item >= 3 && item <= 9) ? (short)(kLabelSwatchW + kLabelSwatchGap) : 0;
+    return IsLabelItem(m, item) ? (short)(kLabelSwatchW + kLabelSwatchGap) : 0;
 }
 
 #define kCheckGlyphWidth  9
@@ -333,7 +334,7 @@ static void DrawMenuItemRowContents(MenuHandle theMenu, short i, short left, sho
     if (itemText[0] == 0) return;
 
     short indent = LabelMenuIndent(theMenu, i);
-    if (indent) {                                    /* the label's colour, framed, before its name */
+    if (IsLabelItem(theMenu, i)) {                   /* the label's colour, framed, before its name (an Apple menu item has its icon there instead) */
         short sx = left + kMenuMarkColumn, sy = itemTop + 3;
         DrawMenuRect(sx - 1, sy - 1, sx + kLabelSwatchW + 1, sy + 10, 0xFF000000);
         DrawMenuRect(sx, sy, sx + kLabelSwatchW, sy + 9, FinderLabel_Color(i - 2));
