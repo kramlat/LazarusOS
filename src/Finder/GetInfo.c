@@ -17,6 +17,7 @@
 #include "FS/hfs_types.h"
 #include "Finder/FinderLogging.h"
 #include "Finder/GetInfo.h"
+#include "Posix/Accounts.h"
 #include "EventManager/EventManager.h"
 #include "LocaleManager/StringIDs.h"
 #include "LocaleManager/LocaleManager.h"
@@ -170,7 +171,9 @@ static void GetInfo_CreateWindow(void) {
 /*
  * GetInfo_Show - Show Get Info for a catalog entry
  */
-void GetInfo_Show(VRefNum vref, FileID fileID) {
+static int sPage;   /* 0 General Information, 1 Security */
+
+static void show_page(VRefNum vref, FileID fileID, int page) {
     CatEntry entry;
 
     FINDER_LOG_DEBUG("GetInfo: Show for fileID=%d vref=%d\n", (int)fileID, (int)vref);
@@ -182,6 +185,7 @@ void GetInfo_Show(VRefNum vref, FileID fileID) {
     }
 
     /* Store entry data */
+    sPage = page;
     sCurrentEntry = entry;
     sHasEntry = true;
 
@@ -200,7 +204,7 @@ void GetInfo_Show(VRefNum vref, FileID fileID) {
      * it read a bare "Info" for every file. */
     {
         Str255 winTitle;
-        const char* suffix = GetInfo_Label(kStrInfoTitle);
+        const char* suffix = page == 1 ? "Security" : GetInfo_Label(kStrInfoTitle);
         int nameLen = (int)strlen(sCurrentEntry.name);
         int sufLen = (int)strlen(suffix);
 
@@ -220,6 +224,44 @@ void GetInfo_Show(VRefNum vref, FileID fileID) {
     PostEvent(updateEvt, (unsigned long)(uintptr_t)sGetInfoWin);
 
     FINDER_LOG_DEBUG("GetInfo: Window shown\n");
+}
+
+void GetInfo_Show(VRefNum vref, FileID fileID) { show_page(vref, fileID, 0); }
+void GetInfo_ShowSecurity(VRefNum vref, FileID fileID) { show_page(vref, fileID, 1); }
+
+/* One permission box: a square, crossed when the bit is set. Dimmed look: it cannot be changed until root can be elevated to. */
+static void perm_box(short x, short y, bool on) {
+    Rect r; SetRect(&r, x, y - 10, x + 12, y + 2);
+    FrameRect(&r);
+    if (on) { MoveTo(x + 2, y - 8); LineTo(x + 9, y - 1); MoveTo(x + 9, y - 8); LineTo(x + 2, y - 1); }
+}
+
+static void draw_security(WindowPtr w) {
+    char buf[96], nm[40];
+    short y = 40;
+    const char* kind = sCurrentEntry.kind == kNodeDir ? "folder" : "file";
+    MoveTo(20, y); snprintf(buf, sizeof buf, "Name: %s (%s)", sCurrentEntry.name, kind); DrawText(buf, 0, (short)strlen(buf)); y += 22;
+    if (!Accounts_NameOf(false, sCurrentEntry.ownerID, nm, sizeof nm)) snprintf(nm, sizeof nm, sCurrentEntry.ownerID ? "uid %u" : "unknown", (unsigned)sCurrentEntry.ownerID);
+    MoveTo(20, y); snprintf(buf, sizeof buf, "Owner: %s", nm); DrawText(buf, 0, (short)strlen(buf)); y += 18;
+    if (!Accounts_NameOf(true, sCurrentEntry.groupID, nm, sizeof nm)) snprintf(nm, sizeof nm, sCurrentEntry.groupID ? "gid %u" : "unknown", (unsigned)sCurrentEntry.groupID);
+    MoveTo(20, y); snprintf(buf, sizeof buf, "Group: %s", nm); DrawText(buf, 0, (short)strlen(buf)); y += 26;
+
+    static const char* const who[3] = { "Owner", "Group", "Others" };
+    static const char* const what[3] = { "Read", "Write", "Execute" };
+    MoveTo(20, y); DrawText("Permissions", 0, 11);
+    for (int c = 0; c < 3; c++) { MoveTo((short)(120 + c * 70), y); DrawText(what[c], 0, (short)strlen(what[c])); }
+    y += 6; MoveTo(20, y); LineTo(w->port.portRect.right - 20, y); y += 18;
+    for (int r = 0; r < 3; r++) {
+        MoveTo(20, y); DrawText(who[r], 0, (short)strlen(who[r]));
+        for (int c = 0; c < 3; c++) perm_box((short)(120 + c * 70), y, (sCurrentEntry.mode >> (8 - r * 3 - c)) & 1);
+        y += 20;
+    }
+    y += 8;
+    {   /* rwxr-xr-x and the octal number, as ls and chmod show them */
+        char s[10]; for (int i = 0; i < 9; i++) s[i] = (sCurrentEntry.mode >> (8 - i)) & 1 ? "rwxrwxrwx"[i] : '-'; s[9] = 0;
+        MoveTo(20, y); snprintf(buf, sizeof buf, "Mode: %s (%03o)", s, (unsigned)(sCurrentEntry.mode & 0777)); DrawText(buf, 0, (short)strlen(buf)); y += 24;
+    }
+    MoveTo(20, y); DrawText("Changing owner, group or permissions needs root.", 0, 49);
 }
 
 /*
@@ -262,6 +304,8 @@ Boolean GetInfo_HandleUpdate(WindowPtr w) {
 
     /* Clear background */
     EraseRect(&contentRect);
+
+    if (sPage == 1) { draw_security(w); SetPort(savedPort); return true; }
 
     /* Draw information */
     y = contentRect.top + 20;

@@ -78,6 +78,7 @@ void DoUpdate(WindowPtr window);
 void DoMenuCommand(short menuID, short item);
 void OpenSelectedItems(void);
 void ShowGetInfoDialog(WindowPtr w);
+void ShowSecurityDialog(WindowPtr w);   /* File > Get Info > Security */
 void DuplicateSelectedItems(WindowPtr w);
 /* File > New > <a file of System Folder:Templates>: a copy in the folder as "Untitled <name>". Returns its file ID, or a negative number. */
 long Finder_NewFromTemplate(VRefNum vref, DirID dir, int index, char* nameOut);   /* nameOut (or NULL) gets the new name */

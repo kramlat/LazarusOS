@@ -34,7 +34,7 @@ my %menus = (
   138 => ['New', [
      ['newf','Folder','N'] ]],                                   # Copland's File > New: Folder now; the other things that can be made go here
   135 => ['Get Info', [
-     ['ginf','General Information','I'], ['shar','Sharing',''], ['secu','Security',''], ['memi','Memory',''] ]],   # Sharing and Security are disabled until they exist; more pages will be added here
+     ['ginf','General Information','I'], ['shar','Sharing',''], ['secu','Security',''], ['memi','Memory',''] ]],   # Sharing is disabled until it exists; more pages will be added here
   136 => ['Arrange', [
      ['vwnm','by Name',''], ['smod','by Date Modified',''], ['scre','by Date Created',''], ['vwsz','by Size',''], ['vwkd','by Kind',''], ['vwlb','by Label',''], ['vwow','by Owner',''], ['vwgr','by Group',''], ['vwac','by Access',''] ]],
 );

@@ -14,6 +14,7 @@
 #include "SystemLog.h"
 #include "Platform/Serial.h"
 #include <string.h>
+#include <stdio.h>
 
 static char g_user[32] = "root";
 static int  g_uid = 0;
@@ -77,6 +78,20 @@ static bool g_logOff;
 void Accounts_RequestLogOff(void) { g_logOff = true; }
 bool Accounts_TakeLogOff(void) { bool r = g_logOff; g_logOff = false; return r; }
 void Accounts_EndSession(void) { strcpy(g_user, "root"); g_uid = 0; }
+
+bool Accounts_NameOf(bool group, unsigned id, char* out, unsigned size) {
+    uint32_t n = 0; bool found = false;
+    char* t = ReadEtc(group ? "group" : "passwd", &n);
+    if (!t) return false;
+    const char* cur = t; char line[kPwLineMax]; char* f[kPwFields];
+    while (!found && Pw_NextLine(&cur, t + n, line)) {
+        if (Pw_Split(line, f) < 3) continue;
+        unsigned v = 0; for (const char* p = f[2]; *p >= '0' && *p <= '9'; p++) v = v * 10 + (unsigned)(*p - '0');
+        if (v == id && f[0][0]) { snprintf(out, size, "%s", f[0]); found = true; }
+    }
+    DisposePtr((Ptr)t);
+    return found;
+}
 
 const char* Accounts_CurrentUser(void) { return g_user; }
 int Accounts_CurrentUID(void) { return g_uid; }

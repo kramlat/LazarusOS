@@ -10,6 +10,7 @@ bool        Accounts_LoginDone(void);                              /* from the m
 void        Accounts_RequestLogOff(void);                          /* Special > Log Off: the main loop ends the session */
 bool        Accounts_TakeLogOff(void);                             /* true once per request */
 void        Accounts_EndSession(void);                             /* the session user is root again */
+bool        Accounts_NameOf(bool group, unsigned id, char* out, unsigned size);   /* a user (passwd) or group (group file) name for its number; false if none */
 int         Accounts_Login(const char* name, const char* password);   /* 0 and the session's user is set; -1 */
 const char* Accounts_CurrentUser(void);                            /* "root" until someone has logged in */
 int         Accounts_CurrentUID(void);

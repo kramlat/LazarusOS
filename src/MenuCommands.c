@@ -540,9 +540,9 @@ void Finder_AdjustMenus(void) {
         }
         {   /* a desktop icon can have an alias made of it */
             if (Desktop_SelectedAliasable()) EnableItem(fileMenu, kMakeAliasItem); }
-        {   /* Get Info's Sharing and Security pages are not built yet */
+        {   /* Get Info's Sharing page is not built yet */
             MenuHandle gi = GetMenuHandle(135);
-            if (gi) { short a = ItemOf(135, kCmdSharing), b = ItemOf(135, kCmdSecurity); if (a) DisableItem(gi, a); if (b) DisableItem(gi, b); }
+            if (gi) { short a = ItemOf(135, kCmdSharing); if (a) DisableItem(gi, a); }
             RefreshNewMenu();
         }
         /* Print always disabled (no Print Manager) */
@@ -1095,7 +1095,9 @@ static void HandleInfoMenu(short item)                  /* File > Get Info > Gen
 {
 
 
-    if (FinderMenu_Command(135, item) == kCmdGetInfoGeneral) ShowGetInfoDialog(FrontWindow());
+    unsigned cmd = FinderMenu_Command(135, item);
+    if (cmd == kCmdGetInfoGeneral) ShowGetInfoDialog(FrontWindow());
+    else if (cmd == kCmdSecurity) ShowSecurityDialog(FrontWindow());
 }
 
 /*
@@ -1285,6 +1287,13 @@ void ShowGetInfoDialog(WindowPtr w) {
 
     GetInfo_Show(vref, fileID);
     MENU_LOG_DEBUG("ShowGetInfoDialog: Displayed Get Info for fileID=%d\n", (int)fileID);
+}
+
+void ShowSecurityDialog(WindowPtr w) {
+    VRefNum vref; FileID fileID;
+    if (w && IsFolderWindow(w)) { if (!FolderWindow_GetSelectedItem(w, &vref, &fileID)) return; }
+    else if (!Desktop_GetSelectedIconInfo(&vref, &fileID)) return;
+    GetInfo_ShowSecurity(vref, fileID);
 }
 
 void DuplicateSelectedItems(WindowPtr w) {

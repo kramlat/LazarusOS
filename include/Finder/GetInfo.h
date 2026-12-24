@@ -11,6 +11,9 @@
 /* Show Get Info window for a file/folder */
 void GetInfo_Show(VRefNum vref, FileID fileID);
 
+/* The Security page: owner, group and POSIX permissions (read-only until the user can elevate to root) */
+void GetInfo_ShowSecurity(VRefNum vref, FileID fileID);
+
 /* Close Get Info window if it matches */
 Boolean GetInfo_CloseIf(WindowPtr w);
 
