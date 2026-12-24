@@ -36,6 +36,8 @@ static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(
 /* Text straight on the wallpaper: an outline all round each glyph in the colour the window system turns into its translucent orange
  * (255,1,255), then the glyph itself in the colour it leaves out (magenta), so the letters are see-through. */
 static void label_at(short h, short v, const char* s) {
+    LZTextRGB(0xFFFF02FFul);                                                 /* the dark halo, two pixels out, so the outline shows on a bright wallpaper */
+    for (short dy = -2; dy <= 2; dy++) for (short dx = -2; dx <= 2; dx++) if (dx || dy) text_at((short)(h + dx), (short)(v + dy), s);
     LZTextRGB(0xFFFF01FFul);
     for (short dy = -1; dy <= 1; dy++) for (short dx = -1; dx <= 1; dx++) if (dx || dy) text_at((short)(h + dx), (short)(v + dy), s);
     LZTextRGB(0xFFFF00FFul);

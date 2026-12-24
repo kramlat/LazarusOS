@@ -143,6 +143,12 @@ static void put_on_screen(WindowPtr w, PixMapPtr pm, RgnHandle damage) {
                         }
                         dst[x] = out | (u & 0xFF000000u);
                     }
+                    else if (rgb == pack_color(255, 2, 255) && have) {         /* the halo: black, translucent */
+                        uint32_t u = under[(size_t)(y - bands[i].top) * (size_t)bw + (size_t)(x - bands[i].left)];
+                        uint32_t out = 0;
+                        for (int sh = 0; sh < 24; sh += 8) out |= ((((u >> sh) & 0xFF) * (255 - kFramelessHaloAlpha)) / 255) << sh;
+                        dst[x] = out | (u & 0xFF000000u);
+                    }
                     else if (rgb != key) dst[x] = px;
                     else if (have) dst[x] = under[(size_t)(y - bands[i].top) * (size_t)bw + (size_t)(x - bands[i].left)];
                 }

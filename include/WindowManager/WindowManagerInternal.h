@@ -518,6 +518,8 @@ void WM_FlushWindows(void);                      /* what windows drew outside up
 #define kFramelessOutlineG 128
 #define kFramelessOutlineB 0
 #define kFramelessOutlineAlpha 160           /* of 255 */
+/* (255,2,255) is a dark halo outside it, so the outline stays legible over bright parts of the desktop. */
+#define kFramelessHaloAlpha 150              /* of 255, black */
 
 #ifdef __cplusplus
 }
