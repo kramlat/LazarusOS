@@ -72,6 +72,7 @@ set(items
     "p:System Folder/Posix Files/etc/group:TEXT/ttxt:${SRC}/resources/posix/etc/group:-"
     "p:System Folder/Posix Files/etc/shadow:TEXT/ttxt:${SRC}/resources/posix/etc/shadow:-"
     "p:System Folder/Posix Files/etc/gshadow:TEXT/ttxt:${SRC}/resources/posix/etc/gshadow:-"
+    "p:System Folder/Posix Files/etc/issue:TEXT/ttxt:${SRC}/resources/posix/etc/issue:-"
     "p:System Folder/Scrapbook File:sfil/movr:-:${BIN}/ScrapbookFile.rsrc"
     "a:Theme Files/LazarusOS Zinc:pltn/tthm:${GEN}/LazarusOS_Zinc.rsrc"
     "a:Sound Sets/Zinc Sounds:tsnd/tthm:${GEN}/Zinc_Sounds.rsrc"

@@ -586,9 +586,20 @@ static long DoSetCatInfo(uint64_t pbAddr) {
 static long DoOpenFork(UserToolbox* tb, long vref, long dirID, uint64_t nameAddr, uint64_t refOut, bool rsrc) {
     unsigned char nm[256]; CatEntry e;
     if (!CopyInPString(nm, nameAddr)) return kParamErr;
-    char c[34]; memcpy(c, nm + 1, nm[0]); c[nm[0]] = 0;
     VRefNum v = (VRefNum)vref; if (v == 0) v = VFS_GetBootVRef();
-    if (!VFS_Lookup(v, dirID ? (DirID)dirID : 2, c, &e) || e.kind != kNodeFile) return kFnfErr;
+    DirID dir = dirID ? (DirID)dirID : 2;
+    /* A partial path, as HFS has it: "Posix Files:etc:issue" is looked up folder by folder from dirID (a colon cannot be in a name). */
+    for (unsigned at = 0; ; ) {
+        char c[34]; unsigned n = 0;
+        while (at < nm[0] && nm[1 + at] != ':') { if (n >= 31) return kFnfErr; c[n++] = (char)nm[1 + at]; at++; }
+        c[n] = 0;
+        if (!VFS_Lookup(v, dir, c, &e)) return kFnfErr;
+        if (at >= nm[0]) break;
+        at++;                                                   /* the colon */
+        if (e.kind != kNodeDir) return kFnfErr;
+        dir = (DirID)e.id;
+    }
+    if (e.kind != kNodeFile) return kFnfErr;
     int slot = -1; for (int i = 0; i < UT_MAX_FILES; i++) if (!tb->files[i]) { slot = i; break; }
     if (slot < 0) return kTmfoErr;
     VFSFile* f = VFS_OpenFile(v, e.id, rsrc);

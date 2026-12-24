@@ -44,6 +44,30 @@ static void label_at(short h, short v, const char* s) {
     text_at(h, v, s);
     LZTextRGB(0xFF000000ul);
 }
+/* The greeting is the first line with text of Posix Files:etc:issue, the usual POSIX file. \s in it is the system name, \m the machine and
+ * \\ a backslash, \: a colon; the other escapes (a getty's \l, \n ...) have nothing to say here and are left out. Further lines are deferred. Without
+ * the file the DITL's own text stays. */
+static void read_issue(short vref, long dir) {
+    short ref; if (HOpenDF(vref, dir, ps("Posix Files:etc:issue"), 1, &ref) != 0) return;
+    char buf[256]; long n = (long)sizeof buf;
+    short err = FSRead(ref, &n, buf); FSClose(ref);
+    if (n <= 0 || (err != 0 && err != -39)) return;                      /* -39: eofErr, with the bytes that were there */
+    unsigned k = 0; unsigned char out[64];
+    long i = 0;
+    while (i < n && (buf[i] == '\n' || buf[i] == '\r')) i++;             /* blank lines first */
+    for (; i < n && buf[i] != '\n' && buf[i] != '\r'; i++) {
+        const char* add; char one[2] = { buf[i], 0 };
+        if (buf[i] == '\\' && i + 1 < n) {
+            char e = buf[++i];
+            add = e == 's' ? "LazarusOS" : e == 'm' ? "x86_64" : e == '\\' ? "\\" : e == ':' ? ":" : "";
+        } else add = one;
+        for (const char* p = add; *p && k < 63; p++) out[1 + k++] = (unsigned char)*p;
+    }
+    if (k == 0) return;
+    out[0] = (unsigned char)k;
+    for (unsigned j = 0; j <= k; j++) g_item[0].text[j] = out[j];
+}
+
 static int field_of(int item) { return item == g_name ? 0 : 1; }
 
 /* The DITL: count - 1, then per item four bytes, the rect, the type, a length and the text, the whole padded to even. */
@@ -112,6 +136,7 @@ int user_main(long arg) {
     char** ditl = Get1Resource(FOURCC('D','I','T','L'), 128); char** dlog = Get1Resource(FOURCC('D','L','O','G'), 128);
     if (!ditl || !dlog) LZExit(4);
     if (GetHandleSize(dlog) < 20 || !load_items((const unsigned char*)*ditl, GetHandleSize(ditl))) LZExit(5);
+    if ((g_item[0].type & 0x7F) == kStatText) read_issue(sv, sd);
     const unsigned char* dl = (const unsigned char*)*dlog;                  /* bounds, procID, visible, goAway, refCon, DITL ID */
     Rect b; b.top = (short)((dl[0] << 8) | dl[1]); b.left = (short)((dl[2] << 8) | dl[3]); b.bottom = (short)((dl[4] << 8) | dl[5]); b.right = (short)((dl[6] << 8) | dl[7]);
     short proc = (short)((dl[8] << 8) | dl[9]);
