@@ -7,6 +7,9 @@
 bool        Accounts_LoginRequired(void);                          /* a root password, or a user besides root who may log in */
 bool        Accounts_StartLogin(void);                             /* starts System Folder:Login; false if it cannot run (then the Finder may start) */
 bool        Accounts_LoginDone(void);                              /* from the main loop: true once someone has logged in (Login is started again if it ended without) */
+void        Accounts_RequestLogOff(void);                          /* Special > Log Off: the main loop ends the session */
+bool        Accounts_TakeLogOff(void);                             /* true once per request */
+void        Accounts_EndSession(void);                             /* the session user is root again */
 int         Accounts_Login(const char* name, const char* password);   /* 0 and the session's user is set; -1 */
 const char* Accounts_CurrentUser(void);                            /* "root" until someone has logged in */
 int         Accounts_CurrentUID(void);

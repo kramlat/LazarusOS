@@ -4,6 +4,7 @@
  */
 #include "Posix/Accounts.h"
 #include "Posix/pwdb.h"
+#include "Posix/LoginMenus.h"
 #include "FS/vfs.h"
 #include "MemoryMgr/MemoryManager.h"
 #include "CodeFragmentManager/CFMDisk.h"
@@ -72,6 +73,11 @@ int Accounts_Login(const char* name, const char* password) {
     return result;
 }
 
+static bool g_logOff;
+void Accounts_RequestLogOff(void) { g_logOff = true; }
+bool Accounts_TakeLogOff(void) { bool r = g_logOff; g_logOff = false; return r; }
+void Accounts_EndSession(void) { strcpy(g_user, "root"); g_uid = 0; }
+
 const char* Accounts_CurrentUser(void) { return g_user; }
 int Accounts_CurrentUID(void) { return g_uid; }
 
@@ -92,6 +98,7 @@ static uint32_t SpawnLogin(void) {
 bool Accounts_StartLogin(void) {
     Wallpaper_Override("OOBE.jpg");                         /* the login screen has its own picture (if the file is there) */
     ShutdownCheck_BareDesktop();
+    LoginMenus_Show();
     g_loginPid = SpawnLogin();
     return g_loginPid != 0;
 }
@@ -100,10 +107,11 @@ bool Accounts_LoginDone(void) {
     if (!g_loginPid) return true;
     int status;
     if (!UserMode_Poll(g_loginPid, &status)) return false;
-    if (status >= 2) { g_loginPid = 0; Wallpaper_EndOverride(); serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
+    if (status >= 2) { g_loginPid = 0; Wallpaper_EndOverride(); LoginMenus_Hide(); serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
     if (status != 0) { g_loginPid = SpawnLogin(); return g_loginPid == 0; }      /* it ended without a login: again */
     g_loginPid = 0;
     Wallpaper_EndOverride();
+    LoginMenus_Hide();
     serial_puts("LOGIN: "); serial_puts(g_user); serial_puts(" logged in\n");
     return true;
 }

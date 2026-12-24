@@ -30,7 +30,7 @@ my %menus = (
      ['lbl5','Personal',''], ['lbl6','Project 1',''], ['lbl7','Project 2',''] ]],
   133 => ['Special', [
      ['empt',"Empty Trash\xC9",''], ['-'], ['ejct','Eject','E'], ['eras',"Erase Disk\xC9",''], ['-'],
-     ['slep','Sleep',''], ['hibe','Hibernate',''], ['rest','Restart',''], ['shut','Shut Down',''] ]],
+     ['logo',"Log Off",''], ['-'], ['slep','Sleep',''], ['hibe','Hibernate',''], ['rest','Restart',''], ['shut','Shut Down',''] ]],
   138 => ['New', [
      ['newf','Folder','N'] ]],                                   # Copland's File > New: Folder now; the other things that can be made go here
   135 => ['Get Info', [

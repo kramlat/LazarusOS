@@ -10,6 +10,7 @@
 #include "MenuManager/MenuAppIcon.h"
 #include "MenuManager/MenuItems.h"
 #include "MenuManager/menu_private.h"
+#include "Posix/LoginMenus.h"
 
 
 
@@ -37,6 +38,7 @@ static void rebuild(void) {
 
 /* Put the Application menu in the bar (only onto a bar that lacks it). Called by the menu bar server whenever it builds or rebuilds the bar. */
 void ProcessMgr_InstallApplicationMenu(void) {
+    if (LoginMenus_Up()) return;                 /* the login screen has no Application menu */
     if (!g_appMenu) {
         g_appMenu = NewMenu(kApplicationMenuID, (ConstStr255Param)"\000");
         if (!g_appMenu) return;

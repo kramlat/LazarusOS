@@ -40,6 +40,7 @@
 #include "Finder/Icon/icon_system.h"
 #include "Finder/Icon/icon_types.h"
 #include "MenuCommands.h"
+#include "Posix/Accounts.h"
 #include "DeskManager/DeskManagerCore.h"
 #include "FS/trash.h"
 #include "FS/vfs_ops.h"
@@ -1190,12 +1191,13 @@ static void HandleSpecialMenu(short item)
 
         case kCmdRestart: {  /* Restart */
             MENU_LOG_INFO("Special > Restart\n");
+            Finder_Restart();
+            break;
+        }
 
-            /* Confirmation dialog — real System 7 asks before restarting */
-            if (CautionAlert(9011, NULL) != 1) break;  /* Cancel */
-
-            SystemFile_Flush(); ShutdownCheck_Clean();
-            restart_now();
+        case kCmdLogOff: {   /* Log Off: the session ends and Login asks again */
+            MENU_LOG_INFO("Special > Log Off\n");
+            Accounts_RequestLogOff();
             break;
         }
 
@@ -1209,6 +1211,13 @@ static void HandleSpecialMenu(short item)
             MENU_LOG_WARN("Unknown Special menu item: %d\n", item);
             break;
     }
+}
+
+/* Special > Restart (and the login screen's): real System 7 asks before restarting. */
+void Finder_Restart(void) {
+    if (CautionAlert(9011, NULL) != 1) return;  /* Cancel */
+    SystemFile_Flush(); ShutdownCheck_Clean();
+    restart_now();
 }
 
 /* Special > Shut Down, and the power key. Real System 7 asks first. */

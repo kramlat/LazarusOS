@@ -123,6 +123,7 @@ set(LZ_KERNEL_SOURCES
     src/FS/vfs.c
     src/Posix/pwdb.c
     src/Posix/Accounts.c
+    src/Posix/LoginMenus.c
     src/FS/hfsplus/hfsplus.c
     src/FS/trash.c
     src/FS/vfs_ops.c

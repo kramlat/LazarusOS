@@ -10,5 +10,6 @@
 
 /* The power key (the ACPI power button): the same "Are you sure you want to shut down?" alert as Special > Shut Down. */
 void Finder_PowerKey(void);
+void Finder_Restart(void);   /* Special > Restart: asks, then restarts */
 
 #endif /* LAZARUS_MENUCOMMANDS_H */

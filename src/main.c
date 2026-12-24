@@ -1642,6 +1642,24 @@ void UpdateCursorDisplay(void) {
 }
 
 /* Kernel main entry point */
+static int g_waitLogin, g_stripWas;   /* the Finder waits for Login */
+
+/* The login screen: no desktop icons and no control strip until someone has logged in. */
+static void begin_login(void) {
+    g_waitLogin = 1; Desktop_HideIcons(true);
+    g_stripWas = ControlStrip_IsVisible(); if (g_stripWas) ControlStrip_Hide();
+}
+
+/* Special > Log Off: every program of the session goes, and Login asks again. */
+static void log_off(void) {
+    char names[24][16]; int pids[24];
+    int n = UserMode_ListProcs(names, pids, 24);
+    for (int i = 0; i < n; i++) UserMode_Kill(pids[i]);
+    Accounts_EndSession();
+    if (Accounts_StartLogin()) begin_login();
+    else UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+}
+
 void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     /* Initialize serial port for debugging */
     serial_init();
@@ -1912,15 +1930,15 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
     serial_puts("KERNEL: Interrupts ENABLED (IRQ-driven mode)\n");
 #endif
 
-    int g_waitLogin = 0, g_stripWas = 0;   /* the Finder waits for Login */
     {  SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
         if (!Accounts_LoginRequired() || !Accounts_StartLogin())    /* a root password or a second user: Login comes before the Finder */
             UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
-        else { g_waitLogin = 1; Desktop_HideIcons(true); g_stripWas = ControlStrip_IsVisible(); if (g_stripWas) ControlStrip_Hide(); }   /* no desktop icons and no control strip until someone has logged in */
+        else begin_login();
     }
     while (1) {
         Watchdog_Pet();
+        if (!g_waitLogin && Accounts_TakeLogOff()) log_off();
         if (g_waitLogin && Accounts_LoginDone()) { g_waitLogin = 0; Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); UserMode_Spawn(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }
 #if defined(__x86_64__)
         acpi_poll_events();                                   /* AML handlers for ACPI events, outside interrupt context */
