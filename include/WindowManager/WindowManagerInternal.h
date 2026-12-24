@@ -511,6 +511,13 @@ void WM_FlushWindows(void);                      /* what windows drew outside up
 
 /* A window whose refCon is this has no frame, no fill and no shadow: what its program draws sits straight on the desktop (Login). */
 #define kWindowRefConFrameless 0x4E4F4652u   /* 'NOFR' */
+/* In a frameless window this colour (255,1,255) is not painted as it is: it becomes kFramelessOutline over the desktop, at the
+ * strength below - a translucent outline around text. The colour is the system's, so it can change in a release without the
+ * programs knowing. */
+#define kFramelessOutlineR 255
+#define kFramelessOutlineG 128
+#define kFramelessOutlineB 0
+#define kFramelessOutlineAlpha 160           /* of 255 */
 
 #ifdef __cplusplus
 }

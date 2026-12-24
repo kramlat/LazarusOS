@@ -73,11 +73,11 @@ make_path("$t/vol/$_") for map { (split /:/, $_, 2)[1] } grep { /^d:/ } @forks;
 @forks = grep { !/^[xiapd]:/ } @forks;
 # The Desktop Database: two hidden files at the volume root.
 run("perl scripts/mkdesktopdb.pl $t/vol >/dev/null");
-# Each user folder (Users:NAME, made by a "d:" entry) has the standard folders, a Desktop Folder and a Trash (both invisible) and its own Desktop DB and Desktop DF.
+# Each user folder (Users:NAME, made by a "d:" entry) has the standard folders and a Preferences folder (the user's own settings), a Desktop Folder and a Trash (both invisible) and its own Desktop DB and Desktop DF.
 my @hidden = ('Desktop DB', 'Desktop DF');
 for my $u (grep { -d } glob("$t/vol/Users/*")) {
     my ($n) = $u =~ m{([^/]+)$};
-    make_path("$u/$_") for ('Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Desktop Folder', 'Trash');
+    make_path("$u/$_") for ('Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Preferences', 'Desktop Folder', 'Trash');
     copy("$t/vol/$_", "$u/$_") or die "$_: $!" for @hidden;
     push @typeArgs, "-t 'Users/$n/Desktop DB=BTFL/DMGR'", "-t 'Users/$n/Desktop DF=DTFL/DMGR'";
     push @userHidden, map { "-i 'Users/$n/$_'" } @hidden, 'Desktop Folder', 'Trash';

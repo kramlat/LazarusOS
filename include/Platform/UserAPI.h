@@ -109,6 +109,8 @@ extern long  LZSetting(long key, long value, long set);
 extern long  LZThemeFrame(long kind, const Rect* r, long arg);   /* the Appearance theme's edit text frame (0), list box frame (1), well (2) and bevel button (3, arg = pressed): see the UT_THEMEFRAME case in the Toolbox bridge */
 extern long  LZPlaySound(const void* snd, long len);   /* play a 'snd ' resource (up to 128 KB); 0, or -1 (UT_PLAYSND) */
 extern long  LZClipDrag(unsigned long flavor, const Rect* outline, const void* data, long len);   /* drag an item's outline (global rect); a drop on the desktop or a folder makes a clipping (UT_CLIPDRAG) */
+extern long  LZTextRGB(unsigned long argb);   /* the colour of text and lines from now on (UT_TEXTRGB); 0xFF000000 is black again */
+extern long  LZScreenSize(void);              /* the main screen: width << 16 | height (UT_SCREENSIZE) */
 extern long  LZLogin(ConstStr255Param name, ConstStr255Param password);   /* check a name and password against Posix Files:etc; 0 and the session is that user's, or -1 (UT_LOGIN) */
 extern long  LZGetDrop(unsigned long* flavor, void* buffer, long max);   /* the item dropped on this program's window (after a 'drop' event, message 0x64726F70): its length, or 0 (UT_GETDROP) */
 extern long  LZAppleMenu(long set, long packed);   /* the Apple Menu Options, packed: submenus | remember << 1 | documents << 8 | applications << 16 | servers << 24 (UT_APPLEMENU in the Toolbox bridge) */

@@ -132,7 +132,18 @@ static void put_on_screen(WindowPtr w, PixMapPtr pm, RgnHandle damage) {
                 for (SInt32 x = bands[i].left; x < bands[i].right && x < (SInt32)desk_width; x++) {
                     if (x < 0) continue;
                     uint32_t px = src[x - at->left];
-                    if ((px & 0x00FFFFFFu) != key) dst[x] = px;
+                    uint32_t rgb = px & 0x00FFFFFFu;
+                    if (rgb == pack_color(255, 1, 255) && have) {              /* the outline: the system's orange, translucent, over what is behind */
+                        uint32_t u = under[(size_t)(y - bands[i].top) * (size_t)bw + (size_t)(x - bands[i].left)];
+                        uint32_t o = pack_color(kFramelessOutlineR, kFramelessOutlineG, kFramelessOutlineB);
+                        uint32_t out = 0;
+                        for (int sh = 0; sh < 24; sh += 8) {
+                            uint32_t a = (o >> sh) & 0xFF, b = (u >> sh) & 0xFF;
+                            out |= ((a * kFramelessOutlineAlpha + b * (255 - kFramelessOutlineAlpha)) / 255) << sh;
+                        }
+                        dst[x] = out | (u & 0xFF000000u);
+                    }
+                    else if (rgb != key) dst[x] = px;
                     else if (have) dst[x] = under[(size_t)(y - bands[i].top) * (size_t)bw + (size_t)(x - bands[i].left)];
                 }
             }

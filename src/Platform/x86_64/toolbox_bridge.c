@@ -4,6 +4,7 @@
  * Every pointer a user process passes is checked to lie in its own address space and be mapped for it, and is copied in or out
  * with the kernel's explicit user-access bracket (SMAP). A window is named by a token that only the owner's table resolves.
  */
+#include "QuickDraw/ColorQuickDraw.h"
 #include "Appearance/Appearance.h"
 #include "FontManager/OutlineFont.h"
 #include "Finder/wallpaper_menu.h"
@@ -94,7 +95,7 @@ const char* const kUserToolboxNames[UT_COUNT - UT_FIRST] = {
     "TESetSelect", "LZTEGetSelect", "TECut", "TECopy", "TEPaste", "TEDelete", "TEInsert", "TECalText", "TEScroll", "TESelView",
     "TEGetOffset", "TEGetPoint", "LZTESetRects", "LZTEInfo",
     "LZStandardGetFile", "LZStandardPutFile", "LZTESetStyle", "LZConfirm3", "LZGetOpenDoc", "LZCopyBits1", "LZStandardPutFormat", "LZDrawPicture", "LZGetSystemFolder", "LZPictPixels", "LZDrawPixels", "LZGetAppFile", "LZConfirm",
-    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag", "LZGetDrop", "LZLogin"
+    "FSMakeFSSpec", "FSpCreate", "FSpDelete", "FSpCatMove", "FSpOpenDF", "FSpOpenRF", "PBHGetVInfoSync", "LZCopyItem", "LZDeleteTree", "LZUniqueName", "UnmountVol", "FindFolder", "LZWatchFS", "LZAllocPages", "LZItemPerms", "LZLabelName", "LZSetting", "LZLabelEdit", "LZFillRGB", "GetColor", "LZClock", "LZVolCheck", "LZThemeFrame", "LZFontList", "LZAppleMenu", "LZPlaySound", "LZClipDrag", "LZGetDrop", "LZLogin", "LZTextRGB"
 };
 
 /* ---- the user's memory, safely ------------------------------------------------------------------------------------- */
@@ -1523,6 +1524,12 @@ long UserToolbox_Call(UserToolbox* tb, int nr, long* f) {
             long r = Accounts_Login(cn, cp);
             memset(cp, 0, sizeof cp); memset(pw, 0, sizeof pw);
             return r;
+        }
+        case UT_TEXTRGB: {   /* (argb): the colour text and lines are drawn in, in this program's port */
+            if (!tb->port) return -1;
+            RGBColor c; c.red = (UInt16)(((a0 >> 16) & 0xFF) * 257u); c.green = (UInt16)(((a0 >> 8) & 0xFF) * 257u); c.blue = (UInt16)((a0 & 0xFF) * 257u);
+            SetPort((GrafPtr)tb->port); RGBForeColor(&c);
+            return 0;
         }
         case UT_GETDROP: {   /* (flavor*, buffer, max): the item dropped on this program's window, once; its length, or 0 */
             if (g_dropLen <= 0 || g_dropLen > (long)a2) return 0;

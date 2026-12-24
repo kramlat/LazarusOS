@@ -32,6 +32,16 @@ static int    g_failed;
 static unsigned char g_ps[4][256]; static int g_psi;
 static ConstStr255Param ps(const char* s) { unsigned char* p = g_ps[g_psi++ & 3]; int n = 0; while (s[n] && n < 255) { p[1 + n] = (unsigned char)s[n]; n++; } p[0] = (unsigned char)n; return p; }
 static void text_at(short h, short v, const char* s) { MoveTo(h, v); DrawString(ps(s)); }
+
+/* Text straight on the wallpaper: an outline all round each glyph in the colour the window system turns into its translucent orange
+ * (255,1,255), then the glyph itself in the colour it leaves out (magenta), so the letters are see-through. */
+static void label_at(short h, short v, const char* s) {
+    LZTextRGB(0xFFFF01FFul);
+    for (short dy = -1; dy <= 1; dy++) for (short dx = -1; dx <= 1; dx++) if (dx || dy) text_at((short)(h + dx), (short)(v + dy), s);
+    LZTextRGB(0xFFFF00FFul);
+    text_at(h, v, s);
+    LZTextRGB(0xFF000000ul);
+}
 static int field_of(int item) { return item == g_name ? 0 : 1; }
 
 /* The DITL: count - 1, then per item four bytes, the rect, the type, a length and the text, the whole padded to even. */
@@ -72,14 +82,13 @@ static void draw_all(void) {
     TextFont(0); TextSize(12); TextFace(0);
     for (int i = 0; i < g_nitems; i++) {
         unsigned base = g_item[i].type & 0x7F;
-        if (base == kStatText) {                                           /* text on the wallpaper gets a white strip behind it to read by */
+        if (base == kStatText) {                                           /* text on the wallpaper */
             char s[64]; for (int j = 0; j < g_item[i].text[0]; j++) s[j] = (char)g_item[i].text[1 + j];
             s[g_item[i].text[0]] = 0;
-            Rect t = { g_item[i].r.top, g_item[i].r.left, g_item[i].r.bottom, (short)(g_item[i].r.left + StringWidth(g_item[i].text) + 8) };
-            EraseRect(&t); text_at((short)(t.left + 4), (short)(t.bottom - 5), s);
+            label_at((short)(g_item[i].r.left + 4), (short)(g_item[i].r.bottom - 5), s);
         } else if (base == kEditText) draw_field(i);
     }
-    if (g_failed) { Rect t = { 106, 100, 122, 220 }; EraseRect(&t); text_at(104, 118, "Login incorrect."); }
+    if (g_failed) label_at(104, 118, "Login incorrect.");
     DrawControls(g_win);
 }
 
@@ -105,6 +114,10 @@ int user_main(long arg) {
     Rect b; b.top = (short)((dl[0] << 8) | dl[1]); b.left = (short)((dl[2] << 8) | dl[3]); b.bottom = (short)((dl[4] << 8) | dl[5]); b.right = (short)((dl[6] << 8) | dl[7]);
     short proc = (short)((dl[8] << 8) | dl[9]);
     long refCon = ((long)dl[14] << 24) | ((long)dl[15] << 16) | ((long)dl[16] << 8) | dl[17];
+    {   /* the form sits in the middle of the screen */
+        long sz = LZScreenSize(); short sw = (short)(sz >> 16), sh = (short)(sz & 0xFFFF), w = (short)(b.right - b.left), h = (short)(b.bottom - b.top);
+        if (sw > w && sh > h) { b.left = (short)((sw - w) / 2); b.top = (short)((sh - h) / 2); b.right = (short)(b.left + w); b.bottom = (short)(b.top + h); }
+    }
     g_homeH = b.left; g_homeV = b.top;       /* the structure is the content: no frame to allow for */
     g_win = NewWindow(0, &b, ps(""), 1, proc, (void*)-1, 0, refCon);
     if (!g_win) LZExit(6);
