@@ -88,6 +88,8 @@ set(items
     "p:System Folder/Extensions/Polaris Firmware/polaris12_rlc.bin:BINA/LZFW:${SRC}/resources/firmware/amdgpu/polaris12_rlc.bin:-"
     "p:System Folder/Extensions/Polaris Firmware/polaris12_sdma1.bin:BINA/LZFW:${SRC}/resources/firmware/amdgpu/polaris12_sdma1.bin:-"
     "p:System Folder/Extensions/Polaris Firmware/polaris12_sdma.bin:BINA/LZFW:${SRC}/resources/firmware/amdgpu/polaris12_sdma.bin:-"
+    "i:POSIXLib:shlb/appr:${GEN}/POSIXLib.rsrc"          # shared libraries whose code is a resource of the resource fork (the data fork is empty)
+    "i:CarbonLib:shlb/appr:${GEN}/CarbonLib.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:HD Audio Extension:INIT/HDAU:${GEN}/virtio_audio.rsrc"

@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* Define POSIX types if not available */
 #ifndef __useconds_t_defined
@@ -69,7 +70,6 @@ void serial_logf(SystemLogModule module, SystemLogLevel level, const char* fmt, 
     __attribute__((format(printf, 3, 4)));
 
 /* Memory functions */
-void* memchr(const void* s, int c, size_t n);
 void bzero(void* s, size_t n);
 void explicit_bzero(void* s, size_t n);
 int memset_s(void* s, size_t smax, int c, size_t n);
@@ -159,8 +159,6 @@ char* gets(char* s);
 
 /* Utility functions */
 int clamp(int value, int min_val, int max_val);
-void qsort(void* base, size_t nmemb, size_t size,
-           int (*compar)(const void*, const void*));
 void* bsearch(const void* key, const void* base, size_t nmemb, size_t size,
               int (*compar)(const void*, const void*));
 void srand(unsigned int seed);

@@ -204,7 +204,11 @@ lz_pef(AppearanceLib src/Appearance/Appearance.c DEPENDS include/Appearance/Appe
 include(UserLibs)
 lz_pef(MemoryLib src/UserLib/MemoryLib.c)
 lz_pef(ResourceLib src/UserLib/ResourceLib.c IMPORT ${LZ_RESOURCELIB_IMPORTS})
-lz_pef(LibTest tests/user/libtest.c IMPORT ${LZ_USERLIB_IMPORTS})
+lz_pef(POSIXLib src/UserLib/POSIXLib.c IMPORT ${LZ_POSIXLIB_IMPORTS})
+lz_pef(CarbonLib src/UserLib/CarbonLib.c DEPENDS include/UserLib/CarbonLib.h include/Platform/UserAPI.h)
+# a loop the compiler would turn into a call to memcpy or memset is the library's own memcpy or memset
+set_source_files_properties(src/UserLib/POSIXLib.c PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns;-fno-builtin")
+lz_pef(LibTest tests/user/libtest.c IMPORT ${LZ_USERLIB_IMPORTS} ${LZ_POSIXLIB_USES} ${LZ_CARBONLIB_USES})
 
 # An application's resource fork (icons and bundle): copied from src/Apps/<dir>/resources/<file>, or empty when it is absent.
 # Its resource fork also carries the program's 'cfrg' (scripts/addcfrg.pl), as a classic PEF application has: the code itself is the data fork, lib/<pef>.pef.
@@ -241,6 +245,13 @@ lz_app_rsrc(DateTimePanel.rsrc DateTime DateTime.icons.rsrc DateTimePanel dtcp "
 lz_app_rsrc(DiskFirstAid.rsrc DiskFirstAid DiskFirstAid.icons.rsrc DiskFirstAid dfas "Disk First Aid")
 lz_app_rsrc(LabelsPanel.rsrc Labels Labels.icons.rsrc LabelsPanel labl "Labels")
 lz_app_rsrc(AppleMenuOptionsPanel.rsrc AppleMenuOptions AppleMenuOptions.icons.rsrc AppleMenuOptionsPanel amop "Apple Menu Options")
+# The libraries whose code is a resource: System Folder:Extensions:<name>, an empty data fork and this resource fork (scripts/addcfrg.pl --lib).
+foreach(lib POSIXLib CarbonLib)
+    add_custom_command(OUTPUT "${GEN}/${lib}.rsrc"
+        COMMAND ${PERL} scripts/addcfrg.pl --lib "${GEN}/${lib}.rsrc" /dev/null "${CMAKE_BINARY_DIR}/lib/${lib}.pef" ${lib}
+        DEPENDS "${CMAKE_BINARY_DIR}/lib/${lib}.pef" scripts/addcfrg.pl scripts/mkfatpef.pl scripts/mkrsrc.pl
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
+endforeach()
 file(GLOB LZ_SCRAPBOOK_PNG CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/resources/scrapbook/*.png")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     COMMAND ${PERL} scripts/mkscrapbook.pl "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
@@ -560,7 +571,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/bootx86_64.efi" "${GEN}/lazarus_kernel.fat" "${GEN}/toolbox.rom" "${GEN}/Patterns.rsrc" "${GEN}/Strings_en.rsrc"
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
-    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES}
+    "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES} "${GEN}/POSIXLib.rsrc" "${GEN}/CarbonLib.rsrc"
     "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
     "${GEN}/QuickDrawVulkan.rsrc"
     "${GEN}/PolarisGraphics.rsrc"
@@ -574,7 +585,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl scripts/mkfmap.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image AppearanceLib_pef MemoryLib_pef ResourceLib_pef CompositingExtension_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image POSIXLib_pef CarbonLib_pef AppearanceLib_pef MemoryLib_pef ResourceLib_pef CompositingExtension_pef SimpleText_pef MacPaint_pef Scrapbook_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

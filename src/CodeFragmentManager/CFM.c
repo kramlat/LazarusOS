@@ -186,6 +186,10 @@ static OSErr ImportAddr(Connection* c, uint32_t index, uint64_t* out) {
                 if (c->target.loadLibrary(&c->target, lib, &lid) == 0) k = (int)lid - 1;
             }
             if (k >= 0 && k < MAX_CONN && FindSymbol(k + 1, name, &addr, NULL) == 0) found = 1;
+            if (!found && strcmp(lib, "CarbonLib") == 0 && c->target.syms) {         /* CarbonLib carries the classic calls too (NewWindow, TickCount...): what it does not define itself is the system's */
+                const CFMSymbol* ts = (const CFMSymbol*)c->target.syms;
+                for (SInt32 j = 0; j < c->target.symCount; j++) if (strcmp(ts[j].name, name) == 0) { addr = ts[j].addr; found = 1; break; }
+            }
         } else if (r >= 0) {
             for (SInt32 k = 0; k < gRegistry[r].count; k++) if (strcmp(gRegistry[r].syms[k].name, name) == 0) { addr = gRegistry[r].syms[k].addr; found = 1; break; }
         } else {                                                        /* another loaded fragment of that name */

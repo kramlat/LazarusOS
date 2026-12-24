@@ -71,23 +71,14 @@ static OSErr LoadAt(SInt16 vRef, SInt32 dirID, const char* name, UInt32 offset, 
     if (!VFS_Lookup(v, (DirID)dirID, name, &e) || e.kind == kNodeDir) return -43;     /* fnfErr */
     FileID id = e.id;
 
-    uint8_t* data = NULL; uint32_t dsize = 0;
-    OSErr err = ReadWhole(v, id, false, &data, &dsize);
-    if (err) return err;
-
-    if (offset == 0 && length == 0) {                                      /* the 'cfrg' says where the fragment is */
-        uint8_t* rf = NULL; uint32_t rsize = 0;
-        if (ReadWhole(v, id, true, &rf, &rsize) == 0) {
-            uint32_t co, cl; CFragMember m;
-            if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
-                err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
-                if (err) { DisposePtr((Ptr)rf); DisposePtr((Ptr)data); if (errMessage) { errMessage[0] = 0; } return err; }
-                if (m.where != kOnDiskFlat) { DisposePtr((Ptr)rf); DisposePtr((Ptr)data); return cfragFragmentUsageErr; }
-                offset = m.offset; length = m.length;
-                if (!fragName || !*fragName) fragName = NULL;
-            }
-            DisposePtr((Ptr)rf);
-        }
+    uint8_t* data = NULL; uint32_t dsize = 0; OSErr err;
+    if (offset == 0 && length == 0) {                                      /* the 'cfrg' says where the fragment is: the data fork, or a resource */
+        err = CFM_ReadFragmentFile(v, id, &data, &dsize);
+        if (err) { if (errMessage) errMessage[0] = 0; return err; }
+        if (!fragName || !*fragName) fragName = NULL;
+    } else {
+        err = ReadWhole(v, id, false, &data, &dsize);
+        if (err) return err;
     }
     if (offset > dsize) { DisposePtr((Ptr)data); return cfragFileSizeErr; }
     if (length == 0 || offset + length > dsize) length = dsize - offset;
@@ -110,9 +101,9 @@ OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoad
     return LoadAt(vRefNum, dirID, fileName, 0, 0, fileName, options, connID, mainAddr, errMessage);
 }
 
-/* An application's code for the Process Manager: its 'cfrg' (ID 0) names the LO64 container, in a resource of the resource fork (the data fork is
+/* The code of an application or a library, for the Process Manager and the loader: its 'cfrg' (ID 0) names the LO64 container, in a resource of the resource fork (the data fork is
  * empty) or in the data fork; a file with no 'cfrg' is a bare container in the data fork. The buffer is a Ptr the caller keeps or disposes. */
-OSErr CFM_ReadApplication(VRefNum v, FileID id, uint8_t** out, uint32_t* size) {
+OSErr CFM_ReadFragmentFile(VRefNum v, FileID id, uint8_t** out, uint32_t* size) {
     uint8_t* rf = NULL; uint32_t rsize = 0, co, cl; CFragMember m = {0}; Boolean haveMember = false;
     if (ReadWhole(v, id, true, &rf, &rsize) == 0) {
         if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
@@ -154,19 +145,9 @@ static DirID ExtensionsDir(VRefNum* v);
 OSErr CFM_LoadUserLibrary(const CFMLoadTarget* target, const char* libName, CFragConnectionID* connID) {
     VRefNum v; DirID ext = ExtensionsDir(&v); CatEntry e;
     if (!ext || !VFS_Lookup(v, ext, libName, &e) || e.kind == kNodeDir) return cfragNoLibraryErr;
-    uint8_t* data = NULL; uint32_t dsize = 0; OSErr err = ReadWhole(v, e.id, false, &data, &dsize); if (err) return err;
-    uint32_t off = 0, len = dsize; uint8_t* rf = NULL; uint32_t rsize = 0;
-    if (ReadWhole(v, e.id, true, &rf, &rsize) == 0) {
-        uint32_t co, cl; CFragMember m;
-        if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
-            err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
-            if (!err && m.where == kOnDiskFlat) { off = m.offset; len = m.length; } else if (!err) err = cfragFragmentUsageErr;
-        }
-        DisposePtr((Ptr)rf);
-    }
-    if (!err && (off > dsize || (len == 0 || off + len > dsize))) { if (off > dsize) err = cfragFileSizeErr; else len = dsize - off; }
+    uint8_t* data = NULL; uint32_t dsize = 0; OSErr err = CFM_ReadFragmentFile(v, e.id, &data, &dsize); if (err) return err;     /* its 'cfrg' says where: the data fork, or a resource */
     char msg[256] = "";
-    if (!err) err = GetMemFragmentEx(data + off, len, libName, 0, target, connID, NULL, msg);
+    err = GetMemFragmentEx(data, dsize, libName, 0, target, connID, NULL, msg);
     DisposePtr((Ptr)data);
     return err;
 }

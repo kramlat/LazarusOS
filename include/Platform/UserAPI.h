@@ -13,6 +13,7 @@ extern void* FrontWindow(void);
 extern void  SetPort(void* w);
 extern void  EraseRect(const Rect* r);
 extern void  InvalRect(const Rect* r);
+extern void  ValidRect(const Rect* r);
 extern void  MoveTo(short h, short v);
 extern void  LineTo(short h, short v);
 extern void  DrawString(ConstStr255Param s);

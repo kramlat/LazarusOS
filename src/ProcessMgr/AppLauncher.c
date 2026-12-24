@@ -26,7 +26,7 @@ static Boolean LaunchFragment(VRefNum vref, DirID dir, const char* name, VRefNum
     CatEntry ce;
     if (!name || !VFS_Lookup(vref, dir, name, &ce) || ce.kind != kNodeFile) return false;
     uint8_t* buf = NULL; uint32_t size = 0;
-    Boolean ok = CFM_ReadApplication(vref, ce.id, &buf, &size) == 0;
+    Boolean ok = CFM_ReadFragmentFile(vref, ce.id, &buf, &size) == 0;
     if (ok && (size < 64 || size > kMaxFragment || memcmp(buf, "Joy!peff", 8) != 0)) ok = false;
     if (!ok) { serial_puts("LAUNCH: not a fragment: "); serial_puts(name); serial_puts("\n"); if (buf) DisposePtr((Ptr)buf); return false; }                       /* not a fragment: not ours */
     char pname[16]; size_t n = 0; while (name[n] && n < 15) { pname[n] = name[n]; n++; } pname[n] = 0;
