@@ -243,6 +243,7 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/ehci.c
     src/Platform/x86_64/uhci.c
     src/Platform/x86_64/usb_core.c
+    src/Platform/x86_64/hid_report.c
     src/Platform/x86_64/e1000.c
     src/Platform/x86_64/mmio.c
     src/Platform/x86_64/pram.c

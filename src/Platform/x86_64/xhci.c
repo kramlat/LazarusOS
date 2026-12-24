@@ -126,6 +126,8 @@ typedef struct __attribute__((packed)) {
     uint16_t wLength;
 } usb_setup_packet_t;
 
+#include "hid_report.h"
+
 #define MAX_XHCI_PORTS 32
 #define MAX_XHCI_SLOTS 32
 
@@ -172,7 +174,14 @@ typedef struct {
     xhci_hid_io_t *io;
     bool present;
     bool absolute_pointer;
+    bool boot;                  /* the boot-protocol layout (3 bytes: buttons, dx, dy) is in use; otherwise ptr says where things are */
+    uint16_t rlen;              /* the report descriptor's length, from the HID descriptor (0 = unknown) */
+    hid_pointer_t ptr;
 } xhci_hid_dev_t;
+
+/* A HID interface that is neither a boot keyboard nor a boot mouse: it is the pointer only if its report descriptor says so. */
+typedef struct { uint8_t iface, alt, ep_addr, interval; uint16_t mps, rlen; } xhci_hid_cand_t;
+#define XHCI_MAX_CANDS 4
 
 
 typedef struct {
@@ -697,9 +706,29 @@ static void xhci_build_hid_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_t
 
     /* EP context: interrupt IN (type 7). */
     ep[0] = ((uint32_t)interval << 16);
-    ep[1] = (7u << 3) | (3u << 1) | ((uint32_t)mps << 16); /* EP type=7, CErr=3, MPS */
+    ep[1] = (7u << 3) | (3u << 1) | ((uint32_t)(mps & 0x7FFu) << 16) | ((uint32_t)((mps >> 11) & 3u) << 8); /* EP type=7, CErr=3, MPS, Max Burst (a high-speed endpoint's extra transactions) */
     ep[2] = (uint32_t)((DMA(ring) & 0xFFFFFFFEu) | 1u); /* DCS=1 */
     ep[3] = 0;
+    {   /* a periodic endpoint states what it moves per service interval; strict controllers refuse the endpoint without it */
+        uint32_t esit = (uint32_t)(mps & 0x7FFu) * (1u + ((mps >> 11) & 3u));
+        ep[4] = esit | (esit << 16);                           /* Average TRB Length, Max ESIT Payload */
+    }
+}
+
+/* bInterval to the xHCI Interval field (an exponent: 2^n x 125 us). Full- and low-speed devices say milliseconds, high- and super-speed ones
+ * already say an exponent plus one. Passed through raw, a low-speed mouse asking for 10 ms was polled every 128 ms. */
+static uint8_t xhci_hid_interval(uint8_t speed, uint8_t b_interval) {
+    uint32_t n;
+    if (speed == 1 || speed == 2) {                            /* FS, LS: frames */
+        uint32_t us = (b_interval ? b_interval : 1u) * 8u;     /* in 125 us units */
+        n = 0; while ((2u << n) <= us) n++;                    /* floor(log2) */
+        if (n < 3) n = 3;
+        if (n > 10) n = 10;
+    } else {                                                   /* HS, SS */
+        n = b_interval ? (uint32_t)b_interval - 1u : 0u;
+        if (n > 15) n = 15;
+    }
+    return (uint8_t)n;
 }
 
 static void xhci_build_bulk_endpoint_context(uint8_t ep_id, uint16_t mps, uint8_t type,
@@ -1046,6 +1075,20 @@ static bool xhci_ep0_get_device_descriptor(uintptr_t base, uint32_t dboff, uintp
     return true;
 }
 
+/* A HID interface's report descriptor, into g_ep0_tmp_buf. Only after SET_CONFIGURATION, as Linux does it. Returns its length, 0 if refused. */
+static uint32_t xhci_ep0_get_report_descriptor(uintptr_t base, uint32_t dboff, uintptr_t rt_base, uint8_t slot_id, uint8_t iface, uint16_t rlen) {
+    uint32_t want = rlen ? rlen : 256u;
+    if (want > sizeof(g_ep0_tmp_buf)) want = (uint32_t)sizeof(g_ep0_tmp_buf);
+    usb_setup_packet_t setup = { .bmRequestType = 0x81, .bRequest = 6, .wValue = 0x2200, .wIndex = iface, .wLength = (uint16_t)want };
+    memset(g_ep0_tmp_buf, 0, sizeof(g_ep0_tmp_buf));
+    xhci_ep0_enqueue_setup(slot_id, &setup);
+    xhci_ep0_enqueue_data_in(slot_id, DMA(&g_ep0_tmp_buf[0]), want);
+    xhci_ep0_enqueue_status(slot_id);
+    xhci_ep0_ring_doorbell(base, dboff, slot_id);
+    if (!xhci_poll_transfer_complete(rt_base, slot_id) || (g_last_comp != 1 && g_last_comp != 13)) { xhci_ep0_recover_if_stalled(slot_id); return 0; }
+    return want;
+}
+
 static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintptr_t rt_base,
                                            uint8_t slot_id, uint8_t config_index) {
     const uint16_t max_len = (uint16_t)sizeof(g_ep0_tmp_buf);
@@ -1126,6 +1169,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
     kbd->absolute_pointer = false;
     memset(kbd->last_report, 0, sizeof(kbd->last_report));
 
+    mouse->boot = false; mouse->rlen = 0; memset(&mouse->ptr, 0, sizeof mouse->ptr);
     mouse->slot = 0;
     mouse->ep_addr = 0;
     mouse->ep_id = 0;
@@ -1193,6 +1237,8 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
     memset(msc->lun_valid, 0, sizeof(msc->lun_valid));
 
     bool found_supported = false;
+    xhci_hid_cand_t cand[XHCI_MAX_CANDS]; int cand_n = 0, current_cand = -1;
+    memset(cand, 0, sizeof cand);
     bool have_boot_mouse = false;       /* a boot-protocol mouse interface exists: vendor/other HID interfaces (proto 0) are then not the pointer */
     for (uint32_t o = 0; o + 9 <= total && buf[o] >= 2; o += buf[o])
         if (buf[o + 1] == 4 && buf[o] >= 9 && buf[o + 5] == 0x03 && buf[o + 6] == 0x01 && buf[o + 7] == 0x02) have_boot_mouse = true;
@@ -1215,25 +1261,38 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
             current_if_num = if_num;
             current_alt = alt;
             current_hid_role = 0;
+            current_cand = -1;
             if (cls == 0x08 && (proto == 0x50 || proto == 0x62)) {
                 msc->slot = slot_id;
                 msc->uasp = (proto == 0x62);
                 msc->interface_num = if_num;
                 found_supported = true;
             }
-            if (cls == 0x03 && ((sub == 0x01 && (proto == 0x01 || proto == 0x02)) || (proto == 0x00 && !have_boot_mouse))) {
-                bool is_keyboard = (sub == 0x01 && proto == 0x01);
+            if (cls == 0x03 && sub == 0x01 && (proto == 0x01 || proto == 0x02)) {          /* a boot keyboard or boot mouse */
+                bool is_keyboard = (proto == 0x01);
                 xhci_hid_dev_t *dev = is_keyboard ? kbd : mouse;
-                serial_printf("[XHCI] HID iface cls=0x%02x sub=0x%02x proto=0x%02x kbd=%d abs=%d\n",
-                              cls, sub, proto, is_keyboard, !is_keyboard && (proto == 0x00));
+                serial_printf("[XHCI] HID iface cls=0x%02x sub=0x%02x proto=0x%02x kbd=%d\n", cls, sub, proto, is_keyboard);
                 if (dev->ep_addr == 0 && dev->interface_num == 0xFF) {
                     dev->slot = slot_id;
                     dev->interface_num = if_num;
                     dev->alt_setting = alt;
-                    dev->absolute_pointer = !is_keyboard && (proto == 0x00);
+                    dev->absolute_pointer = false;
+                    dev->boot = true;
                     current_hid_role = is_keyboard ? 1 : 2;
                     found_supported = true;
                 }
+            } else if (cls == 0x03 && !have_boot_mouse && cand_n < XHCI_MAX_CANDS) {       /* any other HID interface: the pointer if its report descriptor says so */
+                cand[cand_n].iface = if_num; cand[cand_n].alt = alt;
+                current_cand = cand_n++;
+                serial_printf("[XHCI] HID iface cls=0x%02x sub=0x%02x proto=0x%02x: candidate pointer\n", cls, sub, proto);
+            }
+        }
+        if (type == 0x21 && len >= 9) {                                                    /* the HID descriptor: where the report descriptor's length is */
+            for (uint32_t k = 0; k < buf[off + 5] && off + 9 + 3 * k <= total; k++) {
+                if (buf[off + 6 + 3 * k] != 0x22) continue;
+                uint16_t rl = (uint16_t)(buf[off + 7 + 3 * k] | (buf[off + 8 + 3 * k] << 8));
+                if (current_cand >= 0) cand[current_cand].rlen = rl;
+                else if (current_hid_role == 2) mouse->rlen = rl;
             }
         }
         if (type == 5 && len >= 7) {
@@ -1242,6 +1301,9 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
             uint16_t mps = (uint16_t)(buf[off + 4] | (buf[off + 5] << 8));
             uint8_t interval = buf[off + 6];
             uint8_t ep_type = attrs & 0x3;
+            if ((ep_addr & 0x80) && ep_type == 3 && current_cand >= 0 && cand[current_cand].ep_addr == 0) {
+                cand[current_cand].ep_addr = ep_addr; cand[current_cand].mps = mps; cand[current_cand].interval = interval;
+            }
             if ((ep_addr & 0x80) && ep_type == 3 && current_hid_role != 0) {
                 xhci_hid_dev_t *dev = (current_hid_role == 1) ? kbd : mouse;
                 if (dev->ep_addr == 0 && dev->slot == slot_id &&
@@ -1346,12 +1408,34 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
                       msc->uasp_status_in_ep, msc->uasp_data_in_ep);
     }
 
+    for (int ci = 0; ci < cand_n; ci++) if (cand[ci].ep_addr) found_supported = true;     /* settled once the device is configured and its report descriptors can be read */
+
     if (!found_supported) {
         return false;
     }
 
     if (config_value != 0) {
         xhci_ep0_set_configuration(base, dboff, rt_base, slot_id, config_value);
+    }
+
+    /* The interfaces that were not boot devices: the first whose report descriptor holds a pointer is the mouse. Media keys, vendor
+     * interfaces and the like are left alone (they used to be taken for an absolute pointer). */
+    if (mouse->interface_num == 0xFF) {
+        for (int ci = 0; ci < cand_n; ci++) {
+            xhci_hid_cand_t *c = &cand[ci];
+            hid_pointer_t hp;
+            if (!c->ep_addr) continue;
+            uint32_t n = xhci_ep0_get_report_descriptor(base, dboff, rt_base, slot_id, c->iface, c->rlen);
+            if (!n || !HidReport_ParsePointer((const uint8_t *)g_ep0_tmp_buf, n, &hp)) continue;
+            mouse->slot = slot_id; mouse->interface_num = c->iface; mouse->alt_setting = c->alt;
+            mouse->ep_addr = c->ep_addr; mouse->mps = c->mps; mouse->interval = c->interval;
+            mouse->ep_id = (uint8_t)(2 * (c->ep_addr & 0x0F) + 1);
+            mouse->pending = false; mouse->boot = false; mouse->ptr = hp; mouse->absolute_pointer = hp.absolute;
+            serial_printf("[XHCI] HID pointer from report descriptor: iface %u id=%u abs=%d buttons=%u x=%u:%u y=%u:%u wheel=%u\n",
+                          c->iface, hp.report_id, hp.absolute, hp.buttons, hp.x.off, hp.x.size, hp.y.off, hp.y.size, hp.wheel.size);
+            found_supported = true;
+            break;
+        }
     }
 
     if (kbd->interface_num != 0xFF && kbd->alt_setting != 0xFF) {
@@ -1363,8 +1447,20 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
     }
     if (mouse->interface_num != 0xFF && mouse->alt_setting != 0xFF) {
         xhci_ep0_set_interface(base, dboff, rt_base, slot_id, mouse->interface_num, mouse->alt_setting);
-        /* A mouse starts in report protocol, where gaming mice use report IDs and 16-bit axes: ask for the 3-byte boot format */
-        if (!mouse->absolute_pointer) xhci_ep0_set_protocol(base, dboff, rt_base, slot_id, mouse->interface_num, 0);
+        /* A mouse starts in report protocol, where gaming mice use report IDs and 16-bit axes: ask for the 3-byte boot format. If it
+         * refuses, its report descriptor says what it sends instead. */
+        if (mouse->boot) {
+            bool ok = xhci_ep0_set_protocol(base, dboff, rt_base, slot_id, mouse->interface_num, 0) && (g_last_comp == 1 || g_last_comp == 13);
+            if (!ok) {
+                hid_pointer_t hp;
+                xhci_ep0_recover_if_stalled(slot_id);
+                uint32_t n = xhci_ep0_get_report_descriptor(base, dboff, rt_base, slot_id, mouse->interface_num, mouse->rlen);
+                if (n && HidReport_ParsePointer((const uint8_t *)g_ep0_tmp_buf, n, &hp)) {
+                    mouse->boot = false; mouse->ptr = hp; mouse->absolute_pointer = hp.absolute;
+                    serial_puts("[XHCI] mouse refused SET_PROTOCOL: using its report descriptor\n");
+                }
+            }
+        }
         xhci_ep0_set_idle(base, dboff, rt_base, slot_id, mouse->interface_num); xhci_ep0_recover_if_stalled(slot_id);
     }
 
@@ -1380,7 +1476,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
             }
         }
         xhci_build_hid_endpoint_context(kbd->ep_id, kbd->mps,
-                                        kbd->interval, kbd->ring);
+                                        xhci_hid_interval(g_slot_speed[slot_id - 1], kbd->interval), kbd->ring);
         kbd->configured = xhci_configure_endpoint(base, dboff, rt_base, slot_id);
         if (kbd->configured) {
             kbd->present = true;
@@ -1402,7 +1498,7 @@ static bool xhci_ep0_get_config_descriptor(uintptr_t base, uint32_t dboff, uintp
             }
         }
         xhci_build_hid_endpoint_context(mouse->ep_id, mouse->mps,
-                                        mouse->interval, mouse->ring);
+                                        xhci_hid_interval(g_slot_speed[slot_id - 1], mouse->interval), mouse->ring);
         mouse->configured = xhci_configure_endpoint(base, dboff, rt_base, slot_id);
         if (mouse->configured) {
             mouse->present = true;
@@ -1613,24 +1709,35 @@ static void xhci_uasp_enqueue_status(xhci_msc_dev_t *dev, uintptr_t buf, uint32_
 
 static void xhci_handle_hid_keyboard(xhci_hid_dev_t *dev, const uint8_t *report);
 static void xhci_handle_hid_mouse(xhci_hid_dev_t *dev, const uint8_t *report, uint32_t len) {
+    if (dev && !dev->boot && dev->ptr.valid) {                                    /* laid out by its report descriptor */
+        const hid_pointer_t *p = &dev->ptr;
+        if (len < 1 || (p->report_id && report[0] != p->report_id)) return;       /* another report of the same interface */
+        uint8_t buttons = HidReport_Buttons(report, len, p);
+        if (p->absolute && desk_width > 0 && desk_height > 0) {
+            int32_t x = HidReport_Field(report, len, p, &p->x), y = HidReport_Field(report, len, p, &p->y);
+            int32_t xr = p->x_max - p->x_min, yr = p->y_max - p->y_min;
+            if (xr <= 0 || yr <= 0) return;
+            int32_t sx = (int32_t)(((int64_t)(x - p->x_min) * (desk_width - 1) + xr / 2) / xr);
+            int32_t sy = (int32_t)(((int64_t)(y - p->y_min) * (desk_height - 1) + yr / 2) / yr);
+            UpdateMouseStateAbsolute((SInt16)sx, (SInt16)sy, buttons);
+        } else {
+            int32_t dx = HidReport_Field(report, len, p, &p->x), dy = HidReport_Field(report, len, p, &p->y);
+            if (dx > 32767) { dx = 32767; } else if (dx < -32767) { dx = -32767; }
+            if (dy > 32767) { dy = 32767; } else if (dy < -32767) { dy = -32767; }
+            UpdateMouseStateDelta((SInt16)dx, (SInt16)-dy, buttons);
+        }
+        int32_t wheel = HidReport_Field(report, len, p, &p->wheel), pan = HidReport_Field(report, len, p, &p->pan);
+        if (wheel) ProcessScrollWheelEvent(0, (SInt16)-wheel, GetModifierState(), TickCount());
+        if (pan) ProcessScrollWheelEvent((SInt16)pan, 0, GetModifierState(), TickCount());
+        return;
+    }
     if (len < 3) {
         return;
     }
     uint32_t offset = 0;
 
-    if (len < 3 + offset) {
-        return;
-    }
-
     uint8_t buttons = report[offset + 0] & 0x1F;
-    if (dev && dev->absolute_pointer && len >= 5 + offset && desk_width > 0 && desk_height > 0) {
-        uint16_t x_raw = (uint16_t)(report[offset + 1] | ((uint16_t)report[offset + 2] << 8));
-        uint16_t y_raw = (uint16_t)(report[offset + 3] | ((uint16_t)report[offset + 4] << 8));
-        uint32_t max_coord = (x_raw > 0x7FFF || y_raw > 0x7FFF) ? 0xFFFFu : 0x7FFFu;
-        SInt16 x = (SInt16)(((uint32_t)x_raw * (desk_width - 1) + (max_coord / 2)) / max_coord);
-        SInt16 y = (SInt16)(((uint32_t)y_raw * (desk_height - 1) + (max_coord / 2)) / max_coord);
-        UpdateMouseStateAbsolute(x, y, buttons);
-    } else {
+    {
         int16_t dx = (int8_t)report[offset + 1];
         int16_t dy = (int8_t)report[offset + 2];
         UpdateMouseStateDelta(dx, -dy, buttons);
@@ -1652,12 +1759,18 @@ static void xhci_handle_hid_mouse(xhci_hid_dev_t *dev, const uint8_t *report, ui
     }
 }
 
+/* One report's length: the endpoint's packet size (without the high-speed extra-transaction bits), never more than the buffer holds. */
+static uint32_t xhci_hid_xfer_len(const xhci_hid_dev_t *dev) {
+    uint32_t n = dev->mps & 0x7FFu;
+    return n > sizeof(((xhci_hid_io_t *)0)->buf) ? (uint32_t)sizeof(((xhci_hid_io_t *)0)->buf) : n;
+}
+
 static void xhci_hid_submit(uintptr_t base, uint32_t dboff, xhci_hid_dev_t *dev) {
     if (!dev->configured || dev->pending || dev->slot == 0 || dev->ep_id == 0 || dev->mps == 0) {
         return;
     }
 
-    xhci_hid_enqueue_interrupt_in(dev, DMA(dev->buf), dev->mps);
+    xhci_hid_enqueue_interrupt_in(dev, DMA(dev->buf), xhci_hid_xfer_len(dev));
     mmio_write32(base + dboff, XHCI_DB0 + (uint32_t)dev->slot * 4, dev->ep_id);
     dev->pending = true;
     dev->pending_tick = TickCount();
@@ -1683,7 +1796,7 @@ static void xhci_route_event(const xhci_trb_t *e) {
     d->pending = false;
     if (comp == 1 || comp == 13) {
         if (xhci_hid_find_by_slot(g_hid_kbd, d->slot) == d) xhci_handle_hid_keyboard(d, (const uint8_t *)d->buf);
-        else xhci_handle_hid_mouse(d, (const uint8_t *)d->buf, d->mps);
+        else { uint32_t got = xhci_hid_xfer_len(d), res = e->dword2 & 0xFFFFFFu; xhci_handle_hid_mouse(d, (const uint8_t *)d->buf, res < got ? got - res : got); }
     } else {
         serial_printf("[XHCI] HID report error: slot=%u code=%u\n", d->slot, comp);
     }
