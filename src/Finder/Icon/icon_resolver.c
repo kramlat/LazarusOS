@@ -337,7 +337,7 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
-    if (fk->type == FOURCC('I','N','I','T') && (fk->creator == 0 || fk->creator == FOURCC('\?','\?','\?','\?') || fk->creator == FOURCC('M','A','C','S'))) {   /* an extension with no icon of its own: the puzzle piece */
+    if (fk->type == FOURCC('I','N','I','T')) {   /* an extension with no icon of its own (a creator's bundle was asked first): the puzzle piece */
         out->fam = IconSys_Init();
         out->selected = false;
         return true;
