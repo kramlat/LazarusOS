@@ -50,6 +50,7 @@ my @ICONS = (
     [-3992, 'desktop',                     4, 8],
     [-3991, 'desk_accessory',              2, 3],
     [-3996, 'application',                 2, 3],
+    [-3990, 'gibbly',                      2, 3],               # 'gbly' files: a patch for the System (see scripts/mkfref.pl)
 );
 
 # The standard Macintosh 8-bit palette: the 6x6x6 colour cube from white (index 0), then 10-step ramps of red, green, blue

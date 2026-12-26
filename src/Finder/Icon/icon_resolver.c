@@ -273,10 +273,14 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
 
     /* The System file ('zsys') is the suitcase. It has to come before the type and
      * creator lookup, which maps creator 'MACS' to the Finder's icon. */
-    if (fk->type == FOURCC('F','N','D','R') || fk->type == FOURCC('G','B','L','Y')) {   /* the Finder's file types */
+    if (fk->type == FOURCC('F','N','D','R')) {   /* the Finder */
         out->fam = IconSys_Finder();
         out->selected = false;
         return true;
+    }
+    if (fk->type == FOURCC('g','b','l','y') || fk->type == FOURCC('G','B','L','Y')) {   /* a patch for the System (a "gibbly"): the System icon with a bandaid */
+        const IconFamily* gf = Icon_ByID(-3990);
+        if (gf) { out->fam = gf; out->selected = false; return true; }
     }
     if (fk->type == FOURCC('A','P','P','C') && fk->creator == FOURCC('a','p','c','p')) {   /* the Appearance control panel (8.5 and later: 'apcp')  has its own icon */
         out->fam = IconSys_Appearance();
