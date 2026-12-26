@@ -504,8 +504,9 @@ add_custom_command(OUTPUT "${GEN}/PolarisGraphics.rsrc"
 add_custom_command(OUTPUT "${GEN}/QuickDrawVulkan.rsrc"
     COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/QuickDrawVulkan.rsrc" QDVK INIT resources/icons/init_quickdraw_vulkan.svg "QuickDraw Vulkan Extension"
     DEPENDS resources/icons/init_quickdraw_vulkan.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
-add_custom_command(OUTPUT "${GEN}/virtio_monitors.rsrc"
-    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/virtio_monitors.rsrc" QEMU INIT resources/icons/init_qemu.svg "Virtio Monitors Extension"
+# Every extension of creator QEMU (the virtio ones and the Sound Blaster) carries this bundle: type INIT, the QEMU icon.
+add_custom_command(OUTPUT "${GEN}/qemu_init.rsrc"
+    COMMAND ${PERL} scripts/mkbundle.pl "${GEN}/qemu_init.rsrc" QEMU INIT resources/icons/init_qemu.svg "QEMU"
     DEPENDS resources/icons/init_qemu.svg scripts/mkbundle.pl scripts/mkrsrc.pl WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 add_custom_command(OUTPUT "${GEN}/LazarusOS_Zinc.rsrc"
     COMMAND ${PERL} scripts/mktheme.pl "${GEN}/LazarusOS_Zinc.rsrc" "LazarusOS Zinc"
@@ -579,7 +580,7 @@ set(LZ_DISK_INPUTS
     "${GEN}/pats/.stamp" "${GEN}/fref/.stamp" "${GEN}/menudef/.stamp" "${GEN}/windef/.stamp" "${GEN}/cdef/.stamp" "${GEN}/sunvars/.stamp"
     "${GEN}/str_20242.bin" "${GEN}/str_20241.bin" "${GEN}/str_20240.bin" "${GEN}/str_20238.bin" "${GEN}/about_logo.pict"
     "${GEN}/marble_purple.ppat" "${GEN}/startup_sun.pict" ${LZ_LIB_FILES} "${GEN}/POSIXLib.rsrc" "${GEN}/CarbonLib.rsrc"
-    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/virtio_monitors.rsrc" "${GEN}/virtio_audio.rsrc"
+    "${GEN}/LazarusOS_Zinc.rsrc" "${GEN}/Zinc_Sounds.rsrc" "${GEN}/System_Sounds.rsrc" "${GEN}/System_Icons.rsrc" "${CMAKE_SOURCE_DIR}/resources/system/KeyboardLayouts.rsrc" "${GEN}/qemu_init.rsrc" "${GEN}/virtio_audio.rsrc"
     "${GEN}/QuickDrawVulkan.rsrc"
     "${GEN}/PolarisGraphics.rsrc"
     "${GEN}/CompositingExtension.fat.pef" "${GEN}/CompositingExtension.rsrc"
