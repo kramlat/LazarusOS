@@ -23,6 +23,7 @@
 #include <stddef.h>
 
 #include "Finder/Icon/icon_resources.h"
+#include "FS/forkres.h"
 #include "System71StdLib.h"
 #include "FS/trash.h"
 #include "stdio.h"
@@ -31,33 +32,6 @@
 
 static uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
-
-/* Find resource (type, id) in a resource fork held in memory; id == INT32_MIN finds the first of the type. */
-static bool ForkFind(const uint8_t* f, uint32_t size, uint32_t type, int32_t id, uint32_t* off, uint32_t* len) {
-    if (size < 30) return false;
-    uint32_t dataOff = rd32(f), mapOff = rd32(f + 4), mapLen = rd32(f + 12);
-    if ((uint64_t)mapOff + mapLen > size || mapLen < 30) return false;
-    const uint8_t* m = f + mapOff;
-    uint32_t typeList = rd16(m + 24);
-    if (typeList + 2 > mapLen) return false;
-    uint32_t nTypes = (uint32_t)rd16(m + typeList) + 1;
-    for (uint32_t i = 0; i < nTypes; i++) {
-        const uint8_t* t = m + typeList + 2 + 8 * i;
-        if ((uint64_t)typeList + 2 + 8 * (i + 1) > mapLen) return false;
-        if (rd32(t) != type) continue;
-        uint32_t count = (uint32_t)rd16(t + 4) + 1, refOff = rd16(t + 6);
-        for (uint32_t j = 0; j < count; j++) {
-            const uint8_t* ref = m + typeList + refOff + 12 * j;
-            if ((uint64_t)typeList + refOff + 12 * (j + 1) > mapLen) return false;
-            if (id != INT32_MIN && (int16_t)rd16(ref) != id) continue;
-            uint32_t d = (uint32_t)ref[5] << 16 | (uint32_t)ref[6] << 8 | ref[7];
-            if ((uint64_t)dataOff + d + 4 > size) return false;
-            *len = rd32(f + dataOff + d); *off = dataOff + d + 4;
-            return (uint64_t)*off + *len <= size;
-        }
-    }
-    return false;
-}
 
 /* The standard Macintosh 8-bit palette (see scripts/mkbundle.pl): colour cube from white, ramps, black last. */
 static uint32_t gPal[256]; static bool gPalReady;
@@ -78,23 +52,28 @@ static void PalInit(void) {
 }
 
 /* Build one size of the family (32 or 16) from ICN#/ics# (1-bit + mask) and icl8/ics8 (8-bit colour) in the fork. */
-static bool LoadSize(const uint8_t* f, uint32_t fsize, int size, int16_t id, IconBitmap* out) {
-    uint32_t o1, l1, o8, l8; const int n = size * size, nb = n / 8;
+static bool LoadSize(VFSFile* vf, int size, int16_t id, IconBitmap* out) {
+    const int n = size * size, nb = n / 8;
     uint32_t t1 = size == 32 ? 0x49434E23u /* 'ICN#' */ : 0x69637323u /* 'ics#' */;
     uint32_t t8 = size == 32 ? 0x69636C38u /* 'icl8' */ : 0x69637338u /* 'ics8' */;
-    if (!ForkFind(f, fsize, t1, id, &o1, &l1) || l1 < (uint32_t)(2 * nb)) return false;
+    uint8_t* bw = NULL; uint32_t l1 = 0;
+    if (ForkRes_Read(vf, t1, id, &bw, &l1) != 0) return false;
+    if (l1 < (uint32_t)(2 * nb)) { DisposePtr((Ptr)bw); return false; }
     uint8_t* img = (uint8_t*)NewPtr(nb), *mask = (uint8_t*)NewPtr(nb);
-    if (!img || !mask) return false;
-    memcpy(img, f + o1, nb); memcpy(mask, f + o1 + nb, nb);
+    if (!img || !mask) { DisposePtr((Ptr)bw); return false; }
+    memcpy(img, bw, nb); memcpy(mask, bw + nb, nb); DisposePtr((Ptr)bw);
     out->w = out->h = (uint16_t)size; out->mask1b = mask; out->img1b = img;
-    if (ForkFind(f, fsize, t8, id, &o8, &l8) && l8 >= (uint32_t)n) {
-        uint32_t* argb = (uint32_t*)NewPtr(n * 4);
+    uint8_t* c8 = NULL; uint32_t l8 = 0;
+    if (ForkRes_Read(vf, t8, id, &c8, &l8) == 0) {
+        uint32_t* argb = l8 >= (uint32_t)n ? (uint32_t*)NewPtr(n * 4) : NULL;
         if (argb) {
             PalInit();
-            for (int i = 0; i < n; i++) argb[i] = (mask[i / 8] & (0x80 >> (i % 8))) ? gPal[f[o8 + i]] : 0;
+            for (int i = 0; i < n; i++) argb[i] = (mask[i / 8] & (0x80 >> (i % 8))) ? gPal[c8[i]] : 0;
             out->depth = kIconColor32; out->argb32 = argb;
+            DisposePtr((Ptr)c8);
             return true;
         }
+        DisposePtr((Ptr)c8);
     }
     out->depth = kIconDepth1; out->argb32 = NULL;
     return true;
@@ -122,40 +101,46 @@ static void NoteApplication(int16_t vref, uint32_t fileID, uint32_t creator) {
     gApp[gAppCount].creator = creator; gApp[gAppCount].vref = vref; gApp[gAppCount].fileID = fileID; gAppCount++;
 }
 
+/* The file's icon: the BNDL whose owner is the creator, the FREF for the file type that names a local icon number, the BNDL's ICN# map from that
+ * number to a resource ID, then the family under that ID: its 24-bit 'icns' when it has one, else ICN#/ics# with icl8/ics8. Each is read on its
+ * own: an application's fork can be megabytes of icons. */
 static bool DT_ReadBundle(int16_t vref, uint32_t fileID, uint32_t type, uint32_t creator, IconFamily* out) {
     bool ok = false; IconFamily fam; memset(&fam, 0, sizeof fam);
     VFSFile* vf = VFS_OpenFile((VRefNum)vref, (FileID)fileID, true);
-    if (vf) {
-        uint32_t size = VFS_GetFileSize(vf);
-        uint8_t* f = size ? (uint8_t*)NewPtr(size) : NULL; uint32_t got = 0;
-        if (f && VFS_ReadFile(vf, f, size, &got) && got == size) {
-            uint32_t bo, bl, fo, fl; int16_t iconLocal = -1, iconID = 0; bool haveLocal = false;
-            if (ForkFind(f, size, 0x424E444Cu /* 'BNDL' */, INT32_MIN, &bo, &bl) && bl >= 8 && rd32(f + bo) == creator) {
-                uint32_t nTypes = (uint32_t)rd16(f + bo + 6) + 1, p = bo + 8;
-                const uint8_t* frefMap = NULL; uint32_t frefN = 0; const uint8_t* icnMap = NULL; uint32_t icnN = 0;
-                for (uint32_t t = 0; t < nTypes && p + 6 <= bo + bl; t++) {
-                    uint32_t rt = rd32(f + p), cnt = (uint32_t)rd16(f + p + 4) + 1;
-                    if (p + 6 + 4 * cnt > bo + bl) break;
-                    if (rt == 0x46524546u /* 'FREF' */) { frefMap = f + p + 6; frefN = cnt; }
-                    if (rt == 0x49434E23u /* 'ICN#' */) { icnMap = f + p + 6; icnN = cnt; }
-                    p += 6 + 4 * cnt;
-                }
-                for (uint32_t i = 0; frefMap && i < frefN && !haveLocal; i++) {                  /* each FREF: the file type and its icon's local ID */
-                    if (ForkFind(f, size, 0x46524546u, (int16_t)rd16(frefMap + 4 * i + 2), &fo, &fl) && fl >= 6 && rd32(f + fo) == type) {
-                        iconLocal = (int16_t)rd16(f + fo + 4); haveLocal = true;
-                    }
-                }
-                for (uint32_t i = 0; haveLocal && icnMap && i < icnN; i++)                        /* the ICN# map: local ID -> resource ID */
-                    if ((int16_t)rd16(icnMap + 4 * i) == iconLocal) { iconID = (int16_t)rd16(icnMap + 4 * i + 2); ok = true; }
-            }
-            if (ok) {
-                ok = LoadSize(f, size, 32, iconID, &fam.large);
-                if (ok) fam.hasSmall = LoadSize(f, size, 16, iconID, &fam.small);
+    if (!vf) return false;
+    uint8_t* bn = NULL; uint32_t bl = 0; int16_t iconLocal = -1, iconID = 0; bool haveLocal = false;
+    if (ForkRes_Read(vf, 0x424E444Cu /* 'BNDL' */, FORKRES_FIRST, &bn, &bl) == 0 && bl >= 8 && rd32(bn) == creator) {
+        uint32_t nTypes = (uint32_t)rd16(bn + 6) + 1, p = 8;
+        const uint8_t* frefMap = NULL; uint32_t frefN = 0; const uint8_t* icnMap = NULL; uint32_t icnN = 0;
+        for (uint32_t t = 0; t < nTypes && p + 6 <= bl; t++) {
+            uint32_t rt = rd32(bn + p), cnt = (uint32_t)rd16(bn + p + 4) + 1;
+            if (p + 6 + 4 * cnt > bl) break;
+            if (rt == 0x46524546u /* 'FREF' */) { frefMap = bn + p + 6; frefN = cnt; }
+            if (rt == 0x49434E23u /* 'ICN#' */) { icnMap = bn + p + 6; icnN = cnt; }
+            p += 6 + 4 * cnt;
+        }
+        for (uint32_t i = 0; frefMap && i < frefN && !haveLocal; i++) {                  /* each FREF: the file type and its icon's local ID */
+            uint8_t* fr = NULL; uint32_t fl = 0;
+            if (ForkRes_Read(vf, 0x46524546u, (int16_t)rd16(frefMap + 4 * i + 2), &fr, &fl) == 0) {
+                if (fl >= 6 && rd32(fr) == type) { iconLocal = (int16_t)rd16(fr + 4); haveLocal = true; }
+                DisposePtr((Ptr)fr);
             }
         }
-        if (f) DisposePtr((Ptr)f);
-        VFS_CloseFile(vf);
+        for (uint32_t i = 0; haveLocal && icnMap && i < icnN; i++)                        /* the ICN# map: local ID -> resource ID */
+            if ((int16_t)rd16(icnMap + 4 * i) == iconLocal) { iconID = (int16_t)rd16(icnMap + 4 * i + 2); ok = true; }
     }
+    if (bn) DisposePtr((Ptr)bn);
+    if (ok) {
+        uint8_t* ic = NULL; uint32_t il = 0;
+        if (ForkRes_Read(vf, 0x69636E73u /* 'icns' */, iconID, &ic, &il) == 0) {
+            bool got = IconRes_FamilyFromIcns(ic, il, &fam);
+            DisposePtr((Ptr)ic);
+            if (got) { VFS_CloseFile(vf); *out = fam; return true; }
+        }
+        ok = LoadSize(vf, 32, iconID, &fam.large);
+        if (ok) fam.hasSmall = LoadSize(vf, 16, iconID, &fam.small);
+    }
+    VFS_CloseFile(vf);
     if (ok) *out = fam;
     return ok;
 }

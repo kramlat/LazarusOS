@@ -28,12 +28,15 @@ static uint8_t gIconMask[128];
  * 0x80 and up repeats the next byte n - 0x80 + 3 times); h8mk/l8mk/s8mk are the masks; ICN# and ics# the 1-bit versions.
  * The icon port writes pixels without blending, so the mask is cut at half: a pixel is drawn whole or not at all. */
 #define ICNS_SLOTS 24
-static struct {
-    int16_t id;
-    bool    ok;                                                      /* a slot is taken once its family has loaded */
+typedef struct IcnsStore {                                           /* an icon family and the pixels it points at */
     IconFamily fam;
     uint32_t large[32 * 32], small[16 * 16];
     uint8_t  limg[128], lmask[128], simg[32], smask[32];
+} IcnsStore;
+static struct {
+    int16_t id;
+    bool    ok;                                                      /* a slot is taken once its family has loaded */
+    IcnsStore st;
 } gIcns[ICNS_SLOTS];
 
 static uint32_t Be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
@@ -71,20 +74,8 @@ static bool IcnsColour(const uint8_t* rgb, const uint8_t* rgbEnd, const uint8_t*
     return true;
 }
 
-/* The 'icns' resource of an icon ID as an icon family (32x32 needed, 16x16 when it has one); the family lives in the cache. */
-static const IconFamily* IcnsFamily(int16_t id) {
-    int freeSlot = -1;
-    for (int i = 0; i < ICNS_SLOTS; i++) {
-        if (gIcns[i].ok && gIcns[i].id == id) return &gIcns[i].fam;
-        if (!gIcns[i].ok && freeSlot < 0) freeSlot = i;
-    }
-    if (freeSlot < 0) return NULL;                                   /* more icons than slots: the other sources serve it */
-
-    Handle h = GetResource(FOURCC('i','c','n','s'), id);              /* kept loaded: fetching the same resource twice fails */
-    if (!h) return NULL;
-    LoadResource(h);
-    SInt32 size = GetHandleSize(h);
-    const uint8_t* d = (const uint8_t*)*h;
+/* An 'icns' resource's bytes as an icon family in `st` (32x32 needed, 16x16 when it has one); NULL when it will not do. */
+static const IconFamily* IcnsBuild(const uint8_t* d, SInt32 size, IcnsStore* st) {
     if (!d || size < 8 || Be32(d) != FOURCC('i','c','n','s') || Be32(d + 4) > (uint32_t)size) return NULL;
 
     const uint8_t *il32 = NULL, *l8mk = NULL, *is32 = NULL, *s8mk = NULL, *icn = NULL, *ics = NULL;
@@ -102,32 +93,58 @@ static const IconFamily* IcnsFamily(int16_t id) {
         else if (type == FOURCC('i','c','s','#') && blen == 64)   ics = body;
         o += len;
     }
-    if (!il32 || !l8mk || !IcnsColour(il32, il32 + il32Len, l8mk, 32, gIcns[freeSlot].large)) return NULL;
+    if (!il32 || !l8mk || !IcnsColour(il32, il32 + il32Len, l8mk, 32, st->large)) return NULL;
 
-    IconFamily* f = &gIcns[freeSlot].fam;
+    IconFamily* f = &st->fam;
     memset(f, 0, sizeof *f);
     f->large.w = 32; f->large.h = 32; f->large.depth = kIconColor32;
-    f->large.argb32 = gIcns[freeSlot].large;
+    f->large.argb32 = st->large;
     if (icn) {
-        memcpy(gIcns[freeSlot].limg, icn, 128);
-        memcpy(gIcns[freeSlot].lmask, icn + 128, 128);
-        f->large.img1b = gIcns[freeSlot].limg;
-        f->large.mask1b = gIcns[freeSlot].lmask;
+        memcpy(st->limg, icn, 128);
+        memcpy(st->lmask, icn + 128, 128);
+        f->large.img1b = st->limg;
+        f->large.mask1b = st->lmask;
     }
-    if (is32 && s8mk && IcnsColour(is32, is32 + is32Len, s8mk, 16, gIcns[freeSlot].small)) {
+    if (is32 && s8mk && IcnsColour(is32, is32 + is32Len, s8mk, 16, st->small)) {
         f->small.w = 16; f->small.h = 16; f->small.depth = kIconColor32;
-        f->small.argb32 = gIcns[freeSlot].small;
+        f->small.argb32 = st->small;
         if (ics) {
-            memcpy(gIcns[freeSlot].simg, ics, 32);
-            memcpy(gIcns[freeSlot].smask, ics + 32, 32);
-            f->small.img1b = gIcns[freeSlot].simg;
-            f->small.mask1b = gIcns[freeSlot].smask;
+            memcpy(st->simg, ics, 32);
+            memcpy(st->smask, ics + 32, 32);
+            f->small.img1b = st->simg;
+            f->small.mask1b = st->smask;
         }
         f->hasSmall = true;
     }
+    return f;
+}
+
+/* The 'icns' resource of an icon ID as an icon family; the family lives in the cache. */
+static const IconFamily* IcnsFamily(int16_t id) {
+    int freeSlot = -1;
+    for (int i = 0; i < ICNS_SLOTS; i++) {
+        if (gIcns[i].ok && gIcns[i].id == id) return &gIcns[i].st.fam;
+        if (!gIcns[i].ok && freeSlot < 0) freeSlot = i;
+    }
+    if (freeSlot < 0) return NULL;                                   /* more icons than slots: the other sources serve it */
+
+    Handle h = GetResource(FOURCC('i','c','n','s'), id);              /* kept loaded: fetching the same resource twice fails */
+    if (!h) return NULL;
+    LoadResource(h);
+    const IconFamily* f = IcnsBuild((const uint8_t*)*h, GetHandleSize(h), &gIcns[freeSlot].st);
+    if (!f) return NULL;
     gIcns[freeSlot].id = id;
     gIcns[freeSlot].ok = true;
     return f;
+}
+
+/* An 'icns' resource read from a file's own fork (the desktop database): a family whose pixels stay allocated for good. */
+bool IconRes_FamilyFromIcns(const uint8_t* data, uint32_t size, IconFamily* out) {
+    IcnsStore* st = (IcnsStore*)NewPtrClear(sizeof *st);
+    if (!st) return false;
+    if (!IcnsBuild(data, (SInt32)size, st)) { DisposePtr((Ptr)st); return false; }
+    *out = st->fam;
+    return true;
 }
 
 /* Load icon family by resource ID */
