@@ -1667,9 +1667,7 @@ static void end_login(void) {
 static void start_session(void) {
     int passive = !Accounts_LoginRequired();
     if (Accounts_StartLogin(passive)) begin_login(!passive);
-    else ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");   /* no Login program: the Finder alone */
-    static int asked;
-    if (!asked) { asked = 1; ShutdownCheck_Ask(); }          /* a shut down that was not proper: the dialog comes up with the login screen (or over the desktop, when nothing asks for a login) */
+    else { ShutdownCheck_Ask(); ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }   /* no Login program: the Finder alone */
 }
 
 /* Special > Log Off: every program of the session goes, and Login asks again. */

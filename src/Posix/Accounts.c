@@ -117,8 +117,9 @@ bool Accounts_StartLogin(bool passive) {
     if (!passive) {
         Wallpaper_Override("OOBE.jpg");                     /* the login screen has its own picture (if the file is there) */
         ShutdownCheck_BareDesktop();
+        ShutdownCheck_Ask();                                    /* a shut down that was not proper: the dialog comes up over the login picture, before Login has a window */
         LoginMenus_Show();
-    }
+    } else ShutdownCheck_Ask();
     g_loginRunning = SpawnLogin(passive);
     if (!g_loginRunning && !passive) { Wallpaper_EndOverride(); LoginMenus_Hide(); }
     return g_loginRunning;
