@@ -111,6 +111,8 @@ $G{tmpl} = sub { my $c = shift; rr(112, 145, 176, 175, 6, '#FFFFFF') . rr(112, 1
 $G{help} = sub { my $c = shift; pth('M150,268 L128,326 L196,268 Z', '#FFFFFF') . rr(110, 142, 180, 130, 34, '#FFFFFF') . thick('M170,200 q0,-30 30,-30 q30,0 30,26 q0,20 -30,32 v10', $c, 18) . circ(200, 255, 9, $K, 2) };
 $G{folder} = sub { my $c = shift; pth('M108,300 V160 H168 L190,185 H292 V300 Z', $c) . pth('M108,300 L128,215 H300 L282,300 Z', '#F2C811') };
 $G{info} = sub { my $c = shift; circ(200, 235, 92, $c) . circ(200, 175, 13, '#FFFFFF', 6) . rr(184, 205, 32, 85, 8, '#FFFFFF', 6) };
+$G{pick} = sub { my $c = shift; cells(3, 3, 54, 119, 148, sub { ($_[0] == 1 && $_[1] == 1) ? $c : '#FFFFFF' }) };
+$G{tool} = sub { my $c = shift; join '', map { my ($i, $j) = ($_ % 2, int($_ / 2)); rr(120 + $i * 85, 150 + $j * 85, 70, 70, 10, $_ == 1 ? $c : '#FFFFFF') } 0 .. 3 };
 $G{gen} = sub {
     my $c = shift; my $o = '';
     for my $j (0 .. 4) { for my $i (0 .. 4) { my $w = ($i * 7 + $j * 3) % 3 ? 14 : 28; $o .= rr(112 + $i * 36, 150 + $j * 36, $w, 22, 4, $c, 7) } }
@@ -139,7 +141,8 @@ my @TYPES = (
     ['snd ', 'snd', 'misc'], ['KCHR', 'kbd', 'misc'],
     ['itl0', 'globe', 'misc'], ['itl1', 'globe', 'misc'], ['itl2', 'globe', 'misc'], ['itlb', 'globe', 'misc'], ['itlc', 'globe', 'misc'],
     ['DSAT', 'alrt', 'sys', 'badge:text'], ['FKEY', 'braces', 'code', 'badge:kbd'], ['PACK', 'layers', 'code'], ['SICN', 'bmp1', 'pic', 3, 3, 'badge:strs'],
-    ['fmnu', 'menu', 'ui', 'badge:folder'], ['fmn2', 'mbar', 'ui', 'badge:folder'], ['finf', 'styl', 'misc', 'badge:info'], ['fld#', 'folder', 'sys', 'badge:strs'],           # the Finder's own menu formats
+    ['fmnu', 'menu', 'ui', 'badge:folder'], ['fmn2', 'mbar', 'ui', 'badge:folder'], ['finf', 'styl', 'misc', 'badge:info'], ['fld#', 'folder', 'sys', 'badge:strs'],
+    ['PICK', 'pick', 'sys'], ['RSSC', 'wind', 'sys', 'badge:braces'], ['TOOL', 'tool', 'sys'],      # ResEdit's own: the pickers, the editors' scripts, the tool palettes           # the Finder's own menu formats
 );
 my %seen; for (@TYPES) { die "duplicate $_->[0]\n" if $seen{$_->[0]}++ }
 push @TYPES, ['????', 'gen', 'gen'];                                 # the icon for a type with none of its own

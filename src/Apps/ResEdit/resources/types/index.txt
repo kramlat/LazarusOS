@@ -77,4 +77,7 @@
 1076	fmn2	src/Apps/ResEdit/resources/types/fmn2.svg
 1077	finf	src/Apps/ResEdit/resources/types/finf.svg
 1078	fld#	src/Apps/ResEdit/resources/types/fldn.svg
+1079	PICK	src/Apps/ResEdit/resources/types/PICK.svg
+1080	RSSC	src/Apps/ResEdit/resources/types/RSSC.svg
+1081	TOOL	src/Apps/ResEdit/resources/types/TOOL.svg
 1999	????	src/Apps/ResEdit/resources/types/qqqq.svg
