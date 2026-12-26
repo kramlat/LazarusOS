@@ -85,6 +85,8 @@ extern short HOpenRF(short vRefNum, long dirID, ConstStr255Param name, char perm
 extern short SetFPos(short ref, short mode, long offset);
 extern short LZGetBootVRef(void);
 extern short HOpenDF(short vRefNum, long dirID, ConstStr255Param name, char perm, short* ref);
+extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
+#define LZ_HAVE_HCREATE 1
 extern short FSRead(short ref, long* count, void* buf);
 extern short FSWrite(short ref, long* count, const void* buf);
 extern short FSClose(short ref);

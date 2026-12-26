@@ -105,7 +105,9 @@ static inline short HOpenResFile(short vRefNum, long dirID, ConstStr255Param fil
     return (short)(slot + 1);
 }
 static inline short OpenResFile(ConstStr255Param fileName) { return HOpenResFile(LZGetBootVRef(), 2, fileName, 3); }
-extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);
+#ifndef LZ_HAVE_HCREATE
+extern short HCreate(short vRefNum, long dirID, ConstStr255Param name, unsigned long creator, unsigned long type);   /* UserAPI.h has it when that came first */
+#endif
 static inline void HCreateResFile(short vRefNum, long dirID, ConstStr255Param fileName) {
     g_resError = HCreate(vRefNum, dirID, fileName, 0x3F3F3F3F, 0x3F3F3F3F) == 0 ? 0 : -48;
 }

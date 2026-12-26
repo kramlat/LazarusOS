@@ -186,6 +186,7 @@ set(LZ_USER_API include/Platform/UserAPI.h include/Platform/UserResourceManager.
 lz_pef(UserHello tests/user/userhello.c)
 lz_pef(SimpleText src/Apps/SimpleText/simpletext_app.c DEPENDS ${LZ_USER_API})
 lz_pef(MacPaint src/Apps/MacPaint/macpaint_app.c DEPENDS ${LZ_USER_API})
+lz_pef(ResEdit src/Apps/ResEdit/resedit_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Scrapbook src/Apps/Scrapbook/scrapbook_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Login src/Apps/Login/login_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Jigsaw src/Apps/JigsawPuzzle/jigsaw_app.c DEPENDS ${LZ_USER_API})
@@ -233,6 +234,7 @@ function(lz_app_rsrc out dir file pef creator title)
 endfunction()
 lz_app_rsrc(SimpleText.rsrc SimpleText SimpleText.icons.rsrc SimpleText ttxt "SimpleText")
 lz_app_rsrc(MacPaint.rsrc MacPaint MacPaint.icons.rsrc MacPaint MPNT "MacPaint")
+lz_app_rsrc(ResEdit.rsrc ResEdit ResEdit.icons.rsrc ResEdit RSED "ResEdit")
 lz_app_rsrc(Scrapbook.rsrc Scrapbook Scrapbook.icons.rsrc Scrapbook movr "Scrapbook")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/Login.rsrc.base"
     COMMAND ${PERL} scripts/mklogin_rsrc.pl "${CMAKE_BINARY_DIR}/Login.rsrc.base"
@@ -264,9 +266,9 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" VERBATIM)
 # The applications are files on the volume (Applications, Apple Menu Items), built into the disk image: none is part of the kernel.
 set(LZ_APP_FILES
-    "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
+    "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/ResEdit.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
     "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/Login.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc" "${CMAKE_BINARY_DIR}/KeyboardPanel.rsrc" "${CMAKE_BINARY_DIR}/DateTimePanel.rsrc" "${CMAKE_BINARY_DIR}/DiskFirstAid.rsrc" "${CMAKE_BINARY_DIR}/LabelsPanel.rsrc" "${CMAKE_BINARY_DIR}/AppleMenuOptionsPanel.rsrc"
-    "${CMAKE_BINARY_DIR}/lib/GeneralControls.pef" "${CMAKE_BINARY_DIR}/lib/MousePanel.pef" "${CMAKE_BINARY_DIR}/lib/KeyboardPanel.pef" "${CMAKE_BINARY_DIR}/lib/DateTimePanel.pef" "${CMAKE_BINARY_DIR}/lib/DiskFirstAid.pef" "${CMAKE_BINARY_DIR}/lib/LabelsPanel.pef" "${CMAKE_BINARY_DIR}/lib/AppleMenuOptionsPanel.pef" "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef"
+    "${CMAKE_BINARY_DIR}/lib/GeneralControls.pef" "${CMAKE_BINARY_DIR}/lib/MousePanel.pef" "${CMAKE_BINARY_DIR}/lib/KeyboardPanel.pef" "${CMAKE_BINARY_DIR}/lib/DateTimePanel.pef" "${CMAKE_BINARY_DIR}/lib/DiskFirstAid.pef" "${CMAKE_BINARY_DIR}/lib/LabelsPanel.pef" "${CMAKE_BINARY_DIR}/lib/AppleMenuOptionsPanel.pef" "${CMAKE_BINARY_DIR}/lib/SimpleText.pef" "${CMAKE_BINARY_DIR}/lib/MacPaint.pef" "${CMAKE_BINARY_DIR}/lib/ResEdit.pef"
     "${CMAKE_BINARY_DIR}/lib/Scrapbook.pef" "${CMAKE_BINARY_DIR}/lib/Jigsaw.pef" "${CMAKE_BINARY_DIR}/lib/Login.pef")
 set_source_files_properties(src/Platform/x86_64/libtest_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/LibTest.pef")
 set_source_files_properties(src/Platform/x86_64/userhello_blob.S PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/lib/UserHello.pef")
@@ -400,7 +402,7 @@ add_dependencies(kernel rom_exports UserHello_pef LibTest_pef)
 if(LAZARUS_SEED_HELLO)
     add_dependencies(kernel HelloWin_pef)
 endif()
-foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
+foreach(f "${CMAKE_BINARY_DIR}/SimpleText.rsrc" "${CMAKE_BINARY_DIR}/MacPaint.rsrc" "${CMAKE_BINARY_DIR}/ResEdit.rsrc" "${CMAKE_BINARY_DIR}/Scrapbook.rsrc"
           "${CMAKE_BINARY_DIR}/Jigsaw.rsrc" "${CMAKE_BINARY_DIR}/ScrapbookFile.rsrc" "${CMAKE_BINARY_DIR}/Login.rsrc" "${CMAKE_BINARY_DIR}/GeneralControls.rsrc" "${CMAKE_BINARY_DIR}/MousePanel.rsrc" "${CMAKE_BINARY_DIR}/KeyboardPanel.rsrc" "${CMAKE_BINARY_DIR}/DateTimePanel.rsrc" "${CMAKE_BINARY_DIR}/DiskFirstAid.rsrc" "${CMAKE_BINARY_DIR}/LabelsPanel.rsrc" "${CMAKE_BINARY_DIR}/AppleMenuOptionsPanel.rsrc")
     get_filename_component(n "${f}" NAME_WE)
     add_custom_target(${n}_rsrc DEPENDS "${f}")
@@ -590,7 +592,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/disk.img"
             scripts/mklabels_rsrc.pl scripts/mkdsat.pl scripts/mkfld.pl scripts/mkfmn2.pl scripts/mkfmap.pl cmake/MakeDisk.cmake
     VERBATIM)
 add_custom_target(disk_image ALL DEPENDS "${CMAKE_BINARY_DIR}/disk.img")
-add_dependencies(disk_image POSIXLib_pef CarbonLib_pef AppearanceLib_pef MemoryLib_pef ResourceLib_pef CompositingExtension_pef SimpleText_pef MacPaint_pef Scrapbook_pef Login_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
+add_dependencies(disk_image POSIXLib_pef CarbonLib_pef AppearanceLib_pef MemoryLib_pef ResourceLib_pef CompositingExtension_pef SimpleText_pef MacPaint_pef ResEdit_pef Scrapbook_pef Login_pef Jigsaw_pef GeneralControls_pef MousePanel_pef KeyboardPanel_pef DateTimePanel_pef DiskFirstAid_pef LabelsPanel_pef AppleMenuOptionsPanel_pef efi_loader toolbox_rom ${LZ_OTHER_CPU_TARGETS})
 
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu

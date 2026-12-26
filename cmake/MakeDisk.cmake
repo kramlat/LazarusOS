@@ -54,6 +54,7 @@ set(items
     "r:ppat:16:Marble Purple:${GEN}/marble_purple.ppat"      # the desktop pattern: in the System file, overwritten when one is chosen
     "p:Applications/SimpleText:APPL/ttxt:-:${BIN}/SimpleText.rsrc"
     "p:Applications/MacPaint:APPL/MPNT:-:${BIN}/MacPaint.rsrc"
+    "p:Applications/ResEdit:APPL/RSED:-:${BIN}/ResEdit.rsrc"
     "p:System Folder/Apple Menu Items/Scrapbook:APPL/movr:-:${BIN}/Scrapbook.rsrc"
     "p:System Folder/Apple Menu Items/Jigsaw Puzzle:APPL/jigz:-:${BIN}/Jigsaw.rsrc"
     "p:System Folder/Control Panels/General Controls:APPC/misc:-:${BIN}/GeneralControls.rsrc"
