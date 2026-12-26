@@ -27,6 +27,7 @@
 #include <string.h>
 #include "EventManager/ModernInput.h"
 #include "Platform/x86_64/ps2.h"
+#include "Platform/x86_64/virtio_input.h"
 #include "Finder/desktop_manager.h"
 #include "ProcessMgr/ProcessMgr.h"
 #include "TimeManager/TimeBase.h"
@@ -355,6 +356,7 @@ void ProcessModernInput(void)
     if (!PS2_IsIRQDriven()) {
         PollPS2Input();
     }
+    VirtioInput_Poll();            /* also from the modal loops (a drag), which only pump this */
 
     /* Get current input state from hardware abstraction layer */
     /* For now, we'll use the global mouse state from PS2Controller */

@@ -14,6 +14,7 @@
 #include "main.h"
 #include "Platform/x86_64/usermode.h"
 #include "Platform/x86_64/virtio_snd.h"
+#include "Platform/x86_64/virtio_input.h"
 #include "Platform/x86_64/hda.h"
 #include "Platform/x86_64/diaglog.h"
 #include "Platform/x86_64/acpi.h"
@@ -1000,6 +1001,7 @@ static void init_system71(void) {
               if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Polaris Graphics Extension", 0x494E4954u /* INIT */)) Polaris_Probe();   /* report, then the display ladder (polaris_dce.c) */
               { 
 
+                if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Input Extension", 0x494E4954u /* INIT */)) VirtioInput_Probe();   /* tablet, mouse, keyboard */
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("Virtio Audio Extension", 0x494E4954u /* INIT */) && VirtioSnd_Probe())
                     SoundBackend_RegisterVirtio();                        /* the Virtio Audio Extension: virtio only */
                 if (!BootKeys_ExtensionsOff() && CFM_ExtensionPresent("HD Audio Extension", 0x494E4954u /* INIT */) && Hda_Probe())

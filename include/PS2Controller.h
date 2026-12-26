@@ -19,5 +19,6 @@ Boolean PS2_IsIRQDriven(void);
  * when the ring is empty. See the ring's comment in ps2.c for why key events
  * are queued rather than derived from KeyMap snapshots. */
 Boolean PS2_DequeueKeyTransition(UInt8* macCode, Boolean* isPressed);
+void PS2_InjectScancode(uint8_t scancode);   /* a set 1 scan code byte from a keyboard that is not on the PS/2 port */
 
 #endif /* PS2_CONTROLLER_H */

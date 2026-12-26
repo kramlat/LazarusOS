@@ -103,6 +103,7 @@ set(items
     "i:CarbonLib:shlb/appr:${GEN}/CarbonLib.rsrc"
     "i:Virtio Monitors Extension:INIT/QEMU:${GEN}/virtio_monitors.rsrc"
     "i:Virtio Audio Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
+    "i:Virtio Input Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "i:HD Audio Extension:INIT/HDAU:${GEN}/virtio_audio.rsrc"
     "i:Soundblaster 16 Extension:INIT/QEMU:${GEN}/virtio_audio.rsrc"
     "p:System Folder/Preferences/System Preferences:pref/macs:-:${GEN}/System_Preferences.rsrc"

@@ -20,12 +20,14 @@ static inline uint32_t r32(volatile uint8_t* b, int o) { return *(volatile uint3
 static inline void w64(volatile uint8_t* b, int o, uint64_t v) { w32(b, o, (uint32_t)v); w32(b, o + 4, (uint32_t)(v >> 32)); }
 static uint8_t cfg8(VDev* d, uint8_t o) { return (uint8_t)(pci_read_config_dword(d->bus, d->slot, d->func, o & 0xFC) >> ((o & 3) * 8)); }
 
-int VDev_Find(VDev* d, uint16_t pciDeviceId) {
+int VDev_Find(VDev* d, uint16_t pciDeviceId) { return VDev_FindNth(d, pciDeviceId, 0); }
+
+int VDev_FindNth(VDev* d, uint16_t pciDeviceId, int nth) {
     MemoryPool_Ensure();
     static pci_device_t devs[PCI_MAX_SCAN];
     int n = pci_scan(devs, PCI_MAX_SCAN);
     for (int i = 0; i < n; i++) {
-        if (devs[i].vendor_id != 0x1AF4 || devs[i].device_id != pciDeviceId) continue;
+        if (devs[i].vendor_id != 0x1AF4 || devs[i].device_id != pciDeviceId || nth-- > 0) continue;
         d->bus = devs[i].bus; d->slot = devs[i].slot; d->func = devs[i].func;
         uint64_t bar[6] = {0};
         for (int b = 0; b < 6; b++) {
@@ -141,6 +143,21 @@ void VQ_Poll(VQueue* q) {
         if (slot < VQ_MAX_SLOTS) { q->busy[slot] = 0; q->usedLen[slot] = len; }
         q->lastUsed++;
     }
+}
+
+/* The next finished chain in the order the device finished it: its slot (and length in *len), now free again; -1 if none. */
+int VQ_Reap(VQueue* q, uint32_t* len) {
+    volatile uint8_t* used = q->mem + 2048;
+    if (r16(used, 2) == q->lastUsed) return -1;
+    __sync_synchronize();
+    int e = 4 + 8 * (q->lastUsed % q->size);
+    uint32_t id = r32(used, e), n = r32(used, e + 4);
+    q->lastUsed++;
+    int slot = (int)(id / 4);
+    if (slot >= VQ_MAX_SLOTS) return -1;
+    q->busy[slot] = 0; q->usedLen[slot] = n;
+    if (len) *len = n;
+    return slot;
 }
 
 int VQ_Wait(VQueue* q, int slot) {

@@ -26,6 +26,7 @@ typedef struct {
 typedef struct { uint64_t addr; uint32_t len; int deviceWrites; } VBuf;   /* one buffer of a chain */
 
 int  VDev_Find(VDev* d, uint16_t pciDeviceId);     /* 1 if found (BARs mapped, capabilities read) */
+int  VDev_FindNth(VDev* d, uint16_t pciDeviceId, int nth);   /* the nth (from 0) device of that id: a machine may have several */
 int  VDev_BeginFeat(VDev* d, uint32_t want, uint32_t* got);   /* ... and accept the device-specific features in `want` that it offers */
 int  VDev_Begin(VDev* d);                          /* reset, acknowledge, negotiate VERSION_1; 1 if the device accepts */
 int  VQ_Setup(VDev* d, VQueue* q, uint16_t index); /* queue `index` of the device; 1 on success */
@@ -33,6 +34,7 @@ void VDev_Ready(VDev* d);                          /* DRIVER_OK: queues may be u
 /* A shared memory region of the device (virtio 1.2 capability type 8) by its id, mapped (uncached); its length in *len. NULL: none. */
 volatile uint8_t* VDev_MapShm(VDev* d, uint8_t id, uint64_t* len);
 int  VQ_Post(VQueue* q, const VBuf* bufs, int n);  /* queue a chain (up to 4 buffers); the slot, or -1 if all are busy */
+int  VQ_Reap(VQueue* q, uint32_t* len);            /* the next finished chain, in the device's order: its slot, or -1 */
 void VQ_Poll(VQueue* q);                           /* collect finished chains */
 int  VQ_Wait(VQueue* q, int slot);                 /* poll until the slot is done; 1, or 0 on timeout */
 int  VQ_Submit(VQueue* q, const VBuf* bufs, int n);/* post and wait; 1 on success */

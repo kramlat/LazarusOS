@@ -541,6 +541,12 @@ static void process_keyboard_scancode(uint8_t scancode)
     }
 }
 
+/* A keyboard that is not on the PS/2 port (virtio-input) hands its keys over as set 1 scan codes, byte by byte, and so fills the same
+ * key map, modifier state and key queue. */
+void PS2_InjectScancode(uint8_t scancode) {
+    process_keyboard_scancode(scancode);
+}
+
 /* Process mouse packet */
 static void process_mouse_packet(void) {
     uint8_t status = g_mouseState.packet[0];

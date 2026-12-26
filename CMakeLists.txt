@@ -597,7 +597,7 @@ add_dependencies(disk_image POSIXLib_pef CarbonLib_pef AppearanceLib_pef MemoryL
 # ---- run, check ----------------------------------------------------------------------------------------------------------
 add_custom_target(qemu
     COMMAND ${CMAKE_COMMAND} -DVARS=${CMAKE_BINARY_DIR}/OVMF_VARS.fd -DTEMPLATE=${LAZARUS_OVMF_VARS} -P "${CMAKE_SOURCE_DIR}/cmake/KeepFile.cmake"
-    COMMAND qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -vga none -serial stdio -name LazarusOS
+    COMMAND qemu-system-x86_64 -machine q35 -m 1024 -device virtio-gpu-pci,max_outputs=1 -device virtio-tablet-pci -vga none -serial stdio -name LazarusOS
             ${LAZARUS_QEMU_FLAGS}
             -audiodev pipewire,id=spk -machine pcspk-audiodev=spk
             -device virtio-sound-pci,audiodev=spk -device sb16,audiodev=spk
