@@ -96,37 +96,38 @@ bool Accounts_NameOf(bool group, unsigned id, char* out, unsigned size) {
 const char* Accounts_CurrentUser(void) { return g_user; }
 int Accounts_CurrentUID(void) { return g_uid; }
 
-/* Start System Folder:Login: the pid, or 0 if it cannot run (the log says so; a machine locked out of its own Login would be worse than one
- * that is missing the program). */
-static uint32_t g_loginPid;
-static uint32_t SpawnLogin(void) {
+/* Start System Folder:Login under the Process Manager, like the Finder: a fault starts it again, and the same fault five times or five
+ * starts that fail end in the System Error dialog. False if there is no Login to start (the log says so; a machine locked out of its own
+ * Login would be worse than one that is missing the program). The program's bytes stay until it is done. */
+static uint8_t* g_loginCode;
+static bool g_loginRunning;
+static bool SpawnLogin(void) {
     VRefNum v = VFS_GetBootVRef(); CatEntry d, e;
-    if (!VFS_Lookup(v, 2, "System Folder", &d) || !VFS_Lookup(v, d.id, "Login", &e) || e.kind == kNodeDir) { serial_puts("LOGIN: System Folder:Login is missing; starting without it\n"); return 0; }
-    uint8_t* code = NULL; uint32_t size = 0;
-    if (CFM_ReadFragmentFile(v, e.id, &code, &size) != 0) { serial_puts("LOGIN: cannot read Login; starting without it\n"); return 0; }
-    uint32_t pid = UserMode_Spawn(code, size, 0, "Login");
-    DisposePtr((Ptr)code);
-    if (!pid) serial_puts("LOGIN: Login would not start; starting without it\n");
-    return pid;
+    if (!VFS_Lookup(v, 2, "System Folder", &d) || !VFS_Lookup(v, d.id, "Login", &e) || e.kind == kNodeDir) { serial_puts("LOGIN: System Folder:Login is missing; starting without it\n"); return false; }
+    uint32_t size = 0;
+    if (CFM_ReadFragmentFile(v, e.id, &g_loginCode, &size) != 0) { g_loginCode = NULL; serial_puts("LOGIN: cannot read Login; starting without it\n"); return false; }
+    ProcessMgr_StartShellEx(g_loginCode, size, 0, "Login", 1);
+    return true;
 }
 
 bool Accounts_StartLogin(void) {
     Wallpaper_Override("OOBE.jpg");                         /* the login screen has its own picture (if the file is there) */
     ShutdownCheck_BareDesktop();
     LoginMenus_Show();
-    g_loginPid = SpawnLogin();
-    return g_loginPid != 0;
+    g_loginRunning = SpawnLogin();
+    if (!g_loginRunning) { Wallpaper_EndOverride(); LoginMenus_Hide(); }
+    return g_loginRunning;
 }
 
 bool Accounts_LoginDone(void) {
-    if (!g_loginPid) return true;
+    if (!g_loginRunning) return true;
     int status;
-    if (!UserMode_Poll(g_loginPid, &status)) return false;
-    if (status >= 2) { g_loginPid = 0; Wallpaper_EndOverride(); LoginMenus_Hide(); serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
-    if (status != 0) { g_loginPid = SpawnLogin(); return g_loginPid == 0; }      /* it ended without a login: again */
-    g_loginPid = 0;
+    if (!ProcessMgr_ShellFinished(&status)) return false;
+    g_loginRunning = false;
+    DisposePtr((Ptr)g_loginCode); g_loginCode = NULL;
     Wallpaper_EndOverride();
     LoginMenus_Hide();
+    if (status >= 2) { serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
     serial_puts("LOGIN: "); serial_puts(g_user); serial_puts(" logged in\n");
     return true;
 }

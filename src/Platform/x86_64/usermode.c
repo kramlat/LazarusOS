@@ -404,6 +404,7 @@ static struct {
     int lastFaulted; int lastStatus; uint64_t lastRip;     /* how the shell that just ended ended */
     int sameN; int sigStatus; uint64_t sigRip;             /* the fault it keeps ending with, and how many times in a row */
     int startFails, retry;                                 /* starts that failed in a row; the next try is one of those, not a death */
+    int oneShot, finished, finishedStatus;                 /* Login: ending without a fault is final, and is reported, not restarted */
 } g_shell;
 static void note_fault(uint64_t rip) { Proc* o = OWN(g_curp); o->faulted = 1; o->faultRip = rip; }
 
@@ -645,14 +646,24 @@ bool UserMode_Poll(uint32_t pid, int* status) {
     return true;
 }
 
-/* Name the shell and start it. The shell is started with arg + 1000 * (times it has been restarted), so it can tell. */
-uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name) {
+/* Name the shell component and start it. It is started with arg + 1000 * (times it has been restarted), so it can tell. The program's
+ * bytes must stay where they are while it is supervised. oneShot (Login): a program that ends without a fault - status 0, or 2 and up -
+ * is not started again; ProcessMgr_ShellFinished says how it ended. The Finder is not one: it comes back whenever it ends. */
+uint32_t ProcessMgr_StartShellEx(const void* pef, uint32_t len, long arg, const char* name, int oneShot) {
     g_shell.pef = pef; g_shell.len = len; g_shell.arg = arg; g_shell.restarts = 0; g_shell.nd = 0; g_shell.dead = 0; g_shell.gaveUp = 0; g_shell.sameN = 0;
     size_t n = 0; while (name && name[n] && n < 15) { g_shell.name[n] = name[n]; n++; } g_shell.name[n] = 0;
-    g_shell.startFails = 0; g_shell.retry = 0;
+    g_shell.startFails = 0; g_shell.retry = 0; g_shell.oneShot = oneShot; g_shell.finished = 0; g_shell.lastFaulted = 0;
     g_shell.pid = UserMode_Spawn(pef, len, arg, g_shell.name);
     if (!g_shell.pid) { g_shell.startFails = 1; g_shell.retry = 1; g_shell.dead = 1; }      /* the supervisor tries again, up to SHELL_START_FAILS in all */
     return g_shell.pid;
+}
+uint32_t ProcessMgr_StartShell(const void* pef, uint32_t len, long arg, const char* name) { return ProcessMgr_StartShellEx(pef, len, arg, name, 0); }
+
+/* Has the one-shot shell component ended for good? Then its exit status (once; after this the supervisor has nothing left to watch). */
+bool ProcessMgr_ShellFinished(int* status) {
+    if (!g_shell.finished) return false;
+    g_shell.finished = 0; if (status) *status = g_shell.finishedStatus;
+    return true;
 }
 
 /* Stop supervising the shell (a Log Off ends it on purpose: it is not to come back by itself). */
@@ -676,6 +687,10 @@ void ProcessMgr_Supervise(void) {
     if (!g_shell.dead) return;
     g_shell.dead = 0;
     if (!g_shell.retry) {                                               /* it ended (a retry after a start that failed is not another death) */
+        if (g_shell.oneShot && !g_shell.lastFaulted && (g_shell.lastStatus == 0 || g_shell.lastStatus >= 2)) {   /* it is done: not a crash */
+            g_shell.finished = 1; g_shell.finishedStatus = g_shell.lastStatus; g_shell.pef = NULL;
+            return;
+        }
         uint32_t now = TickCount();
         if (g_shell.lastFaulted) {                                      /* the same fault again, or a different one that starts the count over */
             if (g_shell.sameN && g_shell.sigStatus == g_shell.lastStatus && g_shell.sigRip == g_shell.lastRip) g_shell.sameN++;
