@@ -24,31 +24,51 @@
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint16_t be16(const uint8_t* p) { return (uint16_t)(p[0] << 8 | p[1]); }
 
-/* the data of resource (type, id) in a classic resource fork: its offset and length inside the fork */
-static Boolean FindRes(const uint8_t* f, uint32_t size, uint32_t type, int id, uint32_t* off, uint32_t* len) {
-    if (size < 30) return false;
-    uint32_t dataOff = be32(f), mapOff = be32(f + 4), dataLen = be32(f + 8), mapLen = be32(f + 12);
-    if ((uint64_t)mapOff + mapLen > size || (uint64_t)dataOff + dataLen > size || mapLen < 30) return false;
-    const uint8_t* m = f + mapOff;
-    uint32_t typeList = be16(m + 24);
-    if (typeList + 2 > mapLen) return false;
-    uint32_t nTypes = (uint32_t)be16(m + typeList) + 1;
-    for (uint32_t i = 0; i < nTypes; i++) {
-        const uint8_t* t = m + typeList + 2 + 8 * i;
-        if ((uint64_t)typeList + 2 + 8 * (i + 1) > mapLen) return false;
-        if (be32(t) != type) continue;
-        uint32_t count = (uint32_t)be16(t + 4) + 1, refOff = be16(t + 6);
-        for (uint32_t j = 0; j < count; j++) {
-            const uint8_t* r = m + typeList + refOff + 12 * j;
-            if ((uint64_t)typeList + refOff + 12 * (j + 1) > mapLen) return false;
-            if ((int16_t)be16(r) != id) continue;
-            uint32_t d = ((uint32_t)r[5] << 16 | r[6] << 8 | r[7]);
-            if ((uint64_t)dataOff + d + 4 > size) return false;
-            *len = be32(f + dataOff + d); *off = dataOff + d + 4;
-            return (uint64_t)*off + *len <= size;
+/* Resource (type, id) of a classic resource fork, read on its own: the header and the map, then just that resource's bytes. A fork is
+ * not read whole - an application's carries its icons and can run to megabytes, far more than is wanted in memory to find one resource.
+ * The result is a Ptr the caller disposes; resNotFound (-192) when the fork has no such resource, fnfErr (-43) when there is no fork. */
+static OSErr ReadResIn(VFSFile* f, uint32_t type, int id, uint8_t** out, uint32_t* size) {
+    uint32_t fsz = VFS_GetFileSize(f), got = 0; uint8_t h[16];
+    if (fsz < 30 || !VFS_ReadFile(f, h, 16, &got) || got != 16) return -192;
+    uint32_t dataOff = be32(h), mapOff = be32(h + 4), dataLen = be32(h + 8), mapLen = be32(h + 12);
+    if (mapLen < 30 || (uint64_t)mapOff + mapLen > fsz || (uint64_t)dataOff + dataLen > fsz) return -192;
+    uint8_t* m = (uint8_t*)NewPtr(mapLen);
+    if (!m) return cfragNoClientMemErr;
+    if (!VFS_SeekFile(f, mapOff) || !VFS_ReadFile(f, m, mapLen, &got) || got != mapLen) { DisposePtr((Ptr)m); return -192; }
+    uint32_t typeList = be16(m + 24), rel = 0; Boolean found = false;
+    if (typeList + 2 <= mapLen) {
+        uint32_t nTypes = (uint32_t)be16(m + typeList) + 1;
+        for (uint32_t i = 0; i < nTypes && !found; i++) {
+            const uint8_t* t = m + typeList + 2 + 8 * i;
+            if ((uint64_t)typeList + 2 + 8 * (i + 1) > mapLen) break;
+            if (be32(t) != type) continue;
+            uint32_t count = (uint32_t)be16(t + 4) + 1, refOff = be16(t + 6);
+            for (uint32_t j = 0; j < count; j++) {
+                const uint8_t* r = m + typeList + refOff + 12 * j;
+                if ((uint64_t)typeList + refOff + 12 * (j + 1) > mapLen) break;
+                if ((int16_t)be16(r) != id) continue;
+                rel = ((uint32_t)r[5] << 16 | r[6] << 8 | r[7]); found = true; break;
+            }
         }
     }
-    return false;
+    DisposePtr((Ptr)m);
+    if (!found || (uint64_t)dataOff + rel + 4 > fsz) return -192;
+    uint8_t lb[4];
+    if (!VFS_SeekFile(f, dataOff + rel) || !VFS_ReadFile(f, lb, 4, &got) || got != 4) return -192;
+    uint32_t len = be32(lb);
+    if ((uint64_t)dataOff + rel + 4 + len > fsz) return -192;
+    uint8_t* b = (uint8_t*)NewPtr(len ? len : 1);
+    if (!b) return cfragNoClientMemErr;
+    if (len && (!VFS_ReadFile(f, b, len, &got) || got != len)) { DisposePtr((Ptr)b); return -192; }
+    *out = b; *size = len;
+    return 0;
+}
+static OSErr ReadRes(VRefNum v, FileID id, uint32_t type, int rid, uint8_t** out, uint32_t* size) {
+    VFSFile* f = VFS_OpenFile(v, id, true);
+    if (!f) return -43;
+    OSErr err = ReadResIn(f, type, rid, out, size);
+    VFS_CloseFile(f);
+    return err;
 }
 
 static OSErr ReadWhole(VRefNum v, FileID id, Boolean rsrc, uint8_t** out, uint32_t* size) {
@@ -104,25 +124,25 @@ OSErr CFM_LoadFile(SInt16 vRefNum, SInt32 dirID, const char* fileName, CFragLoad
 /* The code of an application or a library, for the Process Manager and the loader: its 'cfrg' (ID 0) names the LO64 container, in a resource of the resource fork (the data fork is
  * empty) or in the data fork; a file with no 'cfrg' is a bare container in the data fork. The buffer is a Ptr the caller keeps or disposes. */
 OSErr CFM_ReadFragmentFile(VRefNum v, FileID id, uint8_t** out, uint32_t* size) {
-    uint8_t* rf = NULL; uint32_t rsize = 0, co, cl; CFragMember m = {0}; Boolean haveMember = false;
-    if (ReadWhole(v, id, true, &rf, &rsize) == 0) {
-        if (FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl)) {
-            OSErr err = CFM_FindCfrgMember(rf + co, cl, kLO64CFragArch, &m);
-            if (err) { DisposePtr((Ptr)rf); return err; }
-            haveMember = true;
-        }
+    uint8_t* cf = NULL; uint32_t cl = 0; CFragMember m = {0}; Boolean haveMember = false;
+    if (ReadRes(v, id, 0x63667267u /* 'cfrg' */, 0, &cf, &cl) == 0) {
+        OSErr err = CFM_FindCfrgMember(cf, cl, kLO64CFragArch, &m);
+        DisposePtr((Ptr)cf);
+        if (err) return err;
+        haveMember = true;
     }
     if (haveMember && m.where == kOnDiskSegmented) {                          /* the container is a resource: offset and length are inside it */
-        uint32_t ro, rl; OSErr err = cfragFragmentUsageErr;
-        if (FindRes(rf, rsize, m.segType, m.segID, &ro, &rl) && m.offset <= rl) {
-            uint32_t n = (m.length == 0 || m.offset + m.length > rl) ? rl - m.offset : m.length;
-            uint8_t* b = (uint8_t*)NewPtr(n ? n : 1);
-            if (b) { memcpy(b, rf + ro + m.offset, n); *out = b; *size = n; err = 0; } else err = cfragNoClientMemErr;
-        }
-        DisposePtr((Ptr)rf);
+        uint8_t* seg = NULL; uint32_t rl = 0;
+        OSErr err = ReadRes(v, id, m.segType, m.segID, &seg, &rl);
+        if (err) return cfragFragmentUsageErr;
+        if (m.offset > rl) { DisposePtr((Ptr)seg); return cfragFragmentUsageErr; }
+        uint32_t n = (m.length == 0 || m.offset + m.length > rl) ? rl - m.offset : m.length;
+        if (m.offset == 0 && n == rl) { *out = seg; *size = n; return 0; }
+        uint8_t* b = (uint8_t*)NewPtr(n ? n : 1);
+        if (b) { memcpy(b, seg + m.offset, n); *out = b; *size = n; err = 0; } else err = cfragNoClientMemErr;
+        DisposePtr((Ptr)seg);
         return err;
     }
-    if (rf) DisposePtr((Ptr)rf);
     if (haveMember && m.where != kOnDiskFlat) return cfragFragmentUsageErr;
     uint8_t* data = NULL; uint32_t dsize = 0; OSErr err = ReadWhole(v, id, false, &data, &dsize);
     if (err) return err;
@@ -189,11 +209,9 @@ void CFM_LoadExtensions(void) {
 static void LoadCodeINITs(VRefNum v, DirID dir, const CatEntry* ents, int n) {
     for (int i = 0; i < n; i++) {
         if (ents[i].type != 0x494E4954u /* 'INIT' */) continue;
-        uint8_t* rf = NULL; uint32_t rsize = 0, co, cl;
-        if (ReadWhole(v, ents[i].id, true, &rf, &rsize) != 0) continue;
-        Boolean code = FindRes(rf, rsize, 0x63667267u /* 'cfrg' */, 0, &co, &cl);
-        DisposePtr((Ptr)rf);
-        if (!code) continue;
+        uint8_t* cf = NULL; uint32_t cl = 0;
+        if (ReadRes(v, ents[i].id, 0x63667267u /* 'cfrg' */, 0, &cf, &cl) != 0) continue;       /* no 'cfrg': nothing to load */
+        DisposePtr((Ptr)cf);
         CFragConnectionID id = 0; char msg[256] = ""; void* entry = NULL;
         OSErr err = CFM_LoadFile((SInt16)v, (SInt32)dir, ents[i].name, 0, &id, NULL, msg);
         if (!err) err = FindSymbol(id, "InitMain", &entry, NULL);
