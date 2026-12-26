@@ -17,6 +17,7 @@
 #include "DeskManager/DeskManagerCore.h"
 #include "Platform/x86_64/hal_boot.h"
 #include "Platform/x86_64/ps2.h"
+#include "Platform/x86_64/uicheck.h"
 #include "main.h"
 #include "ProcessMgr/ProcessMgr.h"
 #include "DeskManager/DeskManager.h"
@@ -108,6 +109,7 @@ Boolean Finder_Confirm(const char* message, const char* okLabel, const char* can
     int held = 0, lastShown = 0;                                                  /* the button the pointer went down on, while it is down */
     uint32_t start = TickCount();
     while (!done && TickCount() - start < 60 * 300) {
+        UICheck_Waiting();                                                        /* waiting for a person is not a hang; with nobody able to answer, it is the end */
         SystemTask(); EventPumpYield(); UpdateCursorDisplay();
         Point m; GetMouse(&m); GlobalToLocal(&m);
         {   /* Return and Enter are the default button, Escape the other one (an alert, with only OK, takes either) */

@@ -5,8 +5,9 @@
 #include <stdbool.h>
 
 bool        Accounts_LoginRequired(void);                          /* a root password, or a user besides root who may log in */
-bool        Accounts_StartLogin(void);                             /* starts System Folder:Login; false if it cannot run (then the Finder may start) */
-bool        Accounts_LoginDone(void);                              /* from the main loop: true once someone has logged in (Login is started again if it ended without) */
+bool        Accounts_StartLogin(bool passive);                     /* starts System Folder:Login under the Process Manager; passive: nobody to ask, it has no screen and just ends. False if it cannot run (then the Finder alone starts) */
+bool        Accounts_LoginPassive(void);                           /* the Login just started (or done) was passive: no password protects this machine */
+bool        Accounts_LoginDone(void);                              /* from the main loop: true once someone has logged in (Login is supervised: a fault starts it again, see ProcessMgr_StartShellEx) */
 void        Accounts_RequestLogOff(void);                          /* Special > Log Off: the main loop ends the session */
 bool        Accounts_TakeLogOff(void);                             /* true once per request */
 void        Accounts_EndSession(void);                             /* the session user is root again */

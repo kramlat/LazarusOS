@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 Boolean MouseRightHeld(void);
+Boolean PS2_InputPresent(void);          /* a PS/2 keyboard answered its reset, or the mouse did */
 
 #ifdef __cplusplus
 }

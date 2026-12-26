@@ -8,6 +8,8 @@
 #include "PS2Controller.h"
 #include "System71StdLib.h"
 #include "Platform/PS2Input.h"
+#include "Platform/x86_64/ps2.h"
+#include "xhci.h"
 
 
 /* Mouse source selection — defaults to PS/2, set once at init */
@@ -52,4 +54,9 @@ void hal_input_get_mouse(Point* mouse_loc) {
  */
 Boolean hal_input_get_keyboard_state(KeyMap key_map) {
     return GetPS2KeyboardState(key_map);
+}
+
+/* Is there anything to answer the system with? A PS/2 keyboard or mouse that really responded, or a USB HID keyboard or mouse. */
+Boolean hal_input_available(void) {
+    return PS2_InputPresent() || xhci_hid_available();
 }

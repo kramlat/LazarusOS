@@ -127,7 +127,7 @@ static int try_login(void) {
 }
 
 int user_main(long arg) {
-    (void)arg;
+    if (arg % 1000 == 1) LZExit(0);                                          /* passive (no password to ask for; 1000 x restarts is added by the Process Manager): no screen, done */
     short sv; long sd;
     if (LZGetSystemFolder(&sv, &sd) != 0) LZExit(2);
     short ref = HOpenResFile(sv, sd, ps("Login"), 1);

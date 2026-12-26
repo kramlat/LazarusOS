@@ -265,6 +265,7 @@ set(LZ_KERNEL_SOURCES
     src/Platform/x86_64/toolbox_bridge.c
     src/Platform/x86_64/idt.c
     src/Platform/x86_64/crash.c
+    src/Platform/x86_64/uicheck.c
     src/Platform/x86_64/pic.c
     src/Platform/x86_64/pit.c
     src/Platform/x86_64/rtc.c

@@ -1,4 +1,5 @@
 /* System 7.1 Kernel Main Entry Point */
+#include "Finder/finder_confirm.h"
 #include "Finder/shutdown_check.h"
 #include "Posix/Accounts.h"
 #include "ControlPanels/ControlStrip.h"
@@ -109,6 +110,7 @@
 #include "PatternMgr/pattern_manager.h"
 #include "Platform/x86_64/ata.h"
 #include "Platform/x86_64/crash.h"
+#include "Platform/x86_64/uicheck.h"
 #include "ProcessMgr/ProcessManager.h"
 #include "QuickDraw/CursorManager.h"
 #include "ScrapManager/ScrapManager.h"
@@ -1642,12 +1644,31 @@ void UpdateCursorDisplay(void) {
 }
 
 /* Kernel main entry point */
-static int g_waitLogin, g_stripWas;   /* the Finder waits for Login */
+static int g_waitLogin, g_stripWas, g_loginUI;   /* the Finder waits for Login; g_loginUI: it has a screen (a passive Login has none) */
 
-/* The login screen: no desktop icons and no control strip until someone has logged in. */
-static void begin_login(void) {
-    g_waitLogin = 1; Desktop_HideIcons(true);
+/* Login is running. With a screen (someone has to log in): no desktop icons and no control strip until they have. */
+static void begin_login(int ui) {
+    g_waitLogin = 1; g_loginUI = ui;
+    if (!ui) return;
+    Desktop_HideIcons(true);
     g_stripWas = ControlStrip_IsVisible(); if (g_stripWas) ControlStrip_Hide();
+}
+
+/* Login is done: the Finder starts. A passive Login (no password to ask for) leaves a warning behind. */
+static void end_login(void) {
+    g_waitLogin = 0;
+    if (g_loginUI) { Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); }
+    g_loginUI = 0;
+    ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+    if (Accounts_LoginPassive())
+        (void)Finder_ErrorAlert("Security warning: no password is set for the administrator account, so anyone who can reach this computer can use it. Set a password to turn the login screen on.");
+}
+
+/* Boot -> kernel -> Login -> the Finder. Login always runs; with no password to ask for it is passive: no screen, it just ends. */
+static void start_session(void) {
+    int passive = !Accounts_LoginRequired();
+    if (Accounts_StartLogin(passive)) begin_login(!passive);
+    else ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");   /* no Login program: the Finder alone */
 }
 
 /* Special > Log Off: every program of the session goes, and Login asks again. */
@@ -1657,8 +1678,7 @@ static void log_off(void) {
     int n = UserMode_ListProcs(names, pids, 24);
     for (int i = 0; i < n; i++) UserMode_Kill(pids[i]);
     Accounts_EndSession();
-    if (Accounts_StartLogin()) begin_login();
-    else ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
+    start_session();
 }
 
 void kernel_main(uint32_t magic, uint32_t* mb2_info) {
@@ -1933,14 +1953,13 @@ void kernel_main(uint32_t magic, uint32_t* mb2_info) {
 
     {  SysError_SystemUp(); }   /* from here a fault shows the System Error dialog */
     {   /* the ring-3 Finder starts when everything the kernel paints at startup is done, so its windows are not painted over */
-        if (!Accounts_LoginRequired() || !Accounts_StartLogin())    /* a root password or a second user: Login comes before the Finder */
-            ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder");
-        else begin_login();
+        start_session();                                            /* Login comes before the Finder, passive when it has nobody to ask */
     }
     while (1) {
         Watchdog_Pet();
         if (!g_waitLogin && Accounts_TakeLogOff()) log_off();
-        if (g_waitLogin && Accounts_LoginDone()) { g_waitLogin = 0; Desktop_HideIcons(false); if (g_stripWas) ControlStrip_Show(); ProcessMgr_StartShell(userhello_pef, (uint32_t)(userhello_pef_end - userhello_pef), 14, "finder"); }
+        if (g_waitLogin && g_loginUI) UICheck_Waiting();            /* the login screen waits for a person: with no keyboard or pointer, that is the end */
+        if (g_waitLogin && Accounts_LoginDone()) end_login();
 #if defined(__x86_64__)
         acpi_poll_events();                                   /* AML handlers for ACPI events, outside interrupt context */
         if (acpi_power_button_pressed()) Finder_PowerKey();   /* the power key, as on a Mac: "Are you sure you want to shut down?" */

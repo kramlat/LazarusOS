@@ -100,24 +100,31 @@ int Accounts_CurrentUID(void) { return g_uid; }
  * starts that fail end in the System Error dialog. False if there is no Login to start (the log says so; a machine locked out of its own
  * Login would be worse than one that is missing the program). The program's bytes stay until it is done. */
 static uint8_t* g_loginCode;
-static bool g_loginRunning;
-static bool SpawnLogin(void) {
+static bool g_loginRunning, g_loginPassive;
+static bool SpawnLogin(bool passive) {
     VRefNum v = VFS_GetBootVRef(); CatEntry d, e;
     if (!VFS_Lookup(v, 2, "System Folder", &d) || !VFS_Lookup(v, d.id, "Login", &e) || e.kind == kNodeDir) { serial_puts("LOGIN: System Folder:Login is missing; starting without it\n"); return false; }
     uint32_t size = 0;
     if (CFM_ReadFragmentFile(v, e.id, &g_loginCode, &size) != 0) { g_loginCode = NULL; serial_puts("LOGIN: cannot read Login; starting without it\n"); return false; }
-    ProcessMgr_StartShellEx(g_loginCode, size, 0, "Login", 1);
+    ProcessMgr_StartShellEx(g_loginCode, size, passive ? 1 : 0, "Login", 1);   /* arg 1: passive, it asks nobody and just ends */
     return true;
 }
 
-bool Accounts_StartLogin(void) {
-    Wallpaper_Override("OOBE.jpg");                         /* the login screen has its own picture (if the file is there) */
-    ShutdownCheck_BareDesktop();
-    LoginMenus_Show();
-    g_loginRunning = SpawnLogin();
-    if (!g_loginRunning) { Wallpaper_EndOverride(); LoginMenus_Hide(); }
+/* Login is always started. Passive (nothing to log in to: no password, no other user): it has no screen, so the wallpaper, the menus
+ * and the desktop stay as they are, and it ends at once. */
+bool Accounts_StartLogin(bool passive) {
+    g_loginPassive = passive;
+    if (!passive) {
+        Wallpaper_Override("OOBE.jpg");                     /* the login screen has its own picture (if the file is there) */
+        ShutdownCheck_BareDesktop();
+        LoginMenus_Show();
+    }
+    g_loginRunning = SpawnLogin(passive);
+    if (!g_loginRunning && !passive) { Wallpaper_EndOverride(); LoginMenus_Hide(); }
     return g_loginRunning;
 }
+
+bool Accounts_LoginPassive(void) { return g_loginPassive; }
 
 bool Accounts_LoginDone(void) {
     if (!g_loginRunning) return true;
@@ -125,9 +132,9 @@ bool Accounts_LoginDone(void) {
     if (!ProcessMgr_ShellFinished(&status)) return false;
     g_loginRunning = false;
     DisposePtr((Ptr)g_loginCode); g_loginCode = NULL;
-    Wallpaper_EndOverride();
-    LoginMenus_Hide();
+    if (!g_loginPassive) { Wallpaper_EndOverride(); LoginMenus_Hide(); }
     if (status >= 2) { serial_printf("LOGIN: Login cannot show its dialog (status %d); starting without it\n", status); return true; }
+    if (g_loginPassive) { serial_puts("LOGIN: WARNING: no password is set; continuing without a login\n"); return true; }
     serial_puts("LOGIN: "); serial_puts(g_user); serial_puts(" logged in\n");
     return true;
 }

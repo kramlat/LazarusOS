@@ -97,6 +97,7 @@
 static Boolean g_ps2Initialized = false;
 static Boolean g_mouseEnabled = false;
 static Boolean g_keyboardEnabled = false;
+static Boolean g_keyboardSeen = false;           /* the keyboard answered its reset (a missing one only times out, and the init goes on) */
 static Boolean g_irqDriven = false;
 
 /* Global mouse position - shared with Event Manager
@@ -593,6 +594,7 @@ static Boolean init_keyboard(void) {
             /* PLATFORM_LOG_DEBUG("Keyboard reset failed: 0x%02x\n", response); */
             return false;
         }
+        g_keyboardSeen = true;
     }
 
     /* Wait for self-test result */
@@ -963,3 +965,6 @@ Boolean PS2_IsInitialized(void)
 {
     return g_ps2Initialized;
 }
+
+/* Something on the PS/2 ports that answered: the keyboard its reset, or the mouse its own. */
+Boolean PS2_InputPresent(void) { return g_ps2Initialized && (g_keyboardSeen || g_mouseEnabled); }

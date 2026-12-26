@@ -12,6 +12,7 @@ typedef enum {
 
 void hal_input_set_mouse_source(MouseSource src);
 Boolean hal_input_ps2_mouse_active(void);
+Boolean hal_input_available(void);              /* a keyboard or a pointer is there to answer the system: PS/2 or USB */
 
 void hal_input_poll(void);
 void hal_input_get_mouse(Point* mouse_loc);
