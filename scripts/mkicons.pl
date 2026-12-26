@@ -50,6 +50,7 @@ my @ICONS = (
     [-3992, 'desktop',                     4, 8],
     [-3991, 'desk_accessory',              2, 3],
     [-3996, 'application',                 2, 3],
+    [-3989, 'shlb',                        2, 3],               # shared libraries ('shlb': CarbonLib, POSIXLib ...): a stack of books
     [-3990, 'gibbly',                      2, 3],               # 'gbly' files: a patch for the System (see scripts/mkfref.pl)
 );
 

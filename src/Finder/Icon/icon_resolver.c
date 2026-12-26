@@ -278,6 +278,10 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         out->selected = false;
         return true;
     }
+    if (fk->type == FOURCC('s','h','l','b')) {   /* a shared library: a stack of books */
+        const IconFamily* sf = Icon_ByID(-3989);
+        if (sf) { out->fam = sf; out->selected = false; return true; }
+    }
     if (fk->type == FOURCC('g','b','l','y') || fk->type == FOURCC('G','B','L','Y')) {   /* a patch for the System (a "gibbly"): the System icon with a bandaid */
         const IconFamily* gf = Icon_ByID(-3990);
         if (gf) { out->fam = gf; out->selected = false; return true; }
