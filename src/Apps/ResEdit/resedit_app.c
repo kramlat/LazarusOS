@@ -16,6 +16,7 @@
 #include "UserMain.h"
 #include "Platform/UserAPI.h"
 #include "tmpl_engine.h"
+#include "picker.h"
 
 
 /* ---- the fork in memory -------------------------------------------------------------------------------------------- */
@@ -183,6 +184,7 @@ typedef struct View {
     long pos; int nib, pane;        /* kHexWin: the byte, which half of it is next, hex (0) or text (1) */
     int tdoc;                       /* kTmplWin: its document; rows[] then holds the cells that show */
     int editing, elen; char ebuf[200];   /* the chosen row of a template window is being edited: the text so far */
+    int grid; Pick pk;              /* kTypeWin: a 'PICK' for the type makes its items a grid of cells pk.cw by pk.ch, drawn by the LDEF it names */
     unsigned long lastWhen; int lastRow;
 } View;
 static View g_view[MAXVIEW];
@@ -194,11 +196,14 @@ static View* view_of(void* w) { for (int i = 0; i < MAXVIEW; i++) if (g_view[i].
 static View* front_view(void) { return view_of(FrontWindow()); }
 static int find_res(unsigned long type, short id) { for (int i = 0; i < g_nres; i++) if (g_res[i].type == type && g_res[i].id == id) return i; return -1; }
 
-static void view_rowh(const View* v, int* h) { *h = v->kind == kHexWin ? HEXH : v->kind == kFileWin ? CELLH : ROWH; }
+static int is_grid(const View* v) { return v->kind == kFileWin || (v->kind == kTypeWin && v->grid); }
+static int cell_w(const View* v) { return v->kind == kFileWin ? CELLW : v->pk.cw; }
+static int cell_h(const View* v) { return v->kind == kFileWin ? CELLH : v->pk.ch; }
+static void view_rowh(const View* v, int* h) { *h = v->kind == kHexWin ? HEXH : is_grid(v) ? cell_h(v) : ROWH; }
 static void view_rect(View* v, Rect* r) { Rect pr; GetWindowPortBounds(v->w, &pr); *r = pr; r->right = (short)(pr.right - BARW); }
 static int rows_visible(View* v) { Rect r; int h; view_rect(v, &r); view_rowh(v, &h); int n = (r.bottom - r.top) / h; return n > 0 ? n : 1; }
-static int grid_cols(View* v) { Rect r; view_rect(v, &r); int c = (r.right - r.left) / CELLW; return c > 0 ? c : 1; }
-static int view_lines(View* v) { return v->kind == kFileWin ? (v->n + grid_cols(v) - 1) / grid_cols(v) : v->n; }   /* what the scroll bar counts: grid rows or list rows */
+static int grid_cols(View* v) { Rect r; view_rect(v, &r); int c = (r.right - r.left) / cell_w(v); return c > 0 ? c : 1; }
+static int view_lines(View* v) { return is_grid(v) ? (v->n + grid_cols(v) - 1) / grid_cols(v) : v->n; }   /* what the scroll bar counts: grid rows or list rows */
 static void fix_bar(View* v) {
     if (!v->vbar) return;
     int vis = rows_visible(v); long mx = view_lines(v) - vis; if (mx < 0) mx = 0;
@@ -223,7 +228,7 @@ static View* new_view(int kind, const unsigned char* title, short w, short h) {
     static int cascade;
     Rect b = { (short)(50 + 22 * cascade), (short)(20 + 22 * cascade), 0, 0 };
     b.bottom = (short)(b.top + h); b.right = (short)(b.left + w); cascade = (cascade + 1) % 8;
-    v->vbar = 0; v->top = 0; v->n = 0; v->sel = -1; v->kind = kind; v->tdoc = -1; v->editing = 0; v->elen = 0; v->pos = 0; v->nib = 0; v->pane = 0; v->lastWhen = 0; v->lastRow = -1;
+    v->vbar = 0; v->top = 0; v->n = 0; v->sel = -1; v->kind = kind; v->tdoc = -1; v->grid = 0; v->editing = 0; v->elen = 0; v->pos = 0; v->nib = 0; v->pane = 0; v->lastWhen = 0; v->lastRow = -1;
     v->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);
     if (!v->w) return 0;
     layout(v); return v;
@@ -282,54 +287,67 @@ static void draw_text(const unsigned char* p, int max) { unsigned char s[256]; i
 /* ---- the file window's icon grid --------------------------------------------------------------------------------------------- */
 static const unsigned char* app_res(unsigned long rtype, const char* t4, long* len);
 static void redraw(View* v);
+static int name_is(const unsigned char* nm, const char* t4);
 typedef struct PixArgs { unsigned long long px; long w, h, x, y; unsigned long solid; Rect clip; } PixArgs;
 static unsigned g_icpx[32 * 32];
-static int unpack_plane(const unsigned char* p, const unsigned char* end, unsigned char* out) {   /* one RLE plane of 'il32' into 1024 bytes; the bytes it used, or 0 */
-    const unsigned char* s = p; int n = 0;
-    while (n < 1024 && s < end) {
-        unsigned c = *s++;
-        if (c & 0x80) { int len = (int)c - 125; if (s >= end || n + len > 1024) return 0; for (int i = 0; i < len; i++) out[n++] = *s; s++; }
-        else { int len = (int)c + 1; if (s + len > end || n + len > 1024) return 0; for (int i = 0; i < len; i++) out[n++] = *s++; }
-    }
-    return n == 1024 ? (int)(s - p) : 0;
-}
 static int icon_of(unsigned long type, unsigned* px) {          /* the 32x32 colour icon of the type (its 'icns' is named for it), else the generic one; 0 when there is none */
     char t4[5]; type_text(type, t4);
     for (int pass = 0; pass < 2; pass++) {
-        long len; const unsigned char* d = app_res(FOURCC('i','c','n','s'), pass ? "????" : t4, &len);
-        if (!d || len < 8) continue;
-        const unsigned char *rgb = 0, *mask = 0; long rl = 0;
-        for (long o = 8; o + 8 <= len; ) {
-            unsigned long et = be32(d + o), el = be32(d + o + 4); if (el < 8 || o + (long)el > len) break;
-            if (et == FOURCC('i','l','3','2')) { rgb = d + o + 8; rl = (long)el - 8; }
-            else if (et == FOURCC('l','8','m','k')) mask = d + o + 8;
-            o += (long)el;
-        }
-        if (!rgb || !mask) continue;
-        static unsigned char pl[3][1024]; const unsigned char* q = rgb; const unsigned char* end = rgb + rl; int ok = 1;
-        for (int k = 0; k < 3 && ok; k++) { int u = unpack_plane(q, end, pl[k]); if (!u) ok = 0; else q += u; }
-        if (!ok) continue;
-        for (int i = 0; i < 1024; i++) px[i] = ((unsigned)mask[i] << 24) | ((unsigned)pl[0][i] << 16) | ((unsigned)pl[1][i] << 8) | pl[2][i];
-        return 1;
+        long len; const unsigned char* d = app_res(FOURCC('i','c','n','s'), pass ? "????" : t4, &len); int w, h;
+        if (d && icon_decode(FOURCC('i','c','n','s'), d, len, px, &w, &h) && w == 32 && h == 32) return 1;
     }
     return 0;
 }
+/* the picker of a type: the open file's own 'PICK' named for it first, then ResEdit's */
+static int pick_find(unsigned long type, Pick* p) {
+    char t4[5]; type_text(type, t4);
+    for (int i = 0; i < g_nres; i++)
+        if (g_res[i].type == FOURCC('P','I','C','K') && g_res[i].nameOff >= 0 && name_is(g_pool + g_res[i].nameOff, t4) && pick_parse(g_pool + g_res[i].off, g_res[i].size, p)) return 1;
+    long len; const unsigned char* d = app_res(FOURCC('P','I','C','K'), t4, &len);
+    return d && pick_parse(d, len, p);
+}
+/* The icon LDEF draws a resource that is an icon (any depth) as itself, the 'pat ' LDEF a pattern; 0 when the item has nothing to show. */
+static int item_picture(const View* v, const Res* e, unsigned* px, int* w, int* h) {
+    if (v->pk.ldef == FOURCC('i','c','o','n')) return icon_decode(e->type, g_pool + e->off, e->size, px, w, h);
+    if (v->pk.ldef == FOURCC('p','a','t',' ')) { *w = 32; *h = 32; return pat_decode(g_pool + e->off, e->size, px); }
+    return 0;
+}
+static void num_str(long val, unsigned char* out) {
+    char d[12]; int k = 0, n = 0; unsigned long u = val < 0 ? (unsigned long)-val : (unsigned long)val;
+    do { d[k++] = (char)('0' + u % 10); u /= 10; } while (u);
+    if (val < 0) out[1 + n++] = '-';
+    while (k) out[1 + n++] = (unsigned char)d[--k];
+    out[0] = (unsigned char)n;
+}
+static void sink(unsigned* px, int count) {                     /* the chosen icon sinks towards blue */
+    for (int i = 0; i < count; i++) { unsigned c = px[i]; px[i] = (c & 0xFF000000u) | ((((c >> 16 & 255) + 0x20) / 2) << 16) | ((((c >> 8 & 255) + 0x20) / 2) << 8) | (((c & 255) + 0x90) / 2); }
+}
 static void draw_grid(View* v) {
-    Rect r; view_rect(v, &r); int vis = rows_visible(v), cols = grid_cols(v);
+    Rect r; view_rect(v, &r); int vis = rows_visible(v), cols = grid_cols(v), cw = cell_w(v), ch = cell_h(v);
     TextFont(3); TextSize(9); TextFace(0);
     for (int gy = 0; gy <= vis; gy++) {
         for (int gx = 0; gx < cols; gx++) {
             long idx = (v->top + gy) * cols + gx; if (idx >= v->n) return;
-            unsigned long t = file_type_at((int)idx); char ty[5]; type_text(t, ty);
-            short x = (short)(r.left + gx * CELLW), y = (short)(r.top + gy * CELLH); int sel = idx == v->sel;
-            if (icon_of(t, g_icpx)) {
-                if (sel) for (int i = 0; i < 1024; i++) { unsigned c = g_icpx[i]; g_icpx[i] = (c & 0xFF000000u) | ((((c >> 16 & 255) + 0x20) / 2) << 16) | ((((c >> 8 & 255) + 0x20) / 2) << 8) | (((c & 255) + 0x90) / 2); }   /* the chosen icon sinks towards blue */
-                PixArgs a = { (unsigned long long)(unsigned long)g_icpx, 32, 32, x + (CELLW - 32) / 2, y + 6, 0, { r.top, r.left, r.bottom, r.right } };
+            short x = (short)(r.left + gx * cw), y = (short)(r.top + gy * ch); int sel = idx == v->sel;
+            unsigned char label[40]; int pw = 0, ph = 0, have = 0;
+            if (v->kind == kFileWin) {
+                unsigned long t = file_type_at((int)idx); char ty[5]; type_text(t, ty); label[0] = 4; for (int i = 0; i < 4; i++) label[1 + i] = (unsigned char)ty[i];
+                if (icon_of(t, g_icpx)) { have = 1; pw = 32; ph = 32; }
+            } else {
+                const Res* e = &g_res[v->rows[idx]]; const unsigned char* nm = name_of(e);
+                if ((v->pk.flags & PK_NAMES) && nm && nm[0]) { int n = nm[0] < 36 ? nm[0] : 36; label[0] = (unsigned char)n; for (int i = 0; i < n; i++) label[1 + i] = nm[1 + i]; }
+                else num_str(e->id, label);
+                have = item_picture(v, e, g_icpx, &pw, &ph);
+            }
+            if (have) {
+                if (sel) sink(g_icpx, pw * ph);
+                PixArgs a = { (unsigned long long)(unsigned long)g_icpx, pw, ph, x + (cw - pw) / 2, y + (ch - 14 - ph) / 2, 0, { r.top, r.left, r.bottom, r.right } };
                 LZDrawPixels(&a);
             }
-            short w = StringWidth(ps(ty)); short lx = (short)(x + (CELLW - w) / 2);
-            MoveTo(lx, (short)(y + 52)); DrawString(ps(ty));
-            if (sel) { Rect lr = { (short)(y + 42), (short)(lx - 2), (short)(y + 56), (short)(lx + w + 2) }; InvertRect(&lr); }
+            short w = StringWidth(label); if (w > cw - 2) w = (short)(cw - 2);
+            short lx = (short)(x + (cw - w) / 2), by = (short)(y + ch - 6);
+            MoveTo(lx, by); DrawString(label);
+            if (sel) { Rect lr = { (short)(by - 10), (short)(lx - 2), (short)(by + 4), (short)(lx + w + 2) }; InvertRect(&lr); }
         }
     }
 }
@@ -343,7 +361,7 @@ static void grid_show(View* v, int idx) {                      /* choose a type 
 }
 
 static void draw_list(View* v) {
-    if (v->kind == kFileWin) { draw_grid(v); return; }
+    if (is_grid(v)) { draw_grid(v); return; }
     Rect r; view_rect(v, &r); int vis = rows_visible(v);
     TextFont(3); TextSize(12); TextFace(0);
     for (int i = 0; i <= vis; i++) {
@@ -623,9 +641,11 @@ static void new_file(void) {
 static void open_type(unsigned long type) {
     for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kTypeWin && g_view[i].type == type) { SelectWindow(g_view[i].w); return; }
     unsigned char t[100]; View tmp; tmp.type = type; title_for_type(&tmp, t);
-    View* v = new_view(kTypeWin, t, 440, 300);
+    Pick pk; int grid = pick_find(type, &pk);
+    View* v = new_view(kTypeWin, t, (short)(grid ? BARW + 5 * pk.cw : 440), 300);
     if (!v) return;
-    v->type = type; fill_type_rows(v); layout(v);
+    v->type = type; v->grid = grid; if (grid) v->pk = pk;
+    fill_type_rows(v); layout(v);
 }
 static void open_hex(unsigned long type, short id) {
     for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kHexWin && g_view[i].type == type && g_view[i].id == id) { if (FrontWindow() != g_view[i].w) SelectWindow(g_view[i].w); return; }
@@ -755,7 +775,7 @@ static void content_click(View* v, EventRecord* e) {
     }
     int row;
     if (lp.v < r.top || lp.h >= r.right) return;
-    if (v->kind == kFileWin) { int cols = grid_cols(v); int cx = (lp.h - r.left) / CELLW; row = cx >= cols ? v->n : (int)((v->top + (lp.v - r.top) / CELLH) * cols + cx); }
+    if (is_grid(v)) { int cols = grid_cols(v); int cx = (lp.h - r.left) / cell_w(v); row = cx >= cols ? v->n : (int)((v->top + (lp.v - r.top) / cell_h(v)) * cols + cx); }
     else row = (int)(v->top + (lp.v - r.top) / ROWH);
     if (row >= v->n) { v->sel = -1; redraw(v); return; }
     int dbl = row == v->lastRow && e->when - v->lastWhen < 30;
@@ -811,11 +831,11 @@ static void handle_key(EventRecord* e) {
         else if (ch == ' ' && v->sel >= 0 && v->sel < v->n && tmpl_cell_edit(t, v->rows[v->sel]) == TE_TOGGLE) { tmpl_cell_toggle(t, v->rows[v->sel]); tmpl_write_back(v); redraw(v); }
         return;
     }
-    if (v->kind == kFileWin) {                                     /* the grid: the arrows go by cell and by row of cells */
+    if (is_grid(v)) {                                              /* a grid: the arrows go by cell and by row of cells */
         int cols = grid_cols(v), step = 0;
         if (ch == 0x1C) step = -1; else if (ch == 0x1D) step = 1; else if (ch == 0x1E) step = -cols; else if (ch == 0x1F) step = cols;
         if (step && v->n) grid_show(v, v->sel < 0 ? (step > 0 ? 0 : v->n - 1) : v->sel + step);
-        else if (ch == 13 && v->sel >= 0) open_type(file_type_at(v->sel));
+        else if (ch == 13 && v->sel >= 0) { if (v->kind == kFileWin) open_type(file_type_at(v->sel)); else open_default(g_res[v->rows[v->sel]].type, g_res[v->rows[v->sel]].id); }
         return;
     }
     int step = 0; if (ch == 0x1E) step = -1; else if (ch == 0x1F) step = 1;

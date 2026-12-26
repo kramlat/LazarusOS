@@ -31,6 +31,7 @@ my %tmpl = (
                     ['Type', 'TNAM'], ['Number of entries', 'ZCNT'], ['*****', 'LSTC'], ['Local ID', 'DWRD'], ['Resource ID', 'DWRD'], ['*****', 'LSTE'], ['*****', 'LSTE'] ],
     'SIZE' => [ (map { [$_, 'BBIT'] } @bits), ['Preferred size', 'ULNG'], ['Minimum size', 'ULNG'] ],
     'TMPL' => [ ['*****', 'LSTB'], ['Label', 'PSTR'], ['Type', 'TNAM'], ['*****', 'LSTE'] ],
+    'PICK' => [ ['Type', 'TNAM'], ['Flags (1 = show names)', 'HWRD'], ['Cell width', 'DWRD'], ['Cell height', 'DWRD'], ['LDEF (icon, pat )', 'TNAM'] ],
 );
 # One number per resource type, for its template and its icon alike (scripts/gen_resedit_typeicons.pl draws the icons and writes
 # the table); the icon's resource name is the type itself, so the file window finds it by name as well as by number.
@@ -42,6 +43,13 @@ for my $type (sort keys %tmpl) {
     my $id = $typeId{$type} // die "no type ID for $type\n";
     my $data = join '', map { pack('C/a* a4', $_->[0], $_->[1]) } @{ $tmpl{$type} };
     push @res, '--res', "TMPL:$id:$type:" . file("tmpl_$id", $data);
+}
+# The pickers: a PICK named for a type, with that type's ID, turns the type's list into a grid (see src/Apps/ResEdit/picker.h).
+# type => [cell width, cell height, LDEF]: the icon LDEF draws the resource as an icon, the 'pat ' LDEF as a pattern.
+my %pick = ((map { $_ => [66, 56, 'icon'] } qw(icns ICN# ICON icl4 icl8)), (map { $_ => [50, 40, 'icon'] } qw(ics# ics4 ics8 icm# icm4 icm8 kcs# kcs4 kcs8)), 'PAT ' => [52, 56, 'pat ']);
+for my $type (sort keys %pick) {
+    my $id = $typeId{$type} // die "no type ID for $type\n";
+    push @res, '--res', "PICK:$id:$type:" . file("pick_$id", pack('a4 n n n a4', $type, 0, @{ $pick{$type} }[0, 1], $pick{$type}[2]));
 }
 my @icons = ('--icon', "128:$dir/application.svg:2:3", '--icon', "129:$dir/document.svg:2:3", '--icon', "130:$dir/stationary.svg:2:3", @typeIcons);
 system('perl', 'scripts/mkicons.pl', "$dir/ResEdit.icons.rsrc", @icons, @res) == 0 or die "mkicons failed\n";

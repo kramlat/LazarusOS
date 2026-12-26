@@ -186,7 +186,7 @@ set(LZ_USER_API include/Platform/UserAPI.h include/Platform/UserResourceManager.
 lz_pef(UserHello tests/user/userhello.c)
 lz_pef(SimpleText src/Apps/SimpleText/simpletext_app.c DEPENDS ${LZ_USER_API})
 lz_pef(MacPaint src/Apps/MacPaint/macpaint_app.c DEPENDS ${LZ_USER_API})
-lz_pef(ResEdit "src/Apps/ResEdit/resedit_app.c;src/Apps/ResEdit/tmpl_engine.c" DEPENDS ${LZ_USER_API} src/Apps/ResEdit/tmpl_engine.h)
+lz_pef(ResEdit "src/Apps/ResEdit/resedit_app.c;src/Apps/ResEdit/tmpl_engine.c;src/Apps/ResEdit/picker.c" DEPENDS ${LZ_USER_API} src/Apps/ResEdit/tmpl_engine.h src/Apps/ResEdit/picker.h)
 lz_pef(Scrapbook src/Apps/Scrapbook/scrapbook_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Login src/Apps/Login/login_app.c DEPENDS ${LZ_USER_API})
 lz_pef(Jigsaw src/Apps/JigsawPuzzle/jigsaw_app.c DEPENDS ${LZ_USER_API})
