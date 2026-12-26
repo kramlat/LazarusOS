@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <path d="M68,22 H262 L332,92 V378 H68 Z" fill="#f4f4f4" stroke="#000000" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M262,22 V92 H332 Z" fill="#cbcbcb" stroke="#000000" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M145,185 q-4,40 -30,58" fill="none" stroke="#000000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/><path d="M145,185 q-4,40 -30,58" fill="none" stroke="#2B579A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><circle cx="145" cy="172" r="20" fill="#2B579A" stroke="#000000" stroke-width="12"/><path d="M210,185 q-4,40 -30,58" fill="none" stroke="#000000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/><path d="M210,185 q-4,40 -30,58" fill="none" stroke="#2B579A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><circle cx="210" cy="172" r="20" fill="#2B579A" stroke="#000000" stroke-width="12"/><rect x="115" y="275" width="170" height="18" rx="9" fill="#2B579A" stroke="#000000" stroke-width="9" stroke-linejoin="round"/><rect x="115" y="310" width="110" height="18" rx="9" fill="#2B579A" stroke="#000000" stroke-width="9" stroke-linejoin="round"/>
+</svg>

@@ -8,10 +8,14 @@
  * that one holds 96 resources, and a System file has well over a thousand. The whole fork is read into one pool; a resource
  * is an offset and a size in it, so what was read is edited in place and nothing is copied until the fork is written back.
  * One file is open at a time (several are deferred).
+ *
+ * Stage 2: the template editor. A resource whose type has a 'TMPL' (named for the type, in the open file first, then in this
+ * program's own file) opens as labelled fields (tmpl_engine.c does the reading and writing); the hex editor is always there too.
  */
 #include "SystemTypes.h"
 #include "UserMain.h"
 #include "Platform/UserAPI.h"
+#include "tmpl_engine.h"
 
 
 /* ---- the fork in memory -------------------------------------------------------------------------------------------- */
@@ -32,6 +36,10 @@ static unsigned char g_mapAttrs[2];
 static unsigned char g_map[MAPMAX];
 
 static struct { int open, dirty, hasFile; short vref; long dir; unsigned char name[34]; } g_f;
+
+static TDoc g_tdoc[3]; static int g_tdocUsed[3];                  /* the template editors' documents: three at a time */
+static unsigned char g_enc[192 * 1024];                           /* a template document as bytes, before it goes back into the pool */
+static unsigned char g_app[2048 * 1024]; static long g_appLen; static int g_appRead;   /* this program's own resource fork: its built-in templates */
 
 static unsigned long be32(const unsigned char* p) { return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) | ((unsigned long)p[2] << 8) | p[3]; }
 static unsigned be16(const unsigned char* p) { return ((unsigned)p[0] << 8) | p[1]; }
@@ -158,7 +166,7 @@ static int write_file(void) {
 }
 
 /* ---- windows ---------------------------------------------------------------------------------------------------------- */
-enum { kFileWin = 1, kTypeWin, kHexWin };
+enum { kFileWin = 1, kTypeWin, kHexWin, kTmplWin };
 #define MAXVIEW 8
 #define BARW    16
 #define ROWH    16
@@ -171,6 +179,8 @@ typedef struct View {
     short id;                       /* ...and ID, which find it again whatever moves in the table */
     short rows[MAXRES];             /* kTypeWin: the table indexes shown, by ID */
     long pos; int nib, pane;        /* kHexWin: the byte, which half of it is next, hex (0) or text (1) */
+    int tdoc;                       /* kTmplWin: its document; rows[] then holds the cells that show */
+    int editing, elen; char ebuf[200];   /* the chosen row of a template window is being edited: the text so far */
     unsigned long lastWhen; int lastRow;
 } View;
 static View g_view[MAXVIEW];
@@ -209,12 +219,16 @@ static View* new_view(int kind, const unsigned char* title, short w, short h) {
     static int cascade;
     Rect b = { (short)(50 + 22 * cascade), (short)(20 + 22 * cascade), 0, 0 };
     b.bottom = (short)(b.top + h); b.right = (short)(b.left + w); cascade = (cascade + 1) % 8;
-    v->vbar = 0; v->top = 0; v->n = 0; v->sel = -1; v->kind = kind; v->pos = 0; v->nib = 0; v->pane = 0; v->lastWhen = 0; v->lastRow = -1;
+    v->vbar = 0; v->top = 0; v->n = 0; v->sel = -1; v->kind = kind; v->tdoc = -1; v->editing = 0; v->elen = 0; v->pos = 0; v->nib = 0; v->pane = 0; v->lastWhen = 0; v->lastRow = -1;
     v->w = NewWindow(0, &b, title, 1, 8, (void*)-1, 1, 0);
     if (!v->w) return 0;
     layout(v); return v;
 }
-static void free_view(View* v) { if (v->vbar) DisposeControl(v->vbar); DisposeWindow(v->w); v->w = 0; v->vbar = 0; }
+static void free_view(View* v) {
+    if (v->vbar) DisposeControl(v->vbar);
+    DisposeWindow(v->w); v->w = 0; v->vbar = 0;
+    if (v->tdoc >= 0) { g_tdocUsed[v->tdoc] = 0; v->tdoc = -1; }
+}
 
 static void title_for_type(View* v, unsigned char* t) {
     char ty[5]; type_text(v->type, ty); int n = 0;
@@ -321,6 +335,7 @@ static void hex_set_pos(View* v, long pos) {
     fix_bar(v);
 }
 static void hex_resize_rows(View* v) { Res* e = hex_res(v); v->n = e ? (int)(e->size / 16 + 1) : 1; fix_bar(v); }
+static void res_changed(unsigned long type, short id, const View* except);
 static void hex_type(View* v, char ch) {
     Res* e = hex_res(v); if (!e) return;
     int val = -1;
@@ -334,7 +349,7 @@ static void hex_type(View* v, char ch) {
         if (v->nib == 0) { *b = (unsigned char)((*b & 0x0F) | (val << 4)); v->nib = 1; }
         else { *b = (unsigned char)((*b & 0xF0) | val); v->nib = 0; v->pos++; }
     } else { *b = (unsigned char)ch; v->pos++; }
-    g_f.dirty = 1; hex_resize_rows(v);
+    g_f.dirty = 1; hex_resize_rows(v); res_changed(v->type, v->id, v);
     long row = v->pos / 16; int vis = rows_visible(v);
     if (row >= v->top + vis) v->top = row - vis + 1;
     fix_bar(v);
@@ -342,11 +357,159 @@ static void hex_type(View* v, char ch) {
 
 /* ---- files ------------------------------------------------------------------------------------------------------------- */
 static void redraw(View* v) { Rect pr; GetWindowPortBounds(v->w, &pr); SetPort(v->w); InvalRect(&pr); }
+static void open_hex(unsigned long type, short id);
+
+/* ---- the template editor ---------------------------------------------------------------------------------------------- */
+static int name_is(const unsigned char* nm, const char* t4) { return nm[0] == 4 && nm[1] == (unsigned char)t4[0] && nm[2] == (unsigned char)t4[1] && nm[3] == (unsigned char)t4[2] && nm[4] == (unsigned char)t4[3]; }
+
+/* This program's own resource fork, read once: its built-in templates are in it. */
+static void app_fork_load(void) {
+    if (g_appRead) return;
+    g_appRead = 1; g_appLen = 0;
+    long ao[2]; unsigned char an[34]; short ref; long eof = 0;
+    if (LZGetAppFile(ao, an) <= 0 || HOpenRF((short)ao[0], ao[1], an, 1, &ref)) return;
+    GetEOF(ref, &eof);
+    if (eof > 0 && eof <= (long)sizeof g_app) {
+        long n = eof; SetFPos(ref, 1, 0);
+        if (FSRead(ref, &n, g_app) == 0 && n == eof) g_appLen = eof;
+    }
+    FSClose(ref);
+}
+static const unsigned char* app_tmpl(const char* t4, long* len) {
+    app_fork_load();
+    if (g_appLen < 30) return 0;
+    unsigned long dOff = be32(g_app), mOff = be32(g_app + 4), mLen = be32(g_app + 12);
+    if (mLen < 30 || mOff + mLen > (unsigned long)g_appLen) return 0;
+    const unsigned char* m = g_app + mOff;
+    unsigned tl = be16(m + 24), nl = be16(m + 26);
+    if (be16(m + tl) == 0xFFFF) return 0;
+    int nt = (int)be16(m + tl) + 1;
+    for (int t = 0; t < nt; t++) {
+        const unsigned char* te = m + tl + 2 + 8 * t;
+        if (be32(te) != FOURCC('T','M','P','L')) continue;
+        int cnt = (int)be16(te + 4) + 1; unsigned ro = be16(te + 6);
+        for (int k = 0; k < cnt; k++) {
+            const unsigned char* r = m + tl + ro + 12 * k; unsigned no = be16(r + 2);
+            if (no == 0xFFFF || !name_is(m + nl + no, t4)) continue;
+            unsigned long d = dOff + (((unsigned long)r[5] << 16) | ((unsigned long)r[6] << 8) | r[7]);
+            if (d + 4 > (unsigned long)g_appLen) return 0;
+            long n = (long)be32(g_app + d);
+            if (n < 0 || (long)d + 4 + n > g_appLen) return 0;
+            *len = n; return g_app + d + 4;
+        }
+    }
+    return 0;
+}
+/* the template for a type: the open file's own first, then this program's */
+static const unsigned char* tmpl_find(unsigned long type, long* len) {
+    char t4[5]; type_text(type, t4);
+    for (int i = 0; i < g_nres; i++)
+        if (g_res[i].type == FOURCC('T','M','P','L') && g_res[i].nameOff >= 0 && name_is(g_pool + g_res[i].nameOff, t4)) { *len = g_res[i].size; return g_pool + g_res[i].off; }
+    return app_tmpl(t4, len);
+}
+
+static TDoc* view_doc(View* v) { return &g_tdoc[v->tdoc]; }
+static void tmpl_rows(View* v) {
+    TDoc* t = view_doc(v); v->n = 0;
+    for (int i = 0; i < t->nc; i++) if (tmpl_row_visible(t, i)) v->rows[v->n++] = (short)i;
+}
+static int tmpl_row_of(View* v, int cell) { for (int r = 0; r < v->n; r++) if (v->rows[r] >= cell) return r; return v->n ? v->n - 1 : -1; }
+static void tmpl_begin_edit(View* v) {                       /* the chosen row, if it is text, is open for typing */
+    v->editing = 0;
+    if (v->sel < 0 || v->sel >= v->n) return;
+    TDoc* t = view_doc(v); int cell = v->rows[v->sel];
+    if (tmpl_cell_edit(t, cell) != TE_TEXT) return;
+    tmpl_cell_text(t, cell, v->ebuf, sizeof v->ebuf);
+    int n = 0; while (v->ebuf[n]) n++;
+    v->elen = n; v->editing = 1;
+}
+static void tmpl_write_back(View* v) {                       /* the document's bytes into the resource, in the pool */
+    TDoc* t = view_doc(v); Res* e = hex_res(v); if (!e) return;
+    long n = tmpl_encode(t, g_enc, sizeof g_enc);
+    if (n < 0 || !res_resize(e, n)) { LZConfirm(ps("That resource has grown past what this program can hold."), ps("OK"), ps("")); return; }
+    for (long i = 0; i < n; i++) g_pool[e->off + i] = g_enc[i];
+    g_f.dirty = 1; res_changed(v->type, v->id, v);
+}
+static void tmpl_reload(View* v) {                           /* the resource's bytes changed elsewhere: read them again */
+    Res* e = hex_res(v); if (!e) return;
+    TDoc* t = view_doc(v);
+    if (!tmpl_decode(t, g_pool + e->off, e->size)) { LZConfirm(ps(t->err ? t->err : "That resource no longer fits its template."), ps("OK"), ps("")); free_view(v); return; }
+    tmpl_rows(v); if (v->sel >= v->n) v->sel = v->n - 1;
+    tmpl_begin_edit(v); fix_bar(v); redraw(v);
+}
+static void res_changed(unsigned long type, short id, const View* except) {
+    for (int i = 0; i < MAXVIEW; i++) {
+        View* w = &g_view[i];
+        if (!w->w || w == except || w->type != type || w->id != id) continue;
+        if (w->kind == kHexWin) { hex_resize_rows(w); redraw(w); }
+        else if (w->kind == kTmplWin) tmpl_reload(w);
+    }
+}
+static int tmpl_commit(View* v) {                            /* what was typed into the chosen row takes effect; 0 when it is not a good value */
+    if (!v->editing) return 1;
+    TDoc* t = view_doc(v); int cell = v->rows[v->sel]; char cur[200];
+    v->ebuf[v->elen] = 0; tmpl_cell_text(t, cell, cur, sizeof cur);
+    int same = 1; for (int i = 0; same; i++) { if (cur[i] != v->ebuf[i]) same = 0; if (!cur[i]) break; }
+    if (same) return 1;
+    if (!tmpl_cell_set(t, cell, v->ebuf)) { SysBeep(1); if (t->bad) tmpl_reload(v); return 0; }
+    tmpl_write_back(v); tmpl_rows(v); tmpl_begin_edit(v);
+    return 1;
+}
+static void tmpl_select(View* v, int row) {
+    if (!tmpl_commit(v)) return;
+    if (row < 0) row = 0;
+    if (row >= v->n) row = v->n - 1;
+    v->sel = row;
+    int vis = rows_visible(v); if (row < v->top) v->top = row; else if (row >= v->top + vis) v->top = row - vis + 1;
+    tmpl_begin_edit(v); fix_bar(v); redraw(v);
+}
+static int open_tmpl(unsigned long type, short id) {         /* 0 when the type has no template (or it will not do) */
+    for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kTmplWin && g_view[i].type == type && g_view[i].id == id) { if (FrontWindow() != g_view[i].w) SelectWindow(g_view[i].w); return 1; }
+    long tl; const unsigned char* tp = tmpl_find(type, &tl); if (!tp) return 0;
+    int slot = -1; for (int i = 0; i < 3; i++) if (!g_tdocUsed[i]) { slot = i; break; }
+    if (slot < 0) { SysBeep(1); return 1; }
+    TDoc* t = &g_tdoc[slot]; int ri = find_res(type, id); if (ri < 0) return 0;
+    if (!tmpl_parse(t, tp, tl)) { LZConfirm(ps(t->err ? t->err : "That template cannot be used."), ps("OK"), ps("")); return 0; }
+    if (!tmpl_decode(t, g_pool + g_res[ri].off, g_res[ri].size)) { LZConfirm(ps(t->err ? t->err : "That resource does not fit its template."), ps("OK"), ps("")); return 0; }
+    unsigned char ti[100]; View tmp; tmp.type = type; tmp.id = id; title_for_hex(&tmp, ti);
+    View* v = new_view(kTmplWin, ti, 520, 300);
+    if (!v) return 1;
+    g_tdocUsed[slot] = 1; v->tdoc = slot; v->type = type; v->id = id;
+    tmpl_rows(v); v->sel = v->n ? 0 : -1; tmpl_begin_edit(v); layout(v);
+    return 1;
+}
+static void open_default(unsigned long type, short id) { if (!open_tmpl(type, id)) open_hex(type, id); }
+
+#define TMPL_VAL 230
+static void draw_tmpl(View* v) {
+    TDoc* t = view_doc(v); Rect r; view_rect(v, &r); int vis = rows_visible(v);
+    TextFont(3); TextSize(12);
+    for (int i = 0; i <= vis; i++) {
+        long row = v->top + i; if (row >= v->n) break;
+        int cell = v->rows[row]; short y = (short)(r.top + i * ROWH), base = (short)(y + 12);
+        int kind = tmpl_cell_kind(t, cell);
+        char lab[48], val[200];
+        tmpl_cell_label(t, cell, lab, sizeof lab);
+        short ind = (short)(8 + 12 * t->c[cell].depth);
+        TextFace(kind == TK_ITEM || kind == TK_LIST ? 1 : 0);
+        MoveTo(ind, base); DrawString(ps(lab));
+        TextFace(0);
+        if (kind == TK_DIVIDER) { MoveTo(ind, (short)(y + 8)); LineTo((short)(r.right - 8), (short)(y + 8)); continue; }
+        int ed = tmpl_cell_edit(t, cell);
+        if (row == v->sel && v->editing) { v->ebuf[v->elen] = 0; int n = 0; for (; n < 190 && v->ebuf[n]; n++) val[n] = v->ebuf[n]; val[n] = '|'; val[n + 1] = 0; }
+        else if (ed == TE_TOGGLE) { const char* s = tmpl_cell_on(t, cell) ? "[X]" : "[ ]"; int n = 0; while (s[n]) { val[n] = s[n]; n++; } val[n] = 0; }
+        else tmpl_cell_text(t, cell, val, sizeof val);
+        MoveTo(TMPL_VAL, base); DrawString(ps(val));
+        if (row == v->sel) { Rect fr = { y, (short)(TMPL_VAL - 4), (short)(y + ROWH), (short)(r.right - 2) }; FrameRect(&fr); }
+    }
+}
+
 static void refresh_views(void) {
     for (int i = 0; i < MAXVIEW; i++) {
         View* v = &g_view[i]; if (!v->w) continue;
         if (v->kind == kFileWin) { v->n = count_types(); if (v->sel >= v->n) v->sel = -1; }
         else if (v->kind == kTypeWin) { fill_type_rows(v); if (v->sel >= v->n) v->sel = -1; }
+        else if (v->kind == kTmplWin) { tmpl_reload(v); if (!v->w) continue; }
         else hex_resize_rows(v);
         fix_bar(v); redraw(v);
     }
@@ -402,7 +565,7 @@ static void open_type(unsigned long type) {
     v->type = type; fill_type_rows(v); layout(v);
 }
 static void open_hex(unsigned long type, short id) {
-    for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kHexWin && g_view[i].type == type && g_view[i].id == id) { SelectWindow(g_view[i].w); return; }
+    for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kHexWin && g_view[i].type == type && g_view[i].id == id) { if (FrontWindow() != g_view[i].w) SelectWindow(g_view[i].w); return; }
     unsigned char t[100]; View tmp; tmp.type = type; tmp.id = id; title_for_hex(&tmp, t);
     View* v = new_view(kHexWin, t, (short)(ASC0 + 16 * ASCW + BARW + 10), 300);
     if (!v) return;
@@ -417,7 +580,7 @@ static void new_resource(View* t) {                           /* the next free I
 static void delete_resource(View* t) {
     if (t->sel < 0 || t->sel >= t->n) return;
     int k = t->rows[t->sel];
-    for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && g_view[i].kind == kHexWin && g_view[i].type == g_res[k].type && g_view[i].id == g_res[k].id) free_view(&g_view[i]);
+    for (int i = 0; i < MAXVIEW; i++) if (g_view[i].w && (g_view[i].kind == kHexWin || g_view[i].kind == kTmplWin) && g_view[i].type == g_res[k].type && g_view[i].id == g_res[k].id) free_view(&g_view[i]);
     for (int i = k; i < g_nres - 1; i++) g_res[i] = g_res[i + 1];
     g_nres--; t->sel = -1; g_f.dirty = 1;
     if (count_of(t->type) == 0) free_view(t);
@@ -427,12 +590,12 @@ static void delete_resource(View* t) {
 /* ---- menus -------------------------------------------------------------------------------------------------------------- */
 enum { mFile = 300, mResource };
 enum { fNew = 1, fOpen, fSep1, fClose, fSave, fSep2, fQuit };
-enum { rNew = 1, rHex, rDelete };
+enum { rNew = 1, rTmpl, rHex, rSep1, rInsert, rDelItem, rDelete };
 
 static void build_menus(void) {
     g_menu[0] = 0;                                                  /* the Apple menu is the system's */
     g_menu[1] = NewMenu(mFile, ps("File")); AppendMenu(g_menu[1], ps("New/N;Open\xC9/O;(-;Close/W;Save/S;(-;Quit/Q"));
-    g_menu[2] = NewMenu(mResource, ps("Resource")); AppendMenu(g_menu[2], ps("New Resource/K;Open Hex Editor/H;Delete Resource"));
+    g_menu[2] = NewMenu(mResource, ps("Resource")); AppendMenu(g_menu[2], ps("New Resource/K;Open Using Template/T;Open Using Hex Editor/H;(-;Insert List Item/I;Delete List Item/D;Delete Resource"));
     for (int i = 1; i < 3; i++) InsertMenu(g_menu[i], 0);
     DrawMenuBar();
 }
@@ -442,7 +605,10 @@ static void adjust_menus(void) {
     if (g_f.open) { EnableItem(fm, fClose); if (g_f.dirty) EnableItem(fm, fSave); else DisableItem(fm, fSave); }
     else { DisableItem(fm, fClose); DisableItem(fm, fSave); }
     if (v && v->kind == kTypeWin) EnableItem(rm, rNew); else DisableItem(rm, rNew);
-    if (v && ((v->kind == kTypeWin && v->sel >= 0) || v->kind == kHexWin)) EnableItem(rm, rHex); else DisableItem(rm, rHex);
+    if (v && ((v->kind == kTypeWin && v->sel >= 0) || v->kind == kHexWin || v->kind == kTmplWin)) EnableItem(rm, rHex); else DisableItem(rm, rHex);
+    if (v && ((v->kind == kTypeWin && v->sel >= 0) || v->kind == kHexWin || v->kind == kTmplWin)) EnableItem(rm, rTmpl); else DisableItem(rm, rTmpl);
+    if (v && v->kind == kTmplWin && v->sel >= 0 && v->sel < v->n && tmpl_can_insert(view_doc(v), v->rows[v->sel])) EnableItem(rm, rInsert); else DisableItem(rm, rInsert);
+    if (v && v->kind == kTmplWin && v->sel >= 0 && v->sel < v->n && tmpl_can_delete(view_doc(v), v->rows[v->sel])) EnableItem(rm, rDelItem); else DisableItem(rm, rDelItem);
     if (v && v->kind == kTypeWin && v->sel >= 0) EnableItem(rm, rDelete); else DisableItem(rm, rDelete);
 }
 static void show_about(void) {
@@ -471,8 +637,24 @@ static void do_menu(long r) {
     }
     else if (m == mResource && v) {
         if (i == rNew && v->kind == kTypeWin) new_resource(v);
-        else if (i == rHex) {
-            if (v->kind == kTypeWin && v->sel >= 0) open_hex(g_res[v->rows[v->sel]].type, g_res[v->rows[v->sel]].id);
+        else if (i == rHex || i == rTmpl) {
+            unsigned long ty = 0; short id = 0; int ok = 0;
+            if (v->kind == kTypeWin && v->sel >= 0) { ty = g_res[v->rows[v->sel]].type; id = g_res[v->rows[v->sel]].id; ok = 1; }
+            else if (v->kind == kHexWin || v->kind == kTmplWin) { ty = v->type; id = v->id; ok = 1; }
+            if (ok && i == rHex) open_hex(ty, id);
+            else if (ok && !open_tmpl(ty, id)) { LZConfirm(ps("There is no template for that type. Add a TMPL resource named for the type to the file."), ps("OK"), ps("")); }
+        }
+        else if (i == rInsert && v->kind == kTmplWin && v->sel >= 0) {
+            if (tmpl_commit(v)) {
+                int at = tmpl_insert_item(view_doc(v), v->rows[v->sel]);
+                if (at >= 0) { tmpl_write_back(v); tmpl_rows(v); v->sel = tmpl_row_of(v, at); tmpl_begin_edit(v); fix_bar(v); redraw(v); } else SysBeep(1);
+            }
+        }
+        else if (i == rDelItem && v->kind == kTmplWin && v->sel >= 0) {
+            if (tmpl_commit(v)) {
+                int at = tmpl_delete_item(view_doc(v), v->rows[v->sel]);
+                if (at >= 0) { tmpl_write_back(v); tmpl_rows(v); v->sel = tmpl_row_of(v, at); tmpl_begin_edit(v); fix_bar(v); redraw(v); } else SysBeep(1);
+            }
         }
         else if (i == rDelete && v->kind == kTypeWin) delete_resource(v);
     }
@@ -501,13 +683,20 @@ static void content_click(View* v, EventRecord* e) {
         v->pane = pane; hex_set_pos(v, row * 16 + b); redraw(v);
         return;
     }
+    if (v->kind == kTmplWin) {
+        int tr = (int)(v->top + (lp.v - r.top) / ROWH);
+        if (lp.v < r.top || lp.h >= r.right || tr >= v->n) return;
+        tmpl_select(v, tr);
+        if (v->sel == tr && tmpl_cell_edit(view_doc(v), v->rows[tr]) == TE_TOGGLE) { tmpl_cell_toggle(view_doc(v), v->rows[tr]); tmpl_write_back(v); redraw(v); }
+        return;
+    }
     int row = (int)(v->top + (lp.v - r.top) / ROWH); if (lp.v < r.top || lp.h >= r.right) return;
     if (row >= v->n) { v->sel = -1; redraw(v); return; }
     int dbl = row == v->lastRow && e->when - v->lastWhen < 30;
     v->sel = row; v->lastRow = row; v->lastWhen = e->when; redraw(v);
     if (dbl) {
         if (v->kind == kFileWin) open_type(file_type_at(row));
-        else open_hex(g_res[v->rows[row]].type, g_res[v->rows[row]].id);
+        else open_default(g_res[v->rows[row]].type, g_res[v->rows[row]].id);
     }
 }
 static void handle_mouse(EventRecord* e) {
@@ -546,6 +735,16 @@ static void handle_key(EventRecord* e) {
         else hex_type(v, ch);
         redraw(v); return;
     }
+    if (v->kind == kTmplWin) {
+        TDoc* t = view_doc(v);
+        if (ch == 0x1E) tmpl_select(v, v->sel - 1);
+        else if (ch == 0x1F || ch == '\r' || ch == 3 || ch == '\t') { if (tmpl_commit(v)) tmpl_select(v, v->sel + 1); }
+        else if (ch == 0x1B) { tmpl_begin_edit(v); redraw(v); }
+        else if (v->editing && (ch == 8 || ch == 127)) { if (v->elen > 0) v->elen--; redraw(v); }
+        else if (v->editing && (unsigned char)ch >= 32 && ch != 127) { if (v->elen < (int)sizeof v->ebuf - 2) v->ebuf[v->elen++] = ch; redraw(v); }
+        else if (ch == ' ' && v->sel >= 0 && v->sel < v->n && tmpl_cell_edit(t, v->rows[v->sel]) == TE_TOGGLE) { tmpl_cell_toggle(t, v->rows[v->sel]); tmpl_write_back(v); redraw(v); }
+        return;
+    }
     int step = 0; if (ch == 0x1E) step = -1; else if (ch == 0x1F) step = 1;
     if (step && v->n) {
         v->sel = v->sel < 0 ? (step > 0 ? 0 : v->n - 1) : v->sel + step;
@@ -554,7 +753,7 @@ static void handle_key(EventRecord* e) {
         int vis = rows_visible(v); if (v->sel < v->top) v->top = v->sel; else if (v->sel >= v->top + vis) v->top = v->sel - vis + 1;
         fix_bar(v); redraw(v);
     } else if (ch == 13 && v->sel >= 0) {
-        if (v->kind == kFileWin) open_type(file_type_at(v->sel)); else open_hex(g_res[v->rows[v->sel]].type, g_res[v->rows[v->sel]].id);
+        if (v->kind == kFileWin) open_type(file_type_at(v->sel)); else open_default(g_res[v->rows[v->sel]].type, g_res[v->rows[v->sel]].id);
     }
 }
 
@@ -578,7 +777,7 @@ int user_main(long arg) {
                 View* v = view_of(w);
                 if (v) {
                     BeginUpdate(w); SetPort(w); Rect pr; GetWindowPortBounds(w, &pr); EraseRect(&pr);
-                    if (v->kind == kHexWin) draw_hex(v); else draw_list(v);
+                    if (v->kind == kHexWin) draw_hex(v); else if (v->kind == kTmplWin) draw_tmpl(v); else draw_list(v);
                     DrawControls(w); DrawGrowIcon(w); EndUpdate(w);
                 }
             }

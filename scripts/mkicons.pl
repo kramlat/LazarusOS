@@ -168,7 +168,7 @@ sub add {
 
 @ICONS = @extraIcons if @extraIcons;
 for my $ic (@ICONS) {
-    my ($id, $name, $d32, $d16) = @$ic;
+    my ($id, $name, $d32, $d16, $rname) = @$ic;                # $rname: the resource's name, if it is not the SVG's path
     my $svg = @extraIcons ? $name : "resources/icons/$name.svg";
     my %px;
     for my $s ([48, 48, int($d32 * 1.5 + 0.5)], [32, 32, $d32], [16, 16, $d16], [16, 12, $d16]) {
@@ -198,7 +198,7 @@ for my $ic (@ICONS) {
         ['ics#', $res{'ics#'}], ['ics4', $res{'ics4'}], ['ics8', $res{'ics8'}],
     );
     $res{'icns'} = pack('a4 N', 'icns', 8 + length $family) . $family;
-    add($_, $id, $name, $res{$_}) for sort keys %res;
+    add($_, $id, $rname // $name, $res{$_}) for sort keys %res;
 }
 
 push @args, map { "-r '$_'" } @extraRes;
