@@ -187,6 +187,22 @@ static const IconFamily* Icon_ByID(int16_t id) {
 }
 static const IconFamily* Icon_FolderTypeIcon(OSType folderType) { return Icon_ByID(FolderMgr_IconIDForType(folderType)); }
 
+/* The Desktop Database: the icon a creator's own bundle gave this file type - the file's own BNDL when the type can carry one, else
+ * its application's. A file the database has not seen is registered. */
+static bool BundleIcon(const FileKind* fk, const IconFamily** fam) {
+    const IconFamily* dtFam = NULL;
+    if (fk->isFolder) return false;
+    if (DT_CanCarryBundle(fk->type)) {
+        if (!DT_Lookup(fk->creator, fk->type, &dtFam) && fk->fileID && DT_Register(fk->vref, fk->fileID, fk->type, fk->creator))
+            DT_Lookup(fk->creator, fk->type, &dtFam);
+    } else if (fk->type != FOURCC('A','P','P','L')) {                                       /* a document: its application's bundle names the icon */
+        if (!(DT_RegisterDocument(fk->type, fk->creator) && DT_Lookup(fk->creator, fk->type, &dtFam))) dtFam = NULL;
+    }
+    if (!dtFam) return false;
+    *fam = dtFam;
+    return true;
+}
+
 /* Resolve icon for file/folder */
 bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
     static IconFamily tempFam;
@@ -271,6 +287,14 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         return true;
     }
 
+    /* A creator's own bundle beats the icon this system gives the file type by default (the System file's, the Finder's, the shared
+     * library books ...): when another creator than the System's claims the type, its BNDL decides. The System's own creator, 'MACS',
+     * maps every file to the Finder's icon, so its files keep the defaults below. */
+    const IconFamily* dtFamResult = NULL;
+    if (fk->creator != FOURCC('M','A','C','S') && fk->creator != 0 && BundleIcon(fk, &dtFamResult)) {
+        out->fam = dtFamResult; out->selected = false; return true;
+    }
+
     /* The System file ('zsys') is the suitcase. It has to come before the type and
      * creator lookup, which maps creator 'MACS' to the Finder's icon. */
     if (fk->type == FOURCC('F','N','D','R')) {   /* the Finder */
@@ -339,18 +363,8 @@ bool Icon_ResolveForNode(const FileKind* fk, IconHandle* out) {
         return true;
     }
 
-    /* 2b) The Desktop Database: the icon the creator's own bundle gave this file type. A file it has not seen is registered. */
-    if (!fk->isFolder && DT_CanCarryBundle(fk->type)) {
-        const IconFamily* dtFam = NULL;
-        if (!DT_Lookup(fk->creator, fk->type, &dtFam) && fk->fileID && DT_Register(fk->vref, fk->fileID, fk->type, fk->creator))
-            DT_Lookup(fk->creator, fk->type, &dtFam);
-        if (dtFam) { out->fam = dtFam; out->selected = false; return true; }
-    }
-
-    if (!fk->isFolder && !DT_CanCarryBundle(fk->type) && fk->type != FOURCC('A','P','P','L')) {      /* a document: its application's bundle names the icon */
-        const IconFamily* dtFam = NULL;
-        if (DT_RegisterDocument(fk->type, fk->creator) && DT_Lookup(fk->creator, fk->type, &dtFam) && dtFam) { out->fam = dtFam; out->selected = false; return true; }
-    }
+    /* 2b) The Desktop Database, for the creators the early lookup above left out (the System's own). */
+    if (BundleIcon(fk, &dtFamResult)) { out->fam = dtFamResult; out->selected = false; return true; }
 
     /* 3) Bundles: BNDL/FREF by creator/type. Only files reach this now. */
     int16_t iconID = 0;
