@@ -11,7 +11,7 @@ extern "C" {
 void ShutdownCheck_Begin(void);     /* start-up, once the boot volume is up: note whether the last shut down was improper, and make the file for this one */
 void ShutdownCheck_Clean(void);     /* Shut Down and Restart: this shut down is proper */
 void ShutdownCheck_BareDesktop(void);   /* the splash gives way to the bare desktop and the pointer, for Login */
-void ShutdownCheck_Ask(void);       /* before the desktop loads: after an improper shut down, sound the alert and ask about Disk First Aid, waiting for the answer */
+void ShutdownCheck_Ask(void);       /* from the start of the session (with the login screen): after an improper shut down, sound the alert and ask about Disk First Aid, waiting for the answer */
 void ShutdownCheck_Offer(void);     /* from the main loop once the desktop is up: open Disk First Aid if that was the answer (once) */
 
 #ifdef __cplusplus
