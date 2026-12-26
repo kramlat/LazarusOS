@@ -76,4 +76,5 @@
 1075	fmnu	src/Apps/ResEdit/resources/types/fmnu.svg
 1076	fmn2	src/Apps/ResEdit/resources/types/fmn2.svg
 1077	finf	src/Apps/ResEdit/resources/types/finf.svg
-1078	????	src/Apps/ResEdit/resources/types/qqqq.svg
+1078	fld#	src/Apps/ResEdit/resources/types/fldn.svg
+1999	????	src/Apps/ResEdit/resources/types/qqqq.svg

@@ -139,7 +139,7 @@ my @TYPES = (
     ['snd ', 'snd', 'misc'], ['KCHR', 'kbd', 'misc'],
     ['itl0', 'globe', 'misc'], ['itl1', 'globe', 'misc'], ['itl2', 'globe', 'misc'], ['itlb', 'globe', 'misc'], ['itlc', 'globe', 'misc'],
     ['DSAT', 'alrt', 'sys', 'badge:text'], ['FKEY', 'braces', 'code', 'badge:kbd'], ['PACK', 'layers', 'code'], ['SICN', 'bmp1', 'pic', 3, 3, 'badge:strs'],
-    ['fmnu', 'menu', 'ui', 'badge:folder'], ['fmn2', 'mbar', 'ui', 'badge:folder'], ['finf', 'styl', 'misc', 'badge:info'],           # the Finder's own menu formats
+    ['fmnu', 'menu', 'ui', 'badge:folder'], ['fmn2', 'mbar', 'ui', 'badge:folder'], ['finf', 'styl', 'misc', 'badge:info'], ['fld#', 'folder', 'sys', 'badge:strs'],           # the Finder's own menu formats
 );
 my %seen; for (@TYPES) { die "duplicate $_->[0]\n" if $seen{$_->[0]}++ }
 push @TYPES, ['????', 'gen', 'gen'];                                 # the icon for a type with none of its own
@@ -167,7 +167,7 @@ for my $t (@TYPES) {
     (my $f = $ostype) =~ s/#/n/g; $f =~ s/ /_/g; $f =~ s/\?/q/g;
     $f = (($f =~ /^[a-z]/ && grep { lc($_->[0] =~ s/#/n/gr =~ s/ /_/gr) eq lc $f && $_->[0] ne $ostype } @TYPES) ? "lc_$f" : $f);
     open my $h, '>', "$dir/$f.svg" or die; print $h art($g, $fam, @a); close $h;
-    print $idx join("\t", $id++, $ostype, "$dir/$f.svg"), "\n";
+    print $idx join("\t", $ostype eq '????' ? 1999 : $id++, $ostype, "$dir/$f.svg"), "\n";            # the generic icon has no template: its ID stays put as types are added
 }
 close $idx;
 print "wrote ", scalar(@TYPES), " icons to $dir\n";
